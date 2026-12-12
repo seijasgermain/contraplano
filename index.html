@@ -714,7 +714,9 @@ body[data-project-kind="narrative"] .steps { grid-template-columns: repeat(5, mi
 .media-source p { margin: 0; flex: 1 1 200px; color: var(--text); }
 .media-figure { margin: 0; display: grid; gap: 6px; justify-items: center; }
 .media-result { max-width: 100%; max-height: 420px; border-radius: 9px; border: 1px solid var(--line); background: #000; }
-.media-figure figcaption { color: var(--green); font-size: 13px; text-align: center; }
+.media-caption { margin: 0 !important; color: var(--green); font-size: 13px; text-align: center; }
+.media-caption[data-tone="warn"] { color: var(--amber); }
+.media-saved { display: grid; gap: 6px; justify-items: center; }
 .file-pick { display: inline-flex; }
 .file-pick label { cursor: pointer; }
 .file-pick input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -5482,11 +5484,17 @@ async function saveGenerated(job, blob) {
       if (ready) {
         const directory = await job.root.getDirectoryHandle(job.folder, { create: true });
         const name = await freeName(directory, base, ext);
-        await writeFile(directory, name, blob);
-        return { file: name, where: job.root.name + "/" + job.folder };
+        // La app no guarda la imagen ni el video: se comprueba que el archivo quedó completo en la carpeta (un reintento).
+        for (let attempt = 0; attempt < 2; attempt++) {
+          await writeFile(directory, name, blob).catch(() => {});
+          const written = await findEntry(directory.getFileHandle(name)).catch(() => null);
+          if (written && (await written.getFile()).size === blob.size) return { file: name, where: job.root.name + "/" + job.folder, ok: true };
+        }
+        await directory.removeEntry(name).catch(() => {});
       }
     } catch { /* Si la carpeta falla, se descarga igual para no perder lo generado. */ }
   }
+  const failedFolder = Boolean(job.root);
   const kind = job.kind === "video" ? "animation" : "image";
   const count = state.id === job.projectId ? generatedFiles(job.cutIndex, kind).length : 0;
   const name = base + (count ? "-" + (count + 1) : "") + "." + ext;
@@ -5501,12 +5509,13 @@ async function saveGenerated(job, blob) {
         name, parents: [folderId], mimeType: blob.type || (job.kind === "video" ? "video/mp4" : "image/png"),
         appProperties: { contraplanoId: job.projectId, contraplanoMedia: kind + ":" + job.cutIndex },
       }, blob);
-      where = "Descargas y la carpeta del proyecto en Google Drive";
+      where += " y la carpeta del proyecto en Google Drive";
     } catch {
-      where = "Descargas (no se pudo copiar a Google Drive)";
+      where += " (no se pudo copiar a Google Drive)";
     }
   }
-  return { file: job.folder + "-" + name, where };
+  if (failedFolder) where += ". No se pudo escribir en tu carpeta de proyectos: revisa el permiso o el espacio y vuelve a intentarlo";
+  return { file: job.folder + "-" + name, where, ok: !failedFolder };
 }
 
 function rememberGenerated(job, saved, model) {
@@ -5614,6 +5623,14 @@ function mediaDestination() {
   return line;
 }
 
+// Pie de la imagen o el video: dónde quedó guardado y una copia de respaldo mientras la ventana siga abierta.
+function savedCaption(item, verb) {
+  const caption = el("p", "media-caption", verb + " como " + item.saved.file + " en " + item.saved.where + ".");
+  if (!item.saved.ok) caption.dataset.tone = "warn";
+  const copy = action("Descargar otra copia", "compact ghost", "download", () => downloadBlob(item.blob, item.saved.file.split("/").pop()));
+  return el("div", "media-saved", caption, copy);
+}
+
 function renderMedia() {
   const body = $("#media-body");
   const cut = planCutOf(media.cut);
@@ -5693,7 +5710,7 @@ function renderMedia() {
     const picture = el("img", "media-result");
     picture.src = media.image.url;
     picture.alt = "Imagen generada para el corte " + pad2(cut.index);
-    imageSection.append(el("figure", "media-figure", picture, el("figcaption", "", "Guardada como " + media.image.saved.file + " en " + media.image.saved.where + ".")));
+    imageSection.append(el("figure", "media-figure", picture, savedCaption(media.image, "Guardada")));
   }
 
   // 2 · Video
@@ -5781,11 +5798,11 @@ function renderMedia() {
     player.playsInline = true;
     player.loop = true;
     player.setAttribute("aria-label", "Video generado para el corte " + pad2(cut.index));
-    videoSection.append(el("figure", "media-figure", player, el("figcaption", "", "Guardado como " + media.video.saved.file + " en " + media.video.saved.where + ".")));
+    videoSection.append(el("figure", "media-figure", player, savedCaption(media.video, "Guardado")));
   }
   const close = action("Cerrar", "ghost", "close", () => $("#media-dialog").close());
   body.replaceChildren(...top, imageSection, videoSection,
-    el("p", "help", "Lo que generes aquí no se queda en la app: se guarda en tu carpeta y el prompt queda marcado como usado. Los precios son aproximados según la tarifa publicada por WaveSpeed."),
+    el("p", "help", "Lo que generes aquí no se queda en la app: se ve solo mientras la ventana esté abierta. Cada archivo se guarda en tu carpeta al terminar y se comprueba que quedó completo. Si no se puede escribir ahí, se descarga para que no se pierda. El prompt queda marcado como usado. Los precios son aproximados según la tarifa publicada por WaveSpeed."),
     el("div", "button-row", close));
   drawIcons(body);
 }
@@ -5824,7 +5841,7 @@ async function runImage() {
     if (job.session === media.session) {
       if (media.image?.url) URL.revokeObjectURL(media.image.url);
       if (media.source?.url) URL.revokeObjectURL(media.source.url);
-      media.image = { url: URL.createObjectURL(blob), remote: result.remote, saved };
+      media.image = { url: URL.createObjectURL(blob), remote: result.remote, saved, blob };
       media.source = null;
     }
     show("");
@@ -5872,7 +5889,7 @@ async function runVideo() {
     rememberGenerated(job, saved, model.name.split(" · ")[0]);
     if (job.session === media.session) {
       if (media.video?.url) URL.revokeObjectURL(media.video.url);
-      media.video = { url: URL.createObjectURL(blob), saved };
+      media.video = { url: URL.createObjectURL(blob), saved, blob };
     }
     show("");
     toast("Video guardado como " + saved.file + ".");
