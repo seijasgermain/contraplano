@@ -1,3 +1,9 @@
+# Canción y voz guardadas en Drive (12-dic-2026)
+
+- Con Drive conectado, la canción y la voz aislada se suben a la carpeta del proyecto (`cancion.<ext>`, `voz.<ext>`, subida reanudable) y `proyecto.json` guarda su id (`music.song.driveId`, `music.vocal.driveId`).
+- Al abrir el proyecto (en este u otro dispositivo) se descargan solas y los WAV por corte quedan listos sin volver a adjuntar. La etiqueta muestra "Subiendo a Drive…", "En Drive" o "Descargando de Drive…".
+- Si cargas audio sin Drive conectado, se sube al conectar. Al reemplazar la canción, la versión anterior va a la papelera de Drive.
+
 # Drive con conexión única y Ajustes sin claves (12-dic-2026)
 
 - El Worker guarda el permiso de Google Drive (refresh token en KV, nunca en el navegador) y entrega accesos de 1 hora a la app. Conectas Drive una vez y ya no aparece "Reconectar Drive", ni al recargar ni en otro dispositivo. Rutas nuevas: `/api/drive/connect`, `/callback`, `/status`, `/token`, `/disconnect`, todas detrás de Cloudflare Access.
