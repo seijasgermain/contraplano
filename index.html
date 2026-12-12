@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#111115">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; media-src blob: data:; connect-src https://generativelanguage.googleapis.com https://api.anthropic.com https://api.openai.com https://www.googleapis.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='8'%20fill='%23ff7892'/%3E%3Cpath%20d='M8%2013l4-4h12l-4%204zM8%2019l4-4h12l-4%204zM8%2023h12l4-4'%20fill='none'%20stroke='%2321171d'%20stroke-width='2'%20stroke-linejoin='round'%20stroke-linecap='round'/%3E%3C/svg%3E">
 <title>Contraplano — Planificador de video</title>
 <style id="fonts">
 /* Copyright 2018 The Manrope Project Authors (https://github.com/googlefonts/manrope)
@@ -218,6 +221,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
   --mono: ui-monospace, "Courier New", monospace;
 }
 * { box-sizing: border-box; }
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.55 var(--body); }
 button, input, textarea, select { font: inherit; }
@@ -229,7 +233,7 @@ h1, h2, h3, p, fieldset { margin: 0; }
 fieldset { padding: 0; border: 0; min-width: 0; }
 legend { padding: 0; margin-bottom: 10px; }
 i.icon { display: inline-flex; width: 18px; height: 18px; flex: 0 0 auto; align-items: center; justify-content: center; font-style: normal; }
-.icon canvas { display: block; width: 100%; height: 100%; }
+.icon svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .shell { width: min(1264px, calc(100% - 112px)); margin-inline: auto; }
 .topbar { background: var(--bar); border-bottom: 1px solid var(--line-soft); }
 .topbar .shell { min-height: 72px; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
@@ -439,6 +443,10 @@ dialog h2 { font: 700 23px var(--display); letter-spacing: -.04em; }
 dialog p { color: var(--muted); margin: 0 0 12px; }
 dialog form { display: grid; gap: 12px; }
 #settings-dialog { width: min(570px, calc(100% - 28px)); }
+.extra-keys { margin-top: 0; }
+.extra-keys-body { display: grid; gap: 12px; padding-top: 12px; }
+#settings-dialog .extra-keys-help { margin: 6px 0 0; }
+#settings-dialog .analysis-note { margin: -4px 0 0; }
 .model-settings { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 8px 12px; }
 .model-settings [data-custom-field], .model-settings [data-effort-help] { grid-column: 1 / -1; }
 #settings-dialog .model-settings .help { margin: 0; }
@@ -448,7 +456,7 @@ dialog form { display: grid; gap: 12px; }
 @media (max-width: 420px) {
   .model-settings { grid-template-columns: minmax(0, 1fr); }
 }
-.dialog-actions { justify-content: flex-end; margin-top: 5px; }
+.dialog-actions { justify-content: flex-end; margin-top: 5px; position: sticky; bottom: -23px; z-index: 1; background: var(--surface); padding: 12px 0 23px; margin-bottom: -23px; border-top: 1px solid var(--line-soft); }
 .project-list { display: grid; gap: 6px; margin: 12px 0 16px; }
 .project-entry { justify-content: space-between; white-space: normal; text-align: left; }
 .project-entry small { color: var(--muted); }
@@ -504,6 +512,66 @@ dialog form { display: grid; gap: 12px; }
   .prompt-box .button { width: 100%; }
   .cut-meta .facts, .prompt-box .facts { grid-template-columns: minmax(0, 1fr); }
 }
+/* Etapas de trabajo: encabezado compacto */
+body[data-stage="proposal"] .hero, body[data-stage="prompts"] .hero { padding: 24px 0 20px; }
+body[data-stage="proposal"] .hero h1, body[data-stage="prompts"] .hero h1 { font-size: clamp(26px, 3.2vw, 36px); letter-spacing: -.045em; margin: 6px 0 0; overflow-wrap: anywhere; }
+body[data-stage="proposal"] .hero p, body[data-stage="prompts"] .hero p,
+body[data-stage="proposal"] .film-decoration, body[data-stage="prompts"] .film-decoration,
+body[data-stage="proposal"] #load-demo, body[data-stage="prompts"] #load-demo { display: none; }
+/* Estado de los prompts */
+.prompt-progress { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 2px 0 10px; }
+.progress-box { background: #17171c; border: 1px solid var(--line-soft); border-radius: 8px; padding: 9px 12px; font-size: 12px; color: var(--muted); }
+.progress-box b { color: var(--ink); font: 700 15px var(--display); margin-right: 6px; }
+.progress-bar { height: 5px; border-radius: 3px; background: #2a2a31; margin-top: 7px; overflow: hidden; }
+.progress-bar span { display: block; height: 100%; background: var(--green); transition: width .2s; }
+.prompt-filter { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.filter-chip { font-size: 12px; font-weight: 750; padding: 5px 11px; min-height: 30px; border-radius: 999px; border: 1px solid #393841; color: var(--muted); background: #18181e; }
+.filter-chip:hover { color: var(--ink); border-color: #5c5867; }
+.filter-chip[aria-pressed="true"] { border-color: #a85c71; background: #35242e; color: #ffb5c4; }
+.cut > summary.has-status { grid-template-columns: 30px minmax(0, 1fr) auto auto 16px; }
+.status-dots { display: inline-flex; gap: 4px; }
+.status-dot { font: 700 9px/1 var(--mono); padding: 3px 5px; border-radius: 4px; border: 1px solid #3c3a47; color: #8d8998; white-space: nowrap; }
+.status-dot[data-status="used"] { border-color: #40584c; background: #26332c; color: var(--green); }
+.status-dot[data-status="copied"] { border-color: #654b3b; background: #362e29; color: var(--amber); }
+.status-dot[data-status="stale"] { border-color: #593847; background: #33252f; color: #ffb5c4; }
+.prompt-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.prompt-box .button.used-toggle { background: transparent; color: var(--kind-color); border-color: var(--kind-line); }
+.prompt-box .button.used-toggle[aria-pressed="true"] { background: #26332c; color: var(--green); border-color: #40584c; }
+.prompt-box .button.used-toggle:hover { background: var(--page); color: var(--ink); }
+.prompt-status { font-size: 11px; color: var(--kind-color); opacity: .9; margin: -2px 0 8px; }
+.prompt-status[data-status="stale"] { color: #ffb5c4; opacity: 1; }
+.prompt-note { margin-top: 8px; }
+.prompt-note > summary { font-size: 12px; font-weight: 750; color: var(--kind-color); }
+.prompt-note textarea { min-height: 64px; margin-top: 6px; font-size: 13px; }
+.cut[data-filtered="true"] { display: none; }
+.filter-empty { color: var(--muted); font-size: 13px; padding: 14px 2px; border-top: 1px solid var(--line); }
+/* Historial */
+.history-preview { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+.history-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.history-head h3 { font: 700 14px var(--display); }
+.history-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
+.history-list li { font-size: 12px; color: var(--text); display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 6px; overflow-wrap: anywhere; }
+.history-list time { font: 11px/1.6 var(--mono); color: var(--faint); }
+#history-dialog .history-list li { grid-template-columns: 96px minmax(0, 1fr); }
+#history-dialog .history-list { max-height: min(60vh, 520px); overflow: auto; margin: 4px 0 8px; }
+.toast { display: flex; align-items: center; gap: 14px; }
+.toast-action { background: none; border: 0; padding: 0; color: #ffadbc; font-weight: 750; }
+.toast-action:hover { text-decoration: underline; }
+/* Barra móvil */
+.mobile-bar { display: none; }
+@media (max-width: 820px) {
+  body.has-mobile-bar .mobile-bar { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--page) 70%, transparent); }
+  .mobile-bar .button { width: 100%; min-height: 46px; }
+  body.has-mobile-bar main { padding-bottom: 70px; }
+  body.has-mobile-bar .toast { bottom: 84px; }
+}
+@media (max-width: 520px) {
+  .field-row { grid-template-columns: minmax(0, 1fr); }
+  .field-row .button { width: 100%; font-size: 13px; }
+  .prompt-progress { grid-template-columns: minmax(0, 1fr); }
+  .cut > summary.has-status { grid-template-columns: 21px minmax(0, 1fr) auto auto 13px; }
+  .status-dot { font-size: 8px; padding: 2px 4px; }
+}
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; scroll-behavior: auto !important; }
 }
@@ -524,8 +592,8 @@ dialog form { display: grid; gap: 12px; }
   <header class="hero">
     <div class="film-decoration" aria-hidden="true"><div class="film"><span></span><span></span><span></span><span></span></div></div>
     <div class="hero-copy">
-      <div class="eyebrow">Preproducción de video</div>
-      <h1>Guion y plan de cortes</h1>
+      <div class="eyebrow" id="hero-eyebrow">Preproducción de video</div>
+      <h1 id="hero-title">Guion y plan de cortes</h1>
       <p>Usa el ritmo de un videoclip como punto de partida para contar tu propia historia.</p>
     </div>
     <button type="button" class="button example-button" id="load-demo"><i class="icon" data-icon="play"></i> Cargar ejemplo</button>
@@ -647,8 +715,8 @@ dialog form { display: grid; gap: 12px; }
         <fieldset>
           <legend class="field-label">Formato de video</legend>
           <div class="choices formats">
-            <label class="choice"><input type="radio" name="format" value="19:6" checked><span><i class="aspect horizontal" aria-hidden="true"></i><span class="format-text">19:6<small>Horizontal</small></span></span></label>
-            <label class="choice"><input type="radio" name="format" value="6:19"><span><i class="aspect vertical" aria-hidden="true"></i><span class="format-text">6:19<small>Vertical</small></span></span></label>
+            <label class="choice"><input type="radio" name="format" value="16:9" checked><span><i class="aspect horizontal" aria-hidden="true"></i><span class="format-text">16:9<small>Horizontal</small></span></span></label>
+            <label class="choice"><input type="radio" name="format" value="9:16"><span><i class="aspect vertical" aria-hidden="true"></i><span class="format-text">9:16<small>Vertical</small></span></span></label>
           </div>
         </fieldset>
       </div>
@@ -663,11 +731,16 @@ dialog form { display: grid; gap: 12px; }
         <button type="button" class="button" id="save-project"><i class="icon" data-icon="save"></i> <span>Guardar proyecto</span></button>
         <p class="help" id="folder-hint">Elige dónde guardar tus proyectos.</p>
       </div>
+      <div class="history-preview" id="history-preview" hidden>
+        <div class="history-head"><h3>Historial</h3><button type="button" class="link-button" id="open-history">Ver todo</button></div>
+        <ol class="history-list" id="history-recent"></ol>
+      </div>
     </aside>
   </div>
   <footer class="local-bar">
     <div class="local-left"><span class="local-dot" id="local-dot"></span><span id="local-status" role="status">Borrador en este navegador</span></div>
     <div class="inline-actions">
+      <button type="button" class="link-button" id="open-history-footer"><i class="icon" data-icon="clock"></i> Historial</button>
       <button type="button" class="link-button" id="open-projects"><i class="icon" data-icon="folder"></i> Abrir proyecto</button>
       <button type="button" class="link-button" id="download-project"><i class="icon" data-icon="download"></i> Exportar ZIP</button>
     </div>
@@ -687,7 +760,8 @@ dialog form { display: grid; gap: 12px; }
     </div>
     <fieldset id="video-credentials" class="analysis-settings" aria-labelledby="analysis-settings-title" hidden disabled>
       <h3 id="analysis-settings-title">Gemini para análisis</h3>
-      <div><label for="video-api-key" class="field-label">Clave API de Gemini para analizar enlaces</label><input type="password" id="video-api-key" autocomplete="off" placeholder="Pega tu clave API" aria-describedby="key-help"><p class="help"><a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer">Obtener clave de Gemini</a></p></div>
+      <p class="help analysis-note" id="analysis-note">Necesaria para analizar videos de referencia: Gemini ve el video completo y entiende enlaces de YouTube.</p>
+      <div><label for="video-api-key" class="field-label">Clave API de Gemini</label><input type="password" id="video-api-key" autocomplete="off" placeholder="Pega tu clave API" aria-describedby="key-help"><p class="help"><a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer">Obtener clave de Gemini</a></p></div>
       <div class="model-settings" id="analysis-model-settings">
         <div><label for="video-model" class="field-label">Modelo de análisis</label><select id="video-model" data-model></select></div>
         <div><label for="video-effort" class="field-label">Esfuerzo de análisis</label><select id="video-effort" data-effort aria-describedby="video-effort-help"></select></div>
@@ -695,7 +769,13 @@ dialog form { display: grid; gap: 12px; }
         <p class="help" id="video-effort-help" data-effort-help></p>
       </div>
     </fieldset>
+    <details id="extra-keys" class="import-box extra-keys" hidden>
+      <summary>Clave de YouTube (opcional) <i class="icon chevron" data-icon="chevron"></i></summary>
+      <p class="help extra-keys-help">Solo se usa para comprobar las vistas de los videoclips sugeridos. Si no la pones, se usa tu clave de Gemini.</p>
+      <div class="extra-keys-body">
     <div id="youtube-credentials" hidden><label for="youtube-api-key" class="field-label">Clave de YouTube Data API v3</label><input type="password" id="youtube-api-key" autocomplete="off" placeholder="Opcional si tu clave de Gemini tiene habilitada esta API"><p class="help"><a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener noreferrer">Habilitar YouTube Data API v3</a></p></div>
+      </div>
+    </details>
     <p class="help" id="key-help">Las claves se guardan en la memoria de esta pestaña y se borran al recargar.</p>
     <div class="button-row dialog-actions"><a id="provider-key-link" href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer">Obtener una clave</a><button type="submit" class="button primary">Guardar ajustes</button></div>
   </form>
@@ -706,7 +786,7 @@ dialog form { display: grid; gap: 12px; }
   <div class="inline-actions">
     <button type="button" class="button primary compact" id="pick-folder"><i class="icon" data-icon="folder"></i> <span>Elegir carpeta</span></button>
     <button type="button" class="button compact" id="authorize-folder" hidden>Dar acceso a la carpeta</button>
-    <a class="button compact" id="open-project-tab" target="_blank" rel="noopener noreferrer" hidden>Abrir en otra pestaña</a>
+    <a class="button compact" id="open-project-tab" href="#" target="_blank" rel="noopener noreferrer" hidden>Abrir en otra pestaña</a>
   </div>
   <input id="project-directory" type="file" webkitdirectory multiple hidden>
   <div id="project-list" class="project-list"></div>
@@ -723,6 +803,12 @@ dialog form { display: grid; gap: 12px; }
   </details>
   <p id="project-file-status" class="status" role="status"></p>
 </dialog>
+<dialog id="history-dialog" aria-labelledby="history-heading">
+  <div class="dialog-head"><h2 id="history-heading">Historial del proyecto</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
+  <p id="history-empty">Todavía no hay acciones registradas en este proyecto.</p>
+  <ol class="history-list" id="history-all"></ol>
+</dialog>
+<div class="mobile-bar" id="mobile-bar" aria-hidden="false"><button type="button" class="button primary" id="propose-mobile"><i class="icon" data-icon="spark"></i> <span>Proponer guion</span></button></div>
 <div class="toast" id="toast" role="status" hidden></div>
 <script>
 "use strict";
@@ -731,7 +817,7 @@ const $ = (selector) => document.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const PROVIDERS = {
   gemini: { name: "Gemini", model: "gemini-3.8-flash", keyUrl: "https://aistudio.google.com/app/apikey" },
-  claude: { name: "Claude", model: "claude-sonnet-4-6", keyUrl: "https://platform.claude.com/settings/keys" },
+  claude: { name: "Claude", model: "claude-sonnet-5-5", keyUrl: "https://platform.claude.com/settings/keys" },
   openai: { name: "OpenAI", model: "gpt-5.4-mini", keyUrl: "https://platform.openai.com/api-keys" },
 };
 const MODEL_CATALOG = {
@@ -743,17 +829,18 @@ const MODEL_CATALOG = {
     { id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen", efforts: ["low", "medium", "high", "xhigh"], defaultLevel: "high" },
   ],
   claude: [
-    { id: "claude-sonnet-4-6", name: "Claude Sonnet 4.6", efforts: ["low", "medium", "high", "max"] },
     { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", efforts: ["low", "medium", "high", "xhigh", "max"] },
     { id: "claude-opus-5-5", name: "Claude Opus 5.5", efforts: ["low", "medium", "high", "xhigh", "max"] },
     { id: "claude-haiku-5-5", name: "Claude Haiku 5.5", efforts: ["low", "medium", "high", "xhigh", "max"] },
+    { id: "claude-sonnet-4-6", name: "Claude Sonnet 4.6", efforts: ["low", "medium", "high", "max"] },
     { id: "claude-haiku-4-5", name: "Claude Haiku 4.5", efforts: [] },
   ],
   openai: [
     { id: "gpt-5.4-mini", name: "GPT-5.4 mini", efforts: ["none", "low", "medium", "high", "xhigh"] },
     { id: "gpt-5.4", name: "GPT-5.4", efforts: ["none", "low", "medium", "high", "xhigh"] },
     { id: "gpt-6.3-astra", name: "GPT-6.3 Astra", efforts: ["low", "medium", "high", "xhigh", "max"] },
-    { id: "gpt-4.1-mini", name: "GPT-4.1 mini", efforts: [] },
+    { id: "gpt-6-luna", name: "GPT-6 Luna", efforts: ["none", "low", "medium", "high", "xhigh", "max"] },
+    { id: "gpt-4.1-mini", name: "GPT-4.1 mini (se retira el 14-ene-2027)", efforts: [] },
   ],
 };
 const EFFORT_LABELS = {
@@ -769,7 +856,9 @@ const DURATIONS = [60, 300, 480, 600];
 const MAX_MUSIC_SECONDS = 900;
 const MIN_VIEWS = 10000000;
 const BPM_TOLERANCE = 8;
-const FORMATS = ["19:6", "6:19"];
+const FORMATS = ["16:9", "9:16"];
+const LEGACY_FORMATS = { "19:6": "16:9", "6:19": "9:16" };
+const normalizeFormat = (value) => LEGACY_FORMATS[value] || value;
 const SVG_PATHS = {
   splice: "M3 8L8 3H21L16 8ZM3 16L8 11H21L16 16ZM3 21H16L21 16",
   folder: "M3 7Q3 5 5 5H9L11 7H19Q21 7 21 9V17Q21 19 19 19H5Q3 19 3 17Z",
@@ -795,6 +884,7 @@ const SVG_PATHS = {
   music: "M9 17V5L20 3V15M9 8L20 6M9 17C9 21 3 22 3 19C3 17 6 16 9 17M20 15C20 19 14 20 14 17C14 15 17 14 20 15",
   image: "M5 4H19Q21 4 21 6V18Q21 20 19 20H5Q3 20 3 18V6Q3 4 5 4ZM3 16L8 11L12 15L15 12L21 18M17 8A1 1 0 1 1 15 8A1 1 0 1 1 17 8",
   video: "M5 5H15Q17 5 17 7V17Q17 19 15 19H5Q3 19 3 17V7Q3 5 5 5ZM17 10L22 7V17L17 14",
+  clock: "M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12ZM12 7V12L15 14",
 };
 const icon = (name, extra = "") => {
   const node = document.createElement("i");
@@ -803,21 +893,24 @@ const icon = (name, extra = "") => {
   return node;
 };
 
+const SVG_NS = "http://www.w3.org/2000/svg";
 function drawIcons(root = document) {
   for (const node of $$("[data-icon]:empty", root)) {
     const path = SVG_PATHS[node.dataset.icon];
     if (!path) continue;
     node.setAttribute("aria-hidden", "true");
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 48;
-    const context = canvas.getContext("2d");
-    context.scale(2, 2);
-    context.strokeStyle = getComputedStyle(node).color;
-    context.lineWidth = node.dataset.icon === "splice" ? 1.9 : 1.65;
-    context.lineJoin = "round";
-    context.lineCap = "round";
-    context.stroke(new Path2D(path));
-    node.append(canvas);
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("focusable", "false");
+    const shape = document.createElementNS(SVG_NS, "path");
+    shape.setAttribute("d", path);
+    shape.setAttribute("fill", "none");
+    shape.setAttribute("stroke", "currentColor");
+    shape.setAttribute("stroke-width", node.dataset.icon === "splice" ? "1.9" : "1.65");
+    shape.setAttribute("stroke-linejoin", "round");
+    shape.setAttribute("stroke-linecap", "round");
+    svg.append(shape);
+    node.append(svg);
   }
 }
 
@@ -842,12 +935,23 @@ function status(selector, message = "", tone = "") {
 }
 
 let toastTimer;
-function toast(message) {
+function toast(message, undo) {
   const node = $("#toast");
   clearTimeout(toastTimer);
-  node.textContent = message;
+  node.replaceChildren(el("span", "", message));
+  if (undo) {
+    const button = el("button", "toast-action", "Deshacer");
+    button.type = "button";
+    button.addEventListener("click", () => { node.hidden = true; undo(); });
+    node.append(button);
+  }
   node.hidden = false;
-  toastTimer = setTimeout(() => { node.hidden = true; }, 4000);
+  toastTimer = setTimeout(() => { node.hidden = true; }, undo ? 6000 : 4000);
+}
+
+function hideToast() {
+  clearTimeout(toastTimer);
+  $("#toast").hidden = true;
 }
 
 const isoDate = () => new Date().toISOString();
@@ -856,9 +960,9 @@ const validFolderName = (name) => typeof name === "string" && name.length > 0 &&
 const newId = () => [...crypto.getRandomValues(new Uint8Array(8))].map(byte => byte.toString(16).padStart(2, "0")).join("");
 const emptyMusic = () => ({ song: null, vocal: null, bpm: 0, offset: 0, analysis: null, recommendations: [] });
 const emptyProject = () => ({
-  version: 1, id: newId(), name: "", url: "", story: "", referenceDraft: "", duration: 60, format: "19:6",
+  version: 1, id: newId(), name: "", url: "", story: "", referenceDraft: "", duration: 60, format: "16:9",
   reference: null, plan: null, approved: false, prompts: null, demo: false, revision: 0, revisionNotes: "",
-  folder: "", updated: isoDate(), kind: "narrative", music: emptyMusic(),
+  folder: "", updated: isoDate(), kind: "narrative", music: emptyMusic(), promptLog: {}, history: [],
 });
 const titleOf = (project) => project.name.trim() || "Proyecto sin título";
 
@@ -867,6 +971,10 @@ function fromStorage(key) {
 }
 
 function projectFrom(file) {
+  if (file && typeof file === "object") {
+    file.format = normalizeFormat(file.format);
+    if (file.plan && typeof file.plan === "object") file.plan.format = normalizeFormat(file.plan.format);
+  }
   if (!file || file.version !== 1 || !/^[0-9a-f]{16}$/.test(file.id) ||
       !DURATIONS.includes(file.duration) || !FORMATS.includes(file.format)) {
     throw new Error("Este archivo no es un proyecto de Contraplano.");
@@ -898,7 +1006,34 @@ function projectFrom(file) {
     if (file.prompts && project.approved) project.prompts = createPrompts(plan);
   }
   project.demo = file.demo === true;
+  project.promptLog = restorePromptLog(file.promptLog);
+  project.history = restoreHistory(file.history);
   return project;
+}
+
+const PROMPT_STATUSES = ["copied", "used"];
+const MAX_HISTORY = 500;
+const isDateText = (value) => typeof value === "string" && value.length <= 40 && !Number.isNaN(Date.parse(value));
+
+function restorePromptLog(raw) {
+  const log = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return log;
+  for (const [key, entry] of Object.entries(raw).slice(0, 1000)) {
+    if (!/^\d{1,3}:(?:image|animation)$/.test(key) || !entry || typeof entry !== "object") continue;
+    if (!PROMPT_STATUSES.includes(entry.status) && !(typeof entry.note === "string" && entry.note.trim())) continue;
+    const clean = { status: PROMPT_STATUSES.includes(entry.status) ? entry.status : "", hash: typeof entry.hash === "string" ? entry.hash.slice(0, 16) : "" };
+    if (isDateText(entry.copiedAt)) clean.copiedAt = entry.copiedAt;
+    if (isDateText(entry.usedAt)) clean.usedAt = entry.usedAt;
+    if (typeof entry.note === "string" && entry.note.trim()) clean.note = entry.note.slice(0, 1000);
+    log[key] = clean;
+  }
+  return log;
+}
+
+function restoreHistory(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(item => item && isDateText(item.at) && typeof item.text === "string" && item.text.trim())
+    .slice(-MAX_HISTORY).map(item => ({ at: item.at, text: item.text.slice(0, 300) }));
 }
 
 function restoreProject() {
@@ -966,6 +1101,55 @@ function keepDraft({ disk = true, touch = true } = {}) {
   }
 }
 
+const clockTime = new Intl.DateTimeFormat("es-PE", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const shortDay = new Intl.DateTimeFormat("es-PE", { day: "numeric", month: "short" });
+const formatWhen = (iso) => {
+  const date = new Date(iso);
+  return shortDay.format(date).replace(".", "") + " " + clockTime.format(date);
+};
+const formatShort = (iso) => {
+  const date = new Date(iso);
+  return date.toDateString() === new Date().toDateString() ? clockTime.format(date) : shortDay.format(date).replace(".", "");
+};
+
+function logAction(text, { save = true } = {}) {
+  const history = state.history;
+  const last = history[history.length - 1];
+  const now = isoDate();
+  if (last && last.text === text && Date.now() - Date.parse(last.at) < 120000) last.at = now;
+  else history.push({ at: now, text: text.slice(0, 300) });
+  if (history.length > MAX_HISTORY) history.splice(0, history.length - MAX_HISTORY);
+  renderHistory();
+  if (save) keepDraft();
+}
+
+function historyItems(entries, full = false) {
+  return entries.map(entry => {
+    const time = el("time", "", full ? formatWhen(entry.at) : formatShort(entry.at));
+    time.dateTime = entry.at;
+    time.title = formatWhen(entry.at);
+    return el("li", "", time, el("span", "", entry.text));
+  });
+}
+
+function renderHistory() {
+  const entries = state.history.slice().reverse();
+  $("#history-recent").replaceChildren(...historyItems(entries.slice(0, 5)));
+  $("#history-preview").hidden = !entries.length || !$("#prepare-actions").hidden;
+  $("#history-all").replaceChildren(...historyItems(entries, true));
+  $("#history-empty").hidden = entries.length > 0;
+}
+
+function openHistory() {
+  renderHistory();
+  $("#history-dialog").showModal();
+}
+
+function formattedHistory(project) {
+  return ["# Historial · " + titleOf(project), ...project.history.slice().reverse().map(entry =>
+    "- " + formatWhen(entry.at) + " · " + entry.text)].join("\n\n") + "\n";
+}
+
 function markInputsChanged() {
   state.revision += 1;
   status("#proposal-status");
@@ -976,6 +1160,7 @@ function markInputsChanged() {
 const isCurrentPlan = () => state.plan?.revision === state.revision;
 
 function refreshNavigation() {
+  document.body.dataset.stage = stage;
   for (const tab of $$("[data-step]")) {
     const name = tab.dataset.step;
     if (name === "proposal") tab.disabled = !state.plan || busy;
@@ -985,7 +1170,7 @@ function refreshNavigation() {
     else tab.removeAttribute("aria-current");
     tab.dataset.done = String({
       reference: Boolean(state.reference), story: Boolean(state.story.trim()),
-      proposal: Boolean(state.approved && isCurrentPlan()), prompts: Boolean(state.prompts && isCurrentPlan()),
+      proposal: Boolean(state.approved && isCurrentPlan()), prompts: Boolean(state.prompts && isCurrentPlan() && promptCounts().all),
     }[name]);
   }
   const prepare = stage === "reference" || stage === "story";
@@ -1020,6 +1205,17 @@ function refreshNavigation() {
   $("#proposal-hint").textContent = "Guion con " + PROVIDERS[proposalProvider].name + (musical ?
     ". Revisa los cortes de cada sección musical." : ". Revisa los cortes antes de generar los prompts.");
   if (!busy) $("#propose span").textContent = musical ? "Proponer videoclip" : "Proponer guion";
+  $("#propose-mobile span").textContent = musical ? "Proponer videoclip" : "Proponer guion";
+  const working = stage === "proposal" || stage === "prompts";
+  $("#hero-eyebrow").textContent = working ? (musical ? "Videoclip" : "Proyecto") : "Preproducción de video";
+  $("#hero-title").textContent = working ? titleOf(state) : "Guion y plan de cortes";
+  updateMobileBar();
+  renderHistory();
+}
+
+let proposeVisible = false;
+function updateMobileBar() {
+  document.body.classList.toggle("has-mobile-bar", !$("#prepare-actions").hidden && !proposeVisible);
 }
 
 function setStage(next, focus = false) {
@@ -1027,6 +1223,7 @@ function setStage(next, focus = false) {
   if (next === "proposal" && !state.plan) return;
   if (next === "prompts" && (!state.prompts || !isCurrentPlan())) return;
   if (stage === "prompts" && next !== "prompts") stopVoicePreview();
+  if (next !== stage) hideToast();
   stage = next;
   refreshNavigation();
   if (next === "proposal") renderProposal();
@@ -1076,7 +1273,7 @@ function updateStoryCount() {
 
 function setBusy(value, button, message) {
   busy = value;
-  const controls = "#analyze, #propose, #use-reference, #import-reference, #reference-url, #reference-text, #story, #project-name, #home, #load-demo, #new-project, #choose-root, #open-projects, #open-settings, #analyze-song, #find-music-references, #select-song, #select-vocal, #music-bpm, #vocal-offset, [name='duration'], [name='format'], [name='project-kind']";
+  const controls = "#analyze, #propose, #propose-mobile, #use-reference, #import-reference, #reference-url, #reference-text, #story, #project-name, #home, #load-demo, #new-project, #choose-root, #open-projects, #open-settings, #analyze-song, #find-music-references, #select-song, #select-vocal, #music-bpm, #vocal-offset, [name='duration'], [name='format'], [name='project-kind']";
   $$(controls).forEach(node => { node.disabled = value; });
   if (button) {
     const label = button.querySelector("span");
@@ -1361,15 +1558,19 @@ function decodeAiResponse(provider, payload) {
   if (provider === "gemini") {
     const candidate = payload?.candidates?.[0];
     return {
+      refused: Boolean(payload?.promptFeedback?.blockReason) || ["SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION"].includes(candidate?.finishReason),
       truncated: candidate?.finishReason === "MAX_TOKENS",
       text: (candidate?.content?.parts || []).filter(part => !part.thought).map(part => part.text || "").join(""),
     };
   }
   if (provider === "claude") return {
+    refused: payload?.stop_reason === "refusal",
     truncated: payload?.stop_reason === "max_tokens",
     text: (payload?.content || []).filter(part => part.type === "text").map(part => part.text).join(""),
   };
   return {
+    refused: (payload?.output || []).some(item => (item.content || []).some(part => part.type === "refusal")) ||
+      payload?.incomplete_details?.reason === "content_filter",
     truncated: payload?.incomplete_details?.reason === "max_output_tokens",
     text: (payload?.output || []).filter(item => item.type === "message")
       .flatMap(item => item.content || []).filter(part => part.type === "output_text").map(part => part.text).join(""),
@@ -1387,7 +1588,7 @@ async function requestAI(provider, parts, schema, { googleSearch = false } = {})
       method: "POST",
       headers: { "Content-Type": "application/json", ...request.headers },
       body: JSON.stringify(request.body),
-      signal: AbortSignal.timeout(240000),
+      signal: AbortSignal.timeout(420000),
     });
   } catch (error) {
     throw new Error(error.name === "TimeoutError" ? name + " tardó demasiado. Intenta nuevamente." : "No se pudo conectar con " + name + ". Revisa tu conexión e inténtalo de nuevo.");
@@ -1402,7 +1603,8 @@ async function requestAI(provider, parts, schema, { googleSearch = false } = {})
     if (response.status === 404) throw new Error("El modelo seleccionado para " + name + " no está disponible. Revísalo en Ajustes de IA.");
     throw new Error(detail ? name + " · " + detail.replaceAll(config.key, "••••").slice(0, 250) : name + " devolvió un error (" + response.status + ").");
   }
-  const { text, truncated } = decodeAiResponse(provider, payload);
+  const { text, truncated, refused } = decodeAiResponse(provider, payload);
+  if (refused) throw new Error(name + " rechazó la solicitud por sus políticas de contenido. Revisa el relato o prueba con otro modelo en Ajustes de IA.");
   if (truncated) throw new Error(name + " cortó la respuesta. Vuelve a intentarlo o selecciona otro modelo en Ajustes de IA.");
   if (googleSearch && !payload?.candidates?.[0]?.groundingMetadata?.groundingChunks?.length) {
     throw new Error("Gemini no devolvió fuentes web para comprobar el tempo. Intenta buscar de nuevo.");
@@ -1448,6 +1650,7 @@ async function analyzeVideo() {
     ], referenceSchema));
     state.reference = { kind: "analysis", url: fileData.fileUri, data };
     state.demo = false;
+    logAction("Video de referencia analizado con " + aiSettings.gemini.model + " · " + data.cuts.length + " cortes", { save: false });
     markInputsChanged();
     renderReference();
     $("#reference-preview").open = true;
@@ -1472,6 +1675,7 @@ function useReference() {
   }
   state.reference = { kind: "imported", text };
   state.demo = false;
+  logAction("Análisis de referencia importado", { save: false });
   markInputsChanged();
   renderReference();
   $("#import-box").open = false;
@@ -1530,6 +1734,7 @@ async function generateProposal(notes = "", button = $("#propose")) {
     state.plan = validatePlan(demoPlan, state.duration, state.format, state.revision);
     state.approved = false;
     state.prompts = null;
+    logAction("Propuesta de ejemplo cargada · " + state.plan.cuts.length + " cortes", { save: false });
     keepDraft();
     setStage("proposal", true);
     autoExport();
@@ -1550,6 +1755,8 @@ async function generateProposal(notes = "", button = $("#propose")) {
     state.prompts = null;
     state.demo = false;
     state.revisionNotes = "";
+    logAction((notes ? "Cambios aplicados: «" + (notes.length > 90 ? notes.slice(0, 90) + "…" : notes) + "»" :
+      "Propuesta generada con " + aiSettings[provider].model) + " · " + state.plan.cuts.length + " cortes", { save: false });
     keepDraft();
     finished = true;
   } catch (error) {
@@ -1572,6 +1779,7 @@ function renderProjectSummary(plan) {
     ["Formato", plan.format],
     ["Cortes", String(plan.cuts.length)],
     ["Lipsync", String(plan.cuts.filter(cut => cut.lipsync).length)],
+    ["Prompts usados", state.approved && state.prompts && isCurrentPlan() ? promptCounts().used + " de " + promptCounts().total : "", true],
   ];
   summary.replaceChildren(factList(rows));
 }
@@ -1691,6 +1899,7 @@ function proposalControls() {
     controls.append(action("Aprobar propuesta", "primary", "check", () => {
       if (busy) return;
       state.approved = true;
+      logAction("Propuesta aprobada", { save: false });
       keepDraft();
       autoExport();
       renderProposal();
@@ -1703,6 +1912,7 @@ function proposalControls() {
       if (busy || !state.approved || !isCurrentPlan()) return;
       if (!state.prompts) {
         state.prompts = createPrompts(state.plan);
+        logAction("Prompts generados · " + state.plan.cuts.length + " cortes", { save: false });
         keepDraft();
         autoExport();
       }
@@ -1713,6 +1923,7 @@ function proposalControls() {
       if (busy) return;
       state.approved = false;
       state.prompts = null;
+      logAction("Aprobación quitada", { save: false });
       keepDraft();
       autoExport();
       renderProposal();
@@ -1759,11 +1970,114 @@ function viewReview() {
   $("#proposal-view").lastElementChild.querySelector("button")?.focus();
 }
 
+function hashText(text) {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index++) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
+
+const promptKey = (cut, kind) => cut.index + ":" + kind;
+const promptText = (plan, cut, kind) => promptToText(promptFields(plan, cut, kind));
+const cutLabel = (cut, kind) => "Corte " + String(cut.index).padStart(2, "0") + " · " + PROMPT_KINDS[kind].name;
+
+function promptState(cut, kind, project = state) {
+  const entry = project.promptLog?.[promptKey(cut, kind)];
+  if (!entry?.status) return "pending";
+  const same = entry.hash === hashText(promptText(project.plan, cut, kind));
+  if (entry.status === "used") return same ? "used" : "stale";
+  return same ? "copied" : "pending";
+}
+
+function promptCounts() {
+  const counts = { image: 0, animation: 0, used: 0, total: 0, all: false };
+  if (!state.plan) return counts;
+  for (const cut of state.plan.cuts) for (const kind of Object.keys(PROMPT_KINDS)) {
+    counts.total += 1;
+    if (promptState(cut, kind) === "used") { counts[kind] += 1; counts.used += 1; }
+  }
+  counts.all = counts.total > 0 && counts.used === counts.total;
+  return counts;
+}
+
+function promptEntry(cut, kind) {
+  const key = promptKey(cut, kind);
+  state.promptLog[key] ||= { status: "", hash: "" };
+  return state.promptLog[key];
+}
+
+function cleanEntry(cut, kind) {
+  const key = promptKey(cut, kind);
+  const entry = state.promptLog[key];
+  if (entry && !entry.status && !entry.note) delete state.promptLog[key];
+}
+
+function markCopied(cut, kind) {
+  const current = promptState(cut, kind);
+  if (current === "used") return;
+  const entry = promptEntry(cut, kind);
+  entry.status = "copied";
+  entry.copiedAt = isoDate();
+  entry.hash = hashText(promptText(state.plan, cut, kind));
+  logAction(cutLabel(cut, kind) + " copiado");
+  rerenderPrompts();
+}
+
+function toggleUsed(cut, kind) {
+  if (busy) return;
+  const key = promptKey(cut, kind);
+  const before = state.promptLog[key] ? { ...state.promptLog[key] } : null;
+  const current = promptState(cut, kind);
+  const entry = promptEntry(cut, kind);
+  if (current === "used") {
+    entry.status = entry.copiedAt ? "copied" : "";
+    delete entry.usedAt;
+    cleanEntry(cut, kind);
+    logAction(cutLabel(cut, kind) + " desmarcado como usado");
+    toast(cutLabel(cut, kind) + " vuelve a pendiente.");
+  } else {
+    entry.status = "used";
+    entry.usedAt = isoDate();
+    entry.hash = hashText(promptText(state.plan, cut, kind));
+    logAction(cutLabel(cut, kind) + " marcado como usado");
+    toast(cutLabel(cut, kind) + " marcado como usado.", () => {
+      if (before) state.promptLog[key] = before; else delete state.promptLog[key];
+      logAction(cutLabel(cut, kind) + ": se deshizo la marca de usado");
+      rerenderPrompts(key);
+    });
+  }
+  rerenderPrompts(key);
+}
+
+let promptKind = "image";
+let promptFilter = "all";
+function rerenderPrompts(focusKey) {
+  renderProjectSummary(state.plan);
+  refreshNavigation();
+  if (stage !== "prompts") return;
+  const scroll = scrollY;
+  renderPrompts(promptKind, true);
+  scrollTo(0, scroll);
+  if (focusKey) $('[data-used-key="' + focusKey + '"]')?.focus({ preventScroll: true });
+}
+
+function promptStatusText(cut, kind) {
+  const entry = state.promptLog[promptKey(cut, kind)];
+  const current = promptState(cut, kind);
+  if (current === "used") return (entry.copiedAt ? "Copiado " + formatWhen(entry.copiedAt) + " · " : "") + "Marcado como usado " + formatWhen(entry.usedAt);
+  if (current === "stale") return "El prompt cambió desde que lo usaste (" + formatWhen(entry.usedAt) + "). Revísalo y vuelve a marcarlo.";
+  if (current === "copied") return "Copiado " + formatWhen(entry.copiedAt) + " · Márcalo como usado cuando lo hayas generado.";
+  return "";
+}
+
 async function copyPrompt(text, kind, cut, box) {
   const label = "Prompt de " + PROMPT_KINDS[kind].name + " del corte " + String(cut.index).padStart(2, "0");
   try {
     await navigator.clipboard.writeText(text);
     toast(label + " copiado.");
+    markCopied(cut, kind);
   } catch {
     if (!box.isConnected || box.closest("[hidden]")) return;
     let textArea = box.querySelector(".prompt-copy-text");
@@ -1787,8 +2101,41 @@ function promptBox(plan, cut, kind) {
   box.dataset.kind = kind;
   const copy = action("Copiar prompt de " + type.name, "compact", "copy", () => copyPrompt(promptToText(fields), kind, cut, box));
   copy.setAttribute("aria-label", "Copiar prompt de " + type.name + " del corte " + String(cut.index).padStart(2, "0"));
+  const current = promptState(cut, kind);
+  const used = action(current === "used" ? "Usado" : "Marcar como usado", "compact used-toggle", "check", () => toggleUsed(cut, kind));
+  used.setAttribute("aria-pressed", String(current === "used"));
+  used.setAttribute("aria-label", "Marcar como usado el prompt de " + type.name + " del corte " + String(cut.index).padStart(2, "0"));
+  used.dataset.usedKey = promptKey(cut, kind);
   const heading = kind === "image" ? "Prompt de imagen fija" : "Prompt de video";
-  box.append(el("header", "", el("h4", "", icon(type.icon), heading), copy), factList(fields));
+  box.append(el("header", "", el("h4", "", icon(type.icon), heading), el("div", "prompt-actions", copy, used)));
+  const statusText = promptStatusText(cut, kind);
+  if (statusText) {
+    const line = el("p", "prompt-status", statusText);
+    line.dataset.status = current;
+    box.append(line);
+  }
+  box.append(factList(fields));
+  const saved = state.promptLog[promptKey(cut, kind)]?.note || "";
+  const note = el("details", "prompt-note");
+  note.open = Boolean(saved);
+  const noteId = "note-" + cut.index + "-" + kind;
+  const noteLabel = el("label", "visually-hidden", "Nota del prompt");
+  noteLabel.htmlFor = noteId;
+  const area = el("textarea", "");
+  area.id = noteId;
+  area.maxLength = 1000;
+  area.value = saved;
+  area.placeholder = "Herramienta, seed, enlace al resultado…";
+  area.addEventListener("input", () => {
+    const entry = promptEntry(cut, kind);
+    entry.note = area.value;
+    if (!area.value.trim()) delete entry.note;
+    cleanEntry(cut, kind);
+    keepDraft();
+  });
+  area.addEventListener("change", () => { if (area.value.trim()) logAction(cutLabel(cut, kind) + ": nota actualizada"); });
+  note.append(el("summary", "", saved ? "Nota" : "Añadir nota"), noteLabel, area);
+  box.append(note);
   if (cut.lipsync && kind === "animation") box.append(plan.music ? vocalClipForCut(cut) :
     factList([["Diálogo para lipsync", cut.dialogue, true, "lipsync-fact"]]));
   return box;
@@ -1810,11 +2157,52 @@ function renderPrompts(preferredKind = "image", preserveOpen = false) {
   const help = el("p", "prompt-mode-help");
   help.setAttribute("role", "status");
   const list = el("div", "cut-list");
+  const counts = promptCounts();
+  const totalCuts = plan.cuts.length;
+  const progress = el("div", "prompt-progress", ...Object.entries(PROMPT_KINDS).map(([kind, type]) => {
+    const bar = el("span", "");
+    bar.style.width = (totalCuts ? Math.round(counts[kind] / totalCuts * 100) : 0) + "%";
+    const box = el("div", "progress-box", el("b", "", counts[kind] + "/" + totalCuts), (kind === "image" ? "imágenes usadas" : "videos usados"), el("div", "progress-bar", bar));
+    box.setAttribute("aria-label", counts[kind] + " de " + totalCuts + " prompts de " + type.name + " usados");
+    return box;
+  }));
+  const filters = el("div", "prompt-filter");
+  filters.setAttribute("role", "group");
+  filters.setAttribute("aria-label", "Filtrar cortes");
+  const empty = el("p", "filter-empty");
+  empty.hidden = true;
+  function applyFilter() {
+    let visible = 0;
+    for (const row of $$(".cut", list)) {
+      const cut = plan.cuts[Number(row.dataset.cutIndex) - 1];
+      const used = promptState(cut, promptKind) === "used";
+      const show = promptFilter === "all" || (promptFilter === "used" ? used : !used);
+      row.dataset.filtered = String(!show);
+      if (show) visible += 1;
+    }
+    const usedNow = plan.cuts.filter(cut => promptState(cut, promptKind) === "used").length;
+    const labels = { all: "Todos " + totalCuts, pending: "Pendientes " + (totalCuts - usedNow), used: "Usados " + usedNow };
+    for (const chip of $$(".filter-chip", filters)) {
+      chip.textContent = labels[chip.dataset.filter];
+      chip.setAttribute("aria-pressed", String(chip.dataset.filter === promptFilter));
+    }
+    empty.hidden = visible > 0;
+    empty.textContent = promptFilter === "used" ? "Aún no marcaste prompts de " + PROMPT_KINDS[promptKind].name + " como usados." : "Todos los prompts de " + PROMPT_KINDS[promptKind].name + " están usados.";
+  }
+  for (const name of ["all", "pending", "used"]) {
+    const chip = el("button", "filter-chip");
+    chip.type = "button";
+    chip.dataset.filter = name;
+    chip.addEventListener("click", () => { promptFilter = name; applyFilter(); });
+    filters.append(chip);
+  }
   function setPromptKind(kind) {
     if (kind === "image") stopVoicePreview();
+    promptKind = kind;
     for (const button of $$(".button", controls)) button.setAttribute("aria-pressed", String(button.dataset.kind === kind));
     for (const box of $$(".prompt-box", list)) box.hidden = box.dataset.kind !== kind;
     help.textContent = PROMPT_KINDS[kind].help;
+    applyFilter();
   }
   for (const [kind, type] of Object.entries(PROMPT_KINDS)) {
     const button = action(type.label, "", type.icon, () => setPromptKind(kind));
@@ -1824,6 +2212,18 @@ function renderPrompts(preferredKind = "image", preserveOpen = false) {
   plan.cuts.forEach((cut, index) => {
     const row = buildCutRow(cut, () => el("div", "prompt-body", ...Object.keys(PROMPT_KINDS).map(kind => promptBox(plan, cut, kind))));
     row.dataset.cutIndex = cut.index;
+    const summary = row.querySelector("summary");
+    summary.classList.add("has-status");
+    const dots = el("span", "status-dots", ...Object.keys(PROMPT_KINDS).map(kind => {
+      const current = promptState(cut, kind);
+      const mark = { used: "✓ ", stale: "! ", copied: "", pending: "" }[current];
+      const dot = el("span", "status-dot", mark + (kind === "image" ? "IMG" : "VID"));
+      dot.dataset.status = current;
+      dot.title = PROMPT_KINDS[kind].label + ": " + { used: "usado", stale: "cambió desde que se usó", copied: "copiado", pending: "pendiente" }[current];
+      return dot;
+    }));
+    dots.setAttribute("aria-label", $$(".status-dot", dots).map(dot => dot.title).join(" · "));
+    summary.insertBefore(dots, summary.lastElementChild);
     row.open = preserveOpen ? expanded.has(row.dataset.cutIndex) : index === 0;
     if (plan.music) row.addEventListener("toggle", () => {
       if (!row.open && voicePreview && row.contains(voicePreview.player)) stopVoicePreview();
@@ -1831,7 +2231,7 @@ function renderPrompts(preferredKind = "image", preserveOpen = false) {
     list.append(row);
   });
   setPromptKind(preferredKind);
-  card.append(controls, help, list, el("div", "review-actions", action("Volver a la propuesta", "ghost", "back", () => setStage("proposal", true))));
+  card.append(controls, help, progress, filters, list, empty, el("div", "review-actions", action("Volver a la propuesta", "ghost", "back", () => setStage("proposal", true))));
   view.replaceChildren(card);
   drawIcons(view);
   renderProjectSummary(plan);
@@ -1886,8 +2286,14 @@ function formattedPrompts(project) {
   const groups = Object.entries(PROMPT_KINDS).map(([kind, type]) => {
     const cuts = project.prompts.map((item, index) => {
       const cut = plan.cuts[index];
+      const current = promptState(cut, kind, project);
+      const entry = project.promptLog?.[promptKey(cut, kind)];
+      const mark = current === "used" ? "- [x] Usado · " + formatWhen(entry.usedAt) :
+        current === "stale" ? "- [ ] Cambió después de usarlo (" + formatWhen(entry.usedAt) + ")" :
+        current === "copied" ? "- [ ] Copiado · " + formatWhen(entry.copiedAt) : "- [ ] Pendiente";
       return [
         "### Corte " + cut.index + " · " + rangeOf(cut) + " · " + cut.shot,
+        mark + (entry?.note ? "\n\n**Nota** · " + entry.note : ""),
         kind === "animation" && cut.lipsync && "**LIPSYNC** · " + (plan.music ? "Voz aislada, tramo " + rangeOf(cut) : cut.dialogue),
         item[kind],
       ].filter(Boolean).join("\n\n");
@@ -1901,6 +2307,7 @@ function exportFiles(project) {
   const files = { "proyecto.json": JSON.stringify(project, null, 2) + "\n" };
   if (project.plan) files["guion.md"] = formattedScript(project);
   if (project.plan && project.approved && project.prompts) files["prompts.md"] = formattedPrompts(project);
+  if (project.history?.length) files["historial.md"] = formattedHistory(project);
   return files;
 }
 
@@ -1970,7 +2377,10 @@ function saveInFolder(project, { quiet = false, exports = false, root = rootFold
         if (previous) await writeFile(directory, "prompts.md", "# Prompts pendientes\n\nAprueba la propuesta actual y vuelve a generar los prompts.\n");
       }
       if (state.id === project.id && rootFolder === root && state.updated === project.updated) setLocalStatus("Guardado en " + root.name + "/" + folder);
-      if (!quiet) toast("Proyecto guardado en " + root.name + ".");
+      if (!quiet) {
+        toast("Proyecto guardado en " + root.name + ".");
+        if (state.id === project.id) logAction("Guardado en " + root.name + "/" + folder);
+      }
       return true;
     } catch (error) {
       if (state.id === project.id && rootFolder === root) {
@@ -2133,6 +2543,7 @@ function downloadProject() {
   project.folder = folder;
   downloadBlob(zipFiles(exportFiles(project), folder), folder + ".zip");
   toast("Archivo ZIP preparado.");
+  logAction("ZIP exportado");
 }
 
 function downloadBlob(blob, filename) {
@@ -2647,6 +3058,7 @@ async function analyzeSong() {
     if (!analysis) throw new Error("Gemini no devolvió una estructura musical utilizable.");
     state.music.analysis = analysis;
     state.music.bpm = analysis.bpm || state.music.bpm;
+    logAction("Canción analizada" + (analysis.bpm ? " · " + analysis.bpm + " BPM" : ""), { save: false });
     state.music.recommendations = [];
     status("#music-reference-status");
     markInputsChanged();
@@ -2832,9 +3244,12 @@ function openSettings(neededProvider) {
   $("#provider").value = proposalProvider;
   renderSettingsFields(proposalProvider);
   $("#youtube-credentials").hidden = state.kind !== "music";
+  $("#extra-keys").hidden = state.kind !== "music";
   $("#youtube-api-key").value = youtubeKey;
-  $('label[for="video-api-key"]').textContent = state.kind === "music" ?
-    "Clave API de Gemini para audio y enlaces" : "Clave API de Gemini para analizar enlaces";
+  $("#analysis-note").textContent = state.kind === "music" ?
+    "Necesaria para analizar la canción y los videos de referencia: Gemini escucha el audio, ve el video completo y entiende enlaces de YouTube." :
+    "Necesaria para analizar videos de referencia: Gemini ve el video completo y entiende enlaces de YouTube.";
+  $('label[for="video-api-key"]').textContent = "Clave API de Gemini";
   $("#settings-dialog").showModal();
   if (neededProvider) {
     $(neededProvider === proposalProvider ? "#api-key" : "#video-api-key").focus();
@@ -3006,6 +3421,15 @@ $$('[name="project-kind"]').forEach(input => input.addEventListener("change", ()
   renderMusic();
 }));
 $("#propose").addEventListener("click", () => generateProposal());
+$("#propose-mobile").addEventListener("click", () => generateProposal());
+$("#open-history").addEventListener("click", openHistory);
+$("#open-history-footer").addEventListener("click", openHistory);
+if ("IntersectionObserver" in window) {
+  new IntersectionObserver(entries => {
+    proposeVisible = entries[0].isIntersecting;
+    updateMobileBar();
+  }).observe($("#propose"));
+}
 $("#story").addEventListener("input", event => {
   state.story = event.target.value;
   state.demo = false;
