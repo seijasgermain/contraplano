@@ -3899,7 +3899,10 @@ async function driveSaveProject(project, { exports = false, force = false } = {}
     if (changedElsewhere) {
       const other = await driveReadProject(remote.id).catch(() => null);
       const differs = other && JSON.stringify({ ...other, updated: "" }) !== JSON.stringify({ ...projectFrom(project), updated: "" });
-      if (differs && (known?.version || other.updated > project.updated)) {
+      // Drive sube el número de versión también por cambios internos suyos. Solo hay conflicto si lo que está en Drive
+      // no es lo último que este dispositivo guardó o abrió (se reconoce por la fecha "updated" del proyecto).
+      const ours = known?.updated ? other?.updated === known.updated : other && other.updated <= project.updated;
+      if (differs && !ours && (known?.version || other.updated > project.updated)) {
         throw Object.assign(new Error("conflict"), { conflict: { project, remote: other, fileId: remote.id } });
       }
     }
@@ -3918,7 +3921,7 @@ async function driveSaveProject(project, { exports = false, force = false } = {}
     });
     if (isProject) saved = result;
   }
-  setDriveSyncInfo(project.id, { folderId, version: String(saved.version), modified: saved.modifiedTime });
+  setDriveSyncInfo(project.id, { folderId, version: String(saved.version), modified: saved.modifiedTime, updated: project.updated });
   return saved;
 }
 
@@ -4316,7 +4319,7 @@ async function resolveDriveConflict(choice) {
   if (!conflict) return;
   if (choice === "remote") {
     const info = await driveFetch(DRIVE_API + "/files/" + encodeURIComponent(conflict.fileId) + "?fields=version").catch(() => null);
-    if (info) setDriveSyncInfo(conflict.remote.id, { version: String(info.version) });
+    if (info) setDriveSyncInfo(conflict.remote.id, { version: String(info.version), updated: conflict.remote.updated });
     if (state.id === conflict.remote.id) loadProject(conflict.remote);
     else keepDraftOf(conflict.remote);
     drive.state = "saved";
@@ -4353,7 +4356,7 @@ async function openDriveProject(file, button) {
   button.disabled = true;
   try {
     const project = await driveReadProject(file.id);
-    setDriveSyncInfo(project.id, { folderId: file.parents?.[0] || "", version: String(file.version), modified: file.modifiedTime });
+    setDriveSyncInfo(project.id, { folderId: file.parents?.[0] || "", version: String(file.version), modified: file.modifiedTime, updated: project.updated });
     loadProject(project);
   } catch (error) {
     if (error instanceof DriveAuthError) { drive.state = "auth"; refreshDriveUi(); }
