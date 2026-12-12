@@ -613,6 +613,8 @@ body[data-stage="proposal"] .film-decoration, body[data-stage="prompts"] .film-d
 @media (max-width: 820px) {
   body.has-mobile-bar .mobile-bar { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--page) 70%, transparent); }
   .mobile-bar .button { width: 100%; min-height: 46px; }
+  body.has-mobile-bar .mobile-bar:has(.mobile-hint:not([hidden])) { background: var(--page); border-top: 1px solid var(--line); }
+  .mobile-hint { margin: 0 2px 8px; font-size: 12px; line-height: 1.4; color: var(--amber); text-align: center; }
   body.has-mobile-bar main { padding-bottom: 70px; }
   body.has-mobile-bar .toast { bottom: 84px; }
 }
@@ -631,7 +633,7 @@ body[data-stage="proposal"] .film-decoration, body[data-stage="prompts"] .film-d
 .drive-button[data-state="saving"] .icon { color: var(--amber); }
 .drive-button[data-state="reconnect"] .icon, .drive-button[data-state="error"] .icon { color: var(--accent); }
 #drive-status:not(:empty)::before { content: "·"; margin-right: 8px; color: var(--line); }
-#drive-status[data-tone="warn"] { color: var(--amber); }
+#drive-status[data-tone="warn"], #proposal-hint[data-tone="warn"] { color: var(--amber); }
 .drive-box { border: 1px solid var(--line-soft); border-radius: 10px; padding: 12px 13px; margin: 0 0 14px; }
 .drive-box h3 { font: 700 14px var(--display); margin: 0 0 6px; display: flex; gap: 7px; align-items: center; }
 .drive-box h3 .icon { width: 16px; height: 16px; color: var(--green); }
@@ -726,6 +728,7 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
       </div>
       <div class="sidebar-summary" id="project-summary" hidden></div>
       <div class="sidebar-action" id="prepare-actions">
+        <button type="button" class="button primary" id="next-story" hidden><span>Siguiente: Historia</span><i class="icon trailing" data-icon="arrow"></i></button>
         <button type="button" class="button primary" id="propose"><i class="icon" data-icon="spark"></i> <span>Proponer guion</span><i class="icon trailing" data-icon="arrow"></i></button>
         <p class="help" id="proposal-hint">Revisa los cortes antes de generar los prompts.</p>
         <p class="status" id="proposal-status" role="status"></p>
@@ -936,7 +939,7 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
     <button type="button" class="button primary" id="drive-use-remote">Cargar la versión de Drive</button>
   </div>
 </dialog>
-<div class="mobile-bar" id="mobile-bar" aria-hidden="false"><button type="button" class="button primary" id="propose-mobile"><i class="icon" data-icon="spark"></i> <span>Proponer guion</span></button></div>
+<div class="mobile-bar" id="mobile-bar" aria-hidden="false"><p class="mobile-hint" id="propose-mobile-hint" hidden></p><button type="button" class="button primary" id="propose-mobile"><i class="icon" data-icon="spark"></i> <span>Proponer guion</span></button></div>
 <div class="toast" id="toast" role="status" hidden></div>
 <script>
 "use strict";
@@ -1438,15 +1441,48 @@ function refreshNavigation() {
   const folderLabel = rootFolder ? (rootWritable ? "Carpeta raíz" : "Carpeta pendiente de autorización") : "Carpeta de solo lectura";
   $("#folder-hint").textContent = folder ? folderLabel + " · " + folder.name : driveConfigured() && driveLinked() ? "Se guarda en tu Google Drive · carpeta Contraplano." : driveConfigured() ? "Conecta Google Drive para guardar en tu nube." : "Elige dónde guardar tus proyectos.";
   $("#choose-root").title = folder ? folderLabel + " · " + folder.name : "Elegir la carpeta de proyectos";
-  $("#proposal-hint").textContent = "Guion con " + PROVIDERS[proposalProvider].name + (musical ?
-    ". Revisa los cortes de cada sección musical." : ". Revisa los cortes antes de generar los prompts.");
-  if (!busy) $("#propose span").textContent = musical ? "Proponer videoclip" : "Proponer guion";
-  $("#propose-mobile span").textContent = musical ? "Proponer videoclip" : "Proponer guion";
+  refreshProposeButton();
   const working = stage === "proposal" || stage === "prompts";
   $("#hero-eyebrow").textContent = working ? (musical ? "Videoclip" : "Proyecto") : "Preproducción de video";
   $("#hero-title").textContent = working ? titleOf(state) : "Guion y plan de cortes";
   updateMobileBar();
   renderHistory();
+}
+
+// La propuesta se pide en el paso 02, cuando ya hay referencia e idea. En el paso 01 el botón lleva al 02.
+function proposalMissing() {
+  if (state.kind === "music") {
+    if (!state.music.song) return "Sube la canción en el paso 01 para proponer el videoclip.";
+    if (!state.music.analysis) return "Analiza la canción en el paso 01 para proponer el videoclip.";
+    return "";
+  }
+  if (!state.reference) return "Analiza el video de referencia o importa tu tabla de cortes en el paso 01.";
+  if (!state.story.trim()) return "Escribe tu historia para proponer el guion.";
+  return "";
+}
+
+function refreshProposeButton() {
+  const musical = state.kind === "music";
+  const onReference = stage === "reference";
+  const missing = proposalMissing();
+  const nextLabel = "Siguiente: " + (musical ? "Idea visual" : "Historia");
+  const proposeLabel = musical ? "Proponer videoclip" : "Proponer guion";
+  $("#next-story").hidden = !onReference;
+  $("#next-story span").textContent = nextLabel;
+  $("#propose").hidden = onReference;
+  if (!busy) {
+    $("#propose").disabled = Boolean(missing);
+    $("#propose span").textContent = proposeLabel;
+    $("#propose-mobile").disabled = !onReference && Boolean(missing);
+  }
+  $("#propose-mobile span").textContent = onReference ? nextLabel : proposeLabel;
+  $("#propose-mobile .icon").hidden = onReference;
+  const hint = $("#proposal-hint");
+  hint.textContent = onReference ? (musical ? "Después define la idea visual (opcional) y propón el videoclip." : "Después escribe tu historia y propón el guion.") :
+    missing || "Guion con " + PROVIDERS[proposalProvider].name + (musical ? ". Revisa los cortes de cada sección musical." : ". Revisa los cortes antes de generar los prompts.");
+  hint.dataset.tone = !onReference && missing ? "warn" : "";
+  $("#propose-mobile-hint").textContent = !onReference ? missing : "";
+  $("#propose-mobile-hint").hidden = onReference || !missing;
 }
 
 let proposeVisible = false;
@@ -4645,21 +4681,26 @@ $$('[name="project-kind"]').forEach(input => input.addEventListener("change", ()
   renderMusic();
 }));
 $("#propose").addEventListener("click", () => generateProposal());
-$("#propose-mobile").addEventListener("click", () => generateProposal());
+$("#propose-mobile").addEventListener("click", () => { if (stage === "reference") setStage("story", true); else generateProposal(); });
+$("#next-story").addEventListener("click", () => setStage("story", true));
 $("#open-history").addEventListener("click", openHistory);
 $("#open-history-footer").addEventListener("click", openHistory);
 $("#open-ai-usage").addEventListener("click", openAiUsage);
 if ("IntersectionObserver" in window) {
-  new IntersectionObserver(entries => {
-    proposeVisible = entries[0].isIntersecting;
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) entry.target.dataset.visible = String(entry.isIntersecting);
+    proposeVisible = ["#propose", "#next-story"].some(selector => $(selector).dataset.visible === "true" && !$(selector).hidden);
     updateMobileBar();
-  }).observe($("#propose"));
+  });
+  observer.observe($("#propose"));
+  observer.observe($("#next-story"));
 }
 $("#story").addEventListener("input", event => {
   state.story = event.target.value;
   state.demo = false;
   updateStoryCount();
   markInputsChanged();
+  refreshProposeButton();
 });
 $$('[name="duration"]').forEach(input => input.addEventListener("change", () => {
   state.duration = Number(input.value);

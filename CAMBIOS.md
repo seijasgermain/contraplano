@@ -1,3 +1,9 @@
+# Proponer guion solo cuando ya hay idea (12-dic-2026)
+
+- En el paso 01 (Referencia) el botón principal ahora es "Siguiente: Historia" (o "Siguiente: Idea visual" en videoclips) y lleva al paso 02. "Proponer guion" ya no aparece ahí.
+- En el paso 02, "Proponer guion" queda desactivado hasta que esté todo lo necesario, y debajo dice qué falta: el análisis de referencia y la historia en proyectos narrativos; la canción analizada en videoclips (la idea visual sigue siendo opcional).
+- En el teléfono, la barra inferior hace lo mismo y muestra el motivo encima del botón.
+
 # Arreglo: "Conectar Drive" en la biblioteca (12-dic-2026)
 
 - El botón "Conectar Drive" de la biblioteca ahora muestra dentro de la ventana qué pasa ("Conectando con Google Drive…") y, si falla, el motivo: ventana de Google bloqueada por el navegador, ventana cerrada, permiso no dado o sin conexión.
