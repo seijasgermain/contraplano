@@ -3,6 +3,10 @@
 - En **Ajustes de IA** hay una sección nueva, **IA para los prompts**. Por defecto es "Igual que el guion". Si eliges Gemini, Claude u OpenAI, puedes fijar un modelo y un esfuerzo propios solo para escribir los prompts de imagen y video, por ejemplo Claude Opus 5.5 en Alto, mientras el guion sigue con otro.
 - Arriba de los prompts se indica con qué modelo se escribieron y, si cambiaste el modelo, con cuál se reescribirán. Gastos de IA registra el modelo usado.
 
+# Estado de WaveSpeed mientras se genera (12-dic-2026)
+
+- El contador de la ventana muestra lo que informa WaveSpeed: "en cola, esperando turno", "generándose" o "terminado, descargando", y el tiempo que va pasando. Si un video pasa más de un minuto en cola, la ventana avisa que la espera depende de WaveSpeed y no de la app.
+
 # Pestañas de prompts siempre visibles (12-dic-2026)
 
 - En el paso 04, las pestañas **Imagen fija** y **Video / animación** quedan fijas debajo de los pasos mientras bajas por los cortes, en la computadora y en el teléfono.
