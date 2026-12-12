@@ -51,7 +51,7 @@ const UPSTREAMS = {
     origin: "https://api.wavespeed.ai",
     routes: [
       ["GET", /^\/api\/v3\/balance$/],
-      ["POST", /^\/api\/v3\/(?:google\/nano-banana-2\.1\/(?:text-to-image|edit)|bytedance\/seedream-v5\.0-pro|black-forest-labs\/flux-3\/text-to-image|kwaivgi\/kling-v4\.0\/image-to-video|bytedance\/seedance-2\.5-flash\/image-to-video)$/],
+      ["POST", /^\/api\/v3\/(?:google\/nano-banana-2\.1\/(?:text-to-image|edit)|bytedance\/seedream-v5\.0-pro|black-forest-labs\/flux-3\/text-to-image|kwaivgi\/kling-v4\.0\/image-to-video|bytedance\/seedance-2\.5-flash\/image-to-video|sand-ai\/magi-2\/image-to-video)$/],
       ["GET", /^\/api\/v3\/predictions\/[A-Za-z0-9_-]{6,100}\/result$/],
       ["POST", /^\/api\/v3\/media\/upload\/binary$/],
       ["GET", /^\/media\/[A-Za-z0-9_-]{6,100}\/\d$/],
