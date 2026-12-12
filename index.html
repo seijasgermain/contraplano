@@ -745,7 +745,7 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
             <div class="inline-actions">
               <button type="button" class="button accent-outline" id="analyze-song"><i class="icon" data-icon="spark"></i> <span>Analizar canción</span></button>
             </div>
-            <p class="help">Gemini recibe una copia de análisis de la canción. La voz aislada se recorta en tu navegador. Vuelve a adjuntarla al reabrir para exportar WAV.</p>
+            <p class="help">Gemini recibe una copia de análisis de la canción. La voz aislada se recorta en tu navegador. Con Drive conectado, la canción y la voz se guardan en la carpeta del proyecto y se cargan solas al reabrirlo.</p>
           </div>
           <p class="status" id="music-status" role="status"></p>
           <details class="music-analysis" id="music-analysis" hidden><summary>Ver estructura musical</summary><div id="music-analysis-content"></div></details>
@@ -1359,6 +1359,7 @@ function initializeProject(project, next = "reference", saveNew = false) {
   renderMusic();
   keepDraft({ disk: saveNew, touch: saveNew });
   setStage(next);
+  syncAudio();
 }
 
 function updateStoryCount() {
@@ -3031,7 +3032,9 @@ function normalizeMusicAnalysis(raw, duration) {
 
 function audioDescriptor(value) {
   if (!value || !validMusicDuration(value.duration) || !plain(value.name)) return null;
-  return { name: plain(value.name), duration: value.duration, size: Number(value.size) || 0, signature: plain(value.signature) };
+  const descriptor = { name: plain(value.name), duration: value.duration, size: Number(value.size) || 0, signature: plain(value.signature) };
+  if (/^[\w-]{1,200}$/.test(String(value.driveId || ""))) descriptor.driveId = String(value.driveId);
+  return descriptor;
 }
 
 function restoreMusic(raw) {
@@ -3058,7 +3061,9 @@ function renderMusic() {
     const file = state.music[key];
     const loaded = audioFiles[key];
     $("#" + key + "-name").textContent = file ? file.name + " · " + timecode(file.duration) +
-      (loaded ? "" : " · Volver a adjuntar") :
+      (loaded ? (drive.audioUploading.has(state.id + ":" + key) ? " · Subiendo a Drive…" : file.driveId ? " · En Drive" : "") :
+        drive.audioLoading.has(state.id + ":" + key) ? " · Descargando de Drive…" :
+        file.driveId && driveConfigured() && !driveLinked() ? " · En Drive (conecta Drive o vuelve a adjuntar)" : " · Volver a adjuntar") :
       (key === "song" ? "MP3, WAV, M4A u OGG" : "La misma toma vocal, alineada con la canción");
   }
   $("#music-bpm").value = state.music.bpm || "";
@@ -3091,7 +3096,7 @@ async function decodeLocalAudio(file) {
     const duration = Math.round(buffer.duration * 10) / 10;
     if (!validMusicDuration(duration)) throw new Error("Elige una pista de entre un segundo y 15 minutos.");
     const signature = digest ? [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("") : "";
-    return { buffer, info: { name: file.name, duration, size: file.size, signature } };
+    return { buffer, file, info: { name: file.name, duration, size: file.size, signature } };
   } catch (error) {
     if (error.name === "EncodingError" || error.name === "NotSupportedError") throw new Error("El navegador no pudo leer ese audio. Prueba con MP3 o WAV.");
     throw error;
@@ -3107,8 +3112,10 @@ async function loadMusicAudio(file, key) {
   try {
     const decoded = await decodeLocalAudio(file);
     const changed = !sameAudio(state.music[key], decoded.info);
+    const previousDrive = state.music[key]?.driveId;
     audioFiles[key] = decoded;
-    state.music[key] = decoded.info;
+    state.music[key] = changed ? decoded.info : { ...decoded.info, driveId: previousDrive };
+    if (changed || !previousDrive) queueAudioUpload(state.id, key, decoded, changed ? previousDrive : "");
     if (key === "song" && changed) {
       state.music.bpm = 0;
       state.music.analysis = null;
@@ -3427,6 +3434,7 @@ const DRIVE_SYNC = "contraplano:drive:sync";
 const drive = {
   token: "", expires: 0, client: null, gis: null, rootId: "", busy: false, timer: 0,
   pending: new Map(), state: "idle", savedAt: "", lastError: "", conflict: null,
+  audioPending: new Map(), audioUploading: new Set(), audioLoading: new Set(), audioBusy: false,
 };
 
 class DriveAuthError extends Error {}
@@ -3484,7 +3492,7 @@ async function loadDriveServer() {
     }
     refreshDriveUi();
     refreshNavigation();
-    if (driveConnected()) queueDriveSave(snapshot(), { exports: true, now: true });
+    if (driveConnected()) { queueDriveSave(snapshot(), { exports: true, now: true }); syncAudio(); }
   } catch { /* Without the cloud helper, Drive uses the browser sign-in. */ }
 }
 
@@ -3552,6 +3560,7 @@ async function connectDrive() {
         refreshDriveUi();
         logAction("Google Drive conectado", { save: false });
         queueDriveSave(snapshot(), { exports: true, now: true });
+        syncAudio();
         if ($("#projects-dialog").open) listProjects();
         resolve(true);
       },
@@ -3594,6 +3603,8 @@ async function driveFetch(url, options = {}, kind = "json") {
     throw new Error("Google Drive · " + (detail || "error " + response.status));
   }
   if (kind === "text") return response.text();
+  if (kind === "blob") return response.blob();
+  if (kind === "response") return response;
   return response.status === 204 ? null : response.json();
 }
 
@@ -3689,6 +3700,132 @@ async function driveSaveProject(project, { exports = false, force = false } = {}
   return saved;
 }
 
+// ---------- Canción y voz en Drive ----------
+// El archivo original se sube a la carpeta del proyecto; proyecto.json guarda su id (driveId).
+const AUDIO_NAMES = { song: "cancion", vocal: "voz" };
+
+function queueAudioUpload(projectId, key, decoded, replaces = "") {
+  if (!driveConfigured() || !decoded?.file) return;
+  drive.audioPending.set(projectId + ":" + key, { projectId, key, file: decoded.file, info: decoded.info, replaces });
+  syncAudio();
+}
+
+function storedProject(projectId) {
+  if (state?.id === projectId) return state;
+  try { return JSON.parse(fromStorage(PROJECT_PREFIX + projectId) || "null"); } catch { return null; }
+}
+
+function rememberAudioDrive(projectId, key, info, driveId) {
+  if (state?.id === projectId) {
+    if (!sameAudio(state.music[key], info)) return false;
+    state.music[key] = { ...state.music[key], driveId };
+    keepDraft({ touch: false });
+    queueDriveSave(snapshot());
+    renderMusic();
+    return true;
+  }
+  const project = storedProject(projectId);
+  if (!project?.music?.[key] || !sameAudio(project.music[key], info)) return false;
+  project.music[key].driveId = driveId;
+  try { localStorage.setItem(PROJECT_PREFIX + projectId, JSON.stringify(project)); } catch { /* Se intentará de nuevo al abrirlo. */ }
+  queueDriveSave(projectFrom(project));
+  return true;
+}
+
+async function driveUploadAudio(job) {
+  const project = storedProject(job.projectId);
+  if (!project) return;
+  const folderId = await driveProjectFolder(project);
+  const extension = (job.file.name.match(/\.([a-z0-9]{2,5})$/i) || [])[1] || "audio";
+  const metadata = {
+    name: AUDIO_NAMES[job.key] + "." + extension.toLowerCase(),
+    parents: [folderId],
+    mimeType: job.file.type || "application/octet-stream",
+    appProperties: { contraplanoAudio: job.key, contraplanoId: job.projectId, signature: job.info.signature.slice(0, 64) },
+  };
+  const start = await driveFetch(DRIVE_UPLOAD + "/files?uploadType=resumable&fields=id", {
+    method: "POST",
+    headers: { "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": metadata.mimeType, "X-Upload-Content-Length": String(job.file.size) },
+    body: JSON.stringify(metadata),
+  }, "response");
+  const session = start.headers.get("Location");
+  if (!session) throw new Error("Google Drive no aceptó la subida del audio.");
+  let response;
+  try {
+    response = await fetch(session, { method: "PUT", headers: { "Content-Type": metadata.mimeType }, body: job.file });
+  } catch {
+    throw new Error("offline");
+  }
+  if (!response.ok) throw new Error("Google Drive no guardó el audio (" + response.status + ").");
+  const { id } = await response.json();
+  rememberAudioDrive(job.projectId, job.key, job.info, id);
+  if (job.replaces && job.replaces !== id) {
+    await driveFetch(DRIVE_API + "/files/" + encodeURIComponent(job.replaces), {
+      method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ trashed: true }),
+    }).catch(() => {});
+  }
+}
+
+async function driveDownloadAudio(key) {
+  const info = state.music[key];
+  const id = state.id + ":" + key;
+  drive.audioLoading.add(id);
+  renderMusic();
+  try {
+    const blob = await driveFetch(DRIVE_API + "/files/" + encodeURIComponent(info.driveId) + "?alt=media", {}, "blob");
+    const file = new File([blob], info.name, { type: blob.type });
+    const decoded = await decodeLocalAudio(file);
+    if (state.id + ":" + key !== id || !sameAudio(state.music[key], decoded.info)) return;
+    audioFiles[key] = decoded;
+    if (stage === "prompts" && key === "vocal") renderPrompts("animation", true);
+  } catch (error) {
+    if (error instanceof DriveAuthError) drive.state = "auth";
+    else if (error.message?.includes("error 404") || /not found/i.test(error.message || "")) {
+      state.music[key] = { ...info, driveId: undefined };
+      delete state.music[key].driveId;
+      keepDraft({ touch: false });
+    }
+  } finally {
+    drive.audioLoading.delete(id);
+    renderMusic();
+  }
+}
+
+async function syncAudio() {
+  if (drive.audioBusy || !driveConfigured() || !driveLinked() || !navigator.onLine) { renderMusic(); return; }
+  drive.audioBusy = true;
+  try {
+    for (const key of ["song", "vocal"]) {
+      if (state?.music?.[key]?.driveId && !audioFiles[key] && !drive.audioLoading.has(state.id + ":" + key)) await driveDownloadAudio(key);
+      // Audio cargado antes de conectar Drive: se sube ahora.
+      if (audioFiles[key]?.file && state.music[key] && !state.music[key].driveId && !drive.audioPending.has(state.id + ":" + key) && !drive.audioUploading.has(state.id + ":" + key)) {
+        drive.audioPending.set(state.id + ":" + key, { projectId: state.id, key, file: audioFiles[key].file, info: audioFiles[key].info, replaces: "" });
+      }
+    }
+    while (drive.audioPending.size) {
+      const [id, job] = drive.audioPending.entries().next().value;
+      drive.audioPending.delete(id);
+      drive.audioUploading.add(id);
+      renderMusic();
+      try {
+        await driveUploadAudio(job);
+      } catch (error) {
+        if (!drive.audioPending.has(id)) drive.audioPending.set(id, job);
+        if (error instanceof DriveAuthError) drive.state = "auth";
+        else if (error.message === "offline") drive.state = "offline";
+        else { drive.state = "error"; drive.lastError = error.message; }
+        refreshDriveUi();
+        break;
+      } finally {
+        drive.audioUploading.delete(id);
+      }
+    }
+  } finally {
+    drive.audioBusy = false;
+    renderMusic();
+  }
+}
+
 const blankProject = (project) => !project.name.trim() && !project.story.trim() && !project.url && !project.referenceDraft.trim() &&
   !project.reference && !project.plan && !project.music?.song && !project.music?.analysis;
 
@@ -3726,6 +3863,7 @@ async function flushDrive() {
     }
     drive.state = "saved";
     drive.savedAt = isoDate();
+    setTimeout(syncAudio, 0);
   } catch (error) {
     if (error.conflict) {
       drive.pending.delete(error.conflict.project.id);

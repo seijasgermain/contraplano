@@ -1,3 +1,9 @@
+# Canción y voz guardadas en Drive (12-dic-2026)
+
+- Con Drive conectado, la canción y la voz aislada se suben a la carpeta del proyecto (`cancion.<ext>`, `voz.<ext>`, subida reanudable) y `proyecto.json` guarda su id (`music.song.driveId`, `music.vocal.driveId`).
+- Al abrir el proyecto (en este u otro dispositivo) se descargan solas y los WAV por corte quedan listos sin volver a adjuntar. La etiqueta muestra "Subiendo a Drive…", "En Drive" o "Descargando de Drive…".
+- Si cargas audio sin Drive conectado, se sube al conectar. Al reemplazar la canción, la versión anterior va a la papelera de Drive.
+
 # Color de acento según el tipo de video (12-dic-2026)
 
 - Narrativo mantiene el coral; Videoclip musical usa violeta. El color cambia al elegir el tipo en la Ficha y se conserva al reabrir el proyecto. Los avisos de error y de prompts desactualizados siguen en su color propio.
