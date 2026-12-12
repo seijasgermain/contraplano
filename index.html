@@ -719,6 +719,13 @@ body[data-project-kind="narrative"] .steps { grid-template-columns: repeat(5, mi
 .media-caption { margin: 0 !important; color: var(--green); font-size: 13px; text-align: center; }
 .media-caption[data-tone="warn"] { color: var(--amber); }
 .media-saved { display: grid; gap: 6px; justify-items: center; }
+.media-mode { border: 0; padding: 0; margin: 0; min-width: 0; }
+.media-modes .choice > span { min-height: 40px; white-space: normal; text-align: center; padding: 6px 8px; }
+.media-audio { display: grid; gap: 8px; padding: 11px; border: 1px solid var(--line); border-inline-start: 4px solid #ab714b; border-radius: 9px; background: #1d1916; min-width: 0; }
+.media-audio > p { margin: 0; color: var(--text); }
+.media-audio audio { width: 100%; }
+.media-audio .status { margin: 0; }
+.media-source > .icon { width: 22px; height: 22px; color: var(--accent-soft); }
 .file-pick { display: inline-flex; }
 .file-pick label { cursor: pointer; }
 .file-pick input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -2882,7 +2889,13 @@ function promptBox(plan, cut, kind) {
   const heading = kind === "image" ? "Prompt de imagen fija" : "Prompt de video";
   const make = action(kind === "image" ? "Generar imagen" : "Animar", "compact make-media", kind === "image" ? "spark" : "video", () => openMedia(cut, kind === "image" ? "image" : "video"));
   make.setAttribute("aria-label", (kind === "image" ? "Generar imagen del corte " : "Animar el corte ") + String(cut.index).padStart(2, "0"));
-  box.append(el("header", "", el("h4", "", icon(type.icon), heading), el("div", "prompt-actions", make, copy, used)));
+  const actions = [make];
+  if (kind === "animation" && cut.lipsync) {
+    const lip = action("Lipsync", "compact make-media", "mic", () => openMedia(cut, "lipsync"));
+    lip.setAttribute("aria-label", "Lipsync del corte " + String(cut.index).padStart(2, "0"));
+    actions.push(lip);
+  }
+  box.append(el("header", "", el("h4", "", icon(type.icon), heading), el("div", "prompt-actions", ...actions, copy, used)));
   const statusText = promptStatusText(cut, kind);
   if (statusText) {
     const line = el("p", "prompt-status", statusText);
@@ -5394,9 +5407,44 @@ const WAVE_VIDEO_MODELS = {
     note: "1080p a 25 fps y el más económico por segundo. El sonido es opcional.",
   },
 };
+// Lipsync sobre un video ya hecho: video + audio del corte. Precios de WaveSpeed revisados el 12-dic-2026.
+const WAVE_LIPSYNC_MODELS = {
+  sync3: {
+    name: "Sync Lipsync 3", path: "/api/v3/sync/lipsync-3", prices: { orig: 0.135 }, resolution: "orig", minBill: 1,
+    note: "El más fiel en la boca, también con voces cantadas. Mantiene la resolución de tu video.",
+  },
+  sync2: {
+    name: "Sync Lipsync 2 Pro", path: "/api/v3/sync/lipsync-2-pro", prices: { orig: 0.105 }, resolution: "orig", minBill: 1, max: 300, extra: { sync_mode: "cut_off" },
+    note: "Muy bueno en planos de cara o medio cuerpo. Mantiene la resolución de tu video.",
+  },
+  kling: {
+    name: "Kling Lipsync", path: "/api/v3/kwaivgi/kling-lipsync/audio-to-video", prices: { orig: 0.03 }, resolution: "orig", minBill: 3, max: 600,
+    videoMin: 2, videoMax: 10, minSide: 720, audioBytes: 5_000_000,
+    note: "El más económico. Necesita un video de 720p o 1080p que dure entre 2 y 10 segundos.",
+  },
+  infinitetalk: {
+    name: "InfiniteTalk V2V", path: "/api/v3/wavespeed-ai/infinitetalk/video-to-video", prices: { "480p": 0.03, "720p": 0.06 }, resolution: "720p", minBill: 3, max: 600,
+    note: "Económico. Sirve para diálogo y para voces cantadas.",
+  },
+};
+// Un solo paso: anima la imagen y sincroniza la boca con el audio del corte (imagen + audio).
+const WAVE_TALK_MODELS = {
+  infinitetalk: {
+    name: "InfiniteTalk", path: "/api/v3/wavespeed-ai/infinitetalk", prices: { "480p": 0.03, "720p": 0.06 }, resolution: "720p", minBill: 3, max: 600, prompt: true,
+    note: "Habla o canta a partir de la imagen. Muy económico. Usa el prompt de video como guía de gestos.",
+  },
+  seedance: {
+    name: "Seedance 2.5 Talking Avatar · ByteDance", path: "/api/v3/bytedance/seedance-2.5/talking-avatar", prices: { "480p": 0.198, "720p": 0.396 }, resolution: "720p", minBill: 4, max: 120, prompt: true,
+    note: "Gestos y expresión muy naturales. Procesa hasta 120 segundos de audio. Usa el prompt de video como guía.",
+  },
+  sync: {
+    name: "Sync Lipsync 3 Avatar", path: "/api/v3/sync/lipsync-3/avatar", prices: { orig: 0.135 }, resolution: "orig", minBill: 1, max: 300,
+    note: "Boca muy precisa sobre una cara clara y de frente. Mantiene la resolución de la imagen. No usa prompt.",
+  },
+};
 const MAX_REFS = 6;
 const WAVE_ID = /^[A-Za-z0-9_-]{6,100}$/;
-const RES_LABEL = { "1k": "1K", "1.5k": "1,5K", "2k": "2K", "4k": "4K", "480p": "480p", "720p": "720p", "1080p": "1080p" };
+const RES_LABEL = { orig: "Original", "1k": "1K", "1.5k": "1,5K", "2k": "2K", "4k": "4K", "480p": "480p", "720p": "720p", "1080p": "1080p" };
 
 const savedChoice = (key, options, fallback) => {
   const value = fromStorage("contraplano:wave:" + key);
@@ -5406,12 +5454,20 @@ const media = {
   session: 0, cut: 0, projectId: "", balance: null,
   imageModel: "nano-banana", imageRes: "2k", videoModel: "kling", videoRes: "720p", videoAudio: false, duration: 5,
   imagePrompt: "", videoPrompt: "", refs: [], image: null, source: null, video: null,
-  jobs: { image: 0, video: 0 }, status: { image: ["", ""], video: ["", ""] },
+  jobs: { image: 0, video: 0, lip: 0, talk: 0, audio: 0 }, status: { image: ["", ""], video: ["", ""], lip: ["", ""], talk: ["", ""], audio: ["", ""] },
+  lipMode: "normal", lipModel: "sync3", lipRes: "orig", talkModel: "infinitetalk", talkRes: "720p", lipLang: "",
+  audio: null, audioFile: null, lipVideo: null, lipSearch: "", lip: null, talk: null,
 };
 media.imageModel = savedChoice("image", WAVE_IMAGE_MODELS, "nano-banana");
 media.imageRes = savedChoice("image-res", WAVE_IMAGE_MODELS[media.imageModel].prices, WAVE_IMAGE_MODELS[media.imageModel].resolution);
 media.videoModel = savedChoice("video", WAVE_VIDEO_MODELS, "kling");
 media.videoRes = savedChoice("video-res", WAVE_VIDEO_MODELS[media.videoModel].prices, WAVE_VIDEO_MODELS[media.videoModel].resolution);
+media.lipModel = savedChoice("lip", WAVE_LIPSYNC_MODELS, "sync3");
+media.lipRes = savedChoice("lip-res", WAVE_LIPSYNC_MODELS[media.lipModel].prices, WAVE_LIPSYNC_MODELS[media.lipModel].resolution);
+media.talkModel = savedChoice("talk", WAVE_TALK_MODELS, "infinitetalk");
+media.talkRes = savedChoice("talk-res", WAVE_TALK_MODELS[media.talkModel].prices, WAVE_TALK_MODELS[media.talkModel].resolution);
+media.lipMode = savedChoice("lip-mode", { normal: 1, onestep: 1 }, "normal");
+const remember = (key, value) => { try { localStorage.setItem("contraplano:wave:" + key, value); } catch { /* Solo se recuerda si se puede. */ } };
 
 function waveError(status, payload) {
   const message = plain(payload?.message || payload?.data?.error || payload?.error?.message);
@@ -5517,17 +5573,49 @@ async function shrinkImage(file, max = 2048) {
   return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("No se pudo preparar la imagen.")), "image/jpeg", 0.9));
 }
 
-async function uploadToWave(file, name) {
-  const blob = await shrinkImage(file);
+async function uploadBlob(blob, filename, what) {
+  if (blob.size > 95_000_000) throw new Error("El archivo pesa más de 95 MB y no se puede enviar a WaveSpeed desde la app.");
   const form = new FormData();
-  form.append("file", blob, name + (blob.type === "image/png" ? ".png" : ".jpg"));
-  const url = (await waveJson("/api/v3/media/upload/binary", { method: "POST", form, timeout: 120000 }))?.download_url;
-  if (!/^https:\/\//.test(url || "")) throw new Error("WaveSpeed no aceptó la imagen subida.");
+  form.append("file", blob, filename);
+  const url = (await waveJson("/api/v3/media/upload/binary", { method: "POST", form, timeout: 300000 }))?.download_url;
+  if (!/^https:\/\//.test(url || "")) throw new Error("WaveSpeed no aceptó " + what + ".");
   return url;
 }
 
+async function uploadToWave(file, name) {
+  const blob = await shrinkImage(file);
+  return uploadBlob(blob, name + (blob.type === "image/png" ? ".png" : ".jpg"), "la imagen subida");
+}
+
+// Duración y tamaño de un audio o video elegido, leyendo solo sus metadatos.
+function mediaMeta(blob, tag) {
+  return new Promise(resolve => {
+    const probe = document.createElement(tag);
+    const url = URL.createObjectURL(blob);
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      URL.revokeObjectURL(url);
+      const duration = Number.isFinite(probe.duration) && probe.duration > 0 ? probe.duration : 0;
+      resolve({ duration, width: probe.videoWidth || 0, height: probe.videoHeight || 0 });
+    };
+    probe.preload = "metadata";
+    probe.muted = true;
+    probe.addEventListener("loadedmetadata", finish);
+    probe.addEventListener("error", finish);
+    setTimeout(finish, 8000);
+    probe.src = url;
+  });
+}
+
 // ---------- Guardado en la carpeta del proyecto ----------
-const mediaExt = (type, kind) => /png/.test(type) ? "png" : /jpe?g/.test(type) ? "jpg" : /webp/.test(type) ? "webp" : kind === "video" ? "mp4" : "png";
+const mediaExt = (type, kind) => /png/.test(type) ? "png" : /jpe?g/.test(type) ? "jpg" : /webp/.test(type) ? "webp" :
+  kind === "audio" ? (/mpeg|mp3/.test(type) ? "mp3" : /mp4|m4a|aac/.test(type) ? "m4a" : /ogg|opus/.test(type) ? "ogg" : "wav") :
+  kind === "image" ? "png" : /quicktime/.test(type) ? "mov" : "mp4";
+const MEDIA_MIME = { image: "image/png", video: "video/mp4", lipsync: "video/mp4", audio: "audio/wav" };
+// Clave del prompt al que pertenece cada archivo: el lipsync cuenta como video del corte; el audio no tiene prompt.
+const MEDIA_PROMPT = { image: "image", video: "animation", lipsync: "animation" };
 
 async function freeName(directory, base, ext) {
   for (let n = 1; n < 100; n++) {
@@ -5540,7 +5628,7 @@ async function freeName(directory, base, ext) {
 const generatedFiles = (index, kind) => state.promptLog?.[index + ":" + kind]?.files || [];
 
 // Debe llamarse al inicio del clic: pedir permiso de la carpeta necesita el gesto del usuario.
-async function mediaJob(kind) {
+async function mediaJob(kind, suffix = "") {
   let root = rootFolder && rootWritable ? rootFolder : null;
   if (rootFolder && !rootWritable && await authorizeRoot()) root = rootFolder;
   // En Chrome o Edge de escritorio, la primera vez se pide la carpeta de proyectos para guardar ahí todo lo generado.
@@ -5550,19 +5638,24 @@ async function mediaJob(kind) {
   }
   if (root) state.folder ||= folderName(state);
   return {
-    kind, root, session: media.session, projectId: state.id, cutIndex: media.cut,
+    kind, suffix, root, session: media.session, projectId: state.id, cutIndex: media.cut,
     folder: state.folder || folderName(state), name: titleOf(state),
   };
 }
 
 async function saveGenerated(job, blob) {
   const ext = mediaExt(blob.type, job.kind);
-  const base = "corte-" + pad2(job.cutIndex);
+  const base = "corte-" + pad2(job.cutIndex) + (job.suffix || "");
   if (job.root) {
     try {
       const ready = state.id === job.projectId ? await saveInFolder(snapshot(), { quiet: true, root: job.root }) : true;
       if (ready) {
         const directory = await job.root.getDirectoryHandle(job.folder, { create: true });
+        // El audio del corte es siempre el mismo: si ya está guardado igual, no se duplica.
+        if (job.kind === "audio") {
+          const existing = await findEntry(directory.getFileHandle(base + "." + ext)).catch(() => null);
+          if (existing && (await existing.getFile()).size === blob.size) return { file: base + "." + ext, where: job.root.name + "/" + job.folder, ok: true };
+        }
         const name = await freeName(directory, base, ext);
         // La app no guarda la imagen ni el video: se comprueba que el archivo quedó completo en la carpeta (un reintento).
         for (let attempt = 0; attempt < 2; attempt++) {
@@ -5575,8 +5668,9 @@ async function saveGenerated(job, blob) {
     } catch { /* Si la carpeta falla, se descarga igual para no perder lo generado. */ }
   }
   const failedFolder = Boolean(job.root);
-  const kind = job.kind === "video" ? "animation" : "image";
-  const count = state.id === job.projectId ? generatedFiles(job.cutIndex, kind).length : 0;
+  const kind = MEDIA_PROMPT[job.kind];
+  const count = state.id === job.projectId && kind ?
+    generatedFiles(job.cutIndex, kind).filter(item => job.suffix ? item.file.includes(job.suffix) : !item.file.includes("-lipsync")).length : 0;
   const name = base + (count ? "-" + (count + 1) : "") + "." + ext;
   downloadBlob(blob, job.folder + "-" + name);
   let where = "Descargas";
@@ -5586,8 +5680,8 @@ async function saveGenerated(job, blob) {
       if (!project) throw new Error("sin proyecto");
       const folderId = await driveProjectFolder(project);
       await driveUploadFile({
-        name, parents: [folderId], mimeType: blob.type || (job.kind === "video" ? "video/mp4" : "image/png"),
-        appProperties: { contraplanoId: job.projectId, contraplanoMedia: kind + ":" + job.cutIndex },
+        name, parents: [folderId], mimeType: blob.type || MEDIA_MIME[job.kind],
+        appProperties: { contraplanoId: job.projectId, contraplanoMedia: (kind || job.kind) + ":" + job.cutIndex },
       }, blob);
       where += " y la carpeta del proyecto en Google Drive";
     } catch {
@@ -5601,8 +5695,8 @@ async function saveGenerated(job, blob) {
 function rememberGenerated(job, saved, model) {
   if (state.id !== job.projectId) return;
   const cut = planCutOf(job.cutIndex);
-  if (!cut) return;
-  const kind = job.kind === "video" ? "animation" : "image";
+  const kind = MEDIA_PROMPT[job.kind];
+  if (!cut || !kind) return;
   const entry = promptEntry(cut, kind);
   entry.files = [...(entry.files || []), { file: saved.file.slice(0, 200), where: saved.where.slice(0, 300), model, at: isoDate() }].slice(-20);
   entry.status = "used";
@@ -5629,21 +5723,37 @@ function openMedia(cut, focus = "image") {
   media.videoPrompt = promptText(state, cut, "animation");
   const model = WAVE_VIDEO_MODELS[media.videoModel];
   media.duration = Math.min(model.max, Math.max(model.min, Math.round(cut.duration) || 5));
-  media.status = { image: ["", ""], video: ["", ""] };
+  media.status = { image: ["", ""], video: ["", ""], lip: ["", ""], talk: ["", ""], audio: ["", ""] };
+  media.lipSearch = "";
   renderMedia();
   $("#media-dialog").showModal();
   loadWaveBalance();
-  (focus === "video" ? $("#media-video-prompt") : $("#media-image-prompt"))?.focus({ preventScroll: true });
-  if (focus === "video") $("#media-video")?.scrollIntoView({ block: "start" });
+  if (focus === "lipsync") {
+    const target = media.lipMode === "onestep" ? $("#media-video") : $("#media-lipsync");
+    target?.scrollIntoView({ block: "start" });
+    target?.querySelector("button:not([disabled]), select")?.focus({ preventScroll: true });
+  } else {
+    (focus === "video" ? $("#media-video-prompt") : $("#media-image-prompt"))?.focus({ preventScroll: true });
+    if (focus === "video") $("#media-video")?.scrollIntoView({ block: "start" });
+  }
+  // Para el lipsync se busca solo el último video del corte en la carpeta del proyecto (si ya hay permiso de lectura).
+  if (cut.lipsync && rootFolder) {
+    const session = media.session;
+    findCutVideo(cut.index, false).then(found => {
+      if (session !== media.session || !found) return;
+      media.lipSearch = found === "none" ? "none" : "";
+      renderMedia();
+    });
+  }
 }
 
 // Al cerrar se olvida lo generado en pantalla (ya quedó guardado en la carpeta).
 function closeMediaSession() {
   media.session += 1;
-  for (const item of [media.image, media.source, media.video, ...media.refs]) if (item?.url) URL.revokeObjectURL(item.url);
-  media.image = media.source = media.video = null;
+  for (const item of [media.image, media.source, media.video, media.audio, media.audioFile, media.lipVideo, media.lip, media.talk, ...media.refs]) if (item?.url) URL.revokeObjectURL(item.url);
+  media.image = media.source = media.video = media.audio = media.audioFile = media.lipVideo = media.lip = media.talk = null;
   media.refs = [];
-  media.jobs = { image: 0, video: 0 };
+  media.jobs = { image: 0, video: 0, lip: 0, talk: 0, audio: 0 };
 }
 
 function mediaStatus(kind, session, message, tone = "") {
@@ -5671,14 +5781,14 @@ const labeled = (id, text, control, extra = "") => {
   return el("div", extra, label, control);
 };
 
-function filePicker(id, text, multiple, onFiles) {
+function filePicker(id, text, multiple, onFiles, accept = "image/png,image/jpeg,image/webp", symbol = "image") {
   const input = el("input", "visually-hidden");
   input.type = "file";
   input.id = id;
-  input.accept = "image/png,image/jpeg,image/webp";
+  input.accept = accept;
   input.multiple = multiple;
   input.addEventListener("change", () => { onFiles([...input.files]); input.value = ""; });
-  const label = el("label", "button compact", icon("image"), el("span", "", text));
+  const label = el("label", "button compact", icon(symbol), el("span", "", text));
   label.htmlFor = id;
   return el("span", "file-pick", input, label);
 }
@@ -5686,13 +5796,14 @@ function filePicker(id, text, multiple, onFiles) {
 function mediaDestination() {
   const line = el("p", "media-destination");
   const folder = state.folder || folderName(state);
+  const lip = planCutOf(media.cut)?.lipsync ? " El lipsync queda como corte-" + pad2(media.cut) + "-lipsync.mp4 y el audio del corte como corte-" + pad2(media.cut) + "-voz.wav." : "";
   if (rootFolder) {
-    line.append(icon("folder"), el("span", "", "Cada archivo se guarda solo en " + rootFolder.name + "/" + folder + " como corte-" + pad2(media.cut) + ".png y corte-" + pad2(media.cut) + ".mp4" + (rootWritable ? "." : " (te pedirá permiso para escribir).")));
+    line.append(icon("folder"), el("span", "", "Cada archivo se guarda solo en " + rootFolder.name + "/" + folder + " como corte-" + pad2(media.cut) + ".png y corte-" + pad2(media.cut) + ".mp4" + (rootWritable ? "." : " (te pedirá permiso para escribir).") + lip));
   } else {
     const drive = driveConfigured() && driveLinked();
     line.append(icon(useFolderInput ? "download" : "folder"), el("span", "", useFolderInput ?
-      "Cada archivo se descarga solo en tu carpeta de Descargas como " + folder + "-corte-" + pad2(media.cut) + ".png" + (drive ? " y se copia en la carpeta del proyecto en Google Drive." : ".") :
-      "Al generar te pediré una sola vez tu carpeta de proyectos. Desde ahí, cada archivo se guarda solo en la carpeta del proyecto como corte-" + pad2(media.cut) + ".png y corte-" + pad2(media.cut) + ".mp4."));
+      "Cada archivo se descarga solo en tu carpeta de Descargas como " + folder + "-corte-" + pad2(media.cut) + ".png" + (drive ? " y se copia en la carpeta del proyecto en Google Drive." : ".") + lip :
+      "Al generar te pediré una sola vez tu carpeta de proyectos. Desde ahí, cada archivo se guarda solo en la carpeta del proyecto como corte-" + pad2(media.cut) + ".png y corte-" + pad2(media.cut) + ".mp4." + lip));
     if (!useFolderInput) {
       const pick = action("Elegir carpeta ahora", "compact", "folder", async () => {
         if (await pickFolder({ browse: false })) renderMedia();
@@ -5711,12 +5822,365 @@ function savedCaption(item, verb) {
   return el("div", "media-saved", caption, copy);
 }
 
+const usdRate = (value) => "US$ " + (value < 0.1 ? value.toFixed(value * 100 % 1 ? 3 : 2) : String(Math.round(value * 1000) / 1000));
+// WaveSpeed cobra el lipsync por segundo de audio, redondeado hacia arriba y con un mínimo según el modelo.
+const billSeconds = (model, seconds) => Math.max(model.minBill || 1, Math.ceil(Math.min(seconds || 0, model.max || Infinity) - 0.001));
+
+function resultVideo(item, label) {
+  const player = el("video", "media-result");
+  player.src = item.url;
+  player.controls = true;
+  player.playsInline = true;
+  player.loop = true;
+  player.setAttribute("aria-label", label);
+  return el("figure", "media-figure", player, savedCaption(item, "Guardado"));
+}
+
+// ---------- Lipsync: audio y video del corte ----------
+// De dónde sale el audio: un archivo elegido, la voz aislada recortada (videoclip) o la narración del corte (narrativo).
+function lipAudioInfo(cut) {
+  if (media.audioFile) return { key: "file", ready: true, label: "Tu audio: " + (media.audioFile.file.name || "audio") };
+  if (state.plan?.music) {
+    const label = "Voz aislada · " + rangeOf(cut) + " en la canción";
+    if (!audioFiles.vocal) return { key: "vocal", label, missing: "Sube la voz aislada en el paso 01 para usar el tramo de este corte, o elige un audio tuyo." };
+    const startAt = cut.start - state.music.offset;
+    if (cut.end - state.music.offset <= 0 || startAt >= audioFiles.vocal.buffer.duration) return { key: "vocal", label, missing: "Este corte queda fuera de la pista vocal. Revisa su inicio en la canción o elige un audio tuyo." };
+    return { key: "vocal", ready: true, label };
+  }
+  const langs = narrationLangs().filter(lang => state.audio.clips["narr:" + lang + ":" + cut.index]);
+  if (!langs.length) return { key: "narr", label: "Narración del corte", missing: "Todavía no hay narración de este corte. Grábala o genérala en el paso 05 Audio, o elige un audio tuyo." };
+  const lang = langs.includes(media.lipLang) ? media.lipLang : langs[0];
+  return { key: "narr:" + lang + ":" + cut.index, ready: true, langs, lang, label: "Narración en " + AUDIO_LANGS[lang].name.toLowerCase() + " del corte" };
+}
+
+function lipSeconds(cut, info) {
+  if (media.audio?.key === info.key) return media.audio.duration;
+  if (info.key === "file") return media.audioFile.duration || cut.duration;
+  if (info.key === "vocal") return cut.end - cut.start;
+  return state.audio.clips[info.key]?.duration || cut.duration;
+}
+
+async function lipAudio(cut) {
+  const info = lipAudioInfo(cut);
+  if (!info.ready) throw new Error(info.missing);
+  if (media.audio?.key === info.key) return media.audio;
+  let blob, upload, duration;
+  if (info.key === "file") {
+    blob = upload = media.audioFile.file;
+    duration = media.audioFile.duration || (await mediaMeta(blob, "audio")).duration;
+  } else if (info.key === "vocal") {
+    const buffer = audioFiles.vocal.buffer;
+    const from = cut.start - state.music.offset;
+    const to = cut.end - state.music.offset;
+    blob = waveBlob(buffer, from, to);
+    // A WaveSpeed se envía en mono: pesa la mitad y la boca solo necesita la voz.
+    upload = waveBlob(buffer, from, to, { mono: true });
+    duration = to - from;
+  } else {
+    blob = upload = await ensureClip(info.key);
+    if (!blob) throw new Error("No se pudo cargar la narración de este corte. Ábrela en el paso 05 Audio y vuelve a intentarlo.");
+    duration = state.audio.clips[info.key]?.duration || (await mediaMeta(blob, "audio")).duration || cut.duration;
+  }
+  if (media.audio?.url) URL.revokeObjectURL(media.audio.url);
+  media.audio = { key: info.key, blob, upload, duration, url: URL.createObjectURL(blob), remote: "", saved: null };
+  return media.audio;
+}
+
+// Guarda el audio del corte junto a sus imágenes y videos (corte-07-voz.wav) para poder hacer el lipsync también por fuera.
+async function keepLipAudio(job, audio) {
+  audio.saved ||= await saveGenerated({ ...job, kind: "audio", suffix: "-voz" }, audio.blob);
+  return audio.saved;
+}
+
+function setLipVideo(file, from) {
+  if (media.lipVideo?.url) URL.revokeObjectURL(media.lipVideo.url);
+  const item = { file, from, name: file.name || "video", url: URL.createObjectURL(file), remote: "", duration: 0, width: 0, height: 0 };
+  media.lipVideo = item;
+  const session = media.session;
+  mediaMeta(file, "video").then(meta => {
+    Object.assign(item, meta);
+    if (session === media.session && media.lipVideo === item) renderMedia();
+  });
+}
+
+// Último corte-07.mp4 (o corte-07-2.mp4…) de la carpeta del proyecto. Sin "ask" solo mira si ya hay permiso.
+async function findCutVideo(index, ask) {
+  const root = rootFolder;
+  if (!root) return false;
+  if (ask) {
+    if (!(await authorizeRoot())) return false;
+  } else if (!rootWritable) {
+    try { if (await root.queryPermission({ mode: "read" }) !== "granted") return false; } catch { return false; }
+  }
+  try {
+    const directory = await findEntry(root.getDirectoryHandle(state.folder || folderName(state)));
+    if (!directory) return "none";
+    const pattern = new RegExp("^corte-" + pad2(index) + "(?:-\\d+)?\\.(?:mp4|mov)$", "i");
+    let best = null;
+    for await (const [name, handle] of directory.entries()) {
+      if (handle.kind !== "file" || !pattern.test(name)) continue;
+      const file = await handle.getFile();
+      if (!best || file.lastModified > best.lastModified) best = file;
+    }
+    if (!best || media.cut !== index) return best ? false : "none";
+    setLipVideo(best, "folder");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function lipAudioBlock(cut, info, seconds) {
+  const box = el("div", "media-audio");
+  box.append(el("strong", "", "Audio del corte"), el("p", "", info.label + (info.ready ? " · " + secondsText(seconds) : "")));
+  if (!info.ready) box.append(el("p", "audio-warn", info.missing));
+  if (info.langs?.length > 1) {
+    const langs = Object.fromEntries(info.langs.map(lang => [lang, AUDIO_LANGS[lang]]));
+    box.append(labeled("media-lip-lang", "Idioma", choiceSelect("media-lip-lang", langs, info.lang, value => {
+      media.lipLang = value;
+      renderMedia();
+    })));
+  }
+  const player = el("audio", "");
+  player.controls = true;
+  player.setAttribute("aria-label", "Audio del corte " + pad2(cut.index));
+  player.hidden = media.audio?.key !== info.key;
+  if (!player.hidden) player.src = media.audio.url;
+  const buttons = el("div", "inline-actions");
+  if (info.ready) {
+    const listen = action("Escuchar", "compact", "play", async () => {
+      try {
+        const audio = await lipAudio(cut);
+        player.src = audio.url;
+        player.hidden = false;
+        player.play().catch(() => {});
+      } catch (error) {
+        mediaStatus("audio", media.session, error.message, "error");
+      }
+    });
+    listen.id = "media-audio-listen";
+    const keep = action(media.audio?.key === info.key && media.audio.saved ? "Audio guardado" : "Guardar en mi carpeta", "compact ghost", "download", async () => {
+      if (media.jobs.audio) return;
+      const job = await mediaJob("audio");
+      media.jobs.audio = job.session;
+      try {
+        const audio = await lipAudio(cut);
+        const saved = await keepLipAudio(job, audio);
+        mediaStatus("audio", job.session, "Audio guardado como " + saved.file + " en " + saved.where + ".", saved.ok ? "" : "warn");
+      } catch (error) {
+        mediaStatus("audio", job.session, error.message, "error");
+      } finally {
+        if (media.jobs.audio === job.session) media.jobs.audio = 0;
+        if (job.session === media.session) renderMedia();
+      }
+    });
+    keep.id = "media-audio-keep";
+    buttons.append(listen, keep);
+  }
+  buttons.append(filePicker("media-audio-input", media.audioFile ? "Cambiar audio" : "Usar un audio mío", false, async files => {
+    const file = files.find(item => /^audio\//.test(item.type) || /\.(?:wav|mp3|m4a|aac|ogg)$/i.test(item.name));
+    if (!file) return;
+    const session = media.session;
+    const meta = await mediaMeta(file, "audio");
+    if (session !== media.session) return;
+    if (media.audioFile?.url) URL.revokeObjectURL(media.audioFile.url);
+    media.audioFile = { file, duration: meta.duration };
+    if (media.audio?.key === "file") { URL.revokeObjectURL(media.audio.url); media.audio = null; }
+    renderMedia();
+  }, "audio/*,.wav,.mp3,.m4a,.aac,.ogg", "music"));
+  if (media.audioFile) buttons.append(action("Volver al audio del corte", "compact ghost", "close", () => {
+    media.audioFile = null;
+    if (media.audio?.key === "file") { URL.revokeObjectURL(media.audio.url); media.audio = null; }
+    renderMedia();
+  }));
+  const status = el("p", "status", media.status.audio[0]);
+  status.id = "media-audio-status";
+  status.dataset.tone = media.status.audio[1];
+  status.setAttribute("role", "status");
+  box.append(buttons, player, status);
+  return box;
+}
+
+// 3 · Lipsync sobre el video del corte: el que se acaba de animar, el último de la carpeta o uno elegido.
+function lipsyncSection(cut) {
+  const model = WAVE_LIPSYNC_MODELS[media.lipModel];
+  if (!model.prices[media.lipRes]) media.lipRes = model.resolution;
+  const section = el("section", "media-step");
+  section.id = "media-lipsync";
+  section.append(el("h3", "", el("span", "media-num", "3"), "Lipsync sobre el video"));
+  const source = media.video || media.lipVideo;
+  const from = el("div", "media-source");
+  from.append(icon("video"), el("p", "", media.video ? "Se sincroniza el video que acabas de animar (" + media.video.saved.file + ")." :
+    media.lipVideo ? (media.lipVideo.from === "folder" ? "Se sincroniza el último video del corte en tu carpeta: " : "Se sincroniza tu video: ") + media.lipVideo.name +
+      (media.lipVideo.duration ? " · " + secondsText(media.lipVideo.duration) : "") + "." :
+    "Anima el corte en el paso 2 o usa un video que ya tengas."));
+  if (!media.video) {
+    if (rootFolder) {
+      const find = action("Buscar en mi carpeta", "compact", "folder", async () => {
+        const found = await findCutVideo(cut.index, true);
+        media.lipSearch = found === "none" ? "none" : found ? "" : "denied";
+        renderMedia();
+      });
+      find.id = "media-lip-find";
+      from.append(find);
+    }
+    from.append(filePicker("media-lip-video-input", media.lipVideo ? "Cambiar video" : "Usar un video mío", false, files => {
+      const file = files.find(item => /^video\//.test(item.type) || /\.(?:mp4|mov)$/i.test(item.name));
+      if (file) setLipVideo(file, "file");
+      media.lipSearch = "";
+      renderMedia();
+    }, "video/mp4,video/quicktime,.mp4,.mov", "video"));
+  }
+  section.append(from);
+  if (!media.video && media.lipSearch === "none") section.append(el("p", "help", "No encontré corte-" + pad2(cut.index) + ".mp4 en la carpeta del proyecto."));
+  if (!media.video && media.lipSearch === "denied") section.append(el("p", "help", "Sin permiso para leer tu carpeta. Elige el video a mano."));
+  const info = lipAudioInfo(cut);
+  const seconds = lipSeconds(cut, info);
+  section.append(lipAudioBlock(cut, info, seconds),
+    el("div", "media-grid",
+      labeled("media-lip-model", "Modelo de lipsync", choiceSelect("media-lip-model", WAVE_LIPSYNC_MODELS, media.lipModel, value => {
+        media.lipModel = value;
+        media.lipRes = WAVE_LIPSYNC_MODELS[value].prices[media.lipRes] ? media.lipRes : WAVE_LIPSYNC_MODELS[value].resolution;
+        remember("lip", value);
+        renderMedia();
+      })),
+      labeled("media-lip-res", "Resolución", choiceSelect("media-lip-res", model.prices, media.lipRes, value => {
+        media.lipRes = value;
+        remember("lip-res", value);
+        renderMedia();
+      }, (key, price) => RES_LABEL[key] + " · " + usdRate(price) + "/s"))),
+    el("p", "help", model.note));
+  // Kling solo acepta videos de 2 a 10 s y de 720p o más: se avisa antes de gastar.
+  const length = media.video ? media.video.duration : media.lipVideo?.duration || 0;
+  const side = media.video ? (parseInt(media.video.res, 10) || 0) : Math.min(media.lipVideo?.width || 0, media.lipVideo?.height || 0);
+  let blocked = "";
+  if (source && model.videoMax && length && (length < model.videoMin || length > model.videoMax + 0.05)) blocked = model.name + " solo acepta videos de " + model.videoMin + " a " + model.videoMax + " segundos y este dura " + secondsText(length) + ". Elige otro modelo.";
+  else if (source && model.minSide && side && side < model.minSide) blocked = model.name + " necesita un video de 720p o 1080p. Elige otro modelo o anima en 720p.";
+  if (blocked) section.append(el("p", "audio-warn", blocked));
+  const billed = billSeconds(model, seconds);
+  const go = action((media.lip ? "Sincronizar otra vez" : "Sincronizar labios") + " · aprox. " + usd(model.prices[media.lipRes] * billed), "primary", "mic", () => runLipsync());
+  go.id = "media-lip-go";
+  go.disabled = Boolean(media.jobs.lip) || !cloudKeys.wavespeed || !source || !info.ready || Boolean(blocked);
+  const status = el("p", "status", media.status.lip[0]);
+  status.id = "media-lip-status";
+  status.dataset.tone = media.status.lip[1];
+  status.setAttribute("role", "status");
+  section.append(el("p", "help", "El resultado dura lo mismo que el audio (" + secondsText(seconds) + "). Se cobra por segundo de audio" + (model.minBill > 1 ? ", con un mínimo de " + model.minBill + " s." : ".")),
+    el("div", "button-row", go), status);
+  if (media.lip) section.append(resultVideo(media.lip, "Video con lipsync del corte " + pad2(cut.index)));
+  return section;
+}
+
+async function runLipsync() {
+  const source = media.video || media.lipVideo;
+  if (media.jobs.lip || !source) return;
+  const cut = planCutOf(media.cut);
+  if (!cut) return;
+  const job = await mediaJob("lipsync", "-lipsync");
+  const model = WAVE_LIPSYNC_MODELS[media.lipModel];
+  const resolution = media.lipRes;
+  const name = model.name.split(" · ")[0];
+  const show = (message, tone) => mediaStatus("lip", job.session, message, tone);
+  media.jobs.lip = job.session;
+  renderMedia();
+  try {
+    show("Preparando el audio del corte…");
+    const audio = await lipAudio(cut);
+    if (model.audioBytes && audio.upload.size > model.audioBytes) throw new Error(name + " acepta audios de hasta 5 MB. Usa un audio más corto u otro modelo.");
+    await keepLipAudio(job, audio);
+    if (!audio.remote) {
+      show("Subiendo el audio…");
+      audio.remote = await uploadBlob(audio.upload, "voz-corte-" + pad2(job.cutIndex) + "." + mediaExt(audio.upload.type, "audio"), "el audio");
+    }
+    if (!source.remote) {
+      show("Subiendo el video…");
+      const file = source.file || source.blob;
+      source.remote = await uploadBlob(file, "corte-" + pad2(job.cutIndex) + "." + mediaExt(file.type, "video"), "el video");
+    }
+    const seconds = billSeconds(model, audio.duration);
+    const label = "Lipsync con " + name;
+    show(label + "…");
+    const body = { video: source.remote, audio: audio.remote, ...(model.extra || {}) };
+    if (Object.keys(model.prices).length > 1) body.resolution = resolution;
+    const result = await waveRun(model.path, body, { onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase) + (phase === "created" && elapsed >= 60 ? ". WaveSpeed tiene cola: el tiempo de espera depende de ellos, no de la app." : "")), limit: 900000 });
+    show("Guardando el video…");
+    const blob = await waveDownload(result.id, 600000);
+    recordWaveUsage(job, { model: name, purpose: "Lipsync del corte " + pad2(job.cutIndex), units: seconds, unit: "segundos", cost: model.prices[resolution] * seconds });
+    const saved = await saveGenerated(job, blob);
+    rememberGenerated(job, saved, name);
+    if (job.session === media.session) {
+      if (media.lip?.url) URL.revokeObjectURL(media.lip.url);
+      media.lip = { url: URL.createObjectURL(blob), saved, blob };
+    }
+    show("");
+    toast("Lipsync guardado como " + saved.file + ".");
+    loadWaveBalance();
+  } catch (error) {
+    show(error.message, "error");
+  } finally {
+    if (media.jobs.lip === job.session) media.jobs.lip = 0;
+    if (job.session === media.session) renderMedia();
+  }
+}
+
+async function runTalk() {
+  const source = media.image || media.source;
+  if (media.jobs.talk || !source) return;
+  const cut = planCutOf(media.cut);
+  if (!cut) return;
+  const job = await mediaJob("lipsync", "-lipsync");
+  const model = WAVE_TALK_MODELS[media.talkModel];
+  const resolution = media.talkRes;
+  const name = model.name.split(" · ")[0];
+  const prompt = media.videoPrompt.trim();
+  const show = (message, tone) => mediaStatus("talk", job.session, message, tone);
+  media.jobs.talk = job.session;
+  renderMedia();
+  try {
+    show("Preparando el audio del corte…");
+    const audio = await lipAudio(cut);
+    await keepLipAudio(job, audio);
+    if (!audio.remote) {
+      show("Subiendo el audio…");
+      audio.remote = await uploadBlob(audio.upload, "voz-corte-" + pad2(job.cutIndex) + "." + mediaExt(audio.upload.type, "audio"), "el audio");
+    }
+    if (!source.remote) {
+      show("Subiendo tu imagen…");
+      source.remote = await uploadToWave(source.file, "inicio-corte-" + pad2(job.cutIndex));
+    }
+    const seconds = billSeconds(model, audio.duration);
+    const label = "Lipsync con " + name;
+    show(label + "…");
+    const body = { image: source.remote, audio: audio.remote };
+    if (model.prompt && prompt) body.prompt = prompt;
+    if (Object.keys(model.prices).length > 1) body.resolution = resolution;
+    const result = await waveRun(model.path, body, { onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase) + (phase === "created" && elapsed >= 60 ? ". WaveSpeed tiene cola: el tiempo de espera depende de ellos, no de la app." : "")), limit: 900000 });
+    show("Guardando el video…");
+    const blob = await waveDownload(result.id, 600000);
+    recordWaveUsage(job, { model: name, purpose: "Video con lipsync del corte " + pad2(job.cutIndex), units: seconds, unit: "segundos", cost: model.prices[resolution] * seconds });
+    const saved = await saveGenerated(job, blob);
+    rememberGenerated(job, saved, name);
+    if (job.session === media.session) {
+      if (media.talk?.url) URL.revokeObjectURL(media.talk.url);
+      media.talk = { url: URL.createObjectURL(blob), saved, blob };
+    }
+    show("");
+    toast("Video con lipsync guardado como " + saved.file + ".");
+    loadWaveBalance();
+  } catch (error) {
+    show(error.message, "error");
+  } finally {
+    if (media.jobs.talk === job.session) media.jobs.talk = 0;
+    if (job.session === media.session) renderMedia();
+  }
+}
+
 function renderMedia() {
   const body = $("#media-body");
   const cut = planCutOf(media.cut);
   if (!body || !cut || !state.plan) return;
   const plan = state.plan;
-  $("#media-heading").textContent = "Corte " + pad2(cut.index) + " · imagen y video";
+  $("#media-heading").textContent = "Corte " + pad2(cut.index) + (cut.lipsync ? " · imagen, video y lipsync" : " · imagen y video");
   const top = [];
   if (!cloudKeys.wavespeed) top.push(el("p", "audio-warn", "Para generar registra WAVESPEED_API_KEY como Secret en Cloudflare (Settings › Variables and Secrets) y recarga la página."));
   const balance = el("p", "help", balanceText());
@@ -5793,13 +6257,33 @@ function renderMedia() {
     imageSection.append(el("figure", "media-figure", picture, savedCaption(media.image, "Guardada")));
   }
 
-  // 2 · Video
+  // 2 · Video (en cortes con lipsync, también se puede animar y sincronizar en un solo paso)
   const videoModel = WAVE_VIDEO_MODELS[media.videoModel];
   if (!videoModel.prices[media.videoRes]) media.videoRes = videoModel.resolution;
   media.duration = Math.min(videoModel.max, Math.max(videoModel.min, media.duration));
+  const oneStep = cut.lipsync && media.lipMode === "onestep";
   const videoSection = el("section", "media-step");
   videoSection.id = "media-video";
-  videoSection.append(el("h3", "", el("span", "media-num", "2"), "Animar"));
+  videoSection.append(el("h3", "", el("span", "media-num", "2"), oneStep ? "Animar con lipsync" : "Animar"));
+  if (cut.lipsync) {
+    const modes = el("div", "choices formats media-modes");
+    for (const [value, text] of [["normal", "Animar normal"], ["onestep", "Animar con lipsync en un paso"]]) {
+      const radio = el("input", "");
+      radio.type = "radio";
+      radio.name = "media-lip-mode";
+      radio.value = value;
+      radio.checked = media.lipMode === value;
+      radio.addEventListener("change", () => {
+        media.lipMode = value;
+        remember("lip-mode", value);
+        renderMedia();
+        $("#media-video input[name='media-lip-mode']:checked")?.focus();
+      });
+      modes.append(el("label", "choice", radio, el("span", "", text)));
+    }
+    const legend = el("legend", "field-label", "Este corte lleva lipsync");
+    videoSection.append(el("fieldset", "media-mode", legend, modes));
+  }
   const start = el("div", "media-source");
   if (media.image) {
     const thumb = el("img", "");
@@ -5826,62 +6310,90 @@ function renderMedia() {
   videoPrompt.rows = 4;
   videoPrompt.value = media.videoPrompt;
   videoPrompt.addEventListener("input", () => { media.videoPrompt = videoPrompt.value; });
-  const duration = el("input", "");
-  duration.type = "number";
-  duration.id = "media-duration";
-  duration.min = String(videoModel.min);
-  duration.max = String(videoModel.max);
-  duration.step = "1";
-  duration.value = String(media.duration);
-  duration.addEventListener("change", () => {
-    media.duration = Math.min(videoModel.max, Math.max(videoModel.min, Math.round(Number(duration.value)) || videoModel.min));
-    renderMedia();
-  });
-  const videoControls = el("div", "media-grid three",
-    labeled("media-video-model", "Modelo de video", choiceSelect("media-video-model", WAVE_VIDEO_MODELS, media.videoModel, value => {
-      media.videoModel = value;
-      media.videoRes = WAVE_VIDEO_MODELS[value].prices[media.videoRes] ? media.videoRes : WAVE_VIDEO_MODELS[value].resolution;
-      try { localStorage.setItem("contraplano:wave:video", value); } catch { /* Solo se recuerda si se puede. */ }
+  if (oneStep) {
+    const talkModel = WAVE_TALK_MODELS[media.talkModel];
+    if (!talkModel.prices[media.talkRes]) media.talkRes = talkModel.resolution;
+    const info = lipAudioInfo(cut);
+    const seconds = lipSeconds(cut, info);
+    const billed = billSeconds(talkModel, seconds);
+    videoSection.append(start, labeled("media-video-prompt", talkModel.prompt ? "Prompt de video (guía de gestos y expresión)" : "Prompt de video (este modelo no lo usa)", videoPrompt),
+      lipAudioBlock(cut, info, seconds),
+      el("div", "media-grid",
+        labeled("media-talk-model", "Modelo de lipsync en un paso", choiceSelect("media-talk-model", WAVE_TALK_MODELS, media.talkModel, value => {
+          media.talkModel = value;
+          media.talkRes = WAVE_TALK_MODELS[value].prices[media.talkRes] ? media.talkRes : WAVE_TALK_MODELS[value].resolution;
+          remember("talk", value);
+          renderMedia();
+        })),
+        labeled("media-talk-res", "Resolución", choiceSelect("media-talk-res", talkModel.prices, media.talkRes, value => {
+          media.talkRes = value;
+          remember("talk-res", value);
+          renderMedia();
+        }, (key, price) => RES_LABEL[key] + " · " + usdRate(price) + "/s"))),
+      el("p", "help", talkModel.note + (talkModel.max && seconds > talkModel.max ? " Este audio dura más: se usarán sus primeros " + talkModel.max + " segundos." : "")));
+    const talkCost = talkModel.prices[media.talkRes] * billed;
+    const talkGo = action((media.talk ? "Animar con lipsync otra vez" : "Animar con lipsync") + " · aprox. " + usd(talkCost), "primary", "video", () => runTalk());
+    talkGo.id = "media-talk-go";
+    talkGo.disabled = Boolean(media.jobs.talk) || !cloudKeys.wavespeed || (!media.image && !media.source) || !info.ready;
+    const talkStatus = el("p", "status", media.status.talk[0]);
+    talkStatus.id = "media-talk-status";
+    talkStatus.dataset.tone = media.status.talk[1];
+    talkStatus.setAttribute("role", "status");
+    videoSection.append(el("p", "help", "El video dura lo mismo que el audio (" + secondsText(seconds) + "). Se cobra por segundo de audio" + (talkModel.minBill > 1 ? ", con un mínimo de " + talkModel.minBill + " s." : ".")),
+      el("div", "button-row", talkGo), talkStatus);
+    if (media.talk) videoSection.append(resultVideo(media.talk, "Video con lipsync generado para el corte " + pad2(cut.index)));
+  } else {
+    const duration = el("input", "");
+    duration.type = "number";
+    duration.id = "media-duration";
+    duration.min = String(videoModel.min);
+    duration.max = String(videoModel.max);
+    duration.step = "1";
+    duration.value = String(media.duration);
+    duration.addEventListener("change", () => {
+      media.duration = Math.min(videoModel.max, Math.max(videoModel.min, Math.round(Number(duration.value)) || videoModel.min));
       renderMedia();
-    })),
-    labeled("media-video-res", "Resolución", choiceSelect("media-video-res", videoModel.prices, media.videoRes, value => {
-      media.videoRes = value;
-      try { localStorage.setItem("contraplano:wave:video-res", value); } catch { /* Solo se recuerda si se puede. */ }
-      renderMedia();
-    }, (key, price) => RES_LABEL[key] + " · " + usd(price) + "/s")),
-    labeled("media-duration", "Segundos (corte: " + sec(cut.duration) + ")", duration));
-  videoSection.append(start, labeled("media-video-prompt", "Prompt de video", videoPrompt), videoControls, el("p", "help", videoModel.note));
-  if (videoModel.audio === "option") {
-    const check = el("input", "");
-    check.type = "checkbox";
-    check.id = "media-video-audio";
-    check.checked = media.videoAudio;
-    check.addEventListener("change", () => { media.videoAudio = check.checked; });
-    const row = el("label", "check-row", check, " Generar sonido ambiente");
-    row.htmlFor = "media-video-audio";
-    videoSection.append(row);
+    });
+    const videoControls = el("div", "media-grid three",
+      labeled("media-video-model", "Modelo de video", choiceSelect("media-video-model", WAVE_VIDEO_MODELS, media.videoModel, value => {
+        media.videoModel = value;
+        media.videoRes = WAVE_VIDEO_MODELS[value].prices[media.videoRes] ? media.videoRes : WAVE_VIDEO_MODELS[value].resolution;
+        remember("video", value);
+        renderMedia();
+      })),
+      labeled("media-video-res", "Resolución", choiceSelect("media-video-res", videoModel.prices, media.videoRes, value => {
+        media.videoRes = value;
+        remember("video-res", value);
+        renderMedia();
+      }, (key, price) => RES_LABEL[key] + " · " + usd(price) + "/s")),
+      labeled("media-duration", "Segundos (corte: " + sec(cut.duration) + ")", duration));
+    videoSection.append(start, labeled("media-video-prompt", "Prompt de video", videoPrompt), videoControls, el("p", "help", videoModel.note));
+    if (videoModel.audio === "option") {
+      const check = el("input", "");
+      check.type = "checkbox";
+      check.id = "media-video-audio";
+      check.checked = media.videoAudio;
+      check.addEventListener("change", () => { media.videoAudio = check.checked; });
+      const row = el("label", "check-row", check, " Generar sonido ambiente");
+      row.htmlFor = "media-video-audio";
+      videoSection.append(row);
+    }
+    if (cut.lipsync) videoSection.append(el("p", "help", "Este video sale sin sincronizar la boca. Cuando esté listo, sincronízalo en el paso 3 con el audio del corte."));
+    const videoCost = videoModel.prices[media.videoRes] * media.duration;
+    const videoGo = action((media.video ? "Animar otra vez" : "Animar") + " · aprox. " + usd(videoCost), "primary", "video", () => runVideo());
+    videoGo.id = "media-video-go";
+    videoGo.disabled = Boolean(media.jobs.video) || !cloudKeys.wavespeed || (!media.image && !media.source);
+    const videoStatus = el("p", "status", media.status.video[0]);
+    videoStatus.id = "media-video-status";
+    videoStatus.dataset.tone = media.status.video[1];
+    videoStatus.setAttribute("role", "status");
+    videoSection.append(el("div", "button-row", videoGo), videoStatus);
+    if (media.video) videoSection.append(resultVideo(media.video, "Video generado para el corte " + pad2(cut.index)));
   }
-  if (cut.lipsync) videoSection.append(el("p", "audio-warn", "Este corte lleva lipsync: el video sale sin sincronizar la boca. Después pásalo por tu herramienta de lipsync con la voz del corte."));
-  const videoCost = videoModel.prices[media.videoRes] * media.duration;
-  const videoGo = action((media.video ? "Animar otra vez" : "Animar") + " · aprox. " + usd(videoCost), "primary", "video", () => runVideo());
-  videoGo.id = "media-video-go";
-  videoGo.disabled = Boolean(media.jobs.video) || !cloudKeys.wavespeed || (!media.image && !media.source);
-  const videoStatus = el("p", "status", media.status.video[0]);
-  videoStatus.id = "media-video-status";
-  videoStatus.dataset.tone = media.status.video[1];
-  videoStatus.setAttribute("role", "status");
-  videoSection.append(el("div", "button-row", videoGo), videoStatus);
-  if (media.video) {
-    const player = el("video", "media-result");
-    player.src = media.video.url;
-    player.controls = true;
-    player.playsInline = true;
-    player.loop = true;
-    player.setAttribute("aria-label", "Video generado para el corte " + pad2(cut.index));
-    videoSection.append(el("figure", "media-figure", player, savedCaption(media.video, "Guardado")));
-  }
+  const sections = [imageSection, videoSection];
+  if (cut.lipsync && !oneStep) sections.push(lipsyncSection(cut));
   const close = action("Cerrar", "ghost", "close", () => $("#media-dialog").close());
-  body.replaceChildren(...top, imageSection, videoSection,
+  body.replaceChildren(...top, ...sections,
     el("p", "help", "Lo que generes aquí no se queda en la app: se ve solo mientras la ventana esté abierta. Cada archivo se guarda en tu carpeta al terminar y se comprueba que quedó completo. Si no se puede escribir ahí, se descarga para que no se pierda. El prompt queda marcado como usado. Los precios son aproximados según la tarifa publicada por WaveSpeed."),
     el("div", "button-row", close));
   drawIcons(body);
@@ -5969,7 +6481,7 @@ async function runVideo() {
     rememberGenerated(job, saved, model.name.split(" · ")[0]);
     if (job.session === media.session) {
       if (media.video?.url) URL.revokeObjectURL(media.video.url);
-      media.video = { url: URL.createObjectURL(blob), saved, blob };
+      media.video = { url: URL.createObjectURL(blob), saved, blob, remote: result.remote, duration: seconds, res: Object.keys(model.prices).length > 1 ? resolution : "1080p" };
     }
     show("");
     toast("Video guardado como " + saved.file + ".");

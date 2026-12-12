@@ -3,6 +3,15 @@
 - En **Ajustes de IA** hay una sección nueva, **IA para los prompts**. Por defecto es "Igual que el guion". Si eliges Gemini, Claude u OpenAI, puedes fijar un modelo y un esfuerzo propios solo para escribir los prompts de imagen y video, por ejemplo Claude Opus 5.5 en Alto, mientras el guion sigue con otro.
 - Arriba de los prompts se indica con qué modelo se escribieron y, si cambiaste el modelo, con cuál se reescribirán. Gastos de IA registra el modelo usado.
 
+# Lipsync con WaveSpeed (12-dic-2026)
+
+- En los cortes marcados con **LIPSYNC**, la ventana de imagen y video suma el lipsync. Al prompt de video del corte se le agrega un botón **Lipsync**.
+- **Paso 3 · Lipsync sobre el video**: sincroniza la boca de un video que ya existe con el audio del corte. Puede ser el video que acabas de animar, el último `corte-NN.mp4` de la carpeta del proyecto (lo busca sola) o un video tuyo. Modelos: Sync Lipsync 3, Sync Lipsync 2 Pro, Kling Lipsync e InfiniteTalk V2V.
+- **Animar con lipsync en un paso**: en el paso 2 eliges "Animar con lipsync en un paso" y la imagen se anima y se sincroniza de una vez. Modelos: InfiniteTalk, Seedance 2.5 Talking Avatar y Sync Lipsync 3 Avatar.
+- **Audio del corte**: en videoclips es la voz aislada recortada al tiempo del corte. En narrativos es la narración del corte, grabada o hecha con ElevenLabs, en español o inglés. Puedes escucharlo antes de generar o usar un audio tuyo.
+- Se muestra el costo estimado según los segundos del audio, que es lo que cobra WaveSpeed. Kling se bloquea antes de gastar si el video no cumple sus requisitos (2 a 10 s, 720p o más).
+- **Para hacerlo por fuera**: el audio del corte se guarda solo en la carpeta del proyecto como `corte-NN-voz.wav` (también con el botón "Guardar en mi carpeta"). El resultado queda como `corte-NN-lipsync.mp4`, sin sobrescribir nada, y cuenta como prompt de video usado.
+
 # Estado de WaveSpeed mientras se genera (12-dic-2026)
 
 - El contador de la ventana muestra lo que informa WaveSpeed: "en cola, esperando turno", "generándose" o "terminado, descargando", y el tiempo que va pasando. Si un video pasa más de un minuto en cola, la ventana avisa que la espera depende de WaveSpeed y no de la app.

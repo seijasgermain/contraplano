@@ -46,12 +46,12 @@ const UPSTREAMS = {
     auth: (headers, key) => headers.set("xi-api-key", key),
     expose: ["character-cost", "request-id"],
   },
-  // WaveSpeed: imágenes y videos por corte (modelos permitidos), resultado, subida de referencias y saldo.
+  // WaveSpeed: imágenes, videos y lipsync por corte (modelos permitidos), resultado, subida de referencias y saldo.
   wavespeed: {
     origin: "https://api.wavespeed.ai",
     routes: [
       ["GET", /^\/api\/v3\/balance$/],
-      ["POST", /^\/api\/v3\/(?:google\/nano-banana-2\.1\/(?:text-to-image|edit)|bytedance\/seedream-v5\.0-pro|black-forest-labs\/flux-3\/text-to-image|kwaivgi\/kling-v4\.0\/image-to-video|bytedance\/seedance-2\.5-flash\/image-to-video|sand-ai\/magi-2\/image-to-video)$/],
+      ["POST", /^\/api\/v3\/(?:google\/nano-banana-2\.1\/(?:text-to-image|edit)|bytedance\/seedream-v5\.0-pro|black-forest-labs\/flux-3\/text-to-image|kwaivgi\/kling-v4\.0\/image-to-video|bytedance\/seedance-2\.5-flash\/image-to-video|sand-ai\/magi-2\/image-to-video|sync\/lipsync-3(?:\/avatar)?|sync\/lipsync-2-pro|kwaivgi\/kling-lipsync\/audio-to-video|wavespeed-ai\/infinitetalk(?:\/video-to-video)?|bytedance\/seedance-2\.5\/talking-avatar)$/],
       ["GET", /^\/api\/v3\/predictions\/[A-Za-z0-9_-]{6,100}\/result$/],
       ["POST", /^\/api\/v3\/media\/upload\/binary$/],
       ["GET", /^\/media\/[A-Za-z0-9_-]{6,100}\/\d$/],
