@@ -1,3 +1,7 @@
+# Carpeta automática para imágenes y videos (12-dic-2026)
+
+- En Chrome o Edge de escritorio, si todavía no elegiste tu carpeta de proyectos, la app te la pide al pulsar **Generar imagen** o **Animar** la primera vez. Desde ahí, todo lo generado se guarda solo en la carpeta del proyecto, sin descargas.
+
 # Generar imagen y video de cada corte con WaveSpeed (12-dic-2026)
 
 - En cada prompt hay dos botones nuevos: **Generar imagen** y **Animar**. Abren una ventana temporal del corte con los dos prompts ya cargados. Puedes ajustarlos solo para esa vez.
