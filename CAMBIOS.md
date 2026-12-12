@@ -1,3 +1,16 @@
+# Paso 05 · Audio con ElevenLabs y teleprompter (12-dic-2026)
+
+- Nuevo paso **05 Audio** en los proyectos narrativos (se habilita al generar los prompts). Botón **Siguiente: audio** al final de los prompts.
+- **Preparar audio**: la IA del guion escribe, para cada corte, la narración en español e inglés con un máximo de palabras según su duración, el prompt de efectos de sonido y el prompt de la música de fondo. Todo se puede editar; si un texto supera el máximo, el contador se pone en ámbar.
+- **Narración por idioma**: en español y en inglés eliges **Grabarme**, **ElevenLabs** o **No usar**. Con ElevenLabs eliges la voz (con muestra) y el modelo (Eleven v4, Multilingual v2 o Flash v2.5) y generas todas las frases o una por una. Si el audio queda más largo que el corte, lo avisa.
+- **Teleprompter**: elige idioma y tramo (todo el video, una escena o un corte). Cuenta regresiva de 3 s, la frase actual en grande, la siguiente debajo y una barra con las marcas de cada corte. Puedes escuchar la música de fondo con auriculares. Al guardar, la toma se corta por corte; para corregir, regrabas solo esa escena o corte. La pantalla del teléfono no se apaga mientras grabas.
+- **Música de fondo** (Eleven Music, instrumental, dura lo mismo que el video) y **efectos por corte** (ElevenLabs Sound Effects, hasta 30 s, con opción de bucle).
+- **Guardado**: cada audio queda en este navegador y en Drive, en la carpeta del proyecto › Audio (`corte-03-narracion-es.wav`, `corte-03-efecto.mp3`, `musica-de-fondo.mp3`…). En otro dispositivo se descargan de Drive al abrir el paso.
+- **Descargas**: narración completa por idioma en un WAV que dura lo mismo que el video (cada frase en su tiempo), ZIP por cortes, ZIP de efectos y cada audio por separado. El ZIP del proyecto incluye `audio.md` con todos los textos y prompts.
+- **Gastos de IA**: cada generación de ElevenLabs se registra con caracteres o segundos, créditos y costo estimado. En el paso 05 se ve cuántos créditos te quedan.
+- Si un texto, la voz o el modelo cambian, ese audio se marca «por actualizar».
+- La clave va como secreto `ELEVENLABS_API_KEY` en Cloudflare; el Worker solo permite voces, saldo, voz, efectos y música, y nunca la envía al navegador.
+
 # Arreglo: error de Gemini al analizar el video (12-dic-2026)
 
 - Gemini rechazaba el análisis con "The specified schema produces a constraint that has too many states". El formato de respuesta pedía una lista de hasta 220 cortes y Gemini lo considera demasiado complejo. Ahora el límite va en las instrucciones y en la app (se conservan los primeros 220), no en el formato que se envía a Gemini.

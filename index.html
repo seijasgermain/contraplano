@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111115">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://accounts.google.com/gsi/client; style-src 'unsafe-inline' https://accounts.google.com/gsi/style; font-src data:; img-src 'self' data: blob:; manifest-src 'self'; frame-src https://accounts.google.com/gsi/; media-src blob: data:; connect-src 'self' https://generativelanguage.googleapis.com https://api.anthropic.com https://api.openai.com https://www.googleapis.com https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://accounts.google.com/gsi/client; style-src 'unsafe-inline' https://accounts.google.com/gsi/style; font-src data:; img-src 'self' data: blob:; manifest-src 'self'; frame-src https://accounts.google.com/gsi/; media-src blob: data: https://storage.googleapis.com; connect-src 'self' https://generativelanguage.googleapis.com https://api.anthropic.com https://api.openai.com https://www.googleapis.com https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -627,6 +627,73 @@ body[data-stage="proposal"] .film-decoration, body[data-stage="prompts"] .film-d
   .cut > summary.has-status { grid-template-columns: 21px minmax(0, 1fr) auto auto 13px; }
   .status-dot { font-size: 8px; padding: 2px 4px; }
 }
+/* Paso 05 · Audio (solo proyectos narrativos) */
+body[data-project-kind="narrative"] .steps { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.step[hidden] { display: none; }
+.audio-card .audio-intro { color: var(--text); margin: 10px 0 4px; font-size: 14px; }
+.audio-warn { color: var(--amber); border: 1px solid #654b3b; background: #2d2620; border-radius: 8px; padding: 9px 11px; font-size: 13px; margin-top: 10px; }
+.audio-start { display: grid; gap: 12px; justify-items: start; margin-top: 14px; padding: 14px; border: 1px dashed var(--accent-line); border-radius: 10px; background: #19171c; }
+.audio-start p { margin: 0; color: var(--text); font-size: 14px; }
+.audio-working { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; padding: 9px 11px; border: 1px solid var(--accent-line); border-radius: 8px; background: var(--accent-tint); color: var(--accent-pale); font-size: 13px; }
+.audio-section { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.audio-section > h3 { display: flex; align-items: center; gap: 8px; font: 700 17px/1.3 var(--display); margin: 0 0 6px; }
+.audio-section > h3 .icon { width: 18px; height: 18px; color: var(--accent-bright); }
+.audio-section > .inline-actions { margin: 10px 0 12px; }
+.lang-panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+.lang-panel { display: grid; gap: 9px; align-content: start; padding: 12px; border: 1px solid var(--line-soft); border-radius: 10px; background: #18181d; min-width: 0; }
+.lang-head h3 { font: 700 15px/1.3 var(--display); margin: 0; }
+.audio-modes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.lang-progress { color: var(--muted); font-size: 12px; margin: 0; }
+.lang-panel .inline-actions { gap: 6px; }
+.voice-row { display: flex; gap: 6px; align-items: center; }
+.voice-row select { flex: 1 1 auto; min-width: 0; }
+.voice-model { max-width: 360px; margin-top: 10px; }
+.audio-body { gap: 10px; }
+.audio-box { display: grid; gap: 8px; padding: 11px; border: 1px solid var(--line-soft); border-inline-start: 4px solid var(--box-line, var(--line)); border-radius: 9px; background: #17171c; min-width: 0; }
+.audio-box[data-lang="es"] { --box-line: var(--accent-line-strong); }
+.audio-box[data-lang="en"] { --box-line: #4d6a8a; }
+.audio-box[data-lang="sfx"] { --box-line: #8b6447; }
+.audio-box textarea { min-height: 0; }
+.audio-field .field-label { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.word-count { color: var(--muted); font: 600 11px var(--mono); }
+.word-count[data-tone="warn"] { color: var(--amber); }
+.clip-slot { display: grid; gap: 6px; }
+.audio-section > .clip-slot { margin-top: 10px; }
+.lang-downloads { margin-top: -4px; }
+.clip-slot audio { width: 100%; height: 38px; }
+.clip-slot .help { margin: 0; }
+.clip-slot[data-state="ready"] .clip-meta { color: var(--green); }
+.clip-warn { color: var(--amber); font-size: 12px; margin: 0; }
+.audio-card .review-actions .button.accent-outline, .review-actions .button.accent-outline { margin-left: auto; }
+.prompter { width: min(880px, calc(100% - 24px)); }
+.prompter-options { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 10px; margin-bottom: 12px; }
+#prompter-setup .check-row { margin-bottom: 10px; }
+.prompter-meta { display: flex; align-items: center; gap: 12px; color: var(--muted); font: 600 13px var(--mono); }
+.prompter-rec { color: #fff; background: #d23b52; border-radius: 4px; padding: 2px 6px; font-size: 11px; animation: rec 1.2s infinite; }
+@keyframes rec { 50% { opacity: .45; } }
+.prompter-count { font: 800 88px/1 var(--display); color: var(--accent-bright); text-align: center; margin: 16px 0 0; }
+.prompter-now { font: 700 clamp(24px, 4.2vw, 40px)/1.35 var(--display); color: var(--ink) !important; margin: 22px 0 14px !important; min-height: 3.2em; letter-spacing: -.01em; }
+.prompter-now[data-empty="true"] { color: var(--muted) !important; }
+.prompter-next { font-size: clamp(15px, 2vw, 19px); color: var(--muted); min-height: 2.6em; }
+.prompter-track { position: relative; height: 8px; border-radius: 4px; background: #2a2a31; overflow: hidden; margin: 8px 0 16px; }
+.prompter-progress { position: absolute; inset: 0 auto 0 0; background: var(--accent); width: 0; }
+.prompter-mark { position: absolute; top: 0; bottom: 0; width: 2px; background: #0f0f13; }
+#prompter-audio { width: 100%; margin: 4px 0 12px; }
+@media (max-width: 820px) {
+  .lang-panels { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 520px) {
+  body[data-project-kind="narrative"] .step { font-size: 9px; gap: 2px; padding: 3px 1px; }
+  body[data-project-kind="narrative"] .step-number { min-width: 16px; font-size: 8px; }
+}
+@media (max-width: 420px) {
+  body[data-project-kind="narrative"] .step { flex-direction: column; justify-content: center; gap: 2px; min-height: 44px; font-size: 9.5px; }
+  .prompter-options { grid-template-columns: minmax(0, 1fr); }
+  .audio-body { padding-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .prompter-rec { animation: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; scroll-behavior: auto !important; }
 }
@@ -688,6 +755,7 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
     <button type="button" class="step" data-step="story"><span class="step-number">02</span><span class="step-label">Historia</span></button>
     <button type="button" class="step" data-step="proposal" disabled><span class="step-number">03</span>Propuesta</button>
     <button type="button" class="step" data-step="prompts" disabled><span class="step-number">04</span>Prompts</button>
+    <button type="button" class="step" data-step="audio" disabled><span class="step-number">05</span>Audio</button>
   </nav>
 
   <div class="demo-note" id="demo-note" hidden><i class="icon" data-icon="play"></i> Ejemplo de 1 min. Puedes revisar y aprobar sus cortes sin configurar la IA.</div>
@@ -820,6 +888,7 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
       </div>
       <div class="column" id="proposal-view" hidden></div>
       <div class="column" id="prompts-view" hidden></div>
+      <div class="column" id="audio-view" hidden></div>
     </div>
   </div>
   <footer class="local-bar">
@@ -927,7 +996,7 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
     <ul class="ai-usage-groups" id="ai-usage-groups"></ul>
   </div>
   <ol class="ai-usage-list" id="ai-usage-list" tabindex="0" aria-label="Consultas de IA"></ol>
-  <p class="help">Estimación con las tarifas estándar de cada modelo según los tokens que informa el proveedor. La factura real está en el panel de Google, Anthropic u OpenAI.</p>
+  <p class="help">Estimación con las tarifas estándar de cada modelo según los tokens que informa el proveedor. En ElevenLabs se calcula por caracteres o segundos de audio y, con tu plan, se descuenta de tus créditos. La factura real está en el panel de cada proveedor.</p>
   <p class="help" id="ai-usage-searches" hidden>Las búsquedas de Google de Gemini no se suman: las primeras 5.000 al mes son gratis y después cuestan US$ 14 por cada 1.000.</p>
 </dialog>
 <dialog id="drive-conflict-dialog" aria-labelledby="drive-conflict-heading">
@@ -938,6 +1007,33 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
     <button type="button" class="button" id="drive-keep-copy">Guardar la mía como copia</button>
     <button type="button" class="button primary" id="drive-use-remote">Cargar la versión de Drive</button>
   </div>
+</dialog>
+<dialog id="prompter-dialog" class="prompter" aria-labelledby="prompter-heading">
+  <div class="dialog-head"><h2 id="prompter-heading">Teleprompter</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
+  <div id="prompter-setup">
+    <div class="prompter-options">
+      <div><label for="prompter-lang" class="field-label">Idioma</label><select id="prompter-lang"></select></div>
+      <div><label for="prompter-range" class="field-label">Qué grabar</label><select id="prompter-range"></select></div>
+    </div>
+    <p id="prompter-summary"></p>
+    <label class="check-row" for="prompter-music" id="prompter-music-row" hidden><input type="checkbox" id="prompter-music"> Escuchar la música de fondo mientras leo (usa auriculares para que no se grabe)</label>
+    <p class="help">Lee en voz alta cuando cada frase aparezca. Antes de empezar hay una cuenta regresiva de 3 segundos. Si te equivocas, detén y vuelve a grabar solo esa escena o ese corte.</p>
+    <div class="button-row"><button type="button" class="button primary" id="prompter-start"><i class="icon" data-icon="mic"></i> <span>Empezar a grabar</span></button></div>
+  </div>
+  <div id="prompter-stage" hidden>
+    <div class="prompter-meta"><span class="prompter-rec">REC</span><span id="prompter-clock">00:00</span><span id="prompter-cut"></span></div>
+    <div class="prompter-count" id="prompter-count" aria-live="assertive" hidden></div>
+    <p class="prompter-now" id="prompter-now" aria-live="polite"></p>
+    <p class="prompter-next" id="prompter-next"></p>
+    <div class="prompter-track" id="prompter-track"></div>
+    <div class="button-row"><button type="button" class="button primary" id="prompter-stop">Detener</button></div>
+  </div>
+  <div id="prompter-review" hidden>
+    <p id="prompter-review-text"></p>
+    <audio controls id="prompter-audio"></audio>
+    <div class="button-row"><button type="button" class="button primary" id="prompter-save">Guardar toma</button><button type="button" class="button" id="prompter-retry">Grabar otra vez</button><button type="button" class="button ghost" id="prompter-discard">Descartar</button></div>
+  </div>
+  <p id="prompter-status" class="status" role="status"></p>
 </dialog>
 <div class="toast" id="toast" role="status" hidden></div>
 <script>
@@ -1017,6 +1113,8 @@ const SVG_PATHS = {
   clock: "M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12ZM12 7V12L15 14",
   coin: "M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12ZM15 9Q14 7.5 12 7.5Q9.5 7.5 9.5 9.5Q9.5 11.2 12 11.8Q14.5 12.4 14.5 14.3Q14.5 16.5 12 16.5Q10 16.5 9 15M12 6V7.5M12 16.5V18",
   cloud: "M7 18H17.5A4 4 0 0 0 18 10A6 6 0 0 0 6.5 9A4.5 4.5 0 0 0 7 18Z",
+  mic: "M9 6A3 3 0 0 1 15 6V11A3 3 0 0 1 9 11ZM5.5 11A6.5 6.5 0 0 0 18.5 11M12 17.5V21M8.5 21H15.5",
+  wave: "M3 12H5M7 8V16M11 4V20M15 8V16M19 10.5V13.5M21 12H21.01",
 };
 const icon = (name, extra = "") => {
   const node = document.createElement("i");
@@ -1097,7 +1195,7 @@ const emptyMusic = () => ({ song: null, vocal: null, bpm: 0, offset: 0, analysis
 const emptyProject = () => ({
   version: 1, id: newId(), name: "", url: "", story: "", referenceDraft: "", duration: 60, format: "16:9",
   reference: null, plan: null, approved: false, prompts: null, demo: false, revision: 0, revisionNotes: "",
-  folder: "", updated: isoDate(), kind: "narrative", music: emptyMusic(), promptLog: {}, history: [], aiUsage: [],
+  folder: "", updated: isoDate(), kind: "narrative", music: emptyMusic(), promptLog: {}, history: [], aiUsage: [], audio: emptyAudio(),
 });
 const titleOf = (project) => project.name.trim() || "Proyecto sin título";
 
@@ -1144,6 +1242,7 @@ function projectFrom(file) {
   project.promptLog = restorePromptLog(file.promptLog);
   project.history = restoreHistory(file.history);
   project.aiUsage = restoreAiUsage(file.aiUsage);
+  project.audio = restoreAudio(file.audio);
   return project;
 }
 
@@ -1216,11 +1315,12 @@ function recordAiUsage(provider, model, payload, purpose, search = false) {
 
 function restoreAiUsage(raw) {
   if (!Array.isArray(raw)) return [];
-  return raw.filter(item => item && isDateText(item.at) && PROVIDERS[item.provider] && typeof item.model === "string")
+  return raw.filter(item => item && isDateText(item.at) && (PROVIDERS[item.provider] || item.provider === "elevenlabs") && typeof item.model === "string")
     .slice(-MAX_AI_USAGE).map(item => ({
       at: item.at, provider: item.provider, model: item.model.slice(0, 60), purpose: String(item.purpose || "Consulta de IA").slice(0, 120),
       input: Math.max(0, Math.round(Number(item.input) || 0)), output: Math.max(0, Math.round(Number(item.output) || 0)),
       cost: Number.isFinite(item.cost) && item.cost >= 0 ? item.cost : null, search: item.search === true,
+      ...(item.provider === "elevenlabs" ? { unit: item.unit === "segundos" ? "segundos" : "caracteres", credits: Math.max(0, Math.round(Number(item.credits) || 0)) } : {}),
     }));
 }
 
@@ -1248,7 +1348,9 @@ function renderAiUsage() {
     time.dateTime = entry.at;
     const detail = el("div");
     detail.append(el("strong", "", entry.purpose),
-      el("span", "help", PROVIDERS[entry.provider].name + " · " + entry.model + " · " + tokensText(entry.input) + " tokens de entrada · " + tokensText(entry.output) + " de salida" +
+      el("span", "help", entry.provider === "elevenlabs" ?
+        "ElevenLabs · " + entry.model + " · " + tokensText(entry.input) + " " + entry.unit + (entry.credits ? " · " + tokensText(entry.credits) + " créditos" : "") :
+        PROVIDERS[entry.provider].name + " · " + entry.model + " · " + tokensText(entry.input) + " tokens de entrada · " + tokensText(entry.output) + " de salida" +
         (entry.search ? " · con búsqueda de Google" : "")));
     item.append(time, detail, el("span", "ai-usage-cost", entry.cost === null ? "Sin tarifa" : usd(entry.cost)));
     return item;
@@ -1404,18 +1506,21 @@ function refreshNavigation() {
     const name = tab.dataset.step;
     if (name === "proposal") tab.disabled = !state.plan || busy;
     else if (name === "prompts") tab.disabled = !state.prompts || !isCurrentPlan() || busy;
+    else if (name === "audio") { tab.hidden = state.kind === "music"; tab.disabled = !audioAvailable() || busy; }
     else tab.disabled = busy;
     if (name === stage) tab.setAttribute("aria-current", "step");
     else tab.removeAttribute("aria-current");
     tab.dataset.done = String({
       reference: Boolean(state.reference), story: Boolean(state.story.trim()),
       proposal: Boolean(state.approved && isCurrentPlan()), prompts: Boolean(state.prompts && isCurrentPlan() && promptCounts().all),
+      audio: audioDone(),
     }[name]);
   }
   const prepare = stage === "reference" || stage === "story";
   $("#prepare").hidden = !prepare;
   $("#proposal-view").hidden = stage !== "proposal";
   $("#prompts-view").hidden = stage !== "prompts";
+  $("#audio-view").hidden = stage !== "audio";
   $("#project-fields").hidden = !prepare;
   $("#project-summary").hidden = prepare;
   $("#prepare-actions").hidden = !prepare;
@@ -1441,7 +1546,7 @@ function refreshNavigation() {
   $("#folder-hint").textContent = folder ? folderLabel + " · " + folder.name : driveConfigured() && driveLinked() ? "Se guarda en tu Google Drive · carpeta Contraplano." : driveConfigured() ? "Conecta Google Drive para guardar en tu nube." : "Elige dónde guardar tus proyectos.";
   $("#choose-root").title = folder ? folderLabel + " · " + folder.name : "Elegir la carpeta de proyectos";
   refreshProposeButton();
-  const working = stage === "proposal" || stage === "prompts";
+  const working = stage === "proposal" || stage === "prompts" || stage === "audio";
   $("#hero-eyebrow").textContent = working ? (musical ? "Videoclip" : "Proyecto") : "Preproducción de video";
   $("#hero-title").textContent = working ? titleOf(state) : "Guion y plan de cortes";
   renderHistory();
@@ -1476,16 +1581,19 @@ function setStage(next, focus = false) {
   if (busy) return;
   if (next === "proposal" && !state.plan) return;
   if (next === "prompts" && (!state.prompts || !isCurrentPlan())) return;
+  if (next === "audio" && !audioAvailable()) return;
   if (stage === "prompts" && next !== "prompts") stopVoicePreview();
+  if (stage === "audio" && next !== "audio") stopVoiceSample();
   if (next !== stage) hideToast();
   stage = next;
   refreshNavigation();
   if (next === "proposal") renderProposal();
   if (next === "prompts") renderPrompts();
+  if (next === "audio") enterAudioStage();
   if (focus && next === "story") $("#story").focus();
   else if (focus && next === "reference") $(state.kind === "music" ? "#select-song" : "#reference-url").focus();
   else if (focus) {
-    const heading = $(next === "proposal" ? "#proposal-title" : "#prompts-title");
+    const heading = $(next === "proposal" ? "#proposal-title" : next === "audio" ? "#audio-title" : "#prompts-title");
     heading?.focus({ preventScroll: true });
     const motion = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
     const target = heading?.closest("section") || heading;
@@ -1500,6 +1608,7 @@ function initializeProject(project, next = "reference", saveNew = false) {
     if (!sameAudio(audioFiles[key]?.info, project.music[key])) audioFiles[key] = null;
   }
   state = project;
+  resetAudioStore(state.id);
   $("#project-name").value = state.name;
   $("#reference-url").value = state.url;
   $("#reference-text").value = state.referenceDraft;
@@ -1903,8 +2012,9 @@ async function loadCloudKeys() {
     if (!response.ok || !response.headers.get("Content-Type")?.includes("json")) return;
     cloudKeysError = "";
     const found = await response.json();
-    cloudKeys = Object.fromEntries(["gemini", "claude", "openai", "youtube"].map(name => [name, found?.[name] === true]));
+    cloudKeys = Object.fromEntries(["gemini", "claude", "openai", "youtube", "elevenlabs"].map(name => [name, found?.[name] === true]));
     refreshNavigation();
+    if (stage === "audio") enterAudioStage();
     if ($("#settings-dialog").open) renderCloudKeys();
   } catch { /* Without the cloud helper, keys are pasted in Settings. */ }
 }
@@ -2543,7 +2653,9 @@ function renderPrompts(preferredKind = "image", preserveOpen = false) {
     list.append(row);
   });
   setPromptKind(preferredKind);
-  card.append(controls, help, progress, filters, list, empty, el("div", "review-actions", action("Volver a la propuesta", "ghost", "back", () => setStage("proposal", true))));
+  const backRow = el("div", "review-actions", action("Volver a la propuesta", "ghost", "back", () => setStage("proposal", true)));
+  if (state.kind !== "music") backRow.append(action("Siguiente: audio", "accent-outline", "mic", () => setStage("audio", true)));
+  card.append(controls, help, progress, filters, list, empty, backRow);
   view.replaceChildren(card);
   drawIcons(view);
   renderProjectSummary(plan);
@@ -2620,6 +2732,7 @@ function exportFiles(project) {
   if (project.plan) files["guion.md"] = formattedScript(project);
   if (project.plan && project.approved && project.prompts) files["prompts.md"] = formattedPrompts(project);
   if (project.history?.length) files["historial.md"] = formattedHistory(project);
+  if (project.plan && project.audio?.plan) files["audio.md"] = formattedAudio(project);
   return files;
 }
 
@@ -2818,7 +2931,7 @@ function zipFiles(files, folder) {
   const dosDate = ((Math.max(1980, now.getFullYear()) - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
   for (const [filename, content] of Object.entries(files)) {
     const name = encoder.encode(folder + "/" + filename);
-    const data = encoder.encode(content);
+    const data = content instanceof Uint8Array ? content : encoder.encode(content);
     const checksum = crc32(data);
 
     const local = new DataView(new ArrayBuffer(30));
@@ -4198,6 +4311,7 @@ async function driveDownloadAudio(key) {
 }
 
 async function syncAudio() {
+  audioDriveReady();
   if (drive.audioBusy || !driveConfigured() || !driveLinked() || !navigator.onLine) { renderMusic(); return; }
   drive.audioBusy = true;
   try {
@@ -4458,6 +4572,1328 @@ window.addEventListener("offline", () => {
 });
 setInterval(() => { if (drive.state === "saved") refreshDriveUi(); else if (drive.token && !driveConnected()) refreshDriveUi(); }, 60000);
 refreshDriveUi();
+
+// ---------- Audio del video narrativo: narración ES/EN, música de fondo y efectos ----------
+// ElevenLabs se usa solo a través del intermediario de Cloudflare: la clave ELEVENLABS_API_KEY nunca llega al navegador.
+// Cada audio queda en memoria, en este navegador (IndexedDB) y en Drive (carpeta del proyecto › Audio).
+const AUDIO_LANGS = {
+  es: { name: "Español", short: "ES", wps: 2.5 },
+  en: { name: "Inglés", short: "EN", wps: 2.7 },
+};
+const AUDIO_MODES = { record: "Grabarme", eleven: "ElevenLabs", off: "No usar" };
+// Precios de la API de ElevenLabs revisados el 12-dic-2026 (US$). Con plan Starter se descuentan de tus créditos.
+const ELEVEN_MODELS = {
+  eleven_v4: { name: "Eleven v4 · la más natural", price: 0.08, credits: 1, langCode: true, context: false },
+  eleven_multilingual_v2: { name: "Multilingual v2 · estable", price: 0.08, credits: 1, langCode: false, context: true },
+  eleven_flash_v2_5: { name: "Flash v2.5 · mitad de créditos", price: 0.04, credits: 0.5, langCode: true, context: true },
+};
+const ELEVEN_SFX_MODEL = "eleven_text_to_sound_v3";
+const ELEVEN_MUSIC_MODEL = "music_v2_5";
+const ELEVEN_SFX_PER_SECOND = 0.12 / 60;
+const ELEVEN_MUSIC_PER_SECOND = 0.15 / 60;
+const AUDIO_CLIP_KEY = /^(?:music|sfx:\d{1,3}|narr:(?:es|en):\d{1,3})$/;
+const VOICE_ID = /^[A-Za-z0-9]{8,40}$/;
+const AUDIO_RATE = 44100;
+
+const emptyAudio = () => ({
+  plan: null,
+  langs: { es: { mode: "record", voiceId: "", voiceName: "" }, en: { mode: "eleven", voiceId: "", voiceName: "" } },
+  model: "eleven_v4",
+  clips: {},
+});
+
+function restoreAudio(raw) {
+  const audio = emptyAudio();
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return audio;
+  for (const lang of Object.keys(AUDIO_LANGS)) {
+    const item = raw.langs?.[lang];
+    if (!item || typeof item !== "object") continue;
+    audio.langs[lang] = {
+      mode: Object.hasOwn(AUDIO_MODES, item.mode) ? item.mode : audio.langs[lang].mode,
+      voiceId: VOICE_ID.test(item.voiceId || "") ? item.voiceId : "",
+      voiceName: String(item.voiceName || "").slice(0, 80),
+    };
+  }
+  if (Object.hasOwn(ELEVEN_MODELS, raw.model)) audio.model = raw.model;
+  const plan = raw.plan;
+  if (plan && typeof plan === "object" && Array.isArray(plan.cuts) && Number.isInteger(plan.revision)) {
+    audio.plan = {
+      revision: plan.revision, at: isDateText(plan.at) ? plan.at : "", soundtrack: String(plan.soundtrack || "").slice(0, 4000),
+      cuts: plan.cuts.slice(0, 400).filter(cut => cut && Number.isInteger(cut.index) && cut.index > 0 && cut.index < 1000).map(cut => ({
+        index: cut.index, sfx: String(cut.sfx || "").slice(0, 600), loop: cut.loop === true,
+        es: String(cut.es || "").slice(0, 1500), en: String(cut.en || "").slice(0, 1500),
+      })),
+    };
+  }
+  if (raw.clips && typeof raw.clips === "object" && !Array.isArray(raw.clips)) {
+    for (const [key, clip] of Object.entries(raw.clips).slice(0, 1500)) {
+      if (!AUDIO_CLIP_KEY.test(key) || !clip || typeof clip !== "object") continue;
+      const clean = {
+        source: clip.source === "record" ? "record" : "eleven",
+        hash: String(clip.hash || "").slice(0, 16),
+        at: isDateText(clip.at) ? clip.at : "",
+        duration: Number.isFinite(clip.duration) && clip.duration > 0 ? Math.round(clip.duration * 100) / 100 : 0,
+        mime: /^audio\/[a-z0-9.+-]{1,40}$/.test(clip.mime || "") ? clip.mime : "audio/mpeg",
+      };
+      if (typeof clip.voice === "string" && clip.voice) clean.voice = clip.voice.slice(0, 80);
+      if (typeof clip.driveId === "string" && /^[A-Za-z0-9_-]{1,200}$/.test(clip.driveId)) clean.driveId = clip.driveId;
+      audio.clips[key] = clean;
+    }
+  }
+  return audio;
+}
+
+const audioAvailable = () => state.kind !== "music" && Boolean(state.plan && state.approved && state.prompts && isCurrentPlan());
+const audioPlanReady = () => Boolean(state.audio.plan && state.plan && state.audio.plan.revision === state.plan.revision);
+const audioCutOf = (index) => state.audio.plan?.cuts.find(cut => cut.index === index) || null;
+const planCutOf = (index) => state.plan?.cuts[index - 1] || null;
+const wordCount = (text) => String(text || "").trim().split(/\s+/).filter(Boolean).length;
+const maxWords = (cut, lang) => Math.max(1, Math.floor(cut.duration * AUDIO_LANGS[lang].wps));
+const pad2 = (value) => String(value).padStart(2, "0");
+const secondsText = (value) => (Math.round(value * 10) / 10).toLocaleString("es-PE") + " s";
+const narrationLangs = () => Object.keys(AUDIO_LANGS).filter(lang => state.audio.langs[lang].mode !== "off");
+
+function audioDone() {
+  if (!audioAvailable() || !audioPlanReady()) return false;
+  const keys = narrationLangs().flatMap(lang => state.plan.cuts.filter(cut => speakable(audioCutOf(cut.index)?.[lang])).map(cut => "narr:" + lang + ":" + cut.index));
+  return keys.length > 0 && keys.every(key => clipState(key) === "ready");
+}
+
+// Huella de lo que produjo cada audio: si cambia el texto, la voz o la duración, el audio queda "por actualizar".
+function clipHash(key, source = state.audio.clips[key]?.source) {
+  if (key === "music") return hashText("music|" + (state.audio.plan?.soundtrack || "").trim() + "|" + Math.round(state.plan.duration));
+  const [kind, a, b] = key.split(":");
+  if (kind === "sfx") {
+    const cut = planCutOf(Number(a));
+    const item = audioCutOf(Number(a));
+    return hashText("sfx|" + (item?.sfx || "").trim() + "|" + Boolean(item?.loop) + "|" + (cut?.duration || 0));
+  }
+  const text = (audioCutOf(Number(b))?.[a] || "").trim();
+  if (source === "record") return hashText("rec|" + a + "|" + text);
+  const settings = state.audio.langs[a];
+  return hashText("tts|" + a + "|" + text + "|" + settings.voiceId + "|" + state.audio.model);
+}
+
+function clipState(key) {
+  const clip = state.audio.clips[key];
+  if (!clip) return "none";
+  return clip.hash === clipHash(key, clip.source) ? "ready" : "stale";
+}
+
+// ---------- Almacén de audios ----------
+const audioStore = { project: "", blobs: new Map(), urls: new Map(), loading: new Set(), pending: new Map(), uploading: new Set(), busy: false };
+let audioDbPromise = null;
+
+function audioDb() {
+  if (!("indexedDB" in window)) return Promise.resolve(null);
+  audioDbPromise ||= new Promise(resolve => {
+    const request = indexedDB.open("contraplano-audio", 1);
+    request.onupgradeneeded = () => request.result.createObjectStore("clips");
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => resolve(null);
+  });
+  return audioDbPromise;
+}
+
+async function idbClip(mode, id, blob) {
+  const db = await audioDb();
+  if (!db) return null;
+  return new Promise(resolve => {
+    try {
+      const store = db.transaction("clips", mode === "get" ? "readonly" : "readwrite").objectStore("clips");
+      const request = mode === "get" ? store.get(id) : mode === "put" ? store.put(blob, id) : store.delete(id);
+      request.onsuccess = () => resolve(mode === "get" ? request.result || null : true);
+      request.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+function resetAudioStore(projectId) {
+  if (audioStore.project === projectId) return;
+  for (const url of audioStore.urls.values()) URL.revokeObjectURL(url);
+  audioStore.project = projectId;
+  audioStore.blobs.clear();
+  audioStore.urls.clear();
+  audioStore.loading.clear();
+}
+
+function setClipBlob(key, blob) {
+  const old = audioStore.urls.get(key);
+  if (old) URL.revokeObjectURL(old);
+  audioStore.blobs.set(key, blob);
+  audioStore.urls.set(key, URL.createObjectURL(blob));
+}
+
+function clipExtension(mime) {
+  if (/wav/.test(mime)) return "wav";
+  if (/mpeg|mp3/.test(mime)) return "mp3";
+  if (/ogg|opus/.test(mime)) return "ogg";
+  if (/mp4|aac|m4a/.test(mime)) return "m4a";
+  if (/webm/.test(mime)) return "webm";
+  return "audio";
+}
+
+function clipFileName(key, mime = state.audio.clips[key]?.mime || "audio/mpeg") {
+  const ext = "." + clipExtension(mime);
+  if (key === "music") return "musica-de-fondo" + ext;
+  const [kind, a, b] = key.split(":");
+  if (kind === "sfx") return "corte-" + pad2(a) + "-efecto" + ext;
+  return "corte-" + pad2(b) + "-narracion-" + a + ext;
+}
+
+function clipLabel(key) {
+  if (key === "music") return "Música de fondo";
+  const [kind, a, b] = key.split(":");
+  if (kind === "sfx") return "Efecto del corte " + pad2(a);
+  return "Narración " + AUDIO_LANGS[a].short + " del corte " + pad2(b);
+}
+
+async function decodeBlob(blob) {
+  const context = new OfflineAudioContext(1, 1, AUDIO_RATE);
+  try {
+    return await context.decodeAudioData(await blob.arrayBuffer());
+  } catch {
+    throw new Error("El navegador no pudo leer ese audio.");
+  }
+}
+
+function storeClip(key, blob, meta) {
+  const projectId = state.id;
+  const previous = state.audio.clips[key];
+  const clip = { ...meta, mime: (blob.type || "audio/mpeg").split(";")[0], at: isoDate() };
+  state.audio.clips[key] = clip;
+  setClipBlob(key, blob);
+  idbClip("put", projectId + ":" + key, blob);
+  keepDraft();
+  if (driveConfigured()) {
+    audioStore.pending.set(projectId + ":" + key, { projectId, key, blob, at: clip.at, replaces: previous?.driveId || "" });
+    syncAudioClips();
+  }
+}
+
+function removeClip(key) {
+  const clip = state.audio.clips[key];
+  if (!clip) return;
+  delete state.audio.clips[key];
+  const url = audioStore.urls.get(key);
+  if (url) URL.revokeObjectURL(url);
+  audioStore.blobs.delete(key);
+  audioStore.urls.delete(key);
+  idbClip("delete", state.id + ":" + key);
+  if (clip.driveId && driveLinked()) driveTrash(clip.driveId);
+  keepDraft();
+}
+
+function driveTrash(fileId) {
+  return driveFetch(DRIVE_API + "/files/" + encodeURIComponent(fileId), {
+    method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ trashed: true }),
+  }).catch(() => {});
+}
+
+async function driveAudioFolder(project) {
+  const known = driveSyncInfo()[project.id]?.audioFolderId;
+  if (known) return known;
+  const parent = await driveProjectFolder(project);
+  const found = await driveList("mimeType=" + driveQuote(DRIVE_FOLDER_MIME) + " and " + driveQuote(parent) + " in parents and appProperties has { key='contraplanoAudioFolder' and value=" + driveQuote(project.id) + " }", "files(id)");
+  const folderId = found[0]?.id || (await driveCreateFolder("Audio", parent, { contraplanoAudioFolder: project.id })).id;
+  setDriveSyncInfo(project.id, { audioFolderId: folderId });
+  return folderId;
+}
+
+function rememberClipDrive(job, driveId) {
+  if (state?.id === job.projectId) {
+    const clip = state.audio.clips[job.key];
+    if (!clip || clip.at !== job.at) return false;
+    clip.driveId = driveId;
+    keepDraft({ touch: false });
+    queueDriveSave(snapshot());
+    refreshClipSlot(job.key);
+    return true;
+  }
+  const project = storedProject(job.projectId);
+  const clip = project?.audio?.clips?.[job.key];
+  if (!clip || clip.at !== job.at) return false;
+  clip.driveId = driveId;
+  try { localStorage.setItem(PROJECT_PREFIX + job.projectId, JSON.stringify(project)); } catch { /* Se reintenta al abrirlo. */ }
+  queueDriveSave(projectFrom(project));
+  return true;
+}
+
+async function syncAudioClips() {
+  if (audioStore.busy || !driveConfigured() || !driveLinked() || !navigator.onLine) return;
+  audioStore.busy = true;
+  try {
+    while (audioStore.pending.size) {
+      const [id, job] = audioStore.pending.entries().next().value;
+      audioStore.pending.delete(id);
+      audioStore.uploading.add(id);
+      refreshClipSlot(job.key);
+      try {
+        const project = storedProject(job.projectId);
+        if (!project) continue;
+        const folderId = await driveAudioFolder(project);
+        const mime = (job.blob.type || "audio/mpeg").split(";")[0];
+        const driveId = await driveUploadFile({
+          name: clipFileName(job.key, mime), parents: [folderId], mimeType: mime,
+          appProperties: { contraplanoClip: job.key, contraplanoId: job.projectId },
+        }, job.blob);
+        const kept = rememberClipDrive(job, driveId);
+        if (job.replaces && job.replaces !== driveId) await driveTrash(job.replaces);
+        if (!kept) await driveTrash(driveId);
+      } catch (error) {
+        if (!audioStore.pending.has(id)) audioStore.pending.set(id, job);
+        if (error instanceof DriveAuthError) drive.state = "auth";
+        else if (error.message === "offline") drive.state = "offline";
+        else { drive.state = "error"; drive.lastError = error.message; }
+        refreshDriveUi();
+        break;
+      } finally {
+        audioStore.uploading.delete(id);
+        refreshClipSlot(job.key);
+      }
+    }
+  } finally {
+    audioStore.busy = false;
+  }
+}
+
+// Trae a memoria un audio guardado: primero de este navegador y, si no está, de Drive.
+async function ensureClip(key) {
+  if (audioStore.blobs.has(key)) return audioStore.blobs.get(key);
+  const clip = state.audio.clips[key];
+  if (!clip) return null;
+  const projectId = state.id;
+  let blob = await idbClip("get", projectId + ":" + key);
+  if (!blob && clip.driveId && driveConfigured() && driveLinked()) {
+    try {
+      blob = await driveFetch(DRIVE_API + "/files/" + encodeURIComponent(clip.driveId) + "?alt=media", {}, "blob");
+      blob = new Blob([blob], { type: clip.mime });
+      idbClip("put", projectId + ":" + key, blob);
+    } catch (error) {
+      if (error instanceof DriveAuthError) { drive.state = "auth"; refreshDriveUi(); }
+      blob = null;
+    }
+  }
+  if (!blob || state.id !== projectId || state.audio.clips[key] !== clip) return null;
+  setClipBlob(key, blob);
+  return blob;
+}
+
+async function hydrateClips() {
+  const projectId = state.id;
+  for (const key of Object.keys(state.audio.clips)) {
+    if (state.id !== projectId || stage !== "audio") return;
+    if (audioStore.blobs.has(key) || audioStore.loading.has(key)) continue;
+    audioStore.loading.add(key);
+    refreshClipSlot(key);
+    try {
+      const blob = await ensureClip(key);
+      // Audio hecho sin Drive conectado (o cuya subida se interrumpió): se sube ahora.
+      const clip = state.audio.clips[key];
+      const id = projectId + ":" + key;
+      if (blob && clip && !clip.driveId && driveConfigured() && !audioStore.pending.has(id) && !audioStore.uploading.has(id)) {
+        audioStore.pending.set(id, { projectId, key, blob, at: clip.at, replaces: "" });
+        syncAudioClips();
+      }
+    } finally {
+      audioStore.loading.delete(key);
+      refreshClipSlot(key);
+    }
+  }
+}
+
+function audioDriveReady() {
+  if (!state?.audio || !driveConfigured() || !driveLinked()) return;
+  if (stage === "audio") hydrateClips();
+  syncAudioClips();
+}
+
+// ---------- ElevenLabs ----------
+const eleven = { voices: null, voicesError: "", voicesLoading: false, subscription: null, working: "", cancel: false, preview: null };
+
+function elevenError(status, payload) {
+  const detail = payload?.detail;
+  const code = String(detail?.status || detail?.code || "");
+  const message = plain(typeof detail === "string" ? detail : Array.isArray(detail) ? detail.map(item => item?.msg).filter(Boolean).join(" · ") : detail?.message);
+  if (status === 412) return "Falta la clave de ElevenLabs en Cloudflare (ELEVENLABS_API_KEY, tipo Secret).";
+  if (!detail && payload?.error?.message) return "Claves en la nube · " + plain(payload.error.message);
+  if (/quota|credit/i.test(code + " " + message)) return "No te quedan créditos suficientes en ElevenLabs para esto." + (message ? " " + message.slice(0, 160) : "");
+  if (status === 401 || /invalid_api_key|unauthorized/i.test(code)) return "ElevenLabs rechazó la clave. Revisa ELEVENLABS_API_KEY en Cloudflare.";
+  if (status === 429) return "ElevenLabs está ocupado o llegaste al límite de solicitudes a la vez. Espera un momento y vuelve a intentarlo.";
+  return "ElevenLabs · " + (message || "error " + status).slice(0, 250);
+}
+
+async function elevenFetch(path, { method = "GET", body, query, timeout = 180000 } = {}) {
+  if (!cloudKeys.elevenlabs) throw new Error("Registra ELEVENLABS_API_KEY como Secret en Cloudflare para generar con ElevenLabs.");
+  const url = "/api/ai/elevenlabs" + path + (query ? "?" + new URLSearchParams(query) : "");
+  let response;
+  try {
+    response = await fetch(url, {
+      method, credentials: "same-origin",
+      headers: { "X-Contraplano": "1", ...(body ? { "Content-Type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(timeout),
+    });
+  } catch (error) {
+    throw new Error(error.name === "TimeoutError" ? "ElevenLabs tardó demasiado. Intenta nuevamente." : "No se pudo conectar con ElevenLabs. Revisa tu conexión.");
+  }
+  if (!response.ok) throw new Error(elevenError(response.status, await response.json().catch(() => null)));
+  return response;
+}
+
+async function loadVoices(force = false) {
+  if (!cloudKeys.elevenlabs || eleven.voicesLoading || (eleven.voices && !force)) return;
+  eleven.voicesLoading = true;
+  eleven.voicesError = "";
+  try {
+    const voices = [];
+    let token = "";
+    do {
+      const query = { page_size: "100", sort: "name", sort_direction: "asc" };
+      if (token) query.next_page_token = token;
+      const data = await (await elevenFetch("/v2/voices", { query })).json();
+      for (const voice of data.voices || []) {
+        if (!VOICE_ID.test(voice.voice_id || "")) continue;
+        const labels = voice.labels && typeof voice.labels === "object" ? voice.labels : {};
+        voices.push({
+          id: voice.voice_id, name: plain(voice.name).slice(0, 80) || voice.voice_id,
+          detail: [labels.gender, labels.age, labels.accent, labels.descriptive || labels.description].map(plain).filter(Boolean).join(", ").slice(0, 90),
+          preview: /^https:\/\/storage\.googleapis\.com\//.test(voice.preview_url || "") ? voice.preview_url : "",
+          langs: (voice.verified_languages || []).map(item => plain(item?.language).toLowerCase()).filter(Boolean),
+        });
+      }
+      token = data.has_more ? String(data.next_page_token || "") : "";
+    } while (token && voices.length < 500);
+    eleven.voices = voices;
+  } catch (error) {
+    eleven.voicesError = error.message;
+  } finally {
+    eleven.voicesLoading = false;
+    if (stage === "audio") renderAudio(true);
+  }
+}
+
+async function loadElevenCredits() {
+  if (!cloudKeys.elevenlabs) return;
+  try {
+    const data = await (await elevenFetch("/v1/user/subscription", { timeout: 20000 })).json();
+    eleven.subscription = {
+      tier: plain(data.tier), used: Number(data.character_count) || 0, limit: Number(data.character_limit) || 0,
+      reset: Number(data.next_character_count_reset_unix) || 0,
+    };
+  } catch {
+    eleven.subscription = null;
+  }
+  const node = $("#eleven-credits");
+  if (node) node.textContent = creditsText();
+}
+
+function creditsText() {
+  const sub = eleven.subscription;
+  if (!sub || !sub.limit) return "";
+  const left = Math.max(0, sub.limit - sub.used);
+  const reset = sub.reset ? " · se renuevan el " + shortDay.format(new Date(sub.reset * 1000)).replace(".", "") : "";
+  return "Créditos de ElevenLabs: te quedan " + left.toLocaleString("es-PE") + " de " + sub.limit.toLocaleString("es-PE") + reset + ".";
+}
+
+function recordElevenUsage({ model, purpose, units, unit, credits, cost }) {
+  const at = isoDate();
+  state.aiUsage.push({
+    at, provider: "elevenlabs", model, purpose, input: Math.max(0, Math.round(units)), output: 0,
+    cost: Number.isFinite(cost) ? Math.round(cost * 1e6) / 1e6 : null, unit, credits: Number.isFinite(credits) && credits > 0 ? Math.round(credits) : 0,
+  });
+  if (state.aiUsage.length > MAX_AI_USAGE) state.aiUsage.splice(0, state.aiUsage.length - MAX_AI_USAGE);
+  renderAiUsage();
+}
+
+// Texto listo para leer en voz alta: sin saltos ni espacios dobles.
+const speakable = (text) => String(text || "").replace(/\s+/g, " ").trim();
+
+async function generateNarration(lang, index) {
+  const cut = planCutOf(index);
+  const text = speakable(audioCutOf(index)?.[lang]);
+  const settings = state.audio.langs[lang];
+  if (!cut || !text) return;
+  if (!settings.voiceId) throw new Error("Elige una voz de ElevenLabs para la narración en " + AUDIO_LANGS[lang].name.toLowerCase() + ".");
+  const key = "narr:" + lang + ":" + index;
+  const model = state.audio.model;
+  const info = ELEVEN_MODELS[model];
+  const body = { text, model_id: model };
+  if (info.langCode) body.language_code = lang;
+  if (info.context) {
+    const before = speakable(audioCutOf(index - 1)?.[lang]);
+    const after = speakable(audioCutOf(index + 1)?.[lang]);
+    if (before) body.previous_text = before;
+    if (after) body.next_text = after;
+  }
+  const projectId = state.id;
+  const hash = clipHash(key, "eleven");
+  const response = await elevenFetch("/v1/text-to-speech/" + settings.voiceId, { method: "POST", query: { output_format: "mp3_44100_128" }, body });
+  const blob = new Blob([await response.blob()], { type: "audio/mpeg" });
+  const charged = Number(response.headers.get("character-cost"));
+  if (state.id !== projectId) return;
+  const buffer = await decodeBlob(blob);
+  storeClip(key, blob, { source: "eleven", hash, duration: buffer.duration, voice: settings.voiceName });
+  recordElevenUsage({
+    model, purpose: "Narración " + AUDIO_LANGS[lang].short + " · corte " + pad2(index), units: text.length, unit: "caracteres",
+    credits: charged || text.length * info.credits, cost: text.length / 1000 * info.price,
+  });
+  logAction(clipLabel(key) + " generada con ElevenLabs", { save: false });
+}
+
+async function generateSfx(index) {
+  const cut = planCutOf(index);
+  const item = audioCutOf(index);
+  const text = speakable(item?.sfx);
+  if (!cut || !text) return;
+  const key = "sfx:" + index;
+  const seconds = Math.min(30, Math.max(0.5, Math.round(cut.duration * 10) / 10));
+  const projectId = state.id;
+  const hash = clipHash(key);
+  const response = await elevenFetch("/v1/sound-generation", {
+    method: "POST", query: { output_format: "mp3_44100_128" },
+    body: { text, duration_seconds: seconds, loop: Boolean(item.loop), prompt_influence: 0.4, model_id: ELEVEN_SFX_MODEL },
+  });
+  const blob = new Blob([await response.blob()], { type: "audio/mpeg" });
+  const charged = Number(response.headers.get("character-cost"));
+  if (state.id !== projectId) return;
+  const buffer = await decodeBlob(blob);
+  storeClip(key, blob, { source: "eleven", hash, duration: buffer.duration });
+  recordElevenUsage({ model: ELEVEN_SFX_MODEL, purpose: "Efecto de sonido · corte " + pad2(index), units: seconds, unit: "segundos", credits: charged, cost: seconds * ELEVEN_SFX_PER_SECOND });
+  logAction(clipLabel(key) + " generado con ElevenLabs", { save: false });
+}
+
+async function generateMusic() {
+  const prompt = speakable(state.audio.plan?.soundtrack);
+  if (!prompt) throw new Error("Escribe el prompt de la música de fondo.");
+  const seconds = Math.min(600, Math.max(3, Math.round(state.plan.duration)));
+  const projectId = state.id;
+  const hash = clipHash("music");
+  const response = await elevenFetch("/v1/music", {
+    method: "POST", timeout: 900000,
+    body: { prompt, music_length_ms: seconds * 1000, model_id: ELEVEN_MUSIC_MODEL, force_instrumental: true },
+  });
+  const raw = await response.blob();
+  const blob = new Blob([raw], { type: raw.type && raw.type.startsWith("audio/") ? raw.type : "audio/mpeg" });
+  const charged = Number(response.headers.get("character-cost"));
+  if (state.id !== projectId) return;
+  const buffer = await decodeBlob(blob);
+  storeClip("music", blob, { source: "eleven", hash, duration: buffer.duration });
+  recordElevenUsage({ model: ELEVEN_MUSIC_MODEL, purpose: "Música de fondo", units: seconds, unit: "segundos", credits: charged, cost: seconds * ELEVEN_MUSIC_PER_SECOND });
+  logAction("Música de fondo generada con ElevenLabs · " + timecode(seconds), { save: false });
+}
+
+// Ejecuta una o varias generaciones seguidas, con progreso y opción de detener.
+async function runEleven(label, keys, worker) {
+  if (eleven.working) return;
+  eleven.working = label;
+  eleven.cancel = false;
+  let done = 0;
+  let failed = "";
+  setAudioStatus(keys.length > 1 ? "Generando 1 de " + keys.length + "…" : "Generando con ElevenLabs…");
+  renderAudio(true);
+  try {
+    for (const key of keys) {
+      if (eleven.cancel) break;
+      if (keys.length > 1) setAudioStatus("Generando " + (done + 1) + " de " + keys.length + " · " + clipLabel(key) + "…");
+      try {
+        await worker(key);
+        done += 1;
+        refreshClipSlot(key);
+      } catch (error) {
+        failed = error.message || "No se pudo generar el audio.";
+        break;
+      }
+    }
+  } finally {
+    eleven.working = "";
+    keepDraft();
+    renderAudio(true);
+    loadElevenCredits();
+  }
+  if (failed) setAudioStatus(failed, "error");
+  else if (eleven.cancel) setAudioStatus("Detenido. Se guardaron " + done + " de " + keys.length + ".");
+  else setAudioStatus(keys.length > 1 ? "Listo: " + done + " audios generados y guardados." : clipLabel(keys[0]) + " lista y guardada.", "success");
+}
+
+const narrationWorker = (key) => { const [, lang, index] = key.split(":"); return generateNarration(lang, Number(index)); };
+const sfxWorker = (key) => generateSfx(Number(key.split(":")[1]));
+
+function pendingNarration(lang) {
+  return state.plan.cuts.filter(cut => speakable(audioCutOf(cut.index)?.[lang])).map(cut => "narr:" + lang + ":" + cut.index)
+    .filter(key => clipState(key) !== "ready");
+}
+
+function pendingSfx() {
+  return state.plan.cuts.filter(cut => speakable(audioCutOf(cut.index)?.sfx)).map(cut => "sfx:" + cut.index).filter(key => clipState(key) !== "ready");
+}
+
+function stopVoiceSample() {
+  if (!eleven.preview) return;
+  eleven.preview.pause();
+  eleven.preview = null;
+}
+
+function playVoiceSample(voice) {
+  stopVoiceSample();
+  if (!voice?.preview) return;
+  eleven.preview = new Audio(voice.preview);
+  eleven.preview.play().catch(() => toast("No se pudo reproducir la muestra de la voz."));
+}
+
+// ---------- Preparar el audio con la IA del guion ----------
+const audioPlanSchema = shape({
+  soundtrack: types.string,
+  cuts: listOf(shape({ index: types.integer, ...strings("sfx", "es", "en"), loop: types.bool }), 180, 1),
+});
+const strictAudioPlanSchema = looseSchema(audioPlanSchema);
+
+function audioPlanRequest() {
+  const plan = state.plan;
+  return [
+    "Prepara el audio de este video narrativo a partir del guion aprobado. Devuelve:",
+    "1. soundtrack: un prompt en inglés para Eleven Music que genere la música de fondo instrumental de todo el video (" + plan.duration + " s). Describe género, instrumentación, tempo aproximado en BPM, emoción y cómo evoluciona en cada escena indicando sus tiempos (mm:ss). Sin voces, sin letra y sin nombres de artistas ni canciones reales. Debe quedar por debajo de la narración. Si el relato pide silencio total, deja el campo vacío.",
+    "2. Para cada corte (index = número de corte): sfx, un prompt en inglés para ElevenLabs Sound Effects con lo que se oye en ese corte (ambiente, acciones, foley), concreto, en una o dos frases y sin música ni voces; vacío si no hace falta. loop=true solo si es un ambiente continuo que puede repetirse sin cortes.",
+    "3. es: la narración en off en español que se lee durante ese corte. Cuenta la historia con continuidad de un corte al siguiente, sin repetir lo que dicen los personajes en cuadro. Respeta la voz en off que ya traiga el relato. Escribe para leer en voz alta: frases naturales, números y siglas escritos con palabras, sin acotaciones, comillas tipográficas ni emojis. No superes maxPalabrasEs de cada corte; puedes dejar cortes sin narración para dar respiro.",
+    "4. en: la misma narración en inglés, natural y no literal, con una longitud parecida y sin superar maxPalabrasEn. Si es vacía en español, también en inglés.",
+    "Devuelve un elemento por cada corte, en orden.",
+    JSON.stringify({
+      relato: state.story, titulo: plan.title, sinopsis: plan.summary, direccionVisual: plan.visual,
+      escenas: plan.chapters.map((chapter, index) => ({ indice: index, titulo: chapter.title, historia: chapter.story, audio: chapter.audio })),
+      cortes: plan.cuts.map(cut => ({
+        index: cut.index, escena: cut.chapter, inicio: cut.start, segundos: cut.duration, accion: cut.action,
+        dialogoEnCuadro: cut.dialogue || undefined, maxPalabrasEs: maxWords(cut, "es"), maxPalabrasEn: maxWords(cut, "en"),
+      })),
+    }),
+  ].join("\n\n");
+}
+
+function validateAudioPlan(raw) {
+  const byIndex = new Map((Array.isArray(raw?.cuts) ? raw.cuts : []).filter(item => item && Number.isInteger(item.index)).map(item => [item.index, item]));
+  if (!byIndex.size) throw new Error("La IA no devolvió el audio de los cortes. Intenta otra vez.");
+  return {
+    revision: state.plan.revision, at: isoDate(), soundtrack: plain(raw.soundtrack).slice(0, 4000),
+    cuts: state.plan.cuts.map(cut => {
+      const item = byIndex.get(cut.index) || {};
+      return { index: cut.index, sfx: plain(item.sfx).slice(0, 600), loop: item.loop === true, es: plain(item.es).slice(0, 1500), en: plain(item.en).slice(0, 1500) };
+    }),
+  };
+}
+
+async function prepareAudioPlan(button) {
+  if (busy || eleven.working) return;
+  const provider = proposalProvider;
+  if (!needKey(provider, "#audio-status")) return;
+  const replacing = Boolean(state.audio.plan);
+  setBusy(true, button, "Preparando audio…");
+  setAudioStatus(PROVIDERS[provider].name + " está escribiendo la narración, la música y los efectos de cada corte.");
+  try {
+    const raw = await requestAI(provider, [{ text: audioPlanRequest() }], provider === "gemini" ? audioPlanSchema : strictAudioPlanSchema, { purpose: "Guion de audio (narración, música y efectos)" });
+    state.audio.plan = validateAudioPlan(raw);
+    logAction((replacing ? "Audio preparado de nuevo" : "Audio preparado") + " con " + aiSettings[provider].model, { save: false });
+    keepDraft();
+    setAudioStatus("Listo. Revisa los textos; puedes editarlos antes de grabar o generar.", "success");
+  } catch (error) {
+    setAudioStatus(error.message, "error");
+  } finally {
+    setBusy(false, button);
+    renderAudio(true);
+  }
+}
+
+// ---------- Descargas ----------
+async function narrationTrack(lang) {
+  const total = state.plan.duration;
+  const out = new AudioBuffer({ length: Math.ceil(total * AUDIO_RATE), numberOfChannels: 1, sampleRate: AUDIO_RATE });
+  const target = out.getChannelData(0);
+  let used = 0;
+  for (const cut of state.plan.cuts) {
+    const blob = await ensureClip("narr:" + lang + ":" + cut.index);
+    if (!blob) continue;
+    const buffer = await decodeBlob(blob);
+    const offset = Math.round(cut.start * AUDIO_RATE);
+    const channels = Array.from({ length: buffer.numberOfChannels }, (_, channel) => buffer.getChannelData(channel));
+    for (let frame = 0; frame < buffer.length && offset + frame < target.length; frame++) {
+      let sample = 0;
+      for (const data of channels) sample += data[frame];
+      target[offset + frame] += sample / channels.length;
+    }
+    used += 1;
+  }
+  return used ? waveBlob(out, 0, total, { mono: true }) : null;
+}
+
+async function downloadNarration(lang, button) {
+  button.disabled = true;
+  setAudioStatus("Preparando la narración completa en " + AUDIO_LANGS[lang].name.toLowerCase() + "…");
+  try {
+    const blob = await narrationTrack(lang);
+    if (!blob) throw new Error("Todavía no hay narración en " + AUDIO_LANGS[lang].name.toLowerCase() + ".");
+    downloadBlob(blob, folderName(state) + "-narracion-" + lang + ".wav");
+    setAudioStatus("Narración completa descargada: dura lo mismo que el video, cada frase en su tiempo.", "success");
+    logAction("Narración " + AUDIO_LANGS[lang].short + " completa descargada", { save: false });
+  } catch (error) {
+    setAudioStatus(error.message, "error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function downloadClipsZip(keys, name, button) {
+  button.disabled = true;
+  setAudioStatus("Preparando el ZIP…");
+  try {
+    const files = {};
+    for (const key of keys) {
+      const blob = await ensureClip(key);
+      if (blob) files[clipFileName(key)] = new Uint8Array(await blob.arrayBuffer());
+    }
+    if (!Object.keys(files).length) throw new Error("Todavía no hay audios para descargar.");
+    const folder = folderName(state) + "-" + name;
+    downloadBlob(zipFiles(files, folder), folder + ".zip");
+    setAudioStatus("ZIP descargado con " + Object.keys(files).length + " audios, nombrados por corte.", "success");
+  } catch (error) {
+    setAudioStatus(error.message, "error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function downloadClip(key) {
+  const blob = await ensureClip(key);
+  if (!blob) { toast("Ese audio todavía se está cargando."); return; }
+  downloadBlob(blob, folderName(state) + "-" + clipFileName(key));
+}
+
+function narrationScript(project, lang) {
+  return project.plan.cuts.map(cut => {
+    const text = (project.audio.plan.cuts.find(item => item.index === cut.index)?.[lang] || "").trim();
+    return text ? "[" + rangeOf(cut) + "] Corte " + pad2(cut.index) + "\n" + text : "";
+  }).filter(Boolean).join("\n\n");
+}
+
+function formattedAudio(project) {
+  const audio = project.audio;
+  const lines = ["# Audio · " + project.plan.title];
+  if (audio.plan.revision !== project.plan.revision) lines.push("El guion cambió después de preparar este audio.");
+  lines.push("## Música de fondo (Eleven Music · " + timecode(project.plan.duration) + ")", audio.plan.soundtrack || "Sin música de fondo.");
+  for (const lang of Object.keys(AUDIO_LANGS)) {
+    if (audio.langs[lang].mode === "off") continue;
+    lines.push("## Narración en " + AUDIO_LANGS[lang].name.toLowerCase() + " · " + AUDIO_MODES[audio.langs[lang].mode] +
+      (audio.langs[lang].mode === "eleven" && audio.langs[lang].voiceName ? " (" + audio.langs[lang].voiceName + ")" : ""), narrationScript(project, lang) || "Sin narración.");
+  }
+  lines.push("## Efectos por corte");
+  for (const cut of project.plan.cuts) {
+    const item = audio.plan.cuts.find(entry => entry.index === cut.index);
+    if (item?.sfx) lines.push("- Corte " + pad2(cut.index) + " · " + rangeOf(cut) + (item.loop ? " · en bucle" : "") + " · " + item.sfx);
+  }
+  return lines.join("\n\n") + "\n";
+}
+
+// ---------- Teleprompter ----------
+const prompter = { stream: null, recorder: null, chunks: [], startAt: 0, range: null, raf: 0, music: null, blob: null, url: "", lang: "es", count: 0, timer: 0 };
+
+function prompterRanges() {
+  const plan = state.plan;
+  const ranges = [{ value: "all", label: "Todo el video · " + timecode(plan.duration), cuts: plan.cuts }];
+  plan.chapters.forEach((chapter, index) => {
+    const cuts = plan.cuts.filter(cut => cut.chapter === index);
+    if (cuts.length) ranges.push({ value: "scene:" + index, label: "Escena " + (index + 1) + " · " + chapter.title + " · " + rangeOf({ start: cuts[0].start, end: cuts[cuts.length - 1].end }), cuts });
+  });
+  for (const cut of plan.cuts) ranges.push({ value: "cut:" + cut.index, label: "Corte " + pad2(cut.index) + " · " + rangeOf(cut), cuts: [cut] });
+  return ranges;
+}
+
+function openPrompter(lang = "es", range = "all") {
+  if (!audioPlanReady()) return;
+  stopVoiceSample();
+  const langs = Object.keys(AUDIO_LANGS);
+  $("#prompter-lang").replaceChildren(...langs.map(code => {
+    const option = el("option", "", AUDIO_LANGS[code].name);
+    option.value = code;
+    return option;
+  }));
+  $("#prompter-lang").value = lang;
+  $("#prompter-range").replaceChildren(...prompterRanges().map(item => {
+    const option = el("option", "", item.label);
+    option.value = item.value;
+    return option;
+  }));
+  $("#prompter-range").value = range;
+  const hasMusic = clipState("music") !== "none";
+  $("#prompter-music-row").hidden = !hasMusic;
+  $("#prompter-music").checked = false;
+  showPrompterPanel("setup");
+  status("#prompter-status", navigator.mediaDevices?.getUserMedia && window.MediaRecorder ? "" : "Este navegador no permite grabar audio. Prueba con Chrome o Safari actualizados.", "error");
+  $("#prompter-start").disabled = !(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
+  previewPrompter();
+  $("#prompter-dialog").showModal();
+}
+
+function showPrompterPanel(name) {
+  $("#prompter-setup").hidden = name !== "setup";
+  $("#prompter-stage").hidden = name !== "stage";
+  $("#prompter-review").hidden = name !== "review";
+  $("#prompter-dialog").dataset.panel = name;
+}
+
+function selectedPrompterRange() {
+  const item = prompterRanges().find(range => range.value === $("#prompter-range").value) || prompterRanges()[0];
+  return { ...item, start: item.cuts[0].start, end: item.cuts[item.cuts.length - 1].end };
+}
+
+function previewPrompter() {
+  const range = selectedPrompterRange();
+  const lang = $("#prompter-lang").value;
+  const lines = range.cuts.filter(cut => speakable(audioCutOf(cut.index)?.[lang])).length;
+  $("#prompter-summary").textContent = lines ? "Vas a leer " + lines + (lines === 1 ? " frase" : " frases") + " en " + timecode(range.end - range.start) +
+    ". Cada frase aparece en grande justo cuando empieza su corte; debajo verás la siguiente." :
+    "No hay narración en " + AUDIO_LANGS[lang].name.toLowerCase() + " para ese tramo. Escríbela en la lista de cortes.";
+  $("#prompter-start").disabled = !lines || !(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
+}
+
+async function startPrompter() {
+  const range = selectedPrompterRange();
+  prompter.range = range;
+  prompter.lang = $("#prompter-lang").value;
+  status("#prompter-status");
+  try {
+    prompter.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  } catch (error) {
+    status("#prompter-status", error.name === "NotAllowedError" ? "El navegador no tiene permiso para usar el micrófono. Permítelo en la barra de direcciones e inténtalo otra vez." : "No se encontró un micrófono disponible.", "error");
+    return;
+  }
+  showPrompterPanel("stage");
+  const track = $("#prompter-track");
+  track.replaceChildren(el("span", "prompter-progress"), ...range.cuts.slice(1).map(cut => {
+    const mark = el("i", "prompter-mark");
+    mark.style.left = ((cut.start - range.start) / (range.end - range.start) * 100) + "%";
+    return mark;
+  }));
+  showPrompterLine(range.start);
+  // Cuenta regresiva de 3 segundos antes de grabar.
+  prompter.count = 3;
+  $("#prompter-count").hidden = false;
+  $("#prompter-count").textContent = "3";
+  $("#prompter-stop").textContent = "Cancelar";
+  await new Promise(resolve => {
+    prompter.timer = setInterval(() => {
+      prompter.count -= 1;
+      if (prompter.count <= 0) { clearInterval(prompter.timer); resolve(); }
+      else $("#prompter-count").textContent = String(prompter.count);
+    }, 1000);
+  });
+  if (!prompter.stream) return;
+  $("#prompter-count").hidden = true;
+  $("#prompter-stop").textContent = "Detener";
+  prompter.chunks = [];
+  prompter.recorder = new MediaRecorder(prompter.stream);
+  prompter.recorder.addEventListener("dataavailable", event => { if (event.data.size) prompter.chunks.push(event.data); });
+  prompter.recorder.addEventListener("stop", finishRecording);
+  prompter.recorder.start(1000);
+  prompter.startAt = performance.now();
+  // Que la pantalla del teléfono no se apague mientras lees.
+  navigator.wakeLock?.request("screen").then(lock => { prompter.lock = lock; }).catch(() => {});
+  if ($("#prompter-music").checked && audioStore.urls.get("music")) {
+    prompter.music = new Audio(audioStore.urls.get("music"));
+    prompter.music.volume = 0.5;
+    prompter.music.currentTime = range.start;
+    prompter.music.play().catch(() => {});
+  }
+  const tick = () => {
+    const now = range.start + (performance.now() - prompter.startAt) / 1000;
+    showPrompterLine(now);
+    if (now >= range.end + 0.5) { stopPrompter(); return; }
+    prompter.raf = requestAnimationFrame(tick);
+  };
+  prompter.raf = requestAnimationFrame(tick);
+}
+
+function showPrompterLine(now) {
+  const range = prompter.range;
+  const cuts = range.cuts;
+  const current = cuts.findLast(cut => cut.start <= now + 0.001) || cuts[0];
+  const lang = prompter.lang;
+  const position = cuts.indexOf(current);
+  const nextText = cuts.slice(position + 1).find(cut => speakable(audioCutOf(cut.index)?.[lang]));
+  const text = speakable(audioCutOf(current.index)?.[lang]);
+  const left = Math.max(0, current.end - now);
+  $("#prompter-now").textContent = text || "· · ·";
+  $("#prompter-now").dataset.empty = String(!text);
+  $("#prompter-next").textContent = nextText ? "Después (" + timecode(nextText.start) + "): " + speakable(audioCutOf(nextText.index)[lang]) : "Fin del tramo.";
+  $("#prompter-clock").textContent = timecode(Math.max(range.start, Math.min(now, range.end)));
+  $("#prompter-cut").textContent = "Corte " + pad2(current.index) + " · quedan " + secondsText(left);
+  $(".prompter-progress").style.width = Math.min(100, Math.max(0, (now - range.start) / (range.end - range.start) * 100)) + "%";
+}
+
+function releasePrompter() {
+  cancelAnimationFrame(prompter.raf);
+  clearInterval(prompter.timer);
+  if (prompter.music) { prompter.music.pause(); prompter.music = null; }
+  for (const track of prompter.stream?.getTracks() || []) track.stop();
+  prompter.stream = null;
+  prompter.lock?.release().catch(() => {});
+  prompter.lock = null;
+}
+
+function stopPrompter() {
+  if (!prompter.recorder || prompter.recorder.state === "inactive") {
+    releasePrompter();
+    showPrompterPanel("setup");
+    previewPrompter();
+    return;
+  }
+  cancelAnimationFrame(prompter.raf);
+  prompter.recorder.stop();
+}
+
+function finishRecording() {
+  const type = prompter.recorder?.mimeType || "audio/webm";
+  prompter.recorder = null;
+  releasePrompter();
+  prompter.blob = new Blob(prompter.chunks, { type });
+  if (prompter.url) URL.revokeObjectURL(prompter.url);
+  prompter.url = URL.createObjectURL(prompter.blob);
+  $("#prompter-audio").src = prompter.url;
+  const range = prompter.range;
+  const recorded = (performance.now() - prompter.startAt) / 1000;
+  const short = recorded + 0.3 < range.end - range.start;
+  $("#prompter-review-text").textContent = "Escucha la toma. Al guardarla se corta por corte y reemplaza la narración en " + AUDIO_LANGS[prompter.lang].name.toLowerCase() +
+    " de " + (range.cuts.length === 1 ? "ese corte" : "esos " + range.cuts.length + " cortes") + "." + (short ? " La detuviste antes del final: solo se guardan los cortes que alcanzaste a grabar." : "");
+  showPrompterPanel("review");
+}
+
+async function savePrompterTake() {
+  const button = $("#prompter-save");
+  button.disabled = true;
+  status("#prompter-status", "Cortando y guardando la toma…");
+  try {
+    const buffer = await decodeBlob(prompter.blob);
+    const range = prompter.range;
+    const lang = prompter.lang;
+    let saved = 0;
+    for (const cut of range.cuts) {
+      const offset = cut.start - range.start;
+      if (!speakable(audioCutOf(cut.index)?.[lang]) || offset >= buffer.duration) continue;
+      const end = Math.min(offset + cut.duration, buffer.duration);
+      const key = "narr:" + lang + ":" + cut.index;
+      storeClip(key, waveBlob(buffer, offset, end, { mono: true }), { source: "record", hash: clipHash(key, "record"), duration: end - offset });
+      saved += 1;
+    }
+    logAction("Narración " + AUDIO_LANGS[lang].short + " grabada · " + saved + (saved === 1 ? " corte" : " cortes"), { save: false });
+    keepDraft();
+    $("#prompter-dialog").close();
+    renderAudio(true);
+    setAudioStatus("Toma guardada: " + saved + (saved === 1 ? " corte" : " cortes") + " de narración en " + AUDIO_LANGS[lang].name.toLowerCase() + ".", "success");
+  } catch (error) {
+    status("#prompter-status", error.message || "No se pudo guardar la toma.", "error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+// ---------- Vista del paso 05 ----------
+const clipSlots = new Map();
+
+function setAudioStatus(message = "", tone = "") {
+  if ($("#audio-status")) status("#audio-status", message, tone);
+}
+
+function refreshClipSlot(key) {
+  const builder = clipSlots.get(key);
+  const node = builder && document.querySelector('[data-clip="' + key + '"]');
+  if (!node) return;
+  node.replaceWith(builder());
+  drawIcons($("#audio-view"));
+  refreshAudioDots(key);
+}
+
+function refreshAudioDots(key) {
+  const index = key === "music" ? 0 : Number(key.split(":").pop());
+  const row = index && document.querySelector('#audio-view .cut[data-cut-index="' + index + '"]');
+  if (row) row.querySelector(".status-dots")?.replaceWith(audioDots(planCutOf(index)));
+}
+
+function clipMeta(key) {
+  const clip = state.audio.clips[key];
+  const parts = [clip.source === "record" ? "Tu voz" : "ElevenLabs" + (clip.voice ? " · " + clip.voice : ""), clip.duration ? secondsText(clip.duration) : "", clip.at ? formatWhen(clip.at) : ""];
+  const id = state.id + ":" + key;
+  if (audioStore.uploading.has(id)) parts.push("subiendo a Drive…");
+  else if (clip.driveId) parts.push("en Drive");
+  else if (audioStore.pending.has(id)) parts.push("pendiente de subir a Drive");
+  return parts.filter(Boolean).join(" · ");
+}
+
+function clipSlot(key, actions) {
+  const build = () => {
+    const slot = el("div", "clip-slot");
+    slot.dataset.clip = key;
+    const current = clipState(key);
+    slot.dataset.state = current;
+    if (current !== "none") {
+      const url = audioStore.urls.get(key);
+      if (url) {
+        const player = el("audio", "");
+        player.controls = true;
+        player.preload = "metadata";
+        player.src = url;
+        player.setAttribute("aria-label", clipLabel(key));
+        slot.append(player);
+      } else {
+        slot.append(el("p", "help", audioStore.loading.has(key) ? "Cargando audio…" : state.audio.clips[key].driveId ? "Guardado en Drive. Se carga al abrir este paso con Drive conectado." : "Este audio se guardó en otro navegador."));
+      }
+      slot.append(el("p", "help clip-meta", clipMeta(key)));
+      if (current === "stale") slot.append(el("p", "clip-warn", "El texto, la voz o la duración cambiaron desde que se hizo este audio. Vuelve a generarlo o grabarlo."));
+      const clip = state.audio.clips[key];
+      const cut = key === "music" ? null : planCutOf(Number(key.split(":").pop()));
+      if (cut && key.startsWith("narr:") && clip.source === "eleven" && clip.duration > cut.duration + 0.3) {
+        slot.append(el("p", "clip-warn", "Dura " + secondsText(clip.duration) + " y el corte " + secondsText(cut.duration) + ": acorta el texto o el corte para que no se pise con el siguiente."));
+      }
+    }
+    const buttons = el("div", "inline-actions", ...actions(current));
+    if (current !== "none") {
+      const download = action("Descargar", "compact ghost", "download", () => downloadClip(key));
+      download.setAttribute("aria-label", "Descargar " + clipLabel(key).toLowerCase());
+      buttons.append(download);
+    }
+    if (buttons.childElementCount) slot.append(buttons);
+    return slot;
+  };
+  clipSlots.set(key, build);
+  return build();
+}
+
+function generateButton(key, label, worker, disabledReason = "") {
+  const current = clipState(key);
+  const button = action(current === "none" ? label : "Volver a generar", "compact accent-outline", "spark", () => runEleven(key, [key], worker));
+  button.disabled = Boolean(eleven.working) || busy || Boolean(disabledReason) || !cloudKeys.elevenlabs;
+  if (disabledReason) button.title = disabledReason;
+  button.setAttribute("aria-label", (current === "none" ? label : "Volver a generar") + " · " + clipLabel(key).toLowerCase());
+  return button;
+}
+
+function audioDots(cut) {
+  const item = audioCutOf(cut.index);
+  const marks = [];
+  for (const lang of narrationLangs()) if (speakable(item?.[lang])) marks.push(["narr:" + lang + ":" + cut.index, AUDIO_LANGS[lang].short]);
+  if (speakable(item?.sfx)) marks.push(["sfx:" + cut.index, "SFX"]);
+  const dots = el("span", "status-dots", ...marks.map(([key, label]) => {
+    const current = clipState(key);
+    const dot = el("span", "status-dot", ({ ready: "✓ ", stale: "! ", none: "" })[current] + label);
+    dot.dataset.status = ({ ready: "used", stale: "stale", none: "pending" })[current];
+    dot.title = clipLabel(key) + ": " + ({ ready: "listo", stale: "por actualizar", none: "pendiente" })[current];
+    return dot;
+  }));
+  dots.setAttribute("aria-label", marks.length ? $$(".status-dot", dots).map(dot => dot.title).join(" · ") : "Sin audio en este corte");
+  return dots;
+}
+
+let audioTextTimer;
+function audioTextField(id, label, value, onInput, { rows = 3, max = 1500, placeholder = "" } = {}) {
+  const wrap = el("div", "audio-field");
+  const labelNode = el("label", "field-label", label);
+  labelNode.htmlFor = id;
+  const area = el("textarea", "");
+  area.id = id;
+  area.rows = rows;
+  area.maxLength = max;
+  area.value = value;
+  area.placeholder = placeholder;
+  area.addEventListener("input", () => {
+    onInput(area.value);
+    clearTimeout(audioTextTimer);
+    audioTextTimer = setTimeout(() => keepDraft(), 600);
+  });
+  wrap.append(labelNode, area);
+  return { wrap, area };
+}
+
+function narrationBlock(cut, lang) {
+  const item = audioCutOf(cut.index);
+  const key = "narr:" + lang + ":" + cut.index;
+  const settings = state.audio.langs[lang];
+  const box = el("section", "audio-box");
+  box.dataset.lang = lang;
+  const limit = maxWords(cut, lang);
+  const counter = el("span", "word-count");
+  const updateCounter = () => {
+    const words = wordCount(item[lang]);
+    counter.textContent = words + " / " + limit + " palabras";
+    counter.dataset.tone = words > limit ? "warn" : "";
+    counter.title = words > limit ? "Muy largo para " + secondsText(cut.duration) + " a un ritmo natural." : "";
+  };
+  const { wrap } = audioTextField("narr-" + lang + "-" + cut.index, "Narración en " + AUDIO_LANGS[lang].name.toLowerCase(), item[lang], value => {
+    item[lang] = value;
+    updateCounter();
+    refreshClipSlot(key);
+  }, { placeholder: "Sin narración en este corte" });
+  wrap.querySelector("label").append(counter);
+  updateCounter();
+  box.append(wrap, clipSlot(key, () => {
+    const text = speakable(item[lang]);
+    if (!text) return [];
+    if (settings.mode === "record") {
+      const record = action(clipState(key) === "none" ? "Grabar este corte" : "Regrabar", "compact accent-outline", "mic", () => openPrompter(lang, "cut:" + cut.index));
+      record.disabled = Boolean(eleven.working);
+      return [record];
+    }
+    return [generateButton(key, "Generar voz", narrationWorker, settings.voiceId ? "" : "Elige una voz arriba")];
+  }));
+  return box;
+}
+
+function sfxBlock(cut) {
+  const item = audioCutOf(cut.index);
+  const key = "sfx:" + cut.index;
+  const box = el("section", "audio-box");
+  box.dataset.lang = "sfx";
+  const { wrap } = audioTextField("sfx-" + cut.index, "Efectos de sonido (prompt en inglés)", item.sfx, value => {
+    item.sfx = value;
+    refreshClipSlot(key);
+  }, { rows: 2, max: 600, placeholder: "Sin efectos en este corte" });
+  const loop = el("label", "check-row");
+  const check = el("input", "");
+  check.type = "checkbox";
+  check.checked = item.loop;
+  check.addEventListener("change", () => { item.loop = check.checked; keepDraft(); refreshClipSlot(key); });
+  loop.append(check, "Ambiente en bucle (se puede repetir sin cortes)");
+  const copy = action("Copiar prompt", "compact ghost", "copy", async () => {
+    try { await navigator.clipboard.writeText(item.sfx); toast("Prompt de efectos del corte " + pad2(cut.index) + " copiado."); } catch { toast("No se pudo copiar."); }
+  });
+  box.append(wrap, loop, clipSlot(key, () => speakable(item.sfx) ? [generateButton(key, "Generar efecto", sfxWorker), copy] : []));
+  return box;
+}
+
+function langPanel(lang) {
+  const settings = state.audio.langs[lang];
+  const panel = el("section", "lang-panel");
+  panel.dataset.lang = lang;
+  const name = "audio-mode-" + lang;
+  const choices = el("div", "choices audio-modes", ...Object.entries(AUDIO_MODES).map(([mode, label]) => {
+    const input = el("input", "");
+    input.type = "radio";
+    input.name = name;
+    input.value = mode;
+    input.checked = settings.mode === mode;
+    input.disabled = Boolean(eleven.working);
+    input.addEventListener("change", () => {
+      settings.mode = mode;
+      logAction("Narración " + AUDIO_LANGS[lang].short + ": " + label.toLowerCase(), { save: false });
+      keepDraft();
+      renderAudio(true);
+    });
+    return el("label", "choice", input, el("span", "", label));
+  }));
+  choices.setAttribute("role", "radiogroup");
+  choices.setAttribute("aria-label", "Narración en " + AUDIO_LANGS[lang].name.toLowerCase());
+  panel.append(el("div", "lang-head", el("h3", "", "Narración en " + AUDIO_LANGS[lang].name.toLowerCase())), choices);
+  if (settings.mode === "off") return panel;
+  const keys = state.plan.cuts.filter(cut => speakable(audioCutOf(cut.index)?.[lang])).map(cut => "narr:" + lang + ":" + cut.index);
+  const ready = keys.filter(key => clipState(key) === "ready").length;
+  const stale = keys.filter(key => clipState(key) === "stale").length;
+  const chars = keys.reduce((sum, key) => sum + speakable(audioCutOf(Number(key.split(":")[2]))[lang]).length, 0);
+  const progress = el("p", "lang-progress", ready + " de " + keys.length + " frases listas" + (stale ? " · " + stale + " por actualizar" : "") + " · " + chars.toLocaleString("es-PE") + " caracteres");
+  const actionsRow = el("div", "inline-actions");
+  if (settings.mode === "eleven") {
+    const field = el("div", "voice-field");
+    const label = el("label", "field-label", "Voz de ElevenLabs");
+    label.htmlFor = "voice-" + lang;
+    const select = el("select", "");
+    select.id = "voice-" + lang;
+    select.disabled = Boolean(eleven.working) || !cloudKeys.elevenlabs;
+    const voices = eleven.voices || [];
+    const options = [el("option", "", eleven.voicesLoading ? "Cargando voces…" : voices.length ? "Elige una voz" : settings.voiceName || "Sin voces cargadas")];
+    options[0].value = "";
+    for (const voice of voices) {
+      const option = el("option", "", voice.name + (voice.detail ? " · " + voice.detail : ""));
+      option.value = voice.id;
+      options.push(option);
+    }
+    if (settings.voiceId && !voices.some(voice => voice.id === settings.voiceId)) {
+      const option = el("option", "", settings.voiceName || settings.voiceId);
+      option.value = settings.voiceId;
+      options.push(option);
+    }
+    select.replaceChildren(...options);
+    select.value = settings.voiceId;
+    select.addEventListener("change", () => {
+      const voice = voices.find(item => item.id === select.value);
+      settings.voiceId = select.value;
+      settings.voiceName = voice?.name || "";
+      logAction("Voz " + AUDIO_LANGS[lang].short + ": " + (settings.voiceName || "ninguna"), { save: false });
+      keepDraft();
+      renderAudio(true);
+    });
+    const sample = action("Escuchar", "compact ghost", "play", () => playVoiceSample(voices.find(item => item.id === settings.voiceId)));
+    sample.disabled = !voices.find(item => item.id === settings.voiceId)?.preview;
+    sample.setAttribute("aria-label", "Escuchar una muestra de la voz elegida");
+    field.append(label, el("div", "voice-row", select, sample));
+    if (eleven.voicesError) field.append(el("p", "clip-warn", eleven.voicesError));
+    panel.append(field);
+    const pending = pendingNarration(lang);
+    const pendingChars = pending.reduce((sum, key) => sum + speakable(audioCutOf(Number(key.split(":")[2]))[lang]).length, 0);
+    const credits = Math.round(pendingChars * ELEVEN_MODELS[state.audio.model].credits);
+    const all = action(pending.length ? "Generar " + pending.length + (pending.length === 1 ? " frase" : " frases") + " · ~" + credits.toLocaleString("es-PE") + " créditos" : "Todo generado", "compact primary", "spark",
+      () => runEleven("narr:" + lang, pending, narrationWorker));
+    all.disabled = !pending.length || !settings.voiceId || Boolean(eleven.working) || busy || !cloudKeys.elevenlabs;
+    actionsRow.append(all);
+  } else {
+    const record = action(ready ? "Abrir teleprompter" : "Grabar con teleprompter", "compact primary", "mic", () => openPrompter(lang, "all"));
+    record.disabled = !keys.length || Boolean(eleven.working);
+    actionsRow.append(record);
+  }
+  const full = action("Narración completa (WAV)", "compact ghost", "download", () => downloadNarration(lang, full));
+  full.disabled = !ready && !stale;
+  const zip = action("Por cortes (ZIP)", "compact ghost", "download", () => downloadClipsZip(keys.filter(key => state.audio.clips[key]), "narracion-" + lang, zip));
+  zip.disabled = !ready && !stale;
+  const copy = action("Copiar guion", "compact ghost", "copy", async () => {
+    try { await navigator.clipboard.writeText(narrationScript(state, lang)); toast("Guion de narración en " + AUDIO_LANGS[lang].name.toLowerCase() + " copiado."); } catch { toast("No se pudo copiar."); }
+  });
+  panel.append(progress, actionsRow, el("div", "inline-actions lang-downloads", full, zip, copy));
+  return panel;
+}
+
+function musicCard() {
+  const plan = state.audio.plan;
+  const card = el("section", "audio-section");
+  const seconds = Math.min(600, Math.max(3, Math.round(state.plan.duration)));
+  card.append(el("h3", "", icon("music"), "Música de fondo"),
+    el("p", "help", "Instrumental de " + timecode(seconds) + " con Eleven Music. Edita el prompt si quieres otro estilo; queda por debajo de la narración."));
+  const { wrap } = audioTextField("soundtrack", "Prompt de música (en inglés)", plan.soundtrack, value => {
+    plan.soundtrack = value;
+    refreshClipSlot("music");
+  }, { rows: 5, max: 4000, placeholder: "Sin música de fondo" });
+  const copy = action("Copiar prompt", "compact ghost", "copy", async () => {
+    try { await navigator.clipboard.writeText(plan.soundtrack); toast("Prompt de música copiado."); } catch { toast("No se pudo copiar."); }
+  });
+  card.append(wrap, clipSlot("music", () => speakable(plan.soundtrack) ? [generateButton("music", "Generar música · " + timecode(seconds), generateMusic), copy] : []));
+  return card;
+}
+
+function renderAudio(preserve = false) {
+  const view = $("#audio-view");
+  const expanded = new Set(preserve ? $$(".cut[open]", view).map(row => row.dataset.cutIndex) : []);
+  const hadRows = preserve && $$(".cut", view).length > 0;
+  const scroll = scrollY;
+  const focusedId = preserve ? document.activeElement?.id : "";
+  const previousStatus = preserve ? $("#audio-status") : null;
+  clipSlots.clear();
+  resetAudioStore(state.id);
+  const title = el("h2", "result-title", "Audio del video");
+  title.id = "audio-title";
+  title.tabIndex = -1;
+  const card = el("section", "card audio-card", el("div", "result-heading", title, el("span", "badge", "Narración · música · efectos")));
+  card.append(el("p", "audio-intro", "Para cada idioma eliges si te grabas con el teleprompter o si la voz la genera ElevenLabs. La música de fondo y los efectos se generan por corte. Todo se guarda en tu proyecto y en Drive."));
+  const credits = el("p", "help", creditsText());
+  credits.id = "eleven-credits";
+  card.append(credits);
+  if (!cloudKeys.elevenlabs) card.append(el("p", "audio-warn", "Para generar voces, música y efectos registra ELEVENLABS_API_KEY como Secret en Cloudflare (Settings › Variables and Secrets) y recarga la página. Grabarte con el teleprompter funciona sin esa clave."));
+  const statusNode = el("p", "status");
+  statusNode.id = "audio-status";
+  statusNode.setAttribute("role", "status");
+  if (previousStatus) { statusNode.textContent = previousStatus.textContent; if (previousStatus.dataset.tone) statusNode.dataset.tone = previousStatus.dataset.tone; }
+  const ready = audioPlanReady();
+  if (!ready) {
+    const prepare = action(state.audio.plan ? "Preparar audio otra vez" : "Preparar audio con " + PROVIDERS[proposalProvider].name, "primary", "spark", () => prepareAudioPlan(prepare));
+    prepare.id = "prepare-audio";
+    card.append(el("div", "audio-start",
+      el("p", "", state.audio.plan ? "El guion cambió después de preparar el audio. Vuelve a prepararlo para que la narración y los efectos coincidan con los cortes actuales (los audios anteriores se conservan hasta que los reemplaces)." :
+        "La IA escribe, a partir del guion aprobado, la narración en español e inglés con el largo justo para cada corte, el prompt de la música de fondo y el de los efectos de sonido."),
+      prepare), statusNode);
+    card.append(el("div", "review-actions", action("Volver a los prompts", "ghost", "back", () => setStage("prompts", true))));
+    view.replaceChildren(card);
+    drawIcons(view);
+    return;
+  }
+  if (eleven.working) {
+    const stop = action("Detener", "compact", "close", () => { eleven.cancel = true; stop.disabled = true; });
+    card.append(el("div", "audio-working", el("span", "", "ElevenLabs está generando. Puedes seguir revisando mientras tanto."), stop));
+  }
+  card.append(statusNode);
+  const narration = el("section", "audio-section");
+  narration.append(el("h3", "", icon("mic"), "Narración"));
+  const langs = el("div", "lang-panels", ...Object.keys(AUDIO_LANGS).map(langPanel));
+  narration.append(langs);
+  if (narrationLangs().some(lang => state.audio.langs[lang].mode === "eleven")) {
+    const field = el("div", "voice-model");
+    const label = el("label", "field-label", "Modelo de voz de ElevenLabs");
+    label.htmlFor = "eleven-model";
+    const select = el("select", "", ...Object.entries(ELEVEN_MODELS).map(([id, info]) => {
+      const option = el("option", "", info.name);
+      option.value = id;
+      return option;
+    }));
+    select.id = "eleven-model";
+    select.value = state.audio.model;
+    select.disabled = Boolean(eleven.working);
+    select.addEventListener("change", () => { state.audio.model = select.value; keepDraft(); renderAudio(true); });
+    field.append(label, select);
+    narration.append(field);
+  }
+  const sfxPending = pendingSfx();
+  const sfxKeys = state.plan.cuts.map(cut => "sfx:" + cut.index).filter(key => state.audio.clips[key]);
+  const sfxSection = el("section", "audio-section");
+  const allSfx = action(sfxPending.length ? "Generar " + sfxPending.length + (sfxPending.length === 1 ? " efecto" : " efectos") : "Efectos generados", "compact primary", "spark", () => runEleven("sfx", sfxPending, sfxWorker));
+  allSfx.disabled = !sfxPending.length || Boolean(eleven.working) || busy || !cloudKeys.elevenlabs;
+  const sfxZip = action("Efectos (ZIP)", "compact ghost", "download", () => downloadClipsZip(sfxKeys, "efectos", sfxZip));
+  sfxZip.disabled = !sfxKeys.length;
+  const redo = action("Preparar audio otra vez", "compact ghost", "spark", () => prepareAudioPlan(redo));
+  redo.disabled = Boolean(eleven.working);
+  redo.title = "Vuelve a escribir narración, música y efectos (reemplaza tus ediciones)";
+  sfxSection.append(el("h3", "", icon("wave"), "Efectos y textos por corte"),
+    el("p", "help", "Cada efecto dura lo que su corte (máximo 30 s). Edita cualquier texto: el audio ya hecho se marca «por actualizar»."),
+    el("div", "inline-actions", allSfx, sfxZip, redo));
+  const list = el("div", "cut-list");
+  state.plan.cuts.forEach((cut, index) => {
+    const row = buildCutRow(cut, () => el("div", "prompt-body audio-body", ...narrationLangs().map(lang => narrationBlock(cut, lang)), sfxBlock(cut)));
+    row.dataset.cutIndex = cut.index;
+    const summary = row.querySelector("summary");
+    summary.classList.add("has-status");
+    summary.insertBefore(audioDots(cut), summary.lastElementChild);
+    row.open = hadRows ? expanded.has(String(cut.index)) : index === 0;
+    list.append(row);
+  });
+  sfxSection.append(list);
+  card.append(narration, musicCard(), sfxSection, el("div", "review-actions", action("Volver a los prompts", "ghost", "back", () => setStage("prompts", true))));
+  view.replaceChildren(card);
+  drawIcons(view);
+  if (preserve) {
+    scrollTo(0, scroll);
+    if (focusedId && document.getElementById(focusedId)) document.getElementById(focusedId).focus({ preventScroll: true });
+  }
+  hydrateClips();
+}
+
+function enterAudioStage() {
+  if (cloudKeys.elevenlabs) {
+    loadVoices();
+    if (!eleven.subscription) loadElevenCredits();
+  }
+  renderAudio();
+}
+
+$("#prompter-lang").addEventListener("change", previewPrompter);
+$("#prompter-range").addEventListener("change", previewPrompter);
+$("#prompter-start").addEventListener("click", startPrompter);
+$("#prompter-stop").addEventListener("click", stopPrompter);
+$("#prompter-save").addEventListener("click", savePrompterTake);
+$("#prompter-retry").addEventListener("click", () => { showPrompterPanel("setup"); previewPrompter(); });
+$("#prompter-discard").addEventListener("click", () => $("#prompter-dialog").close());
+$("#prompter-dialog").addEventListener("close", () => {
+  if (prompter.recorder && prompter.recorder.state !== "inactive") {
+    prompter.recorder.removeEventListener("stop", finishRecording);
+    prompter.recorder.stop();
+  }
+  prompter.recorder = null;
+  releasePrompter();
+  $("#prompter-audio").removeAttribute("src");
+  if (prompter.url) { URL.revokeObjectURL(prompter.url); prompter.url = ""; }
+  prompter.blob = null;
+  status("#prompter-status");
+});
+window.addEventListener("online", syncAudioClips);
 
 function measureStickyBars() {
   document.documentElement.style.setProperty("--topbar-h", $(".topbar").offsetHeight + "px");

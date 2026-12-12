@@ -32,7 +32,24 @@ const UPSTREAMS = {
     secret: env => env.YOUTUBE_API_KEY || env.GEMINI_API_KEY,
     auth: (headers, key) => headers.set("x-goog-api-key", key),
   },
+  // ElevenLabs: voces, narración, efectos, música y saldo de créditos.
+  elevenlabs: {
+    origin: "https://api.elevenlabs.io",
+    routes: [
+      ["GET", /^\/v2\/voices$/],
+      ["GET", /^\/v1\/user\/subscription$/],
+      ["POST", /^\/v1\/text-to-speech\/[A-Za-z0-9]{8,40}$/],
+      ["POST", /^\/v1\/sound-generation$/],
+      ["POST", /^\/v1\/music$/],
+    ],
+    secret: env => env.ELEVENLABS_API_KEY,
+    auth: (headers, key) => headers.set("xi-api-key", key),
+    expose: ["character-cost", "request-id"],
+  },
 };
+
+const routeMethod = (upstream, path) => upstream.routes ? upstream.routes.find(([, pattern]) => pattern.test(path))?.[0] :
+  upstream.path.test(path) ? upstream.method : "";
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -224,10 +241,11 @@ async function handleApi(request, env, ctx, url) {
     return json(Object.fromEntries(Object.entries(UPSTREAMS).map(([name, upstream]) => [name, Boolean(upstream.secret(env))])));
   }
 
-  const match = url.pathname.match(/^\/api\/ai\/(gemini|claude|openai|youtube)(\/.*)$/);
+  const match = url.pathname.match(/^\/api\/ai\/(gemini|claude|openai|youtube|elevenlabs)(\/.*)$/);
   const upstream = match && UPSTREAMS[match[1]];
-  if (!upstream || !upstream.path.test(match[2])) return json({ error: { message: "Ruta no permitida." } }, 404);
-  if (request.method !== upstream.method) return json({ error: { message: "Método no permitido." } }, 405);
+  const method = upstream && routeMethod(upstream, match[2]);
+  if (!method) return json({ error: { message: "Ruta no permitida." } }, 404);
+  if (request.method !== method) return json({ error: { message: "Método no permitido." } }, 405);
   const key = upstream.secret(env);
   if (!key) return json({ error: { message: "No hay una clave guardada en la nube para " + match[1] + "." } }, 412);
 
@@ -239,11 +257,12 @@ async function handleApi(request, env, ctx, url) {
   upstream.auth(headers, key);
 
   const response = await fetch(target, {
-    method: upstream.method,
+    method,
     headers,
-    body: upstream.method === "GET" ? undefined : request.body,
+    body: method === "GET" ? undefined : request.body,
   });
   const out = new Headers({ "Content-Type": response.headers.get("Content-Type") || "application/json", "Cache-Control": "no-store" });
+  for (const name of upstream.expose || []) if (response.headers.get(name)) out.set(name, response.headers.get(name));
   return new Response(response.body, { status: response.status, headers: out });
 }
 
