@@ -1,3 +1,8 @@
+# Biblioteca de canciones y gastos de IA (12-dic-2026)
+
+- **Mi biblioteca de canciones:** en la sección de la canción, el botón "Mi biblioteca" abre una lista de audios guardados en Drive (Contraplano › Canciones). "Subir canciones" admite varios archivos a la vez (hasta 150 MB cada uno). En cada proyecto musical puedes elegir de ahí la canción o la voz aislada, sin volver a subirla. Al reabrir el proyecto se descarga sola. Cambiar o reemplazar una canción de la biblioteca nunca la borra; "Quitar" la manda a la papelera de Drive.
+- **Gastos de IA:** el botón "Gastos de IA" (barra inferior) muestra por proyecto cada consulta con su motivo (análisis de video, de canción, propuesta, búsqueda de referencias), proveedor, modelo, tokens y costo estimado, más el total y el subtotal por motivo. Se guarda en `proyecto.json` (`aiUsage`, máx. 500). Tarifas estándar revisadas el 12-dic-2026; Gemini 3.6/3.8 Flash duplican precio desde el 1-ene-2027.
+
 # Canción y voz guardadas en Drive (12-dic-2026)
 
 - Con Drive conectado, la canción y la voz aislada se suben a la carpeta del proyecto (`cancion.<ext>`, `voz.<ext>`, subida reanudable) y `proyecto.json` guarda su id (`music.song.driveId`, `music.vocal.driveId`).
