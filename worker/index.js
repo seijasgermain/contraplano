@@ -59,22 +59,37 @@ async function accessKeys(team) {
   return keys;
 }
 
+const ACCESS_PIN = "access:pin";
+const TEAM_ISS = /^https:\/\/([a-z0-9-]+\.cloudflareaccess\.com)$/;
+
+function accessToken(request) {
+  const header = request.headers.get("Cf-Access-Jwt-Assertion");
+  if (header) return header;
+  const match = (request.headers.get("Cookie") || "").match(/(?:^|;\s*)CF_Authorization=([^;]+)/);
+  return match ? match[1] : "";
+}
+
 async function verifyAccess(request, env, ctx) {
-  // Con "Proteger este Worker con Access", Cloudflare ya validó la sesión y la entrega en ctx.access.
+  // Sin recursos estáticos, Cloudflare entrega la sesión ya validada en ctx.access.
   if (ctx?.access?.aud) return "";
-  // Si Access está configurado como aplicación aparte, se valida el token con el secreto ACCESS_TEAM.
-  const team = accessTeam(env);
-  if (!team) return "Activa Cloudflare Access en este Worker para usar las claves guardadas.";
-  const token = request.headers.get("Cf-Access-Jwt-Assertion") || "";
+  // Con recursos estáticos (nuestro caso) ctx.access no llega: se valida el token de Access.
+  const token = accessToken(request);
   const parts = token.split(".");
-  if (parts.length !== 3) return "Falta la sesión de Cloudflare Access.";
+  if (parts.length !== 3) return "Activa Cloudflare Access en este Worker para usar las claves guardadas.";
   try {
     const header = JSON.parse(new TextDecoder().decode(b64url(parts[0])));
     const claims = JSON.parse(new TextDecoder().decode(b64url(parts[1])));
     if (header.alg !== "RS256") return "Sesión de Access no válida.";
-    if (claims.iss !== "https://" + team) return "La sesión de Access es de otro equipo.";
     const now = Math.floor(Date.now() / 1000);
     if (!claims.exp || claims.exp < now - 30) return "La sesión de Access expiró. Recarga la página.";
+    const aud = [].concat(claims.aud || []).map(String);
+    // El equipo esperado: ACCESS_TEAM si existe; si no, el primero que pasó por Access (queda fijado en KV).
+    const fixed = accessTeam(env);
+    const pinned = !fixed && env.CONTRAPLANO ? JSON.parse(await env.CONTRAPLANO.get(ACCESS_PIN) || "null") : null;
+    const team = fixed || (pinned?.iss ? pinned.iss.replace("https://", "") : (String(claims.iss || "").match(TEAM_ISS) || [])[1]);
+    if (!team) return "Sesión de Access no válida.";
+    if (claims.iss !== "https://" + team) return "La sesión de Access es de otro equipo.";
+    if (pinned?.aud && !aud.includes(pinned.aud)) return "La sesión de Access es de otra aplicación.";
     let keys = await accessKeys(team);
     let jwk = keys.find(key => key.kid === header.kid);
     if (!jwk) {
@@ -85,7 +100,9 @@ async function verifyAccess(request, env, ctx) {
     if (!jwk) return "Sesión de Access no válida.";
     const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
     const ok = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, b64url(parts[2]), new TextEncoder().encode(parts[0] + "." + parts[1]));
-    return ok ? "" : "Sesión de Access no válida.";
+    if (!ok) return "Sesión de Access no válida.";
+    if (!fixed && !pinned && env.CONTRAPLANO && aud[0]) await env.CONTRAPLANO.put(ACCESS_PIN, JSON.stringify({ iss: claims.iss, aud: aud[0] }));
+    return "";
   } catch {
     return "No se pudo comprobar la sesión de Access.";
   }
