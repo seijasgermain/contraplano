@@ -285,7 +285,7 @@ h1 { font: 700 clamp(35px, 5.3vw, 64px)/1.04 var(--display); letter-spacing: -.0
 .step-number { display: grid; place-items: center; min-width: 27px; height: 23px; border-radius: 5px; border: 1px solid #393842; color: var(--muted); font: 700 11px var(--mono); }
 .step[aria-current="step"] .step-number { color: #ffb5c4; border-color: #754351; background: #4c2a39; }
 .step[data-done="true"]:not([aria-current]) .step-number { color: var(--green); border-color: #3f554c; }
-.layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 350px); align-items: start; gap: 23px; }
+.layout { display: grid; grid-template-columns: minmax(320px, 350px) minmax(0, 1fr); align-items: start; gap: 23px; }
 .column { min-width: 0; display: grid; gap: 19px; }
 .card { min-width: 0; border: 1px solid var(--line); background: var(--surface); border-radius: 13px; padding: 22px 23px; }
 .card-heading { display: flex; align-items: flex-start; gap: 13px; margin-bottom: 21px; }
@@ -469,15 +469,17 @@ dialog form { display: grid; gap: 12px; }
 .project-entry span { overflow-wrap: anywhere; }
 #project-source { overflow-wrap: anywhere; }
 @media (min-width: 860px) {
-  .sidebar { position: sticky; top: 16px; }
+  .sidebar { position: sticky; top: calc(var(--topbar-h, 72px) + var(--steps-h, 56px) + 12px); }
 }
 @media (max-width: 1100px) {
   .shell { width: calc(100% - 64px); }
-  .layout { grid-template-columns: minmax(0, 1fr) minmax(285px, 305px); gap: 17px; }
+  .layout { grid-template-columns: minmax(285px, 305px) minmax(0, 1fr); gap: 17px; }
 }
 @media (max-width: 820px) {
   .shell { width: calc(100% - 40px); }
   .layout { grid-template-columns: minmax(0, 1fr); }
+  /* En el teléfono la Ficha va primero al preparar; en Propuesta y Prompts, el contenido primero. */
+  body:not([data-stage="reference"]) .sidebar { order: 1; }
   .hero { padding-top: 37px; }
   .film { right: -120px; }
   .sidebar { max-width: none; }
@@ -523,7 +525,6 @@ body[data-stage="proposal"] .hero, body[data-stage="prompts"] .hero { padding: 2
 body[data-stage="proposal"] .hero h1, body[data-stage="prompts"] .hero h1 { font-size: clamp(26px, 3.2vw, 36px); letter-spacing: -.045em; margin: 6px 0 0; overflow-wrap: anywhere; }
 body[data-stage="proposal"] .hero p, body[data-stage="prompts"] .hero p,
 body[data-stage="proposal"] .film-decoration, body[data-stage="prompts"] .film-decoration,
-body[data-stage="proposal"] #load-demo, body[data-stage="prompts"] #load-demo { display: none; }
 /* Estado de los prompts */
 .prompt-progress { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 2px 0 10px; }
 .progress-box { background: #17171c; border: 1px solid var(--line-soft); border-radius: 8px; padding: 9px 12px; font-size: 12px; color: var(--muted); }
@@ -602,6 +603,10 @@ body[data-stage="proposal"] #load-demo, body[data-stage="prompts"] #load-demo { 
 @media (hover: none) and (pointer: coarse) {
   #choose-root { display: none; }
 }
+/* Barra superior y etapas fijas al desplazarse */
+.topbar { position: sticky; top: 0; z-index: 6; }
+.steps { position: sticky; top: var(--topbar-h, 72px); z-index: 5; box-shadow: 0 -10px 0 var(--page), 0 6px 14px -4px #0009; }
+main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--topbar-h, 72px) + var(--steps-h, 56px) + 14px); }
 @supports (padding: env(safe-area-inset-top)) {
   .topbar { padding-top: env(safe-area-inset-top); }
   .mobile-bar { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
@@ -628,7 +633,6 @@ body[data-stage="proposal"] #load-demo, body[data-stage="prompts"] #load-demo { 
       <h1 id="hero-title">Guion y plan de cortes</h1>
       <p>Usa el ritmo de un videoclip como punto de partida para contar tu propia historia.</p>
     </div>
-    <button type="button" class="button example-button" id="load-demo"><i class="icon" data-icon="play"></i> Cargar ejemplo</button>
   </header>
 
   <nav class="steps" aria-label="Etapas del proyecto">
@@ -640,6 +644,57 @@ body[data-stage="proposal"] #load-demo, body[data-stage="prompts"] #load-demo { 
 
   <div class="demo-note" id="demo-note" hidden><i class="icon" data-icon="play"></i> Ejemplo de 1 min. Puedes revisar y aprobar sus cortes sin configurar la IA.</div>
   <div class="layout" id="workspace">
+    <aside class="card sidebar" id="project-card" aria-labelledby="project-heading">
+      <div class="card-heading">
+        <span class="section-icon neutral"><i class="icon" data-icon="sliders"></i></span>
+        <div><h2 id="project-heading">Ficha del proyecto</h2></div>
+      </div>
+      <div class="project-fields" id="project-fields">
+        <fieldset>
+          <legend class="field-label">Tipo de proyecto</legend>
+          <div class="choices formats">
+            <label class="choice"><input type="radio" name="project-kind" value="narrative" checked><span>Narrativo</span></label>
+            <label class="choice"><input type="radio" name="project-kind" value="music"><span>Videoclip musical</span></label>
+          </div>
+        </fieldset>
+        <div>
+          <label for="project-name" class="field-label">Nombre del proyecto</label>
+          <input id="project-name" type="text" maxlength="80" placeholder="Proyecto sin título" autocomplete="off">
+        </div>
+        <fieldset id="narrative-duration">
+          <legend class="field-label">Duración final</legend>
+          <div class="choices durations">
+            <label class="choice"><input type="radio" name="duration" value="60" checked><span>1 min</span></label>
+            <label class="choice"><input type="radio" name="duration" value="300"><span>5 min</span></label>
+            <label class="choice"><input type="radio" name="duration" value="480"><span>8 min</span></label>
+            <label class="choice"><input type="radio" name="duration" value="600"><span>10 min</span></label>
+          </div>
+        </fieldset>
+        <div id="song-duration-field" hidden><p class="field-label">Duración del videoclip</p><p class="music-duration" id="song-duration">Cargar canción</p></div>
+        <fieldset>
+          <legend class="field-label">Formato de video</legend>
+          <div class="choices formats">
+            <label class="choice"><input type="radio" name="format" value="16:9" checked><span><i class="aspect horizontal" aria-hidden="true"></i><span class="format-text">16:9<small>Horizontal</small></span></span></label>
+            <label class="choice"><input type="radio" name="format" value="9:16"><span><i class="aspect vertical" aria-hidden="true"></i><span class="format-text">9:16<small>Vertical</small></span></span></label>
+          </div>
+        </fieldset>
+      </div>
+      <div class="sidebar-summary" id="project-summary" hidden></div>
+      <div class="sidebar-action" id="prepare-actions">
+        <button type="button" class="button primary" id="propose"><i class="icon" data-icon="spark"></i> <span>Proponer guion</span><i class="icon trailing" data-icon="arrow"></i></button>
+        <p class="help" id="proposal-hint">Revisa los cortes antes de generar los prompts.</p>
+        <p class="status" id="proposal-status" role="status"></p>
+      </div>
+      <div class="sidebar-action" id="result-actions" hidden>
+        <button type="button" class="button primary" id="jump-review"><i class="icon" data-icon="check"></i> <span>Ir a revisión</span><i class="icon trailing" data-icon="arrow"></i></button>
+        <button type="button" class="button" id="save-project"><i class="icon" data-icon="save"></i> <span>Guardar proyecto</span></button>
+        <p class="help" id="folder-hint">Elige dónde guardar tus proyectos.</p>
+      </div>
+      <div class="history-preview" id="history-preview" hidden>
+        <div class="history-head"><h3>Historial</h3><button type="button" class="link-button" id="open-history">Ver todo</button></div>
+        <ol class="history-list" id="history-recent"></ol>
+      </div>
+    </aside>
     <div class="column">
       <div class="column" id="prepare">
         <section class="card" id="music-card" aria-labelledby="music-heading" hidden>
@@ -716,58 +771,6 @@ body[data-stage="proposal"] #load-demo, body[data-stage="prompts"] #load-demo { 
       <div class="column" id="proposal-view" hidden></div>
       <div class="column" id="prompts-view" hidden></div>
     </div>
-
-    <aside class="card sidebar" id="project-card" aria-labelledby="project-heading">
-      <div class="card-heading">
-        <span class="section-icon neutral"><i class="icon" data-icon="sliders"></i></span>
-        <div><h2 id="project-heading">Ficha del proyecto</h2></div>
-      </div>
-      <div class="project-fields" id="project-fields">
-        <fieldset>
-          <legend class="field-label">Tipo de proyecto</legend>
-          <div class="choices formats">
-            <label class="choice"><input type="radio" name="project-kind" value="narrative" checked><span>Narrativo</span></label>
-            <label class="choice"><input type="radio" name="project-kind" value="music"><span>Videoclip musical</span></label>
-          </div>
-        </fieldset>
-        <div>
-          <label for="project-name" class="field-label">Nombre del proyecto</label>
-          <input id="project-name" type="text" maxlength="80" placeholder="Proyecto sin título" autocomplete="off">
-        </div>
-        <fieldset id="narrative-duration">
-          <legend class="field-label">Duración final</legend>
-          <div class="choices durations">
-            <label class="choice"><input type="radio" name="duration" value="60" checked><span>1 min</span></label>
-            <label class="choice"><input type="radio" name="duration" value="300"><span>5 min</span></label>
-            <label class="choice"><input type="radio" name="duration" value="480"><span>8 min</span></label>
-            <label class="choice"><input type="radio" name="duration" value="600"><span>10 min</span></label>
-          </div>
-        </fieldset>
-        <div id="song-duration-field" hidden><p class="field-label">Duración del videoclip</p><p class="music-duration" id="song-duration">Cargar canción</p></div>
-        <fieldset>
-          <legend class="field-label">Formato de video</legend>
-          <div class="choices formats">
-            <label class="choice"><input type="radio" name="format" value="16:9" checked><span><i class="aspect horizontal" aria-hidden="true"></i><span class="format-text">16:9<small>Horizontal</small></span></span></label>
-            <label class="choice"><input type="radio" name="format" value="9:16"><span><i class="aspect vertical" aria-hidden="true"></i><span class="format-text">9:16<small>Vertical</small></span></span></label>
-          </div>
-        </fieldset>
-      </div>
-      <div class="sidebar-summary" id="project-summary" hidden></div>
-      <div class="sidebar-action" id="prepare-actions">
-        <button type="button" class="button primary" id="propose"><i class="icon" data-icon="spark"></i> <span>Proponer guion</span><i class="icon trailing" data-icon="arrow"></i></button>
-        <p class="help" id="proposal-hint">Revisa los cortes antes de generar los prompts.</p>
-        <p class="status" id="proposal-status" role="status"></p>
-      </div>
-      <div class="sidebar-action" id="result-actions" hidden>
-        <button type="button" class="button primary" id="jump-review"><i class="icon" data-icon="check"></i> <span>Ir a revisión</span><i class="icon trailing" data-icon="arrow"></i></button>
-        <button type="button" class="button" id="save-project"><i class="icon" data-icon="save"></i> <span>Guardar proyecto</span></button>
-        <p class="help" id="folder-hint">Elige dónde guardar tus proyectos.</p>
-      </div>
-      <div class="history-preview" id="history-preview" hidden>
-        <div class="history-head"><h3>Historial</h3><button type="button" class="link-button" id="open-history">Ver todo</button></div>
-        <ol class="history-list" id="history-recent"></ol>
-      </div>
-    </aside>
   </div>
   <footer class="local-bar">
     <div class="local-left"><span class="local-dot" id="local-dot"></span><span id="local-status" role="status">Borrador en este navegador</span><span id="drive-status" role="status"></span></div>
@@ -1262,11 +1265,10 @@ function refreshNavigation() {
   $('[data-step="story"] .step-label').textContent = musical ? "Idea visual" : "Historia";
   $("#jump-review").hidden = stage !== "proposal";
   $("#demo-note").hidden = !state.demo || musical;
-  $("#load-demo").hidden = musical;
   $("#demo-note").style.marginBottom = "14px";
   const folder = rootFolder || folderForReading;
   const folderLabel = rootFolder ? (rootWritable ? "Carpeta raíz" : "Carpeta pendiente de autorización") : "Carpeta de solo lectura";
-  $("#folder-hint").textContent = folder ? folderLabel + " · " + folder.name : driveConfigured() && driveConnected() ? "Se guarda en tu Google Drive · carpeta Contraplano." : driveConfigured() ? "Conecta Google Drive para guardar en tu nube." : "Elige dónde guardar tus proyectos.";
+  $("#folder-hint").textContent = folder ? folderLabel + " · " + folder.name : driveConfigured() && driveLinked() ? "Se guarda en tu Google Drive · carpeta Contraplano." : driveConfigured() ? "Conecta Google Drive para guardar en tu nube." : "Elige dónde guardar tus proyectos.";
   $("#choose-root").title = folder ? folderLabel + " · " + folder.name : "Elegir la carpeta de proyectos";
   $("#proposal-hint").textContent = "Guion con " + PROVIDERS[proposalProvider].name + (musical ?
     ". Revisa los cortes de cada sección musical." : ". Revisa los cortes antes de generar los prompts.");
@@ -1300,8 +1302,9 @@ function setStage(next, focus = false) {
     const heading = $(next === "proposal" ? "#proposal-title" : "#prompts-title");
     heading?.focus({ preventScroll: true });
     const motion = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
-    const nav = $(".steps");
-    if (nav.getBoundingClientRect().top < 8) nav.scrollIntoView({ behavior: motion, block: "start" });
+    const target = heading?.closest("section") || heading;
+    const covered = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--topbar-h")) || 72) + $(".steps").offsetHeight;
+    if (target && target.getBoundingClientRect().top < covered) target.scrollIntoView({ behavior: motion, block: "start" });
   }
 }
 
@@ -1339,7 +1342,7 @@ function updateStoryCount() {
 
 function setBusy(value, button, message) {
   busy = value;
-  const controls = "#analyze, #propose, #propose-mobile, #use-reference, #import-reference, #reference-url, #reference-text, #story, #project-name, #home, #load-demo, #new-project, #choose-root, #open-projects, #open-settings, #analyze-song, #find-music-references, #select-song, #select-vocal, #music-bpm, #vocal-offset, [name='duration'], [name='format'], [name='project-kind']";
+  const controls = "#analyze, #propose, #propose-mobile, #use-reference, #import-reference, #reference-url, #reference-text, #story, #project-name, #home, #new-project, #choose-root, #open-projects, #open-settings, #analyze-song, #find-music-references, #select-song, #select-vocal, #music-bpm, #vocal-offset, [name='duration'], [name='format'], [name='project-kind']";
   $$(controls).forEach(node => { node.disabled = value; });
   if (button) {
     const label = button.querySelector("span");
@@ -1711,11 +1714,21 @@ async function loadCloudKeys() {
 
 function renderCloudKeys() {
   const saved = Object.keys(PROVIDERS).filter(provider => cloudKeys[provider]);
+  const mainInCloud = Boolean(cloudKeys[editingProvider]);
+  const analysisInCloud = Boolean(cloudKeys.gemini);
+  const needsAnalysis = editingProvider !== "gemini";
+  const allInCloud = mainInCloud && (!needsAnalysis || analysisInCloud) && (state.kind !== "music" || cloudKeys.youtube);
   $("#cloud-keys-note").hidden = !saved.length;
-  $("#cloud-keys-note").textContent = saved.length ? "Claves guardadas en la nube: " + saved.map(provider => PROVIDERS[provider].name + " ✓").join(" · ") +
-    ". No necesitas pegarlas aquí; si pegas una, se usa la tuya en esta pestaña." : "";
-  $("#api-key").placeholder = cloudKeys[editingProvider] ? "Guardada en la nube ✓ (opcional)" : "Pega tu clave API";
-  $("#video-api-key").placeholder = cloudKeys.gemini ? "Guardada en la nube ✓ (opcional)" : "Pega tu clave API";
+  $("#cloud-keys-note").textContent = saved.length ? "Claves guardadas en la nube: " + saved.map(provider => PROVIDERS[provider].name + " ✓").join(" · ") + "." : "";
+  // Con la clave guardada en Cloudflare no se pide nada aquí.
+  $("#api-key").closest("div").hidden = mainInCloud;
+  $("#video-api-key").closest("div").hidden = analysisInCloud;
+  $("#extra-keys").hidden = state.kind !== "music" || Boolean(cloudKeys.youtube);
+  for (const selector of ['label[for="remember-keys"]', "#key-help", "#provider-key-link"]) $(selector).hidden = allInCloud;
+  if (allInCloud) $("#forget-keys").hidden = true;
+  $("#analysis-note").hidden = analysisInCloud;
+  $("#api-key").placeholder = "Pega tu clave API";
+  $("#video-api-key").placeholder = "Pega tu clave API";
 }
 
 function needKey(provider, statusSelector) {
@@ -2560,8 +2573,8 @@ async function authorizeRoot() {
 }
 
 async function saveProject() {
-  if (driveConfigured() && !rootFolder && (driveConnected() || useFolderInput || driveUsedBefore())) {
-    if (!driveConnected() && !(await connectDrive())) return;
+  if (driveConfigured() && !rootFolder && (driveLinked() || useFolderInput || driveUsedBefore())) {
+    if (!driveLinked() && !(await connectDrive())) return;
     state.folder ||= folderName(state);
     keepDraft({ disk: false });
     refreshNavigation();
@@ -3392,9 +3405,62 @@ const drive = {
 
 class DriveAuthError extends Error {}
 
-const driveConfigured = () => /\.apps\.googleusercontent\.com$/.test(GOOGLE_CLIENT_ID);
+// Conexión única: si el intermediario de Cloudflare guarda el permiso de Drive, entrega accesos de 1 hora sin pedir nada.
+const driveServer = { available: false, connected: false, renewing: null };
+const driveConfigured = () => driveServer.available || /\.apps\.googleusercontent\.com$/.test(GOOGLE_CLIENT_ID);
 const driveConnected = () => Boolean(drive.token) && Date.now() < drive.expires;
-const driveUsedBefore = () => fromStorage(DRIVE_FLAG) === "1";
+const driveLinked = () => driveConnected() || driveServer.connected;
+const driveUsedBefore = () => !driveServer.available && fromStorage(DRIVE_FLAG) === "1";
+
+function serverToken() {
+  driveServer.renewing ||= (async () => {
+    try {
+      const response = await fetch("/api/drive/token", { method: "POST", headers: { "X-Contraplano": "1" }, credentials: "same-origin", redirect: "manual" });
+      const data = await response.json().catch(() => ({}));
+      if (response.ok && data.access_token) {
+        drive.token = data.access_token;
+        drive.expires = Date.now() + (Number(data.expires_in) || 3600) * 1000 - 60000;
+        driveServer.connected = true;
+        return true;
+      }
+      if (response.status === 409) driveServer.connected = false;
+      return false;
+    } catch {
+      return false;
+    } finally {
+      driveServer.renewing = null;
+    }
+  })();
+  return driveServer.renewing;
+}
+
+async function loadDriveServer() {
+  const params = new URLSearchParams(location.search);
+  const result = params.get("drive");
+  if (result) {
+    params.delete("drive");
+    history.replaceState(null, "", location.pathname + (params.size ? "?" + params : "") + location.hash);
+  }
+  if (!["https:", "http:"].includes(location.protocol)) return;
+  try {
+    const response = await fetch("/api/drive/status", { headers: { "X-Contraplano": "1" }, credentials: "same-origin", redirect: "manual", signal: AbortSignal.timeout(10000) });
+    if (!response.ok || !response.headers.get("Content-Type")?.includes("json")) return;
+    const status = await response.json();
+    if (!status.configured) return;
+    driveServer.available = true;
+    driveServer.connected = Boolean(status.connected);
+    if (driveServer.connected) await serverToken();
+    if (result === "conectado" && driveServer.connected) {
+      toast("Google Drive quedó conectado. Tus proyectos se guardarán solos.");
+      logAction("Google Drive conectado", { save: false });
+    } else if (result === "cancelado") {
+      toast("No se conectó Google Drive.");
+    }
+    refreshDriveUi();
+    refreshNavigation();
+    if (driveConnected()) queueDriveSave(snapshot(), { exports: true, now: true });
+  } catch { /* Without the cloud helper, Drive uses the browser sign-in. */ }
+}
 
 function driveSyncInfo() {
   try { return JSON.parse(fromStorage(DRIVE_SYNC) || "{}") || {}; } catch { return {}; }
@@ -3421,6 +3487,13 @@ function loadGis() {
 }
 
 async function connectDrive() {
+  if (driveServer.available) {
+    if (driveServer.connected && await serverToken()) { refreshDriveUi(); flushDrive(); return true; }
+    if (!navigator.onLine) { toast("Sin conexión. Conecta Drive cuando vuelvas a tener internet."); return false; }
+    keepDraft({ touch: false });
+    location.href = "/api/drive/connect";
+    return false;
+  }
   if (!driveConfigured()) {
     toast("Google Drive aún no está configurado en esta copia de Contraplano.");
     return false;
@@ -3473,6 +3546,7 @@ function disconnectDrive() {
 }
 
 async function driveFetch(url, options = {}, kind = "json") {
+  if (!driveConnected() && driveServer.connected) await serverToken();
   if (!driveConnected()) throw new DriveAuthError("Reconecta Google Drive.");
   const headers = new Headers(options.headers || {});
   headers.set("Authorization", "Bearer " + drive.token);
@@ -3485,6 +3559,7 @@ async function driveFetch(url, options = {}, kind = "json") {
   if (response.status === 401) {
     drive.token = "";
     drive.expires = 0;
+    if (driveServer.connected && !options.retried && await serverToken()) return driveFetch(url, { ...options, retried: true }, kind);
     throw new DriveAuthError("La sesión de Google Drive expiró.");
   }
   if (!response.ok) {
@@ -3596,7 +3671,7 @@ function queueDriveSave(project, { exports = false, now = false } = {}) {
   const previous = drive.pending.get(project.id);
   drive.pending.set(project.id, { project, exports: exports || Boolean(previous?.exports) });
   clearTimeout(drive.timer);
-  if (!driveConnected()) {
+  if (!driveLinked()) {
     drive.state = driveUsedBefore() ? "auth" : "idle";
     refreshDriveUi();
     return;
@@ -3606,7 +3681,8 @@ function queueDriveSave(project, { exports = false, now = false } = {}) {
 
 async function flushDrive() {
   if (drive.busy || !drive.pending.size) return;
-  if (!driveConnected()) { drive.state = driveUsedBefore() ? "auth" : "idle"; refreshDriveUi(); return; }
+  if (!driveConnected() && driveServer.connected && navigator.onLine) await serverToken();
+  if (!driveConnected()) { drive.state = driveServer.connected ? "error" : driveUsedBefore() || driveServer.available ? "auth" : "idle"; refreshDriveUi(); return; }
   if (!navigator.onLine) { drive.state = "offline"; refreshDriveUi(); return; }
   drive.busy = true;
   drive.state = "saving";
@@ -3710,11 +3786,11 @@ async function listDriveProjects() {
   const note = $("#drive-projects-note");
   box.hidden = !driveConfigured();
   if (!driveConfigured()) return [];
-  $("#drive-connect").hidden = driveConnected();
+  $("#drive-connect").hidden = driveLinked();
   $("#drive-connect span").textContent = driveUsedBefore() ? "Reconectar Google Drive" : "Conectar Google Drive";
-  $("#upload-drafts").hidden = !driveConnected();
+  $("#upload-drafts").hidden = !driveLinked();
   list.replaceChildren();
-  if (!driveConnected()) {
+  if (!driveLinked()) {
     note.textContent = driveUsedBefore() ? "Vuelve a conectar Drive para ver tus proyectos guardados allí." : "Conecta tu Google Drive para guardar y abrir proyectos desde cualquier dispositivo.";
     return [];
   }
@@ -3773,7 +3849,7 @@ function refreshDriveUi() {
   const text = $("#drive-status");
   button.hidden = !driveConfigured();
   if (!driveConfigured()) { text.textContent = ""; return; }
-  const connected = driveConnected();
+  const connected = driveLinked();
   if (!connected && drive.state !== "offline" && driveUsedBefore()) drive.state = drive.pending.size || drive.state === "auth" ? "auth" : drive.state;
   button.dataset.state = connected ? (drive.state === "saving" ? "saving" : drive.state === "error" || drive.state === "conflict" ? "error" : "on") : driveUsedBefore() ? "reconnect" : "off";
   label.textContent = connected ? "Drive" : driveUsedBefore() ? "Reconectar Drive" : "Conectar Drive";
@@ -3793,7 +3869,7 @@ function refreshDriveUi() {
 }
 
 $("#drive-button").addEventListener("click", () => {
-  if (driveConnected()) openProjects();
+  if (driveLinked()) openProjects();
   else connectDrive();
 });
 $("#drive-connect").addEventListener("click", connectDrive);
@@ -3813,9 +3889,18 @@ window.addEventListener("offline", () => {
 setInterval(() => { if (drive.state === "saved") refreshDriveUi(); else if (drive.token && !driveConnected()) refreshDriveUi(); }, 60000);
 refreshDriveUi();
 
+function measureStickyBars() {
+  document.documentElement.style.setProperty("--topbar-h", $(".topbar").offsetHeight + "px");
+  document.documentElement.style.setProperty("--steps-h", $(".steps").offsetHeight + "px");
+}
+if ("ResizeObserver" in window) new ResizeObserver(measureStickyBars).observe($(".topbar"));
+addEventListener("resize", measureStickyBars);
+
 drawIcons();
 initializeProject(restoreProject());
+measureStickyBars();
 loadCloudKeys();
+loadDriveServer();
 if (state.plan && isCurrentPlan()) setStage(state.prompts ? "prompts" : "proposal");
 storeRoot("get").then(async handle => {
   if (!handle || rootFolder || folderForReading) return;
@@ -3832,7 +3917,6 @@ storeRoot("get").then(async handle => {
 $$("[data-step]").forEach(button => button.addEventListener("click", () => setStage(button.dataset.step, true)));
 $$("[data-close]").forEach(button => button.addEventListener("click", () => button.closest("dialog").close()));
 $("#home").addEventListener("click", () => setStage("reference", true));
-$("#load-demo").addEventListener("click", loadDemo);
 $("#new-project").addEventListener("click", async () => {
   if (busy) return;
   if (rootFolder && !rootWritable) await authorizeRoot();

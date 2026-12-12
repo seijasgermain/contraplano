@@ -9,5 +9,10 @@
     "binding": "ASSETS",
     "run_worker_first": ["/api/*"]
   },
+  // ID de cliente OAuth de Google (no es secreto). El secreto va en GOOGLE_CLIENT_SECRET.
+  "vars": { "GOOGLE_CLIENT_ID": "848350396885-r5k1ha0j3p5e74k9dj568fht5hm1n3nk.apps.googleusercontent.com" },
+  "keep_vars": true,
+  // Almacenamiento para el permiso de Drive. Cloudflare lo crea solo al publicar.
+  "kv_namespaces": [{ "binding": "CONTRAPLANO" }],
   "observability": { "enabled": true }
 }
