@@ -1,3 +1,8 @@
+# Arreglo: error de Gemini al analizar el video (12-dic-2026)
+
+- Gemini rechazaba el análisis con "The specified schema produces a constraint that has too many states". El formato de respuesta pedía una lista de hasta 220 cortes y Gemini lo considera demasiado complejo. Ahora el límite va en las instrucciones y en la app (se conservan los primeros 220), no en el formato que se envía a Gemini.
+- Los mensajes de error salían con "••••" entre cada letra cuando las claves están en la nube. Ya se leen normal.
+
 # Botón "Proponer guion" debajo de la historia (12-dic-2026)
 
 - Se quitó el botón de la columna de la Ficha (y el "Siguiente: Historia"). Ahora hay un único botón **Proponer guion** (o **Proponer videoclip**) justo debajo de la tarjeta de la historia o idea visual.

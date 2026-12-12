@@ -1617,7 +1617,9 @@ const planSchema = shape({
     lipsync: types.bool,
   }), 180, 1),
 });
-const strictPlanSchema = JSON.parse(JSON.stringify(planSchema, (key, value) => ["minItems", "maxItems"].includes(key) ? undefined : value));
+// Sin minItems/maxItems: Gemini rechaza esquemas con listas largas ("too many states") y los modos estrictos no los admiten.
+const looseSchema = schema => JSON.parse(JSON.stringify(schema, (key, value) => ["minItems", "maxItems"].includes(key) ? undefined : value));
+const strictPlanSchema = looseSchema(planSchema);
 const audioAnalysisSchema = shape({
   bpm: types.number, description: types.string,
   sections: listOf(shape({ start: types.number, ...strings("name", "energy"), vocals: types.bool }), 10, 1),
@@ -1650,7 +1652,7 @@ function validateReference(data) {
         start, duration, shot: required(cut.shot), camera: plain(cut.camera), action: required(cut.action),
         cast: plain(cut.cast), wardrobe: plain(cut.wardrobe), location: plain(cut.location), speed: plain(cut.speed),
       };
-    }).sort((a, b) => a.start - b.start),
+    }).sort((a, b) => a.start - b.start).slice(0, 220),
   };
 }
 
@@ -1779,7 +1781,7 @@ function aiRequest(provider, config, parts, schema) {
       systemInstruction: { parts: [{ text: WRITING_INSTRUCTIONS }] },
       contents: [{ parts }],
       generationConfig: {
-        responseMimeType: "application/json", responseJsonSchema: schema, maxOutputTokens: 32768,
+        responseMimeType: "application/json", responseJsonSchema: looseSchema(schema), maxOutputTokens: 32768,
         ...(thinkingLevel ? { thinkingConfig: { thinkingLevel } } : {}),
       },
     },
@@ -1862,7 +1864,7 @@ async function requestAI(provider, parts, schema, { googleSearch = false, purpos
     }
     if (response.status === 429) throw new Error(name + " alcanzó el límite de uso. Revisa tu cuota o prueba más tarde.");
     if (response.status === 404) throw new Error("El modelo seleccionado para " + name + " no está disponible. Revísalo en Ajustes de IA.");
-    throw new Error(detail ? name + " · " + detail.replaceAll(config.key, "••••").slice(0, 250) : name + " devolvió un error (" + response.status + ").");
+    throw new Error(detail ? name + " · " + (config.key ? detail.replaceAll(config.key, "••••") : detail).slice(0, 250) : name + " devolvió un error (" + response.status + ").");
   }
   recordAiUsage(provider, config.model, payload, purpose, googleSearch);
   const { text, truncated, refused } = decodeAiResponse(provider, payload);
