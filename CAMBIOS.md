@@ -1,3 +1,7 @@
+# Color de acento según el tipo de video (12-dic-2026)
+
+- Narrativo mantiene el coral; Videoclip musical usa violeta. El color cambia al elegir el tipo en la Ficha y se conserva al reabrir el proyecto. Los avisos de error y de prompts desactualizados siguen en su color propio.
+
 # Drive con conexión única y Ajustes sin claves (12-dic-2026)
 
 - El Worker guarda el permiso de Google Drive (refresh token en KV, nunca en el navegador) y entrega accesos de 1 hora a la app. Conectas Drive una vez y ya no aparece "Reconectar Drive", ni al recargar ni en otro dispositivo. Rutas nuevas: `/api/drive/connect`, `/callback`, `/status`, `/token`, `/disconnect`, todas detrás de Cloudflare Access.
