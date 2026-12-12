@@ -627,6 +627,29 @@ body[data-stage="proposal"] .film-decoration, body[data-stage="prompts"] .film-d
   .cut > summary.has-status { grid-template-columns: 21px minmax(0, 1fr) auto auto 13px; }
   .status-dot { font-size: 8px; padding: 2px 4px; }
 }
+/* Prompts escritos por la IA y estilo */
+.prompt-writer { display: grid; gap: 8px; margin-top: 12px; padding: 12px; border: 1px solid var(--line-soft); border-radius: 10px; background: #18181d; }
+.prompt-writer-note { margin: 0; font-size: 13px; color: var(--text); }
+.prompt-writer-note[data-tone="warn"] { color: var(--amber); }
+.prompt-writer-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.prompt-lang { min-width: 200px; }
+.prompt-text { margin: 0 0 10px; padding: 11px 12px; background: #12121776; border: 1px solid var(--kind-line); border-radius: 7px; color: var(--ink); font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.prompt-sheet { margin-bottom: 8px; }
+.prompt-sheet > summary { cursor: pointer; font-size: 12px; font-weight: 750; color: var(--kind-color); margin-bottom: 6px; }
+.style-card { display: grid; gap: 12px; }
+.style-card .card-heading { margin-bottom: 0; }
+.chip-group { border: 0; padding: 0; margin: 0; min-width: 0; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.choice.chip > span { padding: 6px 11px; min-height: 34px; }
+.style-more { margin-top: 0; }
+.style-more-body, .artist-body { display: grid; gap: 12px; padding-top: 12px; }
+.artist-box { margin-top: 12px; }
+.artist-box > summary { font-weight: 750; }
+.artist-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 520px) {
+  .artist-grid { grid-template-columns: minmax(0, 1fr); }
+  .prompt-lang { min-width: 0; flex: 1 1 100%; }
+}
 /* Paso 05 · Audio (solo proyectos narrativos) */
 body[data-project-kind="narrative"] .steps { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .step[hidden] { display: none; }
@@ -835,6 +858,7 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
             </div>
             <p class="help">Gemini recibe una copia de análisis de la canción. La voz aislada se recorta en tu navegador. Con Drive conectado, la canción y la voz se guardan en la carpeta del proyecto y se cargan solas al reabrirlo.</p>
           </div>
+          <details class="import-box artist-box" id="artist-box"></details>
           <p class="status" id="music-status" role="status"></p>
           <details class="music-analysis" id="music-analysis" hidden><summary>Ver estructura musical</summary><div id="music-analysis-content"></div></details>
         </section>
@@ -880,6 +904,7 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
           <textarea id="story" maxlength="12000" aria-describedby="story-help" placeholder="Ej. Una mensajera atraviesa una ciudad dormida para entregar una carta antes del amanecer. En la última escena, le dice a su destinatario: «Llegué a tiempo»." required></textarea>
           <div class="field-footer"><span id="story-help">Incluye los diálogos o detalles visuales que quieras conservar.</span><span id="story-count" class="counter">0 caracteres</span></div>
         </section>
+        <section class="card style-card" id="style-card" aria-labelledby="style-heading"></section>
         <div class="story-actions" id="prepare-actions">
           <button type="button" class="button primary" id="propose"><i class="icon" data-icon="spark"></i> <span>Proponer guion</span><i class="icon trailing" data-icon="arrow"></i></button>
           <p class="help" id="proposal-hint">Revisa los cortes antes de generar los prompts.</p>
@@ -1195,7 +1220,7 @@ const emptyMusic = () => ({ song: null, vocal: null, bpm: 0, offset: 0, analysis
 const emptyProject = () => ({
   version: 1, id: newId(), name: "", url: "", story: "", referenceDraft: "", duration: 60, format: "16:9",
   reference: null, plan: null, approved: false, prompts: null, demo: false, revision: 0, revisionNotes: "",
-  folder: "", updated: isoDate(), kind: "narrative", music: emptyMusic(), promptLog: {}, history: [], aiUsage: [], audio: emptyAudio(),
+  folder: "", updated: isoDate(), kind: "narrative", music: emptyMusic(), promptLog: {}, history: [], aiUsage: [], audio: emptyAudio(), promptLang: "en", style: emptyStyle(), artist: emptyArtist(), promptStyle: "",
 });
 const titleOf = (project) => project.name.trim() || "Proyecto sin título";
 
@@ -1236,8 +1261,12 @@ function projectFrom(file) {
     const plan = validatePlan(file.plan, file.plan.duration, file.plan.format, file.plan.revision, timing);
     project.plan = plan;
     project.approved = file.approved === true;
-    if (file.prompts && project.approved) project.prompts = createPrompts(plan);
+    if (file.prompts && project.approved) project.prompts = restorePrompts(file.prompts, plan);
   }
+  project.promptLang = file.promptLang === "es" ? "es" : "en";
+  project.style = restoreStyle(file.style);
+  project.artist = restoreArtist(file.artist);
+  project.promptStyle = typeof file.promptStyle === "string" ? file.promptStyle.slice(0, 16) : "";
   project.demo = file.demo === true;
   project.promptLog = restorePromptLog(file.promptLog);
   project.history = restoreHistory(file.history);
@@ -1557,10 +1586,12 @@ function proposalMissing() {
   if (state.kind === "music") {
     if (!state.music.song) return "Sube la canción en el paso 01 para proponer el videoclip.";
     if (!state.music.analysis) return "Analiza la canción en el paso 01 para proponer el videoclip.";
+    if (!state.style.visual) return "Elige un estilo visual en «Estilo del video».";
     return "";
   }
   if (!state.reference) return "Analiza el video de referencia o importa tu tabla de cortes en el paso 01.";
   if (!state.story.trim()) return "Escribe tu historia para proponer el guion.";
+  if (!state.style.visual) return "Elige un estilo visual en «Estilo del video».";
   return "";
 }
 
@@ -1626,6 +1657,8 @@ function initializeProject(project, next = "reference", saveNew = false) {
   status("#music-reference-status");
   renderReference();
   renderMusic();
+  renderStyle();
+  renderArtist();
   keepDraft({ disk: saveNew, touch: saveNew });
   setStage(next);
   syncAudio();
@@ -1835,6 +1868,231 @@ function validatePlan(raw, duration, format, revision, music = null) {
   };
 }
 
+// ---------- Estilo del video y datos del artista ----------
+const STYLE_VISUALS = ["Realista cinematográfico", "Animación 3D", "Anime", "Ilustración 2D", "Stop motion", "Documental cámara en mano", "Retro VHS/8 mm", "Blanco y negro", "Otro"];
+const STYLE_TONES = ["Íntimo", "Melancólico", "Épico", "Divertido", "Oscuro", "Romántico", "Onírico", "Sacro"];
+const STYLE_PALETTES = ["Cálida", "Fría", "Neón nocturna", "Pastel", "Alto contraste", "Natural"];
+const ARTIST_GENRES = ["Pop", "Reguetón", "Rock", "Balada", "Salsa", "Cumbia", "Trap", "Electrónica", "Folk", "Otro"];
+const ARTIST_WHO = ["Solo el artista", "Banda", "Bailarines", "Actores con historia"];
+const ARTIST_TYPES = ["Interpretación", "Narrativo", "Conceptual", "Mixto"];
+const STYLE_RULE = "Respeta el estilo elegido por la autora (campo estilo): define con él la dirección visual, la luz, la paleta, los personajes y los encuadres, y no incluyas nada de lo que pide evitar. Si el estilo no indica algo, propónlo tú de forma coherente.";
+
+const emptyStyle = () => ({ visual: "", other: "", tones: [], palette: "", era: "", refs: "", avoid: "" });
+const emptyArtist = () => ({ song: "", singer: "", look: "", wardrobe: "", genre: "", who: [], type: "" });
+const pickOne = (value, options) => options.includes(value) ? value : "";
+const shortText = (value, max = 300) => typeof value === "string" ? value.slice(0, max) : "";
+
+function restoreStyle(raw) {
+  const style = emptyStyle();
+  if (!raw || typeof raw !== "object") return style;
+  style.visual = pickOne(raw.visual, STYLE_VISUALS);
+  style.other = shortText(raw.other, 160);
+  style.tones = Array.isArray(raw.tones) ? raw.tones.filter(tone => STYLE_TONES.includes(tone)).slice(0, 2) : [];
+  style.palette = pickOne(raw.palette, STYLE_PALETTES);
+  for (const key of ["era", "refs", "avoid"]) style[key] = shortText(raw[key]);
+  return style;
+}
+
+function restoreArtist(raw) {
+  const artist = emptyArtist();
+  if (!raw || typeof raw !== "object") return artist;
+  for (const key of ["song", "singer"]) artist[key] = shortText(raw[key], 120);
+  for (const key of ["look", "wardrobe"]) artist[key] = shortText(raw[key], 400);
+  artist.genre = pickOne(raw.genre, ARTIST_GENRES);
+  artist.who = Array.isArray(raw.who) ? raw.who.filter(item => ARTIST_WHO.includes(item)) : [];
+  artist.type = pickOne(raw.type, ARTIST_TYPES);
+  return artist;
+}
+
+const visualName = (style = state.style) => style.visual === "Otro" ? plain(style.other) || "" : style.visual;
+
+function styleBrief(style = state.style) {
+  const brief = {
+    estiloVisual: visualName(style) || undefined, tono: style.tones.length ? style.tones.join(" y ") : undefined,
+    paletaYLuz: style.palette || undefined, epocaYLugar: plain(style.era) || undefined,
+    referencias: plain(style.refs) || undefined, evitar: plain(style.avoid) || undefined,
+  };
+  return Object.values(brief).some(Boolean) ? brief : undefined;
+}
+
+function styleLine(style = state?.style) {
+  if (!style) return "";
+  return [visualName(style), style.tones.length ? "tono " + style.tones.join(" y ").toLowerCase() : "", style.palette ? "paleta " + style.palette.toLowerCase() : "", plain(style.era)]
+    .filter(Boolean).join(" · ");
+}
+
+const styleHash = () => hashText(JSON.stringify(styleBrief() || {}) + "|" + JSON.stringify(state.kind === "music" ? artistBrief() || {} : {}));
+
+function artistBrief(artist = state.artist) {
+  const brief = {
+    cancion: plain(artist.song) || undefined, nombre: plain(artist.singer) || undefined, rasgos: plain(artist.look) || undefined,
+    vestuario: plain(artist.wardrobe) || undefined, genero: artist.genre || undefined,
+    quienAparece: artist.who.length ? artist.who.join(", ") : undefined, tipoDeVideoclip: artist.type || undefined,
+  };
+  return Object.values(brief).some(Boolean) ? brief : undefined;
+}
+
+function chipGroup(name, label, options, selected, multiple, onChange, max = 0) {
+  const group = el("fieldset", "chip-group");
+  group.append(el("legend", "field-label", label));
+  const row = el("div", "chip-row");
+  for (const option of options) {
+    const input = el("input", "");
+    input.type = multiple ? "checkbox" : "radio";
+    input.name = name;
+    input.value = option;
+    input.checked = multiple ? selected.includes(option) : selected === option;
+    input.addEventListener("change", () => {
+      if (multiple) {
+        let chosen = $$('input[name="' + name + '"]:checked', row).map(item => item.value);
+        if (max && chosen.length > max) {
+          input.checked = false;
+          chosen = chosen.filter(item => item !== option);
+          toast("Elige hasta " + max + ".");
+        }
+        onChange(chosen);
+      } else {
+        onChange(option);
+      }
+    });
+    row.append(el("label", "choice chip", input, el("span", "", option)));
+  }
+  group.append(row);
+  return group;
+}
+
+function styleInput(id, label, value, placeholder, onInput, max = 300) {
+  const wrap = el("div", "");
+  const labelNode = el("label", "field-label", label);
+  labelNode.htmlFor = id;
+  const input = el("input", "");
+  input.id = id;
+  input.type = "text";
+  input.maxLength = max;
+  input.value = value;
+  input.placeholder = placeholder;
+  input.autocomplete = "off";
+  input.addEventListener("input", () => onInput(input.value));
+  input.addEventListener("change", () => logAction(label + " actualizado"));
+  wrap.append(labelNode, input);
+  return wrap;
+}
+
+function styleChanged() {
+  keepDraft();
+  refreshProposeButton();
+}
+
+function renderStyle() {
+  const card = $("#style-card");
+  const style = state.style;
+  card.replaceChildren(makeCardHeading("Estilo del video", "Cómo se ve y se siente. Entra en el guion y en cada prompt de imagen y video.", "image"));
+  const other = styleInput("style-other", "Describe el estilo", style.other, "Ej. acuarela en movimiento, collage de papel…", value => { style.other = value; styleChanged(); }, 160);
+  other.hidden = style.visual !== "Otro";
+  card.append(chipGroup("style-visual", "Estilo visual (obligatorio)", STYLE_VISUALS, style.visual, false, value => {
+    style.visual = value;
+    other.hidden = value !== "Otro";
+    logAction("Estilo visual: " + value, { save: false });
+    styleChanged();
+  }), other,
+  chipGroup("style-tone", "Tono (hasta 2)", STYLE_TONES, style.tones, true, value => { style.tones = value; styleChanged(); }, 2),
+  chipGroup("style-palette", "Paleta y luz", STYLE_PALETTES, style.palette, false, value => { style.palette = value; styleChanged(); }));
+  const more = el("details", "import-box style-more");
+  more.open = Boolean(style.era || style.refs || style.avoid);
+  more.append(el("summary", "", "Más detalles (opcional) ", icon("chevron", "chevron")), el("div", "style-more-body",
+    styleInput("style-era", "Época y lugar", style.era, "Ej. Lima, años 80", value => { style.era = value; styleChanged(); }),
+    styleInput("style-refs", "Referencias", style.refs, "Películas, directores o videoclips que te gusten", value => { style.refs = value; styleChanged(); }),
+    styleInput("style-avoid", "Evitar", style.avoid, "Ej. sin texto en pantalla, sin logos", value => { style.avoid = value; styleChanged(); })));
+  card.append(more);
+  drawIcons(card);
+}
+
+function renderArtist() {
+  const box = $("#artist-box");
+  const artist = state.artist;
+  const filled = Boolean(artistBrief());
+  const changed = () => keepDraft();
+  box.replaceChildren(el("summary", "", "Datos de la canción y el artista" + (filled ? " ✓" : " (recomendado)") + " ", icon("chevron", "chevron")));
+  box.append(el("div", "artist-body",
+    el("div", "artist-grid",
+      styleInput("artist-song", "Título de la canción", artist.song, "Ej. Luz de abril", value => { artist.song = value; changed(); }, 120),
+      styleInput("artist-singer", "Cantante principal", artist.singer, "Nombre artístico", value => { artist.singer = value; changed(); }, 120)),
+    styleInput("artist-look", "Cómo se ve", artist.look, "Rasgos, edad aparente, peinado, color de piel y de cabello", value => { artist.look = value; changed(); }, 400),
+    styleInput("artist-wardrobe", "Vestuario del artista", artist.wardrobe, "Ej. chaqueta de cuero roja, botas blancas", value => { artist.wardrobe = value; changed(); }, 400),
+    chipGroup("artist-genre", "Género musical", ARTIST_GENRES, artist.genre, false, value => { artist.genre = value; changed(); }),
+    chipGroup("artist-who", "Quién aparece", ARTIST_WHO, artist.who, true, value => { artist.who = value; changed(); }),
+    chipGroup("artist-type", "Tipo de videoclip", ARTIST_TYPES, artist.type, false, value => { artist.type = value; changed(); }),
+    el("p", "help", "Las herramientas de imagen no reconocen a una persona real por su nombre. Los prompts la describen con estos rasgos y te recuerdan usar su foto de referencia en la herramienta.")));
+  drawIcons(box);
+}
+
+// ---------- Prompts reales escritos por la IA ----------
+const PROMPT_LANGS = { en: "inglés", es: "español" };
+const promptWriterSchema = shape({ cuts: listOf(shape({ index: types.integer, ...strings("image", "video") }), 30, 1) });
+const PROMPT_BATCH = 24;
+
+function promptWriterRequest(cuts, lang) {
+  const plan = state.plan;
+  const language = lang === "es" ? "español" : "inglés";
+  return [
+    "Escribe los prompts finales que se pegarán tal cual en herramientas de generación de imagen (Midjourney, Flux, Imagen, GPT Image) y de video (Kling, Veo, Runway, Sora). Escríbelos en " + language + ".",
+    "Cada herramienta recibe un prompt por separado y no conoce el guion ni los nombres de los personajes o lugares: cada prompt debe describir por sí solo, con rasgos físicos, vestuario, lugar, luz y estilo, todo lo que tiene que aparecer. Si un personaje es abstracto o simbólico (una presencia, una idea), descríbelo de forma visual concreta (luz, partículas, silueta, textura).",
+    "image: un solo párrafo de 60 a 110 palabras para generar el fotograma inicial del corte. Incluye el sujeto y su acción o pose, el tipo de plano y la composición, el escenario con detalles, la iluminación, la paleta de color, la atmósfera, la óptica o textura de cámara y la dirección visual del proyecto. Termina con la relación de aspecto (" + plan.format + ", " + (plan.format === "9:16" ? "vertical" : "horizontal") + "). Sin etiquetas, sin listas, sin comillas, sin texto ni letras dentro de la imagen.",
+    "video: un solo párrafo de 40 a 90 palabras para animar ese fotograma inicial. Describe qué se mueve y cómo, el movimiento de cámara, la velocidad (normal o cámara lenta), cómo termina el corte y su duración en segundos. Mantén la misma apariencia, vestuario, luz y escenario de la imagen. Si el corte tiene lipsync, pide el rostro y la boca visibles y que la persona hable o cante la línea indicada; si no, sin diálogo.",
+    "Mantén la continuidad visual entre cortes: el mismo personaje se describe siempre con los mismos rasgos y vestuario.",
+    "El estilo elegido por la autora manda: refléjalo en cada prompt de imagen y de video (técnica visual, tono, paleta y luz, época y lugar) y respeta lo que pide evitar. Si el artista de un videoclip aparece en el corte, descríbelo con sus rasgos y termina el prompt de imagen indicando que se use la foto de referencia de ese artista; no pongas su nombre como única descripción.",
+    "Devuelve un elemento por cada corte recibido, con su index.",
+    JSON.stringify({
+      titulo: plan.title, sinopsis: plan.summary, direccionVisual: plan.visual, formato: plan.format,
+      estiloElegido: styleBrief(), artista: state.kind === "music" ? artistBrief() : undefined,
+      personajes: plan.cast, escenarios: plan.locations,
+      cortes: cuts.map(cut => ({
+        index: cut.index, escena: plan.chapters[cut.chapter]?.title, segundos: cut.duration, plano: cut.shot, camara: cut.camera,
+        accion: cut.action, personajes: cut.cast || undefined, vestuario: cut.wardrobe || undefined, escenario: cut.location || undefined,
+        velocidad: cut.speed, lipsync: cut.lipsync || undefined, linea: cut.lipsync ? (cut.dialogue || "la letra de la canción en ese tramo") : undefined,
+        anterior: plan.cuts[cut.index - 2]?.action, siguiente: plan.cuts[cut.index]?.action,
+      })),
+    }),
+  ].join("\n\n");
+}
+
+async function generateAiPrompts(button, statusSelector, lang = state.promptLang || "en") {
+  if (busy) return false;
+  const provider = proposalProvider;
+  if (!needKey(provider, statusSelector)) return false;
+  const plan = state.plan;
+  const revision = state.revision;
+  const total = plan.cuts.length;
+  const written = new Map();
+  setBusy(true, button, "Escribiendo prompts…");
+  try {
+    for (let start = 0; start < total; start += PROMPT_BATCH) {
+      const cuts = plan.cuts.slice(start, start + PROMPT_BATCH);
+      status(statusSelector, PROVIDERS[provider].name + " está escribiendo los prompts" + (total > PROMPT_BATCH ? " de los cortes " + (start + 1) + " a " + (start + cuts.length) + " de " + total : "") + ".");
+      const raw = await requestAI(provider, [{ text: promptWriterRequest(cuts, lang) }], provider === "gemini" ? promptWriterSchema : looseSchema(promptWriterSchema), { purpose: "Prompts de imagen y video" });
+      for (const item of Array.isArray(raw.cuts) ? raw.cuts : []) {
+        if (Number.isInteger(item?.index) && plain(item.image) && plain(item.video)) written.set(item.index, { image: plain(item.image), video: plain(item.video) });
+      }
+      const missing = cuts.filter(cut => !written.has(cut.index));
+      if (missing.length) throw new Error(PROVIDERS[provider].name + " no devolvió los prompts de " + (missing.length === 1 ? "un corte" : missing.length + " cortes") + ". Intenta otra vez.");
+    }
+    if (state.plan !== plan || state.revision !== revision) return false;
+    state.prompts = plan.cuts.map(cut => ({ index: cut.index, image: written.get(cut.index).image.slice(0, 3000), animation: written.get(cut.index).video.slice(0, 3000), ai: true }));
+    state.promptLang = lang;
+    state.promptStyle = styleHash();
+    logAction("Prompts escritos con " + aiSettings[provider].model + " en " + PROMPT_LANGS[lang] + " · " + total + " cortes", { save: false });
+    keepDraft();
+    autoExport();
+    status(statusSelector);
+    return true;
+  } catch (error) {
+    status(statusSelector, error.message, "error");
+    return false;
+  } finally {
+    setBusy(false, button);
+  }
+}
+
 const PROMPT_KINDS = {
   image: { label: "Imagen fija", name: "imagen", icon: "image", help: "Usa estos prompts para generar el fotograma inicial de cada corte." },
   animation: { label: "Video / animación", name: "video", icon: "video", help: "Usa estos prompts junto con el fotograma inicial para animar cada corte." },
@@ -1850,6 +2108,8 @@ function promptFields(plan, cut, kind) {
     ["Vestuario", cut.wardrobe],
     ["Escenario", cut.location, true],
     ["Dirección visual", plan.visual, true],
+    ["Estilo", styleLine(), true],
+    ["Evitar", state.style?.avoid, true],
   ] : [
     ["Objetivo", "Animar el fotograma inicial para generar el video de este corte.", true],
     ["Formato", plan.format],
@@ -1858,6 +2118,8 @@ function promptFields(plan, cut, kind) {
     ["Cámara", cut.camera],
     ["Velocidad", cut.speed],
     ["Continuidad", "Mantener la iluminación, el vestuario y el escenario del fotograma.", true],
+    ["Estilo", styleLine(), true],
+    ["Evitar", state.style?.avoid, true],
     ["LIPSYNC posterior", cut.lipsync && (plan.music ?
       "Mantener el rostro y la boca visibles. Sincronizar la interpretación con el WAV de voz de este corte, " + rangeOf(cut) + " en la canción." :
       "Mantener el rostro y la boca visibles para sincronizar el diálogo en otra herramienta."), true, "lipsync-fact"],
@@ -1867,6 +2129,15 @@ function promptFields(plan, cut, kind) {
 
 function promptToText(fields) {
   return fields.map(([label, value]) => label + " · " + value).join("\n");
+}
+
+// Prompts escritos por la IA: se guardan en el proyecto. Si no hay (proyectos antiguos), se usa la ficha del corte.
+function restorePrompts(raw, plan) {
+  if (Array.isArray(raw) && raw.length === plan.cuts.length && raw.every((item, index) => item && item.ai === true && item.index === index + 1 &&
+      typeof item.image === "string" && item.image.trim() && typeof item.animation === "string" && item.animation.trim())) {
+    return raw.map(item => ({ index: item.index, image: item.image.slice(0, 3000), animation: item.animation.slice(0, 3000), ai: true }));
+  }
+  return createPrompts(plan);
 }
 
 function createPrompts(plan) {
@@ -2112,9 +2383,11 @@ function planRequest(notes) {
     "Propón un videoclip musical. Usa las secciones y el tempo de la canción para el montaje. Si hay análisis de referencia, toma su cadencia y variación de encuadres como guía.",
     "Crea exactamente una escena por sección, en el mismo orden. chapter es el índice de la sección, empezando en cero. Cada escena debe tener cortes. Las duraciones en segundos de sus cortes deben sumar el intervalo de esa sección.",
     "En un mismo bloque alterna interpretación, acciones visuales y planos de apoyo cuando convenga. Coordina los cambios de plano y energía con la música. Describe el encuadre, la acción visible, qué hace la cámara y los rasgos de continuidad de personaje, vestuario y escenario. Límite de 180 cortes.",
+    STYLE_RULE,
+    "Si hay datos del artista, la persona que canta es ese artista: inclúyela en cast con su nombre, sus rasgos y su vestuario tal como se indican, y respeta quién aparece y el tipo de videoclip.",
     "Marca lipsync=true solo cuando una persona interpreta la canción en cuadro con la boca visible, y solo en una sección vocal. Deja dialogue vacío. Usa audio para indicar la función musical de cada escena. En secciones instrumentales usa planos que no requieran sincronización vocal.",
     JSON.stringify({
-      ideaVisual: state.story, analisisMusical: state.music.analysis, bpm: state.music.bpm || null, formato: state.format,
+      ideaVisual: state.story, estilo: styleBrief(), artista: artistBrief(), analisisMusical: state.music.analysis, bpm: state.music.bpm || null, formato: state.format,
       analisisDeReferencia: reference, cambiosSolicitados: notes || undefined, propuestaAnterior: currentDraft,
     }),
   ].join("\n\n");
@@ -2126,8 +2399,9 @@ function planRequest(notes) {
     "Propón duraciones positivas en segundos y haz que en total sumen la duración pedida. Equilibra la velocidad de referencia y el tiempo que necesita la acción. Evita cortar un diálogo a mitad de frase salvo decisión deliberada. Distingue cámara lenta de cámara normal.",
     "Marca lipsync=true únicamente cuando alguien hable en cuadro y su boca sea visible para sincronizarla después. Copia el parlamento en dialogue e identifica al hablante; para voz en off o habla fuera de cuadro, usa lipsync=false. Respeta el relato y los diálogos proporcionados.",
     "Usa descripciones concisas. El número de cortes debe corresponder al ritmo de la referencia y a la nueva duración; límite 180.",
+    STYLE_RULE,
     JSON.stringify({
-      relato: state.story, segundos: state.duration, formato: state.format, analisisDeReferencia: reference,
+      relato: state.story, estilo: styleBrief(), segundos: state.duration, formato: state.format, analisisDeReferencia: reference,
       cambiosSolicitados: notes || undefined, propuestaAnterior: currentDraft,
     }),
   ].join("\n\n");
@@ -2330,14 +2604,9 @@ function proposalControls() {
       toast("Propuesta aprobada.");
     }));
   } else if (current) {
-    const generate = action(state.prompts ? "Ver prompts" : "Generar prompts", "primary", "spark", () => {
+    const generate = action(state.prompts ? "Ver prompts" : "Generar prompts", "primary", "spark", async () => {
       if (busy || !state.approved || !isCurrentPlan()) return;
-      if (!state.prompts) {
-        state.prompts = createPrompts(state.plan);
-        logAction("Prompts generados · " + state.plan.cuts.length + " cortes", { save: false });
-        keepDraft();
-        autoExport();
-      }
+      if (!state.prompts && !(await generateAiPrompts(generate, "#prompts-gen-status"))) return;
       setStage("prompts", true);
     });
     generate.id = "generate-prompts";
@@ -2384,7 +2653,10 @@ function proposalControls() {
     if (!form.hidden) notes.focus();
   }));
   controls.append(action(state.kind === "music" ? "Editar idea visual" : "Editar historia", "ghost", "back", () => setStage("story", true)));
-  card.append(controls, form);
+  const promptStatus = el("p", "status");
+  promptStatus.id = "prompts-gen-status";
+  promptStatus.setAttribute("role", "status");
+  card.append(controls, promptStatus, form);
   return card;
 }
 
@@ -2402,13 +2674,14 @@ function hashText(text) {
 }
 
 const promptKey = (cut, kind) => cut.index + ":" + kind;
-const promptText = (plan, cut, kind) => promptToText(promptFields(plan, cut, kind));
+const promptText = (project, cut, kind) => project.prompts?.[cut.index - 1]?.[kind] || promptToText(promptFields(project.plan, cut, kind));
+const promptsByAi = (project = state) => Boolean(project.prompts?.length && project.prompts.every(item => item.ai));
 const cutLabel = (cut, kind) => "Corte " + String(cut.index).padStart(2, "0") + " · " + PROMPT_KINDS[kind].name;
 
 function promptState(cut, kind, project = state) {
   const entry = project.promptLog?.[promptKey(cut, kind)];
   if (!entry?.status) return "pending";
-  const same = entry.hash === hashText(promptText(project.plan, cut, kind));
+  const same = entry.hash === hashText(promptText(project, cut, kind));
   if (entry.status === "used") return same ? "used" : "stale";
   return same ? "copied" : "pending";
 }
@@ -2442,7 +2715,7 @@ function markCopied(cut, kind) {
   const entry = promptEntry(cut, kind);
   entry.status = "copied";
   entry.copiedAt = isoDate();
-  entry.hash = hashText(promptText(state.plan, cut, kind));
+  entry.hash = hashText(promptText(state, cut, kind));
   logAction(cutLabel(cut, kind) + " copiado");
   rerenderPrompts();
 }
@@ -2462,7 +2735,7 @@ function toggleUsed(cut, kind) {
   } else {
     entry.status = "used";
     entry.usedAt = isoDate();
-    entry.hash = hashText(promptText(state.plan, cut, kind));
+    entry.hash = hashText(promptText(state, cut, kind));
     logAction(cutLabel(cut, kind) + " marcado como usado");
     toast(cutLabel(cut, kind) + " marcado como usado.", () => {
       if (before) state.promptLog[key] = before; else delete state.promptLog[key];
@@ -2519,9 +2792,10 @@ async function copyPrompt(text, kind, cut, box) {
 function promptBox(plan, cut, kind) {
   const type = PROMPT_KINDS[kind];
   const fields = promptFields(plan, cut, kind);
+  const text = promptText(state, cut, kind);
   const box = el("section", "prompt-box");
   box.dataset.kind = kind;
-  const copy = action("Copiar prompt de " + type.name, "compact", "copy", () => copyPrompt(promptToText(fields), kind, cut, box));
+  const copy = action("Copiar prompt de " + type.name, "compact", "copy", () => copyPrompt(text, kind, cut, box));
   copy.setAttribute("aria-label", "Copiar prompt de " + type.name + " del corte " + String(cut.index).padStart(2, "0"));
   const current = promptState(cut, kind);
   const used = action(current === "used" ? "Usado" : "Marcar como usado", "compact used-toggle", "check", () => toggleUsed(cut, kind));
@@ -2536,7 +2810,14 @@ function promptBox(plan, cut, kind) {
     line.dataset.status = current;
     box.append(line);
   }
-  box.append(factList(fields));
+  if (state.prompts?.[cut.index - 1]?.ai) {
+    box.append(el("p", "prompt-text", text));
+    const sheet = el("details", "prompt-sheet");
+    sheet.append(el("summary", "", "Ficha del corte"), factList(fields));
+    box.append(sheet);
+  } else {
+    box.append(factList(fields));
+  }
   const saved = state.promptLog[promptKey(cut, kind)]?.note || "";
   const note = el("details", "prompt-note");
   note.open = Boolean(saved);
@@ -2563,6 +2844,43 @@ function promptBox(plan, cut, kind) {
   return box;
 }
 
+// Barra para escribir (o reescribir) los prompts con la IA y elegir su idioma.
+function promptWriterBar() {
+  const bar = el("div", "prompt-writer");
+  const ai = promptsByAi();
+  const styleMoved = ai && state.promptStyle && state.promptStyle !== styleHash();
+  const note = el("p", "prompt-writer-note");
+  if (!ai) {
+    note.textContent = "Estos prompts son solo una ficha con los datos del corte, armada sin IA. Escríbelos con la IA para tener un párrafo listo para pegar en tu herramienta de imagen o video.";
+    note.dataset.tone = "warn";
+  } else if (styleMoved) {
+    note.textContent = "Cambiaste el estilo después de escribir estos prompts. Reescríbelos para aplicarlo.";
+    note.dataset.tone = "warn";
+  } else {
+    note.textContent = "Prompts escritos por " + PROVIDERS[proposalProvider].name + " en " + PROMPT_LANGS[state.promptLang || "en"] + ", listos para pegar.";
+  }
+  const label = el("label", "field-label", "Idioma de los prompts");
+  label.htmlFor = "prompt-lang";
+  const select = el("select", "", ...Object.entries(PROMPT_LANGS).map(([code, name]) => {
+    const option = el("option", "", name.charAt(0).toUpperCase() + name.slice(1) + (code === "en" ? " (recomendado)" : ""));
+    option.value = code;
+    return option;
+  }));
+  select.id = "prompt-lang";
+  select.value = state.promptLang || "en";
+  const write = action(ai ? "Reescribir prompts con IA" : "Escribir prompts con IA", ai && !styleMoved ? "compact" : "compact primary", "spark", async () => {
+    if (await generateAiPrompts(write, "#prompt-writer-status", select.value)) {
+      renderPrompts(promptKind);
+      toast("Prompts listos para pegar.");
+    }
+  });
+  const status = el("p", "status");
+  status.id = "prompt-writer-status";
+  status.setAttribute("role", "status");
+  bar.append(note, el("div", "prompt-writer-row", el("div", "prompt-lang", label, select), write), status);
+  return bar;
+}
+
 function renderPrompts(preferredKind = "image", preserveOpen = false) {
   const plan = state.plan;
   const view = $("#prompts-view");
@@ -2573,6 +2891,7 @@ function renderPrompts(preferredKind = "image", preserveOpen = false) {
   title.tabIndex = -1;
   const card = el("section", "card",
     el("div", "result-heading", title, el("span", "badge green", "Propuesta aprobada")));
+  card.append(promptWriterBar());
   const controls = el("div", "prompt-switch");
   controls.setAttribute("role", "group");
   controls.setAttribute("aria-label", "Tipo de prompt");

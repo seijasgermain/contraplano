@@ -1,3 +1,13 @@
+# Prompts reales escritos por la IA y elección de estilo (12-dic-2026)
+
+- **Generar prompts** ahora le pide a la IA del guion (Gemini, Claude u OpenAI) un párrafo listo para pegar por cada corte: uno para la imagen fija y otro para animarla en video. Antes la app solo armaba una ficha con etiquetas ("Objetivo · …, Personajes · …"), sin IA.
+- Cada prompt describe por sí solo a los personajes (rasgos y vestuario) y los lugares, la luz, la paleta, la cámara y el formato, porque la herramienta de imagen no conoce los nombres del guion. Se escriben por tandas de 24 cortes.
+- Idioma de los prompts: inglés (recomendado para Midjourney, Flux, Kling, Veo…) o español. Se cambia arriba de los prompts con **Reescribir prompts con IA**.
+- La ficha del corte sigue disponible, plegada, debajo de cada prompt.
+- Proyectos anteriores: muestran un aviso y el botón **Escribir prompts con IA**.
+- **Estilo del video** (paso 02, ambos tipos de proyecto): estilo visual (obligatorio para proponer), tono (hasta 2), paleta y luz, y en "Más detalles" época y lugar, referencias y qué evitar. Entra en la propuesta de guion y en cada prompt. Si cambias el estilo después, la app avisa que hay que reescribir los prompts.
+- **Datos de la canción y el artista** (paso 01 de videoclips): título, cantante principal, cómo se ve, vestuario, género, quién aparece y tipo de videoclip. La propuesta incluye al artista con esos rasgos y los prompts recuerdan usar su foto de referencia.
+
 # Paso 05 · Audio con ElevenLabs y teleprompter (12-dic-2026)
 
 - Nuevo paso **05 Audio** en los proyectos narrativos (se habilita al generar los prompts). Botón **Siguiente: audio** al final de los prompts.
