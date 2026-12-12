@@ -1266,7 +1266,7 @@ function refreshNavigation() {
   $("#demo-note").style.marginBottom = "14px";
   const folder = rootFolder || folderForReading;
   const folderLabel = rootFolder ? (rootWritable ? "Carpeta raíz" : "Carpeta pendiente de autorización") : "Carpeta de solo lectura";
-  $("#folder-hint").textContent = folder ? folderLabel + " · " + folder.name : driveConfigured() && driveConnected() ? "Se guarda en tu Google Drive · carpeta Contraplano." : driveConfigured() ? "Conecta Google Drive para guardar en tu nube." : "Elige dónde guardar tus proyectos.";
+  $("#folder-hint").textContent = folder ? folderLabel + " · " + folder.name : driveConfigured() && driveLinked() ? "Se guarda en tu Google Drive · carpeta Contraplano." : driveConfigured() ? "Conecta Google Drive para guardar en tu nube." : "Elige dónde guardar tus proyectos.";
   $("#choose-root").title = folder ? folderLabel + " · " + folder.name : "Elegir la carpeta de proyectos";
   $("#proposal-hint").textContent = "Guion con " + PROVIDERS[proposalProvider].name + (musical ?
     ". Revisa los cortes de cada sección musical." : ". Revisa los cortes antes de generar los prompts.");
@@ -1711,11 +1711,21 @@ async function loadCloudKeys() {
 
 function renderCloudKeys() {
   const saved = Object.keys(PROVIDERS).filter(provider => cloudKeys[provider]);
+  const mainInCloud = Boolean(cloudKeys[editingProvider]);
+  const analysisInCloud = Boolean(cloudKeys.gemini);
+  const needsAnalysis = editingProvider !== "gemini";
+  const allInCloud = mainInCloud && (!needsAnalysis || analysisInCloud) && (state.kind !== "music" || cloudKeys.youtube);
   $("#cloud-keys-note").hidden = !saved.length;
-  $("#cloud-keys-note").textContent = saved.length ? "Claves guardadas en la nube: " + saved.map(provider => PROVIDERS[provider].name + " ✓").join(" · ") +
-    ". No necesitas pegarlas aquí; si pegas una, se usa la tuya en esta pestaña." : "";
-  $("#api-key").placeholder = cloudKeys[editingProvider] ? "Guardada en la nube ✓ (opcional)" : "Pega tu clave API";
-  $("#video-api-key").placeholder = cloudKeys.gemini ? "Guardada en la nube ✓ (opcional)" : "Pega tu clave API";
+  $("#cloud-keys-note").textContent = saved.length ? "Claves guardadas en la nube: " + saved.map(provider => PROVIDERS[provider].name + " ✓").join(" · ") + "." : "";
+  // Con la clave guardada en Cloudflare no se pide nada aquí.
+  $("#api-key").closest("div").hidden = mainInCloud;
+  $("#video-api-key").closest("div").hidden = analysisInCloud;
+  $("#extra-keys").hidden = state.kind !== "music" || Boolean(cloudKeys.youtube);
+  for (const selector of ['label[for="remember-keys"]', "#key-help", "#provider-key-link"]) $(selector).hidden = allInCloud;
+  if (allInCloud) $("#forget-keys").hidden = true;
+  $("#analysis-note").hidden = analysisInCloud;
+  $("#api-key").placeholder = "Pega tu clave API";
+  $("#video-api-key").placeholder = "Pega tu clave API";
 }
 
 function needKey(provider, statusSelector) {
@@ -2560,8 +2570,8 @@ async function authorizeRoot() {
 }
 
 async function saveProject() {
-  if (driveConfigured() && !rootFolder && (driveConnected() || useFolderInput || driveUsedBefore())) {
-    if (!driveConnected() && !(await connectDrive())) return;
+  if (driveConfigured() && !rootFolder && (driveLinked() || useFolderInput || driveUsedBefore())) {
+    if (!driveLinked() && !(await connectDrive())) return;
     state.folder ||= folderName(state);
     keepDraft({ disk: false });
     refreshNavigation();
@@ -3392,9 +3402,62 @@ const drive = {
 
 class DriveAuthError extends Error {}
 
-const driveConfigured = () => /\.apps\.googleusercontent\.com$/.test(GOOGLE_CLIENT_ID);
+// Conexión única: si el intermediario de Cloudflare guarda el permiso de Drive, entrega accesos de 1 hora sin pedir nada.
+const driveServer = { available: false, connected: false, renewing: null };
+const driveConfigured = () => driveServer.available || /\.apps\.googleusercontent\.com$/.test(GOOGLE_CLIENT_ID);
 const driveConnected = () => Boolean(drive.token) && Date.now() < drive.expires;
-const driveUsedBefore = () => fromStorage(DRIVE_FLAG) === "1";
+const driveLinked = () => driveConnected() || driveServer.connected;
+const driveUsedBefore = () => !driveServer.available && fromStorage(DRIVE_FLAG) === "1";
+
+function serverToken() {
+  driveServer.renewing ||= (async () => {
+    try {
+      const response = await fetch("/api/drive/token", { method: "POST", headers: { "X-Contraplano": "1" }, credentials: "same-origin", redirect: "manual" });
+      const data = await response.json().catch(() => ({}));
+      if (response.ok && data.access_token) {
+        drive.token = data.access_token;
+        drive.expires = Date.now() + (Number(data.expires_in) || 3600) * 1000 - 60000;
+        driveServer.connected = true;
+        return true;
+      }
+      if (response.status === 409) driveServer.connected = false;
+      return false;
+    } catch {
+      return false;
+    } finally {
+      driveServer.renewing = null;
+    }
+  })();
+  return driveServer.renewing;
+}
+
+async function loadDriveServer() {
+  const params = new URLSearchParams(location.search);
+  const result = params.get("drive");
+  if (result) {
+    params.delete("drive");
+    history.replaceState(null, "", location.pathname + (params.size ? "?" + params : "") + location.hash);
+  }
+  if (!["https:", "http:"].includes(location.protocol)) return;
+  try {
+    const response = await fetch("/api/drive/status", { headers: { "X-Contraplano": "1" }, credentials: "same-origin", redirect: "manual", signal: AbortSignal.timeout(10000) });
+    if (!response.ok || !response.headers.get("Content-Type")?.includes("json")) return;
+    const status = await response.json();
+    if (!status.configured) return;
+    driveServer.available = true;
+    driveServer.connected = Boolean(status.connected);
+    if (driveServer.connected) await serverToken();
+    if (result === "conectado" && driveServer.connected) {
+      toast("Google Drive quedó conectado. Tus proyectos se guardarán solos.");
+      logAction("Google Drive conectado", { save: false });
+    } else if (result === "cancelado") {
+      toast("No se conectó Google Drive.");
+    }
+    refreshDriveUi();
+    refreshNavigation();
+    if (driveConnected()) queueDriveSave(snapshot(), { exports: true, now: true });
+  } catch { /* Without the cloud helper, Drive uses the browser sign-in. */ }
+}
 
 function driveSyncInfo() {
   try { return JSON.parse(fromStorage(DRIVE_SYNC) || "{}") || {}; } catch { return {}; }
@@ -3421,6 +3484,13 @@ function loadGis() {
 }
 
 async function connectDrive() {
+  if (driveServer.available) {
+    if (driveServer.connected && await serverToken()) { refreshDriveUi(); flushDrive(); return true; }
+    if (!navigator.onLine) { toast("Sin conexión. Conecta Drive cuando vuelvas a tener internet."); return false; }
+    keepDraft({ touch: false });
+    location.href = "/api/drive/connect";
+    return false;
+  }
   if (!driveConfigured()) {
     toast("Google Drive aún no está configurado en esta copia de Contraplano.");
     return false;
@@ -3473,6 +3543,7 @@ function disconnectDrive() {
 }
 
 async function driveFetch(url, options = {}, kind = "json") {
+  if (!driveConnected() && driveServer.connected) await serverToken();
   if (!driveConnected()) throw new DriveAuthError("Reconecta Google Drive.");
   const headers = new Headers(options.headers || {});
   headers.set("Authorization", "Bearer " + drive.token);
@@ -3485,6 +3556,7 @@ async function driveFetch(url, options = {}, kind = "json") {
   if (response.status === 401) {
     drive.token = "";
     drive.expires = 0;
+    if (driveServer.connected && !options.retried && await serverToken()) return driveFetch(url, { ...options, retried: true }, kind);
     throw new DriveAuthError("La sesión de Google Drive expiró.");
   }
   if (!response.ok) {
@@ -3596,7 +3668,7 @@ function queueDriveSave(project, { exports = false, now = false } = {}) {
   const previous = drive.pending.get(project.id);
   drive.pending.set(project.id, { project, exports: exports || Boolean(previous?.exports) });
   clearTimeout(drive.timer);
-  if (!driveConnected()) {
+  if (!driveLinked()) {
     drive.state = driveUsedBefore() ? "auth" : "idle";
     refreshDriveUi();
     return;
@@ -3606,7 +3678,8 @@ function queueDriveSave(project, { exports = false, now = false } = {}) {
 
 async function flushDrive() {
   if (drive.busy || !drive.pending.size) return;
-  if (!driveConnected()) { drive.state = driveUsedBefore() ? "auth" : "idle"; refreshDriveUi(); return; }
+  if (!driveConnected() && driveServer.connected && navigator.onLine) await serverToken();
+  if (!driveConnected()) { drive.state = driveServer.connected ? "error" : driveUsedBefore() || driveServer.available ? "auth" : "idle"; refreshDriveUi(); return; }
   if (!navigator.onLine) { drive.state = "offline"; refreshDriveUi(); return; }
   drive.busy = true;
   drive.state = "saving";
@@ -3710,11 +3783,11 @@ async function listDriveProjects() {
   const note = $("#drive-projects-note");
   box.hidden = !driveConfigured();
   if (!driveConfigured()) return [];
-  $("#drive-connect").hidden = driveConnected();
+  $("#drive-connect").hidden = driveLinked();
   $("#drive-connect span").textContent = driveUsedBefore() ? "Reconectar Google Drive" : "Conectar Google Drive";
-  $("#upload-drafts").hidden = !driveConnected();
+  $("#upload-drafts").hidden = !driveLinked();
   list.replaceChildren();
-  if (!driveConnected()) {
+  if (!driveLinked()) {
     note.textContent = driveUsedBefore() ? "Vuelve a conectar Drive para ver tus proyectos guardados allí." : "Conecta tu Google Drive para guardar y abrir proyectos desde cualquier dispositivo.";
     return [];
   }
@@ -3773,7 +3846,7 @@ function refreshDriveUi() {
   const text = $("#drive-status");
   button.hidden = !driveConfigured();
   if (!driveConfigured()) { text.textContent = ""; return; }
-  const connected = driveConnected();
+  const connected = driveLinked();
   if (!connected && drive.state !== "offline" && driveUsedBefore()) drive.state = drive.pending.size || drive.state === "auth" ? "auth" : drive.state;
   button.dataset.state = connected ? (drive.state === "saving" ? "saving" : drive.state === "error" || drive.state === "conflict" ? "error" : "on") : driveUsedBefore() ? "reconnect" : "off";
   label.textContent = connected ? "Drive" : driveUsedBefore() ? "Reconectar Drive" : "Conectar Drive";
@@ -3793,7 +3866,7 @@ function refreshDriveUi() {
 }
 
 $("#drive-button").addEventListener("click", () => {
-  if (driveConnected()) openProjects();
+  if (driveLinked()) openProjects();
   else connectDrive();
 });
 $("#drive-connect").addEventListener("click", connectDrive);
@@ -3816,6 +3889,7 @@ refreshDriveUi();
 drawIcons();
 initializeProject(restoreProject());
 loadCloudKeys();
+loadDriveServer();
 if (state.plan && isCurrentPlan()) setStage(state.prompts ? "prompts" : "proposal");
 storeRoot("get").then(async handle => {
   if (!handle || rootFolder || folderForReading) return;

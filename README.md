@@ -59,16 +59,20 @@ Para cambiar una clave, edita ese secreto; no hay que volver a publicar. En **Aj
 
 (Opcional, solo si configuras Access como aplicación aparte en Zero Trust en lugar de la pestaña Access del Worker: agrega también el secreto `ACCESS_TEAM` con el nombre de tu equipo, por ejemplo `miequipo`.)
 
-### 4. Guardar proyectos en Google Drive
+### 4. Guardar proyectos en Google Drive (conectas una sola vez)
 La app guarda cada proyecto en tu Drive, en la carpeta **Contraplano**, con una subcarpeta por proyecto (`proyecto.json`, `guion.md`, `prompts.md`, `historial.md`). Usa el permiso `drive.file`: solo ve los archivos que ella misma creó.
 
-1. Entra en [console.cloud.google.com](https://console.cloud.google.com) y crea un proyecto (por ejemplo “Contraplano”).
-2. **APIs y servicios** → **Biblioteca** → busca **Google Drive API** → **Habilitar**.
-3. **Google Auth Platform** (pantalla de consentimiento): tipo **Externo**, nombre de la app “Contraplano”, tu correo como soporte. En **Público**, déjala en **Prueba** y agrega tu correo como usuario de prueba. En **Acceso a datos**, agrega el permiso `.../auth/drive.file`.
-4. **Clientes** → **Crear cliente** → tipo **Aplicación web**. En **Orígenes de JavaScript autorizados** pon la dirección de tu Worker, por ejemplo `https://contraplano.<tu-subdominio>.workers.dev` (sin barra final).
-5. Copia el **ID de cliente** (termina en `.apps.googleusercontent.com`) y pégalo en `index.html`, en la línea `const GOOGLE_CLIENT_ID = "";`. Este ID no es secreto.
+El Worker guarda el permiso de Drive (en un almacenamiento KV que Cloudflare crea solo al publicar) y le da a la app accesos de 1 hora cuando los necesita. Conectas una vez y no vuelve a pedírtelo en ningún dispositivo.
 
-Con eso aparece el botón **Conectar Drive** arriba. Cada cambio se guarda solo en Drive unos segundos después. Si no hay internet, queda pendiente y se sube al volver la conexión. Si el mismo proyecto cambió en otro dispositivo, la app pregunta qué versión conservar. La sesión de Google dura una hora; después aparece **Reconectar Drive** (un toque).
+1. En [console.cloud.google.com](https://console.cloud.google.com) crea un proyecto y habilita **Google Drive API**.
+2. **Google Auth Platform**: público **Externo**, agrega el permiso `.../auth/drive.file` en **Acceso a datos** y, en **Público**, pulsa **Publicar app** (pasa a "En producción"). Con solo `drive.file` Google no pide verificación. Si la dejas en "Prueba", Google corta el permiso cada 7 días.
+3. **Clientes** → cliente de tipo **Aplicación web**:
+   - Orígenes de JavaScript autorizados: `https://contraplano.<tu-subdominio>.workers.dev`
+   - URIs de redireccionamiento autorizados: `https://contraplano.<tu-subdominio>.workers.dev/api/drive/callback`
+4. El **ID de cliente** va en `wrangler.jsonc` (`vars.GOOGLE_CLIENT_ID`) y en `index.html` (`GOOGLE_CLIENT_ID`, respaldo cuando la app se abre sin el Worker). No es secreto.
+5. En el cliente, **Agregar secreto** y copia el **secreto del cliente**. Guárdalo en Cloudflare como Secret `GOOGLE_CLIENT_SECRET`.
+
+En la app, pulsa **Conectar Drive** una vez y acepta en Google. Cada cambio se guarda solo en Drive unos segundos después. Si no hay internet, queda pendiente y se sube al volver la conexión. Si el mismo proyecto cambió en otro dispositivo, la app pregunta qué versión conservar.
 
 ### 5. Instalarla en el teléfono
 Abre la dirección del Worker en el teléfono, entra con tu correo y:

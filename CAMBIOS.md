@@ -1,3 +1,9 @@
+# Drive con conexión única y Ajustes sin claves (12-dic-2026)
+
+- El Worker guarda el permiso de Google Drive (refresh token en KV, nunca en el navegador) y entrega accesos de 1 hora a la app. Conectas Drive una vez y ya no aparece "Reconectar Drive", ni al recargar ni en otro dispositivo. Rutas nuevas: `/api/drive/connect`, `/callback`, `/status`, `/token`, `/disconnect`, todas detrás de Cloudflare Access.
+- Ajustes de IA ya no pide claves que estén guardadas en Cloudflare: se ocultan los campos, "Recordar mis claves" y los enlaces para obtener claves, y queda el aviso "Claves guardadas en la nube".
+- Sin el Worker (abriendo `index.html` en local) todo funciona como antes: inicio de sesión de Google en el navegador y claves pegadas en Ajustes.
+
 # Versión en la nube (12-dic-2026)
 
 - **Publicación en Cloudflare Workers** (`wrangler.jsonc`, `worker/index.js`, `.assetsignore`). El Worker sirve la app y no publica el código del Worker, el README ni las capturas.
