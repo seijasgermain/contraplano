@@ -1,3 +1,10 @@
+# Arreglo: "Conectar Drive" en la biblioteca (12-dic-2026)
+
+- El botón "Conectar Drive" de la biblioteca ahora muestra dentro de la ventana qué pasa ("Conectando con Google Drive…") y, si falla, el motivo: ventana de Google bloqueada por el navegador, ventana cerrada, permiso no dado o sin conexión.
+- Al conectar, la biblioteca se carga sola. Si la conexión pasa por la nube (vuelve desde Google), la biblioteca se reabre al regresar.
+- La ventana de Google se abre en el mismo toque (se precarga al abrir la biblioteca), para que el teléfono no la bloquee.
+- Los avisos (toasts) ahora se ven aunque haya una ventana abierta; antes quedaban tapados detrás del fondo oscuro.
+
 # Biblioteca de canciones y gastos de IA (12-dic-2026)
 
 - **Mi biblioteca de canciones:** en la sección de la canción, el botón "Mi biblioteca" abre una lista de audios guardados en Drive (Contraplano › Canciones). "Subir canciones" admite varios archivos a la vez (hasta 150 MB cada uno). En cada proyecto musical puedes elegir de ahí la canción o la voz aislada, sin volver a subirla. Al reabrir el proyecto se descarga sola. Cambiar o reemplazar una canción de la biblioteca nunca la borra; "Quitar" la manda a la papelera de Drive.
