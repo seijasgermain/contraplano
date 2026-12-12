@@ -586,6 +586,25 @@ body[data-stage="proposal"] .film-decoration, body[data-stage="prompts"] .film-d
 .history-list time { font: 11px/1.6 var(--mono); color: var(--faint); }
 #history-dialog .history-list li { grid-template-columns: 96px minmax(0, 1fr); }
 #history-dialog .history-list { max-height: min(60vh, 520px); overflow: auto; margin: 4px 0 8px; }
+.library-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; max-height: min(50vh, 460px); overflow: auto; }
+.library-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--line-soft); border-radius: 8px; padding: 8px 10px; }
+.library-item > div:first-child { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.library-item .help { margin: 0; font-size: 12px; }
+.library-item .inline-actions { flex: 0 0 auto; }
+.library-connect { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 8px; }
+.library-connect p { margin: 0; }
+@media (max-width: 560px) { .library-item { flex-direction: column; align-items: stretch; } }
+.ai-usage-total { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 0 0 8px; }
+.ai-usage-total strong { font: 700 26px var(--display); color: var(--ink); }
+.ai-usage-groups { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 4px; }
+.ai-usage-groups li { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; border-bottom: 1px solid var(--line-soft); padding: 4px 0; }
+.ai-usage-list { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 8px; max-height: min(45vh, 420px); overflow: auto; }
+.ai-usage-list li { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 8px; font-size: 13px; align-items: start; overflow-wrap: anywhere; }
+.ai-usage-list time { font: 11px/1.7 var(--mono); color: var(--faint); }
+.ai-usage-list div { display: grid; gap: 2px; }
+.ai-usage-list .help { margin: 0; font-size: 12px; }
+.ai-usage-cost { font: 700 12px/1.7 var(--mono); color: var(--ink); white-space: nowrap; }
+@media (max-width: 560px) { .ai-usage-list li { grid-template-columns: minmax(0, 1fr) auto; } .ai-usage-list time { grid-column: 1 / -1; } }
 .toast { display: flex; align-items: center; gap: 14px; }
 .toast-action { background: none; border: 0; padding: 0; color: var(--accent-soft); font-weight: 750; }
 .toast-action:hover { text-decoration: underline; }
@@ -730,11 +749,13 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
           <div class="music-controls">
             <div class="music-upload-row">
               <button type="button" class="button compact" id="select-song"><i class="icon" data-icon="upload"></i> Subir canción</button>
+              <button type="button" class="button compact library-button" id="library-song"><i class="icon" data-icon="music"></i> Mi biblioteca</button>
               <span class="help" id="song-name">MP3, WAV, M4A u OGG</span>
               <input type="file" id="song-file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.flac,.aac" hidden>
             </div>
             <div class="music-upload-row">
               <button type="button" class="button compact" id="select-vocal"><i class="icon" data-icon="upload"></i> Subir voz aislada</button>
+              <button type="button" class="button compact library-button" id="library-vocal"><i class="icon" data-icon="music"></i> Mi biblioteca</button>
               <span class="help" id="vocal-name">La misma toma vocal, alineada con la canción</span>
               <input type="file" id="vocal-file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.flac,.aac" hidden>
             </div>
@@ -801,6 +822,7 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
     <div class="local-left"><span class="local-dot" id="local-dot"></span><span id="local-status" role="status">Borrador en este navegador</span><span id="drive-status" role="status"></span></div>
     <div class="inline-actions">
       <button type="button" class="link-button" id="open-history-footer"><i class="icon" data-icon="clock"></i> Historial</button>
+      <button type="button" class="link-button" id="open-ai-usage"><i class="icon" data-icon="coin"></i> Gastos de IA</button>
       <button type="button" class="link-button" id="open-projects"><i class="icon" data-icon="folder"></i> Abrir proyecto</button>
       <button type="button" class="link-button" id="download-project"><i class="icon" data-icon="download"></i> Exportar ZIP</button>
     </div>
@@ -879,6 +901,30 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
   <div class="dialog-head"><h2 id="history-heading">Historial del proyecto</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
   <p id="history-empty">Todavía no hay acciones registradas en este proyecto.</p>
   <ol class="history-list" id="history-all"></ol>
+</dialog>
+<dialog id="library-dialog" aria-labelledby="library-heading">
+  <div class="dialog-head"><h2 id="library-heading">Mi biblioteca de canciones</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
+  <p class="help">Sube aquí, de una vez, las canciones y voces que usarás. Se guardan en tu Google Drive (carpeta Contraplano › Canciones) y puedes elegirlas desde cualquier proyecto o dispositivo.</p>
+  <p class="help" id="library-target" hidden></p>
+  <div class="library-connect" id="library-connect" hidden><p>Conecta Google Drive para usar la biblioteca.</p><button type="button" class="button compact" id="library-drive"><i class="icon" data-icon="cloud"></i> Conectar Drive</button></div>
+  <div class="button-row library-actions">
+    <button type="button" class="button primary" id="library-upload"><i class="icon" data-icon="upload"></i> Subir canciones</button>
+    <input type="file" id="library-files" accept="audio/*,.wav,.mp3,.m4a,.ogg,.flac,.aac" multiple hidden>
+  </div>
+  <p id="library-status" class="status" role="status"></p>
+  <p id="library-empty" hidden>Tu biblioteca está vacía. Usa «Subir canciones» para agregar varias a la vez.</p>
+  <ul class="library-list" id="library-list" tabindex="0" aria-label="Canciones de la biblioteca"></ul>
+</dialog>
+<dialog id="ai-usage-dialog" aria-labelledby="ai-usage-heading">
+  <div class="dialog-head"><h2 id="ai-usage-heading">Gastos de IA del proyecto</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
+  <p id="ai-usage-empty">Todavía no hay consultas de IA en este proyecto.</p>
+  <div id="ai-usage-summary">
+    <p class="ai-usage-total"><span>Total estimado</span><strong id="ai-usage-total">US$ 0.00</strong><span class="help" id="ai-usage-count"></span></p>
+    <ul class="ai-usage-groups" id="ai-usage-groups"></ul>
+  </div>
+  <ol class="ai-usage-list" id="ai-usage-list" tabindex="0" aria-label="Consultas de IA"></ol>
+  <p class="help">Estimación con las tarifas estándar de cada modelo según los tokens que informa el proveedor. La factura real está en el panel de Google, Anthropic u OpenAI.</p>
+  <p class="help" id="ai-usage-searches" hidden>Las búsquedas de Google de Gemini no se suman: las primeras 5.000 al mes son gratis y después cuestan US$ 14 por cada 1.000.</p>
 </dialog>
 <dialog id="drive-conflict-dialog" aria-labelledby="drive-conflict-heading">
   <div class="dialog-head"><h2 id="drive-conflict-heading">Hay otra versión en Drive</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
@@ -966,6 +1012,7 @@ const SVG_PATHS = {
   image: "M5 4H19Q21 4 21 6V18Q21 20 19 20H5Q3 20 3 18V6Q3 4 5 4ZM3 16L8 11L12 15L15 12L21 18M17 8A1 1 0 1 1 15 8A1 1 0 1 1 17 8",
   video: "M5 5H15Q17 5 17 7V17Q17 19 15 19H5Q3 19 3 17V7Q3 5 5 5ZM17 10L22 7V17L17 14",
   clock: "M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12ZM12 7V12L15 14",
+  coin: "M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12ZM15 9Q14 7.5 12 7.5Q9.5 7.5 9.5 9.5Q9.5 11.2 12 11.8Q14.5 12.4 14.5 14.3Q14.5 16.5 12 16.5Q10 16.5 9 15M12 6V7.5M12 16.5V18",
   cloud: "M7 18H17.5A4 4 0 0 0 18 10A6 6 0 0 0 6.5 9A4.5 4.5 0 0 0 7 18Z",
 };
 const icon = (name, extra = "") => {
@@ -1044,7 +1091,7 @@ const emptyMusic = () => ({ song: null, vocal: null, bpm: 0, offset: 0, analysis
 const emptyProject = () => ({
   version: 1, id: newId(), name: "", url: "", story: "", referenceDraft: "", duration: 60, format: "16:9",
   reference: null, plan: null, approved: false, prompts: null, demo: false, revision: 0, revisionNotes: "",
-  folder: "", updated: isoDate(), kind: "narrative", music: emptyMusic(), promptLog: {}, history: [],
+  folder: "", updated: isoDate(), kind: "narrative", music: emptyMusic(), promptLog: {}, history: [], aiUsage: [],
 });
 const titleOf = (project) => project.name.trim() || "Proyecto sin título";
 
@@ -1090,6 +1137,7 @@ function projectFrom(file) {
   project.demo = file.demo === true;
   project.promptLog = restorePromptLog(file.promptLog);
   project.history = restoreHistory(file.history);
+  project.aiUsage = restoreAiUsage(file.aiUsage);
   return project;
 }
 
@@ -1116,6 +1164,95 @@ function restoreHistory(raw) {
   if (!Array.isArray(raw)) return [];
   return raw.filter(item => item && isDateText(item.at) && typeof item.text === "string" && item.text.trim())
     .slice(-MAX_HISTORY).map(item => ({ at: item.at, text: item.text.slice(0, 300) }));
+}
+
+// ---------- Gastos de IA ----------
+// Precios estándar en US$ por millón de tokens (entrada, salida), revisados el 12-dic-2026.
+// Son estimaciones: la factura real está en el panel de cada proveedor.
+const AI_PRICES = {
+  "gemini-3.8-flash": [0.75, 3.75], "gemini-3.6-flash": [0.75, 3.75], "gemini-3.5-flash-lite": [0.30, 2.50],
+  "gemini-4-carbon": [4, 20], "gemini-4-hydrogen": [1.50, 7.50],
+  "claude-sonnet-5-5": [2, 10], "claude-opus-5-5": [4, 20], "claude-haiku-5-5": [0.10, 0.50],
+  "claude-sonnet-4-6": [3, 15], "claude-haiku-4-5": [1, 5],
+  "gpt-5.4-mini": [0.75, 4.50], "gpt-5.4": [2.50, 15], "gpt-6.3-astra": [8, 40], "gpt-6-luna": [0.10, 0.50], "gpt-4.1-mini": [0.40, 1.60],
+};
+// Gemini 3.6/3.8 Flash duplican su precio desde el 1-ene-2027.
+const AI_PRICES_2027 = { "gemini-3.8-flash": [1.50, 7.50], "gemini-3.6-flash": [1.50, 7.50] };
+const MAX_AI_USAGE = 500;
+
+function aiPrice(model, at) {
+  return (Date.parse(at) >= Date.parse("2027-01-01T00:00:00-05:00") && AI_PRICES_2027[model]) || AI_PRICES[model] || null;
+}
+
+function aiTokens(provider, payload) {
+  if (provider === "gemini") {
+    const usage = payload?.usageMetadata || {};
+    return { input: Number(usage.promptTokenCount) || 0, output: (Number(usage.candidatesTokenCount) || 0) + (Number(usage.thoughtsTokenCount) || 0) };
+  }
+  const usage = payload?.usage || {};
+  if (provider === "claude") {
+    return { input: (Number(usage.input_tokens) || 0) + (Number(usage.cache_creation_input_tokens) || 0) + (Number(usage.cache_read_input_tokens) || 0), output: Number(usage.output_tokens) || 0 };
+  }
+  return { input: Number(usage.input_tokens) || 0, output: Number(usage.output_tokens) || 0 };
+}
+
+function recordAiUsage(provider, model, payload, purpose, search = false) {
+  const { input, output } = aiTokens(provider, payload);
+  if (!input && !output) return;
+  const at = isoDate();
+  const price = aiPrice(model, at);
+  const cost = price ? Math.round(((input * price[0] + output * price[1]) / 1e6) * 1e6) / 1e6 : null;
+  state.aiUsage.push({ at, provider, model, purpose: purpose || "Consulta de IA", input, output, cost, search: Boolean(search) });
+  if (state.aiUsage.length > MAX_AI_USAGE) state.aiUsage.splice(0, state.aiUsage.length - MAX_AI_USAGE);
+  keepDraft({ touch: false });
+  renderAiUsage();
+}
+
+function restoreAiUsage(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(item => item && isDateText(item.at) && PROVIDERS[item.provider] && typeof item.model === "string")
+    .slice(-MAX_AI_USAGE).map(item => ({
+      at: item.at, provider: item.provider, model: item.model.slice(0, 60), purpose: String(item.purpose || "Consulta de IA").slice(0, 120),
+      input: Math.max(0, Math.round(Number(item.input) || 0)), output: Math.max(0, Math.round(Number(item.output) || 0)),
+      cost: Number.isFinite(item.cost) && item.cost >= 0 ? item.cost : null, search: item.search === true,
+    }));
+}
+
+const usd = (value) => "US$ " + (value < 0.01 && value > 0 ? value.toFixed(4) : value.toFixed(2));
+const tokensText = (value) => value.toLocaleString("es-PE");
+
+function renderAiUsage() {
+  const entries = state.aiUsage || [];
+  const known = entries.filter(entry => entry.cost !== null);
+  const total = known.reduce((sum, entry) => sum + entry.cost, 0);
+  $("#ai-usage-total").textContent = usd(total);
+  $("#ai-usage-count").textContent = entries.length === 1 ? "1 consulta" : entries.length + " consultas";
+  $("#ai-usage-empty").hidden = entries.length > 0;
+  $("#ai-usage-summary").hidden = !entries.length;
+  const byPurpose = new Map();
+  for (const entry of known) byPurpose.set(entry.purpose, (byPurpose.get(entry.purpose) || 0) + entry.cost);
+  $("#ai-usage-groups").replaceChildren(...[...byPurpose.entries()].sort((a, b) => b[1] - a[1]).map(([purpose, cost]) => {
+    const item = el("li");
+    item.append(el("span", "", purpose), el("strong", "", usd(cost)));
+    return item;
+  }));
+  $("#ai-usage-list").replaceChildren(...entries.slice().reverse().map(entry => {
+    const item = el("li");
+    const time = el("time", "", formatWhen(entry.at));
+    time.dateTime = entry.at;
+    const detail = el("div");
+    detail.append(el("strong", "", entry.purpose),
+      el("span", "help", PROVIDERS[entry.provider].name + " · " + entry.model + " · " + tokensText(entry.input) + " tokens de entrada · " + tokensText(entry.output) + " de salida" +
+        (entry.search ? " · con búsqueda de Google" : "")));
+    item.append(time, detail, el("span", "ai-usage-cost", entry.cost === null ? "Sin tarifa" : usd(entry.cost)));
+    return item;
+  }));
+  $("#ai-usage-searches").hidden = !entries.some(entry => entry.search);
+}
+
+function openAiUsage() {
+  renderAiUsage();
+  $("#ai-usage-dialog").showModal();
 }
 
 function restoreProject() {
@@ -1369,7 +1506,7 @@ function updateStoryCount() {
 
 function setBusy(value, button, message) {
   busy = value;
-  const controls = "#analyze, #propose, #propose-mobile, #use-reference, #import-reference, #reference-url, #reference-text, #story, #project-name, #home, #new-project, #choose-root, #open-projects, #open-settings, #analyze-song, #find-music-references, #select-song, #select-vocal, #music-bpm, #vocal-offset, [name='duration'], [name='format'], [name='project-kind']";
+  const controls = "#analyze, #propose, #propose-mobile, #use-reference, #import-reference, #reference-url, #reference-text, #story, #project-name, #home, #new-project, #choose-root, #open-projects, #open-settings, #analyze-song, #find-music-references, #select-song, #select-vocal, #library-song, #library-vocal, #music-bpm, #vocal-offset, [name='duration'], [name='format'], [name='project-kind']";
   $$(controls).forEach(node => { node.disabled = value; });
   if (button) {
     const label = button.querySelector("span");
@@ -1673,7 +1810,7 @@ function decodeAiResponse(provider, payload) {
   };
 }
 
-async function requestAI(provider, parts, schema, { googleSearch = false } = {}) {
+async function requestAI(provider, parts, schema, { googleSearch = false, purpose = "" } = {}) {
   const name = PROVIDERS[provider].name;
   const config = aiSettings[provider];
   const request = aiRequest(provider, config, parts, schema);
@@ -1704,6 +1841,7 @@ async function requestAI(provider, parts, schema, { googleSearch = false } = {})
     if (response.status === 404) throw new Error("El modelo seleccionado para " + name + " no está disponible. Revísalo en Ajustes de IA.");
     throw new Error(detail ? name + " · " + detail.replaceAll(config.key, "••••").slice(0, 250) : name + " devolvió un error (" + response.status + ").");
   }
+  recordAiUsage(provider, config.model, payload, purpose, googleSearch);
   const { text, truncated, refused } = decodeAiResponse(provider, payload);
   if (refused) throw new Error(name + " rechazó la solicitud por sus políticas de contenido. Revisa el relato o prueba con otro modelo en Ajustes de IA.");
   if (truncated) throw new Error(name + " cortó la respuesta. Vuelve a intentarlo o selecciona otro modelo en Ajustes de IA.");
@@ -1787,7 +1925,7 @@ async function analyzeVideo() {
         "Usa tiempos aproximados sustentados por los fotogramas. Cuando un detalle sea indeterminado escribe «No se distingue».",
         "Resume en pattern la cadencia, el contraste entre planos, la cámara, los cambios de lugar y cuánto dura el video. Indica allí si agrupaste cortes demasiado rápidos para distinguir.",
       ].join(" ") },
-    ], referenceSchema));
+    ], referenceSchema, { purpose: "Análisis del video de referencia" }));
     state.reference = { kind: "analysis", url: fileData.fileUri, data };
     state.demo = false;
     logAction("Video de referencia analizado con " + aiSettings.gemini.model + " · " + data.cuts.length + " cortes", { save: false });
@@ -1887,7 +2025,7 @@ async function generateProposal(notes = "", button = $("#propose")) {
   status(feedback, PROVIDERS[provider].name + " está distribuyendo las escenas y los cortes.");
   let finished = false;
   try {
-    const raw = await requestAI(provider, [{ text: planRequest(notes) }], provider === "gemini" ? planSchema : strictPlanSchema);
+    const raw = await requestAI(provider, [{ text: planRequest(notes) }], provider === "gemini" ? planSchema : strictPlanSchema, { purpose: state.kind === "music" ? "Propuesta de videoclip" : "Propuesta de guion" });
     const duration = musical ? state.music.song.duration : state.duration;
     const music = musical ? { ...state.music.analysis, bpm: state.music.bpm } : null;
     state.plan = validatePlan(raw, duration, state.format, state.revision, music);
@@ -3034,6 +3172,7 @@ function audioDescriptor(value) {
   if (!value || !validMusicDuration(value.duration) || !plain(value.name)) return null;
   const descriptor = { name: plain(value.name), duration: value.duration, size: Number(value.size) || 0, signature: plain(value.signature) };
   if (/^[\w-]{1,200}$/.test(String(value.driveId || ""))) descriptor.driveId = String(value.driveId);
+  if (descriptor.driveId && value.library === true) descriptor.library = true;
   return descriptor;
 }
 
@@ -3057,11 +3196,12 @@ function sameAudio(a, b) {
 }
 
 function renderMusic() {
+  for (const button of $$(".library-button")) button.hidden = !driveConfigured();
   for (const key of ["song", "vocal"]) {
     const file = state.music[key];
     const loaded = audioFiles[key];
     $("#" + key + "-name").textContent = file ? file.name + " · " + timecode(file.duration) +
-      (loaded ? (drive.audioUploading.has(state.id + ":" + key) ? " · Subiendo a Drive…" : file.driveId ? " · En Drive" : "") :
+      (loaded ? (drive.audioUploading.has(state.id + ":" + key) ? " · Subiendo a Drive…" : file.library ? " · De tu biblioteca" : file.driveId ? " · En Drive" : "") :
         drive.audioLoading.has(state.id + ":" + key) ? " · Descargando de Drive…" :
         file.driveId && driveConfigured() && !driveLinked() ? " · En Drive (conecta Drive o vuelve a adjuntar)" : " · Volver a adjuntar") :
       (key === "song" ? "MP3, WAV, M4A u OGG" : "La misma toma vocal, alineada con la canción");
@@ -3113,9 +3253,11 @@ async function loadMusicAudio(file, key) {
     const decoded = await decodeLocalAudio(file);
     const changed = !sameAudio(state.music[key], decoded.info);
     const previousDrive = state.music[key]?.driveId;
+    const previousLibrary = Boolean(state.music[key]?.library);
     audioFiles[key] = decoded;
-    state.music[key] = changed ? decoded.info : { ...decoded.info, driveId: previousDrive };
-    if (changed || !previousDrive) queueAudioUpload(state.id, key, decoded, changed ? previousDrive : "");
+    state.music[key] = changed ? decoded.info : { ...decoded.info, driveId: previousDrive, library: previousLibrary || undefined };
+    if (!state.music[key].library) delete state.music[key].library;
+    if (changed || !previousDrive) queueAudioUpload(state.id, key, decoded, changed && !previousLibrary ? previousDrive : "");
     if (key === "song" && changed) {
       state.music.bpm = 0;
       state.music.analysis = null;
@@ -3213,7 +3355,7 @@ async function analyzeSong() {
     const analysis = normalizeMusicAnalysis(await requestAI("gemini", [
       { inlineData: { mimeType: "audio/wav", data: await base64Audio(audio) } },
       { text: "Escucha la canción completa de " + duration + " segundos. Estima el tempo principal en pulsos por minuto (BPM); si no puedes estimarlo, devuelve cero. Describe el estilo y la energía. Marca el inicio en segundos de hasta diez secciones cronológicas que cubran toda la canción. Empieza en cero y separa entradas o salidas importantes de voz principal. En vocals indica si hay voz principal cantada en la sección. No transcribas la letra. Describe el tempo nominal, no el doble ni la mitad salvo que corresponda a lo que se oye." },
-    ], audioAnalysisSchema), duration);
+    ], audioAnalysisSchema, { purpose: "Análisis de la canción" }), duration);
     if (!analysis) throw new Error("Gemini no devolvió una estructura musical utilizable.");
     state.music.analysis = analysis;
     state.music.bpm = analysis.bpm || state.music.bpm;
@@ -3313,7 +3455,7 @@ async function findMusicReferences() {
       "El objetivo es " + bpm + " BPM; la diferencia admisible es 8 BPM. Prioriza la similitud de energía con esta descripción: " + (state.music.analysis?.description || "sin preferencia de género") + ".",
       "Devuelve el nombre de la canción en title, el artista principal, el tempo numérico publicado para esa versión, la URL exacta del video oficial de YouTube y el enlace a la ficha específica del BPM en SongBPM, Tunebat, Musicstax, GetSongBPM o Beatport.",
       "Consulta la ficha y el enlace de YouTube con Google Search. Evita versiones en vivo, covers, videos con letras y versiones aceleradas. Omite una propuesta si no encuentras el BPM publicado o la URL exacta.",
-    ].join(" ") }], musicReferenceSchema, { googleSearch: true });
+    ].join(" ") }], musicReferenceSchema, { googleSearch: true, purpose: "Búsqueda de videoclips de referencia" });
     const suggestions = await verifyYoutubeReferences(list(found.suggestions), bpm);
     state.music.recommendations = suggestions;
     keepDraft();
@@ -3732,6 +3874,24 @@ function rememberAudioDrive(projectId, key, info, driveId) {
   return true;
 }
 
+async function driveUploadFile(metadata, file) {
+  const start = await driveFetch(DRIVE_UPLOAD + "/files?uploadType=resumable&fields=id", {
+    method: "POST",
+    headers: { "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": metadata.mimeType, "X-Upload-Content-Length": String(file.size) },
+    body: JSON.stringify(metadata),
+  }, "response");
+  const session = start.headers.get("Location");
+  if (!session) throw new Error("Google Drive no aceptó la subida del audio.");
+  let response;
+  try {
+    response = await fetch(session, { method: "PUT", headers: { "Content-Type": metadata.mimeType }, body: file });
+  } catch {
+    throw new Error("offline");
+  }
+  if (!response.ok) throw new Error("Google Drive no guardó el audio (" + response.status + ").");
+  return (await response.json()).id;
+}
+
 async function driveUploadAudio(job) {
   const project = storedProject(job.projectId);
   if (!project) return;
@@ -3743,26 +3903,181 @@ async function driveUploadAudio(job) {
     mimeType: job.file.type || "application/octet-stream",
     appProperties: { contraplanoAudio: job.key, contraplanoId: job.projectId, signature: job.info.signature.slice(0, 64) },
   };
-  const start = await driveFetch(DRIVE_UPLOAD + "/files?uploadType=resumable&fields=id", {
-    method: "POST",
-    headers: { "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": metadata.mimeType, "X-Upload-Content-Length": String(job.file.size) },
-    body: JSON.stringify(metadata),
-  }, "response");
-  const session = start.headers.get("Location");
-  if (!session) throw new Error("Google Drive no aceptó la subida del audio.");
-  let response;
-  try {
-    response = await fetch(session, { method: "PUT", headers: { "Content-Type": metadata.mimeType }, body: job.file });
-  } catch {
-    throw new Error("offline");
-  }
-  if (!response.ok) throw new Error("Google Drive no guardó el audio (" + response.status + ").");
-  const { id } = await response.json();
+  const id = await driveUploadFile(metadata, job.file);
   rememberAudioDrive(job.projectId, job.key, job.info, id);
   if (job.replaces && job.replaces !== id) {
     await driveFetch(DRIVE_API + "/files/" + encodeURIComponent(job.replaces), {
       method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ trashed: true }),
     }).catch(() => {});
+  }
+}
+
+// ---------- Biblioteca de canciones (carpeta Contraplano/Canciones en Drive) ----------
+const library = { folderId: "", items: [], loaded: false, busy: false, target: "song" };
+const LIBRARY_MAX_BYTES = 150_000_000;
+
+async function libraryFolder() {
+  if (library.folderId) return library.folderId;
+  const root = await driveRoot();
+  const found = await driveList("mimeType=" + driveQuote(DRIVE_FOLDER_MIME) + " and " + driveQuote(root) + " in parents and appProperties has { key='contraplanoLibrary' and value='1' }", "files(id)");
+  library.folderId = found[0]?.id || (await driveCreateFolder("Canciones", root, { contraplanoLibrary: "1" })).id;
+  return library.folderId;
+}
+
+async function loadLibrary() {
+  const folder = await libraryFolder();
+  const files = await driveList(driveQuote(folder) + " in parents", "files(id,name,size,mimeType,modifiedTime,appProperties)", "name");
+  library.items = files.filter(file => file.mimeType !== DRIVE_FOLDER_MIME)
+    .map(file => ({ id: file.id, name: file.name, size: Number(file.size) || 0, duration: Number(file.appProperties?.duration) || 0, modified: file.modifiedTime }));
+  library.loaded = true;
+}
+
+function audioDuration(file) {
+  return new Promise(resolve => {
+    const audio = new Audio();
+    const url = URL.createObjectURL(file);
+    const done = (value) => { URL.revokeObjectURL(url); resolve(value); };
+    audio.preload = "metadata";
+    audio.onloadedmetadata = () => done(Number.isFinite(audio.duration) ? Math.round(audio.duration * 10) / 10 : 0);
+    audio.onerror = () => done(0);
+    setTimeout(() => done(0), 8000);
+    audio.src = url;
+  });
+}
+
+async function uploadToLibrary(files) {
+  const list = [...files].filter(file => file.type.startsWith("audio/") || /\.(mp3|wav|m4a|ogg|flac|aac)$/i.test(file.name));
+  if (!list.length) return status("#library-status", "Elige archivos de audio (MP3, WAV, M4A, OGG, FLAC o AAC).", "error");
+  if (!driveLinked()) return status("#library-status", "Conecta Google Drive para guardar canciones en tu biblioteca.", "error");
+  library.busy = true;
+  renderLibrary();
+  let done = 0;
+  const skipped = [];
+  try {
+    const folder = await libraryFolder();
+    for (const file of list) {
+      if (file.size > LIBRARY_MAX_BYTES) { skipped.push(file.name); continue; }
+      status("#library-status", "Subiendo " + (done + 1) + " de " + list.length + ": " + file.name + "…");
+      const duration = await audioDuration(file);
+      await driveUploadFile({
+        name: file.name, parents: [folder], mimeType: file.type || "application/octet-stream",
+        appProperties: { contraplanoLibraryItem: "1", duration: String(duration || "") },
+      }, file);
+      done += 1;
+    }
+    await loadLibrary();
+    logAction(done === 1 ? "1 canción agregada a la biblioteca" : done + " canciones agregadas a la biblioteca");
+    status("#library-status", (done === 1 ? "1 canción subida" : done + " canciones subidas") + " a tu biblioteca." +
+      (skipped.length ? " No se subieron por pesar más de 150 MB: " + skipped.join(", ") + "." : ""), "success");
+  } catch (error) {
+    status("#library-status", (done ? done + " subidas. " : "") + (error.message === "offline" ? "Sin conexión: vuelve a intentarlo al recuperar internet." : error instanceof DriveAuthError ? "Reconecta Google Drive y vuelve a intentarlo." : error.message), "error");
+    await loadLibrary().catch(() => {});
+  } finally {
+    library.busy = false;
+    renderLibrary();
+  }
+}
+
+function renderLibrary() {
+  const linked = driveLinked();
+  $("#library-connect").hidden = linked;
+  $("#library-upload").disabled = !linked || library.busy;
+  $("#library-target").textContent = library.target === "vocal" ? "Elige la voz aislada de este proyecto." : "Elige la canción de este proyecto.";
+  $("#library-target").hidden = !linked || state.kind !== "music";
+  const items = library.items;
+  $("#library-empty").hidden = !linked || !library.loaded || items.length > 0;
+  $("#library-list").replaceChildren(...items.map(item => {
+    const row = el("li", "library-item");
+    const current = state.music?.[library.target]?.driveId === item.id;
+    const info = el("div");
+    info.append(el("strong", "", item.name), el("span", "help", [item.duration ? timecode(item.duration) : "", item.size ? (item.size / 1e6).toFixed(1) + " MB" : ""].filter(Boolean).join(" · ")));
+    const actions = el("div", "inline-actions");
+    if (state.kind === "music") {
+      const use = action(current ? "En uso" : library.target === "vocal" ? "Usar como voz" : "Usar", "compact" + (current ? "" : " accent-outline"), "check", () => useLibraryItem(item));
+      use.disabled = current || library.busy || busy;
+      actions.append(use);
+    }
+    const remove = action("Quitar", "compact ghost", "close", () => removeLibraryItem(item));
+    remove.disabled = library.busy;
+    remove.setAttribute("aria-label", "Quitar " + item.name + " de la biblioteca");
+    actions.append(remove);
+    row.append(info, actions);
+    return row;
+  }));
+  drawIcons($("#library-list"));
+}
+
+async function openLibrary(target = "song") {
+  library.target = target;
+  status("#library-status");
+  renderLibrary();
+  $("#library-dialog").showModal();
+  if (!driveLinked()) return;
+  try {
+    status("#library-status", "Cargando tu biblioteca…");
+    await loadLibrary();
+    status("#library-status");
+  } catch (error) {
+    status("#library-status", error instanceof DriveAuthError ? "Reconecta Google Drive para ver tu biblioteca." : "No se pudo leer la biblioteca: " + error.message, "error");
+  }
+  renderLibrary();
+}
+
+async function useLibraryItem(item) {
+  const key = library.target;
+  if (busy) return;
+  setBusy(true);
+  library.busy = true;
+  renderLibrary();
+  status("#library-status", "Descargando " + item.name + "…");
+  try {
+    const blob = await driveFetch(DRIVE_API + "/files/" + encodeURIComponent(item.id) + "?alt=media", {}, "blob");
+    const decoded = await decodeLocalAudio(new File([blob], item.name, { type: blob.type }));
+    const previous = state.music[key];
+    const changed = !sameAudio(previous, decoded.info);
+    if (previous?.driveId && !previous.library && previous.driveId !== item.id) {
+      driveFetch(DRIVE_API + "/files/" + encodeURIComponent(previous.driveId), {
+        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ trashed: true }),
+      }).catch(() => {});
+    }
+    drive.audioPending.delete(state.id + ":" + key);
+    audioFiles[key] = decoded;
+    state.music[key] = { ...decoded.info, driveId: item.id, library: true };
+    if (key === "song" && changed) {
+      state.music.bpm = 0;
+      state.music.analysis = null;
+      state.music.recommendations = [];
+    }
+    logAction((key === "song" ? "Canción elegida de la biblioteca: " : "Voz aislada elegida de la biblioteca: ") + item.name, { save: false });
+    markInputsChanged();
+    renderMusic();
+    status("#library-status");
+    $("#library-dialog").close();
+    status("#music-status", key === "song" ? "Canción cargada desde tu biblioteca. Ya puedes analizarla." : "Voz aislada lista para recortar.", "success");
+    if (stage === "prompts" && key === "vocal") renderPrompts("animation", true);
+  } catch (error) {
+    status("#library-status", error instanceof DriveAuthError ? "Reconecta Google Drive y vuelve a intentarlo." : error.message || "No se pudo abrir esa canción.", "error");
+  } finally {
+    library.busy = false;
+    setBusy(false);
+    if ($("#library-dialog").open) renderLibrary();
+  }
+}
+
+async function removeLibraryItem(item) {
+  library.busy = true;
+  renderLibrary();
+  try {
+    await driveFetch(DRIVE_API + "/files/" + encodeURIComponent(item.id), {
+      method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ trashed: true }),
+    });
+    library.items = library.items.filter(entry => entry.id !== item.id);
+    status("#library-status", item.name + " se movió a la papelera de Drive. Los proyectos que ya la usan conservan sus tiempos.", "success");
+  } catch (error) {
+    status("#library-status", "No se pudo quitar: " + error.message, "error");
+  } finally {
+    library.busy = false;
+    renderLibrary();
   }
 }
 
@@ -4230,6 +4545,15 @@ for (const key of ["song", "vocal"]) {
   });
 }
 $("#analyze-song").addEventListener("click", analyzeSong);
+$("#library-song").addEventListener("click", () => openLibrary("song"));
+$("#library-vocal").addEventListener("click", () => openLibrary("vocal"));
+$("#library-upload").addEventListener("click", () => $("#library-files").click());
+$("#library-files").addEventListener("change", event => {
+  const files = [...event.target.files];
+  event.target.value = "";
+  uploadToLibrary(files);
+});
+$("#library-drive").addEventListener("click", connectDrive);
 $("#find-music-references").addEventListener("click", findMusicReferences);
 $("#music-bpm").addEventListener("change", event => {
   const bpm = asBpm(event.target.value);
@@ -4256,6 +4580,7 @@ $("#propose").addEventListener("click", () => generateProposal());
 $("#propose-mobile").addEventListener("click", () => generateProposal());
 $("#open-history").addEventListener("click", openHistory);
 $("#open-history-footer").addEventListener("click", openHistory);
+$("#open-ai-usage").addEventListener("click", openAiUsage);
 if ("IntersectionObserver" in window) {
   new IntersectionObserver(entries => {
     proposeVisible = entries[0].isIntersecting;
