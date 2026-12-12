@@ -1,3 +1,8 @@
+# Modelo propio para escribir los prompts (12-dic-2026)
+
+- En **Ajustes de IA** hay una sección nueva, **IA para los prompts**. Por defecto es "Igual que el guion". Si eliges Gemini, Claude u OpenAI, puedes fijar un modelo y un esfuerzo propios solo para escribir los prompts de imagen y video, por ejemplo Claude Opus 5.5 en Alto, mientras el guion sigue con otro.
+- Arriba de los prompts se indica con qué modelo se escribieron y, si cambiaste el modelo, con cuál se reescribirán. Gastos de IA registra el modelo usado.
+
 # Carpeta automática para imágenes y videos (12-dic-2026)
 
 - En Chrome o Edge de escritorio, si todavía no elegiste tu carpeta de proyectos, la app te la pide al pulsar **Generar imagen** o **Animar** la primera vez. Desde ahí, todo lo generado se guarda solo en la carpeta del proyecto, sin descargas.
