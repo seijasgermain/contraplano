@@ -4,6 +4,10 @@
 - Al abrir el proyecto (en este u otro dispositivo) se descargan solas y los WAV por corte quedan listos sin volver a adjuntar. La etiqueta muestra "Subiendo a Drive…", "En Drive" o "Descargando de Drive…".
 - Si cargas audio sin Drive conectado, se sube al conectar. Al reemplazar la canción, la versión anterior va a la papelera de Drive.
 
+# Arreglo: la app volvía a pedir claves y Drive (12-dic-2026)
+
+- Con recursos estáticos, Cloudflare no entrega `ctx.access` al Worker, así que el intermediario respondía 401 y la app creía que no había claves en la nube (pedía la clave API) y que Drive no estaba conectado. Ahora el Worker valida el token de Access (`Cf-Access-Jwt-Assertion` o la cookie `CF_Authorization`) con las llaves públicas del equipo. Sin `ACCESS_TEAM`, fija en KV el equipo y la aplicación de la primera sesión válida y después solo acepta esos.
+
 # Drive con conexión única y Ajustes sin claves (12-dic-2026)
 
 - El Worker guarda el permiso de Google Drive (refresh token en KV, nunca en el navegador) y entrega accesos de 1 hora a la app. Conectas Drive una vez y ya no aparece "Reconectar Drive", ni al recargar ni en otro dispositivo. Rutas nuevas: `/api/drive/connect`, `/callback`, `/status`, `/token`, `/disconnect`, todas detrás de Cloudflare Access.

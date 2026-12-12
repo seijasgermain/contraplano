@@ -57,7 +57,7 @@ En el Worker → **Settings** → **Variables and Secrets** → **Add**, tipo **
 
 Para cambiar una clave, edita ese secreto; no hay que volver a publicar. En **Ajustes de IA** verás “Claves guardadas en la nube: … ✓”. Si pegas una clave en Ajustes, esa pestaña usa la tuya en lugar de la guardada.
 
-(Opcional, solo si configuras Access como aplicación aparte en Zero Trust en lugar de la pestaña Access del Worker: agrega también el secreto `ACCESS_TEAM` con el nombre de tu equipo, por ejemplo `miequipo`.)
+(Opcional: el Worker valida la sesión de Access y recuerda tu equipo tras el primer ingreso. Si prefieres fijarlo desde el inicio, agrega el secreto `ACCESS_TEAM` con el nombre de tu equipo, por ejemplo `miequipo`.)
 
 ### 4. Guardar proyectos en Google Drive (conectas una sola vez)
 La app guarda cada proyecto en tu Drive, en la carpeta **Contraplano**, con una subcarpeta por proyecto (`proyecto.json`, `guion.md`, `prompts.md`, `historial.md`). Usa el permiso `drive.file`: solo ve los archivos que ella misma creó.
