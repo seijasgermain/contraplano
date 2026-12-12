@@ -1,3 +1,9 @@
+# Botón "Proponer guion" debajo de la historia (12-dic-2026)
+
+- Se quitó el botón de la columna de la Ficha (y el "Siguiente: Historia"). Ahora hay un único botón **Proponer guion** (o **Proponer videoclip**) justo debajo de la tarjeta de la historia o idea visual.
+- Sigue desactivado hasta tener la referencia y la historia (en videoclips, la canción analizada), y debajo dice qué falta.
+- En el teléfono ocupa todo el ancho al final de la página; se quitó la barra fija inferior para no duplicar el botón.
+
 # Arreglo: aviso "Hay otra versión en Drive" sin motivo (12-dic-2026)
 
 - Google Drive sube el número de versión de un archivo también por cambios internos suyos. La app lo tomaba como si otro dispositivo hubiera cambiado el proyecto y mostraba el aviso cada rato.
