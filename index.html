@@ -469,7 +469,7 @@ dialog form { display: grid; gap: 12px; }
 .project-entry span { overflow-wrap: anywhere; }
 #project-source { overflow-wrap: anywhere; }
 @media (min-width: 860px) {
-  .sidebar { position: sticky; top: 16px; }
+  .sidebar { position: sticky; top: calc(var(--topbar-h, 72px) + var(--steps-h, 56px) + 12px); }
 }
 @media (max-width: 1100px) {
   .shell { width: calc(100% - 64px); }
@@ -523,7 +523,6 @@ body[data-stage="proposal"] .hero, body[data-stage="prompts"] .hero { padding: 2
 body[data-stage="proposal"] .hero h1, body[data-stage="prompts"] .hero h1 { font-size: clamp(26px, 3.2vw, 36px); letter-spacing: -.045em; margin: 6px 0 0; overflow-wrap: anywhere; }
 body[data-stage="proposal"] .hero p, body[data-stage="prompts"] .hero p,
 body[data-stage="proposal"] .film-decoration, body[data-stage="prompts"] .film-decoration,
-body[data-stage="proposal"] #load-demo, body[data-stage="prompts"] #load-demo { display: none; }
 /* Estado de los prompts */
 .prompt-progress { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 2px 0 10px; }
 .progress-box { background: #17171c; border: 1px solid var(--line-soft); border-radius: 8px; padding: 9px 12px; font-size: 12px; color: var(--muted); }
@@ -602,6 +601,10 @@ body[data-stage="proposal"] #load-demo, body[data-stage="prompts"] #load-demo { 
 @media (hover: none) and (pointer: coarse) {
   #choose-root { display: none; }
 }
+/* Barra superior y etapas fijas al desplazarse */
+.topbar { position: sticky; top: 0; z-index: 6; }
+.steps { position: sticky; top: var(--topbar-h, 72px); z-index: 5; box-shadow: 0 -10px 0 var(--page), 0 6px 14px -4px #0009; }
+main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--topbar-h, 72px) + var(--steps-h, 56px) + 14px); }
 @supports (padding: env(safe-area-inset-top)) {
   .topbar { padding-top: env(safe-area-inset-top); }
   .mobile-bar { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
@@ -628,7 +631,6 @@ body[data-stage="proposal"] #load-demo, body[data-stage="prompts"] #load-demo { 
       <h1 id="hero-title">Guion y plan de cortes</h1>
       <p>Usa el ritmo de un videoclip como punto de partida para contar tu propia historia.</p>
     </div>
-    <button type="button" class="button example-button" id="load-demo"><i class="icon" data-icon="play"></i> Cargar ejemplo</button>
   </header>
 
   <nav class="steps" aria-label="Etapas del proyecto">
@@ -1262,7 +1264,6 @@ function refreshNavigation() {
   $('[data-step="story"] .step-label').textContent = musical ? "Idea visual" : "Historia";
   $("#jump-review").hidden = stage !== "proposal";
   $("#demo-note").hidden = !state.demo || musical;
-  $("#load-demo").hidden = musical;
   $("#demo-note").style.marginBottom = "14px";
   const folder = rootFolder || folderForReading;
   const folderLabel = rootFolder ? (rootWritable ? "Carpeta raíz" : "Carpeta pendiente de autorización") : "Carpeta de solo lectura";
@@ -1300,8 +1301,9 @@ function setStage(next, focus = false) {
     const heading = $(next === "proposal" ? "#proposal-title" : "#prompts-title");
     heading?.focus({ preventScroll: true });
     const motion = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
-    const nav = $(".steps");
-    if (nav.getBoundingClientRect().top < 8) nav.scrollIntoView({ behavior: motion, block: "start" });
+    const target = heading?.closest("section") || heading;
+    const covered = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--topbar-h")) || 72) + $(".steps").offsetHeight;
+    if (target && target.getBoundingClientRect().top < covered) target.scrollIntoView({ behavior: motion, block: "start" });
   }
 }
 
@@ -1339,7 +1341,7 @@ function updateStoryCount() {
 
 function setBusy(value, button, message) {
   busy = value;
-  const controls = "#analyze, #propose, #propose-mobile, #use-reference, #import-reference, #reference-url, #reference-text, #story, #project-name, #home, #load-demo, #new-project, #choose-root, #open-projects, #open-settings, #analyze-song, #find-music-references, #select-song, #select-vocal, #music-bpm, #vocal-offset, [name='duration'], [name='format'], [name='project-kind']";
+  const controls = "#analyze, #propose, #propose-mobile, #use-reference, #import-reference, #reference-url, #reference-text, #story, #project-name, #home, #new-project, #choose-root, #open-projects, #open-settings, #analyze-song, #find-music-references, #select-song, #select-vocal, #music-bpm, #vocal-offset, [name='duration'], [name='format'], [name='project-kind']";
   $$(controls).forEach(node => { node.disabled = value; });
   if (button) {
     const label = button.querySelector("span");
@@ -3886,8 +3888,16 @@ window.addEventListener("offline", () => {
 setInterval(() => { if (drive.state === "saved") refreshDriveUi(); else if (drive.token && !driveConnected()) refreshDriveUi(); }, 60000);
 refreshDriveUi();
 
+function measureStickyBars() {
+  document.documentElement.style.setProperty("--topbar-h", $(".topbar").offsetHeight + "px");
+  document.documentElement.style.setProperty("--steps-h", $(".steps").offsetHeight + "px");
+}
+if ("ResizeObserver" in window) new ResizeObserver(measureStickyBars).observe($(".topbar"));
+addEventListener("resize", measureStickyBars);
+
 drawIcons();
 initializeProject(restoreProject());
+measureStickyBars();
 loadCloudKeys();
 loadDriveServer();
 if (state.plan && isCurrentPlan()) setStage(state.prompts ? "prompts" : "proposal");
@@ -3906,7 +3916,6 @@ storeRoot("get").then(async handle => {
 $$("[data-step]").forEach(button => button.addEventListener("click", () => setStage(button.dataset.step, true)));
 $$("[data-close]").forEach(button => button.addEventListener("click", () => button.closest("dialog").close()));
 $("#home").addEventListener("click", () => setStage("reference", true));
-$("#load-demo").addEventListener("click", loadDemo);
 $("#new-project").addEventListener("click", async () => {
   if (busy) return;
   if (rootFolder && !rootWritable) await authorizeRoot();
