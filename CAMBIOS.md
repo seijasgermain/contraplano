@@ -1,3 +1,7 @@
+# Pestañas de prompts siempre visibles (12-dic-2026)
+
+- En el paso 04, las pestañas **Imagen fija** y **Video / animación** quedan fijas debajo de los pasos mientras bajas por los cortes, en la computadora y en el teléfono.
+
 # Carpeta automática para imágenes y videos (12-dic-2026)
 
 - En Chrome o Edge de escritorio, si todavía no elegiste tu carpeta de proyectos, la app te la pide al pulsar **Generar imagen** o **Animar** la primera vez. Desde ahí, todo lo generado se guarda solo en la carpeta del proyecto, sin descargas.
