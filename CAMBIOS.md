@@ -1,3 +1,7 @@
+# Color de acento según el tipo de video (12-dic-2026)
+
+- Narrativo mantiene el coral; Videoclip musical usa violeta. El color cambia al elegir el tipo en la Ficha y se conserva al reabrir el proyecto. Los avisos de error y de prompts desactualizados siguen en su color propio.
+
 # Arreglo: la app volvía a pedir claves y Drive (12-dic-2026)
 
 - Con recursos estáticos, Cloudflare no entrega `ctx.access` al Worker, así que el intermediario respondía 401 y la app creía que no había claves en la nube (pedía la clave API) y que Drive no estaba conectado. Ahora el Worker valida el token de Access (`Cf-Access-Jwt-Assertion` o la cookie `CF_Authorization`) con las llaves públicas del equipo. Sin `ACCESS_TEAM`, fija en KV el equipo y la aplicación de la primera sesión válida y después solo acepta esos.
