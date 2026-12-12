@@ -5305,13 +5305,18 @@ const WAVE_IMAGE_MODELS = {
 const WAVE_VIDEO_MODELS = {
   kling: {
     name: "Kling 4.0", path: "/api/v3/kwaivgi/kling-v4.0/image-to-video",
-    prices: { "720p": 0.1413, "1080p": 0.2115 }, resolution: "720p", min: 3, max: 30, audio: "always",
+    prices: { "720p": 0.1413, "1080p": 0.2115 }, resolution: "720p", min: 3, max: 30, audio: "always", aspect: true,
     note: "Movimiento muy natural. El video trae sonido ambiente que puedes silenciar al editar.",
   },
   seedance: {
     name: "Seedance 2.5 Flash · ByteDance", path: "/api/v3/bytedance/seedance-2.5-flash/image-to-video",
     prices: { "480p": 0.108, "720p": 0.216, "1080p": 0.54 }, resolution: "720p", min: 4, max: 30, audio: "option",
     note: "Rápido. El sonido es opcional.",
+  },
+  magi: {
+    name: "MAGI-2 · Sand AI", path: "/api/v3/sand-ai/magi-2/image-to-video",
+    prices: { "1080p": 0.08 }, resolution: "1080p", min: 4, max: 30, audio: "option", aspect: true,
+    note: "1080p a 25 fps y el más económico por segundo. El sonido es opcional.",
   },
 };
 const MAX_REFS = 6;
@@ -5847,9 +5852,11 @@ async function runVideo() {
     }
     const label = "Animando con " + model.name.split(" · ")[0] + "… suele tardar unos minutos.";
     show(label);
-    const body = { image: source.remote, prompt, duration: seconds, resolution };
-    if (model.audio === "always") body.aspect_ratio = state.plan.format;
-    else body.generate_audio = media.videoAudio;
+    const body = { image: source.remote, prompt, duration: seconds };
+    // MAGI-2 siempre entrega 1080p: no recibe resolución.
+    if (Object.keys(model.prices).length > 1) body.resolution = resolution;
+    if (model.aspect) body.aspect_ratio = state.plan.format;
+    if (model.audio === "option") body.generate_audio = media.videoAudio;
     const result = await waveRun(model.path, body, { onTick: elapsed => show(label + " " + Math.floor(elapsed / 60) + ":" + pad2(elapsed % 60)), limit: 900000 });
     show("Guardando el video…");
     const blob = await waveDownload(result.id, 600000);

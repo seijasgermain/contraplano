@@ -2,7 +2,7 @@
 
 - En cada prompt hay dos botones nuevos: **Generar imagen** y **Animar**. Abren una ventana temporal del corte con los dos prompts ya cargados. Puedes ajustarlos solo para esa vez.
 - **Imagen**: eliges el modelo (Nano Banana 2.1, Seedream 5.0 Pro o Flux 3) y la resolución, con el precio aproximado. Con Nano Banana puedes añadir hasta 6 fotos de referencia para mantener la cara del artista o de un personaje. El formato (16:9 o 9:16) sale del proyecto.
-- **Animar**: en la misma ventana se anima la imagen recién generada, o una imagen tuya. Eliges el modelo de video (Kling 4.0 o Seedance 2.5 Flash), la resolución y los segundos (por defecto, la duración del corte).
+- **Animar**: en la misma ventana se anima la imagen recién generada, o una imagen tuya. Eliges el modelo de video (Kling 4.0, Seedance 2.5 Flash o MAGI-2), la resolución y los segundos (por defecto, la duración del corte).
 - **Guardado inmediato**: si elegiste tu carpeta de proyectos (Chrome o Edge de escritorio), cada archivo se escribe solo en la carpeta del proyecto como `corte-07.png` y `corte-07.mp4`, sin sobrescribir (`corte-07-2.png`…). En el teléfono se descarga en Descargas y, con Drive conectado, se copia en la carpeta del proyecto en Drive.
 - Lo generado no se queda en la app: al cerrar la ventana solo queda el archivo guardado. El prompt se marca como usado y debajo se ve el nombre del archivo.
 - **Gastos de IA**: cada imagen y cada video se registran con su costo aproximado. La ventana muestra tu saldo de WaveSpeed.
