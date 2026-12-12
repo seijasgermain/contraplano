@@ -196,6 +196,22 @@ async function handleApi(request, env, ctx, url) {
     if (denied) return url.pathname.endsWith("/connect") || url.pathname.endsWith("/callback") ? html("<p>" + denied + "</p>", 401) : json({ error: { message: denied } }, 401);
     return handleDrive(request, env, url);
   }
+  // Diagnóstico visible desde el navegador: solo indica qué falta, nunca valores secretos.
+  if (url.pathname === "/api/estado" && request.method === "GET") {
+    const denied = await verifyAccess(request, env, ctx);
+    return json({
+      acceso: denied || "ok",
+      sesion: {
+        ctxAccess: Boolean(ctx?.access),
+        cabeceraJwt: Boolean(request.headers.get("Cf-Access-Jwt-Assertion")),
+        cookie: /(?:^|;\s*)CF_Authorization=/.test(request.headers.get("Cookie") || ""),
+        equipoFijo: Boolean(accessTeam(env)),
+        kv: Boolean(env.CONTRAPLANO),
+      },
+      claves: denied ? null : Object.fromEntries(Object.entries(UPSTREAMS).map(([name, upstream]) => [name, Boolean(upstream.secret(env))])),
+      drive: denied ? null : { configurado: driveReady(env) },
+    });
+  }
   // Solo la propia app (mismo origen) puede usar el intermediario.
   const origin = request.headers.get("Origin");
   if ((origin && origin !== url.origin) || request.headers.get("X-Contraplano") !== "1") {

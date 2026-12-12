@@ -619,6 +619,7 @@ body[data-stage="proposal"] .film-decoration, body[data-stage="prompts"] .film-d
 .drive-box .project-list { margin: 10px 0 8px; }
 .drive-box .project-list:empty { display: none; }
 .cloud-keys-note { color: var(--green) !important; border: 1px solid #3f554c; background: #242d2a; border-radius: 8px; padding: 8px 10px; margin: 0 !important; }
+.cloud-keys-note[data-tone="warn"] { color: var(--amber) !important; border-color: #654b3b; background: #2d2620; }
 .check-row { display: flex; gap: 9px; align-items: flex-start; font-size: 13px; color: var(--ink); line-height: 1.45; }
 .check-row input { width: 17px; min-height: 17px; margin: 1px 0 0; accent-color: var(--accent); flex: 0 0 auto; }
 .conflict-times { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px; margin: 0 0 14px; }
@@ -1140,6 +1141,7 @@ let settingsDraft;
 let editingProvider;
 let youtubeKey = "";
 let cloudKeys = {};
+let cloudKeysError = "";
 const KEYS_STORAGE = "contraplano:keys";
 const KEY_HELP_TAB = "Si no marcas «Recordar», las claves viven solo en esta pestaña y se borran al recargar.";
 const KEY_HELP_SAVED = "Tus claves quedan guardadas solo en este navegador. Nunca se suben a Google Drive ni a otro servidor.";
@@ -1731,7 +1733,14 @@ async function loadCloudKeys() {
   if (!["https:", "http:"].includes(location.protocol)) return;
   try {
     const response = await fetch("/api/keys", { headers: { "X-Contraplano": "1" }, credentials: "same-origin", redirect: "manual", signal: AbortSignal.timeout(10000) });
+    if (response.type === "opaqueredirect") {
+      cloudKeysError = "la sesión de Cloudflare Access venció. Recarga la página.";
+    } else if (!response.ok && response.headers.get("Content-Type")?.includes("json")) {
+      cloudKeysError = plain((await response.json().catch(() => null))?.error?.message) || "el servidor respondió " + response.status + ".";
+    }
+    if (cloudKeysError && $("#settings-dialog").open) renderCloudKeys();
     if (!response.ok || !response.headers.get("Content-Type")?.includes("json")) return;
+    cloudKeysError = "";
     const found = await response.json();
     cloudKeys = Object.fromEntries(["gemini", "claude", "openai", "youtube"].map(name => [name, found?.[name] === true]));
     refreshNavigation();
@@ -1745,8 +1754,10 @@ function renderCloudKeys() {
   const analysisInCloud = Boolean(cloudKeys.gemini);
   const needsAnalysis = editingProvider !== "gemini";
   const allInCloud = mainInCloud && (!needsAnalysis || analysisInCloud) && (state.kind !== "music" || cloudKeys.youtube);
-  $("#cloud-keys-note").hidden = !saved.length;
-  $("#cloud-keys-note").textContent = saved.length ? "Claves guardadas en la nube: " + saved.map(provider => PROVIDERS[provider].name + " ✓").join(" · ") + "." : "";
+  $("#cloud-keys-note").hidden = !saved.length && !cloudKeysError;
+  $("#cloud-keys-note").dataset.tone = !saved.length && cloudKeysError ? "warn" : "";
+  $("#cloud-keys-note").textContent = saved.length ? "Claves guardadas en la nube: " + saved.map(provider => PROVIDERS[provider].name + " ✓").join(" · ") + "." :
+    cloudKeysError ? "No se pudieron leer las claves de la nube: " + cloudKeysError : "";
   // Con la clave guardada en Cloudflare no se pide nada aquí.
   $("#api-key").closest("div").hidden = mainInCloud;
   $("#video-api-key").closest("div").hidden = analysisInCloud;
