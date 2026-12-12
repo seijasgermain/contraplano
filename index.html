@@ -350,6 +350,12 @@ details[open] > summary .chevron { rotate: 180deg; }
 .reference-preview .scroll-area { max-height: 310px; overflow: auto; margin-top: 9px; }
 .reference-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; color: var(--text); font: 12px/1.65 var(--mono); }
 .story-card textarea { min-height: 106px; }
+.story-actions { display: grid; justify-items: end; gap: 8px; margin-top: 16px; }
+.story-actions .button { min-width: 260px; min-height: 48px; font-size: 15px; }
+.story-actions .button span { margin-right: auto; }
+.story-actions .button .trailing { margin-left: auto; }
+.story-actions .help, .story-actions .status { margin: 0; text-align: right; max-width: 520px; }
+.story-actions .status:empty { display: none; }
 .music-controls, .music-suggestions { display: grid; gap: 10px; }
 .music-upload-row { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 10px; }
 .music-upload-row .help { margin: 0; overflow-wrap: anywhere; }
@@ -608,15 +614,11 @@ body[data-stage="proposal"] .film-decoration, body[data-stage="prompts"] .film-d
 .toast { display: flex; align-items: center; gap: 14px; }
 .toast-action { background: none; border: 0; padding: 0; color: var(--accent-soft); font-weight: 750; }
 .toast-action:hover { text-decoration: underline; }
-/* Barra móvil */
-.mobile-bar { display: none; }
+/* Botón Proponer en el teléfono: ancho completo */
 @media (max-width: 820px) {
-  body.has-mobile-bar .mobile-bar { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--page) 70%, transparent); }
-  .mobile-bar .button { width: 100%; min-height: 46px; }
-  body.has-mobile-bar .mobile-bar:has(.mobile-hint:not([hidden])) { background: var(--page); border-top: 1px solid var(--line); }
-  .mobile-hint { margin: 0 2px 8px; font-size: 12px; line-height: 1.4; color: var(--amber); text-align: center; }
-  body.has-mobile-bar main { padding-bottom: 70px; }
-  body.has-mobile-bar .toast { bottom: 84px; }
+  .story-actions { justify-items: stretch; }
+  .story-actions .button { min-width: 0; width: 100%; }
+  .story-actions .help, .story-actions .status { text-align: left; max-width: none; }
 }
 @media (max-width: 520px) {
   .field-row { grid-template-columns: minmax(0, 1fr); }
@@ -656,7 +658,6 @@ body[data-stage="proposal"] .film-decoration, body[data-stage="prompts"] .film-d
 main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--topbar-h, 72px) + var(--steps-h, 56px) + 14px); }
 @supports (padding: env(safe-area-inset-top)) {
   .topbar { padding-top: env(safe-area-inset-top); }
-  .mobile-bar { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
 }
 </style>
 </head>
@@ -727,12 +728,6 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
         </fieldset>
       </div>
       <div class="sidebar-summary" id="project-summary" hidden></div>
-      <div class="sidebar-action" id="prepare-actions">
-        <button type="button" class="button primary" id="next-story" hidden><span>Siguiente: Historia</span><i class="icon trailing" data-icon="arrow"></i></button>
-        <button type="button" class="button primary" id="propose"><i class="icon" data-icon="spark"></i> <span>Proponer guion</span><i class="icon trailing" data-icon="arrow"></i></button>
-        <p class="help" id="proposal-hint">Revisa los cortes antes de generar los prompts.</p>
-        <p class="status" id="proposal-status" role="status"></p>
-      </div>
       <div class="sidebar-action" id="result-actions" hidden>
         <button type="button" class="button primary" id="jump-review"><i class="icon" data-icon="check"></i> <span>Ir a revisión</span><i class="icon trailing" data-icon="arrow"></i></button>
         <button type="button" class="button" id="save-project"><i class="icon" data-icon="save"></i> <span>Guardar proyecto</span></button>
@@ -817,6 +812,11 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
           <textarea id="story" maxlength="12000" aria-describedby="story-help" placeholder="Ej. Una mensajera atraviesa una ciudad dormida para entregar una carta antes del amanecer. En la última escena, le dice a su destinatario: «Llegué a tiempo»." required></textarea>
           <div class="field-footer"><span id="story-help">Incluye los diálogos o detalles visuales que quieras conservar.</span><span id="story-count" class="counter">0 caracteres</span></div>
         </section>
+        <div class="story-actions" id="prepare-actions">
+          <button type="button" class="button primary" id="propose"><i class="icon" data-icon="spark"></i> <span>Proponer guion</span><i class="icon trailing" data-icon="arrow"></i></button>
+          <p class="help" id="proposal-hint">Revisa los cortes antes de generar los prompts.</p>
+          <p class="status" id="proposal-status" role="status"></p>
+        </div>
       </div>
       <div class="column" id="proposal-view" hidden></div>
       <div class="column" id="prompts-view" hidden></div>
@@ -939,7 +939,6 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
     <button type="button" class="button primary" id="drive-use-remote">Cargar la versión de Drive</button>
   </div>
 </dialog>
-<div class="mobile-bar" id="mobile-bar" aria-hidden="false"><p class="mobile-hint" id="propose-mobile-hint" hidden></p><button type="button" class="button primary" id="propose-mobile"><i class="icon" data-icon="spark"></i> <span>Proponer guion</span></button></div>
 <div class="toast" id="toast" role="status" hidden></div>
 <script>
 "use strict";
@@ -1445,7 +1444,6 @@ function refreshNavigation() {
   const working = stage === "proposal" || stage === "prompts";
   $("#hero-eyebrow").textContent = working ? (musical ? "Videoclip" : "Proyecto") : "Preproducción de video";
   $("#hero-title").textContent = working ? titleOf(state) : "Guion y plan de cortes";
-  updateMobileBar();
   renderHistory();
 }
 
@@ -1461,33 +1459,17 @@ function proposalMissing() {
   return "";
 }
 
+// Un solo botón, debajo de la historia. Queda desactivado y explica qué falta hasta tener referencia e idea.
 function refreshProposeButton() {
   const musical = state.kind === "music";
-  const onReference = stage === "reference";
   const missing = proposalMissing();
-  const nextLabel = "Siguiente: " + (musical ? "Idea visual" : "Historia");
-  const proposeLabel = musical ? "Proponer videoclip" : "Proponer guion";
-  $("#next-story").hidden = !onReference;
-  $("#next-story span").textContent = nextLabel;
-  $("#propose").hidden = onReference;
   if (!busy) {
     $("#propose").disabled = Boolean(missing);
-    $("#propose span").textContent = proposeLabel;
-    $("#propose-mobile").disabled = !onReference && Boolean(missing);
+    $("#propose span").textContent = musical ? "Proponer videoclip" : "Proponer guion";
   }
-  $("#propose-mobile span").textContent = onReference ? nextLabel : proposeLabel;
-  $("#propose-mobile .icon").hidden = onReference;
   const hint = $("#proposal-hint");
-  hint.textContent = onReference ? (musical ? "Después define la idea visual (opcional) y propón el videoclip." : "Después escribe tu historia y propón el guion.") :
-    missing || "Guion con " + PROVIDERS[proposalProvider].name + (musical ? ". Revisa los cortes de cada sección musical." : ". Revisa los cortes antes de generar los prompts.");
-  hint.dataset.tone = !onReference && missing ? "warn" : "";
-  $("#propose-mobile-hint").textContent = !onReference ? missing : "";
-  $("#propose-mobile-hint").hidden = onReference || !missing;
-}
-
-let proposeVisible = false;
-function updateMobileBar() {
-  document.body.classList.toggle("has-mobile-bar", !$("#prepare-actions").hidden && !proposeVisible);
+  hint.textContent = missing || "Guion con " + PROVIDERS[proposalProvider].name + (musical ? ". Revisa los cortes de cada sección musical." : ". Revisa los cortes antes de generar los prompts.");
+  hint.dataset.tone = missing ? "warn" : "";
 }
 
 function setStage(next, focus = false) {
@@ -1547,7 +1529,7 @@ function updateStoryCount() {
 
 function setBusy(value, button, message) {
   busy = value;
-  const controls = "#analyze, #propose, #propose-mobile, #use-reference, #import-reference, #reference-url, #reference-text, #story, #project-name, #home, #new-project, #choose-root, #open-projects, #open-settings, #analyze-song, #find-music-references, #select-song, #select-vocal, #library-song, #library-vocal, #music-bpm, #vocal-offset, [name='duration'], [name='format'], [name='project-kind']";
+  const controls = "#analyze, #propose, #use-reference, #import-reference, #reference-url, #reference-text, #story, #project-name, #home, #new-project, #choose-root, #open-projects, #open-settings, #analyze-song, #find-music-references, #select-song, #select-vocal, #library-song, #library-vocal, #music-bpm, #vocal-offset, [name='duration'], [name='format'], [name='project-kind']";
   $$(controls).forEach(node => { node.disabled = value; });
   if (button) {
     const label = button.querySelector("span");
@@ -4684,20 +4666,9 @@ $$('[name="project-kind"]').forEach(input => input.addEventListener("change", ()
   renderMusic();
 }));
 $("#propose").addEventListener("click", () => generateProposal());
-$("#propose-mobile").addEventListener("click", () => { if (stage === "reference") setStage("story", true); else generateProposal(); });
-$("#next-story").addEventListener("click", () => setStage("story", true));
 $("#open-history").addEventListener("click", openHistory);
 $("#open-history-footer").addEventListener("click", openHistory);
 $("#open-ai-usage").addEventListener("click", openAiUsage);
-if ("IntersectionObserver" in window) {
-  const observer = new IntersectionObserver(entries => {
-    for (const entry of entries) entry.target.dataset.visible = String(entry.isIntersecting);
-    proposeVisible = ["#propose", "#next-story"].some(selector => $(selector).dataset.visible === "true" && !$(selector).hidden);
-    updateMobileBar();
-  });
-  observer.observe($("#propose"));
-  observer.observe($("#next-story"));
-}
 $("#story").addEventListener("input", event => {
   state.story = event.target.value;
   state.demo = false;
