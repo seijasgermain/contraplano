@@ -702,6 +702,7 @@ body[data-project-kind="narrative"] .steps { grid-template-columns: repeat(5, mi
 .media-grid select, .media-grid input { width: 100%; }
 .media-step .button-row { margin: 0; }
 .media-step .status { margin: 0; }
+.media-copy { display: flex; justify-content: flex-end; margin-top: -4px; }
 .media-ref-box summary { cursor: pointer; font-weight: 700; color: var(--text); }
 .media-ref-box[open] summary { margin-bottom: 8px; }
 .media-refs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
@@ -5631,6 +5632,28 @@ function savedCaption(item, verb) {
   return el("div", "media-saved", caption, copy);
 }
 
+// Copia el prompt tal como está en la ventana, para usarlo en otra herramienta.
+function mediaCopy(kind, textArea) {
+  const label = kind === "image" ? "Copiar prompt de imagen" : "Copiar prompt de video";
+  const button = action(label, "compact ghost", "copy", async () => {
+    const cut = planCutOf(media.cut);
+    const text = textArea.value.trim();
+    if (!cut || !text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      toast("Prompt de " + (kind === "image" ? "imagen" : "video") + " del corte " + pad2(cut.index) + " copiado.");
+    } catch {
+      textArea.focus();
+      textArea.select();
+      toast("Prompt seleccionado: cópialo con Ctrl+C o Copiar.");
+      return;
+    }
+    if (text === promptText(state, cut, kind)) markCopied(cut, kind);
+  });
+  button.setAttribute("aria-label", label + " del corte " + pad2(media.cut));
+  return button;
+}
+
 function renderMedia() {
   const body = $("#media-body");
   const cut = planCutOf(media.cut);
@@ -5666,7 +5689,7 @@ function renderMedia() {
   const imageSection = el("section", "media-step");
   imageSection.id = "media-image";
   imageSection.append(el("h3", "", el("span", "media-num", "1"), "Imagen"),
-    labeled("media-image-prompt", "Prompt de imagen (puedes ajustarlo solo para esta vez)", imagePrompt), imageControls, el("p", "help", imageModel.note));
+    labeled("media-image-prompt", "Prompt de imagen (puedes ajustarlo solo para esta vez)", imagePrompt), el("div", "media-copy", mediaCopy("image", imagePrompt)), imageControls, el("p", "help", imageModel.note));
   if (imageModel.refPath) {
     const refs = el("div", "media-refs");
     for (const [position, ref] of media.refs.entries()) {
@@ -5770,7 +5793,7 @@ function renderMedia() {
       renderMedia();
     }, (key, price) => RES_LABEL[key] + " · " + usd(price) + "/s")),
     labeled("media-duration", "Segundos (corte: " + sec(cut.duration) + ")", duration));
-  videoSection.append(start, labeled("media-video-prompt", "Prompt de video", videoPrompt), videoControls, el("p", "help", videoModel.note));
+  videoSection.append(start, labeled("media-video-prompt", "Prompt de video", videoPrompt), el("div", "media-copy", mediaCopy("animation", videoPrompt)), videoControls, el("p", "help", videoModel.note));
   if (videoModel.audio === "option") {
     const check = el("input", "");
     check.type = "checkbox";

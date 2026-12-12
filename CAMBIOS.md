@@ -1,3 +1,7 @@
+# Copiar prompts desde la ventana de imagen y video (12-dic-2026)
+
+- La ventana de cada corte tiene **Copiar prompt de imagen** y **Copiar prompt de video**, para usarlos en otra herramienta. Se copia el texto tal como está en la ventana. Si no lo cambiaste, el prompt queda marcado como copiado.
+
 # Carpeta automática para imágenes y videos (12-dic-2026)
 
 - En Chrome o Edge de escritorio, si todavía no elegiste tu carpeta de proyectos, la app te la pide al pulsar **Generar imagen** o **Animar** la primera vez. Desde ahí, todo lo generado se guarda solo en la carpeta del proyecto, sin descargas.
