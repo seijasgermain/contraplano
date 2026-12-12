@@ -985,6 +985,18 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
       <div data-custom-field hidden><label for="custom-model" class="field-label">ID del modelo personalizado</label><input id="custom-model" data-custom-model autocomplete="off" maxlength="80" pattern="[A-Za-z0-9._\-]+" disabled></div>
       <p class="help" id="effort-help" data-effort-help></p>
     </div>
+    <fieldset id="prompt-ai-settings" class="analysis-settings" aria-labelledby="prompt-ai-title">
+      <h3 id="prompt-ai-title">IA para los prompts</h3>
+      <p class="help">Escribe los prompts de imagen y video de cada corte. Puede ser distinta a la del guion.</p>
+      <div><label for="prompt-provider" class="field-label">Proveedor para los prompts</label><select id="prompt-provider"><option value="same">Igual que el guion</option><option value="gemini">Gemini</option><option value="claude">Claude</option><option value="openai">OpenAI</option></select></div>
+      <div class="model-settings" id="prompt-model-settings" hidden>
+        <div><label for="prompt-model" class="field-label">Modelo de los prompts</label><select id="prompt-model" data-model></select></div>
+        <div><label for="prompt-effort" class="field-label">Esfuerzo de los prompts</label><select id="prompt-effort" data-effort aria-describedby="prompt-effort-help"></select></div>
+        <div data-custom-field hidden><label for="custom-prompt-model" class="field-label">ID del modelo de los prompts</label><input id="custom-prompt-model" data-custom-model autocomplete="off" maxlength="80" pattern="[A-Za-z0-9._\-]+" disabled></div>
+        <p class="help" id="prompt-effort-help" data-effort-help></p>
+      </div>
+      <p class="help" id="prompt-key-note" hidden></p>
+    </fieldset>
     <fieldset id="video-credentials" class="analysis-settings" aria-labelledby="analysis-settings-title" hidden disabled>
       <h3 id="analysis-settings-title">Gemini para análisis</h3>
       <p class="help analysis-note" id="analysis-note">Necesaria para analizar videos de referencia: Gemini ve el video completo y entiende enlaces de YouTube.</p>
@@ -1271,7 +1283,7 @@ const emptyMusic = () => ({ song: null, vocal: null, bpm: 0, offset: 0, analysis
 const emptyProject = () => ({
   version: 1, id: newId(), name: "", url: "", story: "", referenceDraft: "", duration: 60, format: "16:9",
   reference: null, plan: null, approved: false, prompts: null, demo: false, revision: 0, revisionNotes: "",
-  folder: "", updated: isoDate(), kind: "narrative", music: emptyMusic(), promptLog: {}, history: [], aiUsage: [], audio: emptyAudio(), promptLang: "en", style: emptyStyle(), artist: emptyArtist(), promptStyle: "",
+  folder: "", updated: isoDate(), kind: "narrative", music: emptyMusic(), promptLog: {}, history: [], aiUsage: [], audio: emptyAudio(), promptLang: "en", style: emptyStyle(), artist: emptyArtist(), promptStyle: "", promptModel: "",
 });
 const titleOf = (project) => project.name.trim() || "Proyecto sin título";
 
@@ -1318,6 +1330,7 @@ function projectFrom(file) {
   project.style = restoreStyle(file.style);
   project.artist = restoreArtist(file.artist);
   project.promptStyle = typeof file.promptStyle === "string" ? file.promptStyle.slice(0, 16) : "";
+  project.promptModel = typeof file.promptModel === "string" && MODEL_ID.test(file.promptModel) ? file.promptModel : "";
   project.demo = file.demo === true;
   project.promptLog = restorePromptLog(file.promptLog);
   project.history = restoreHistory(file.history);
@@ -1468,6 +1481,18 @@ let aiSettings = Object.fromEntries(Object.entries(PROVIDERS).map(([provider, de
   return [provider, { key: "", model, effort: modelEffort(provider, model, fromStorage("contraplano:effort:" + provider)) }];
 }));
 let settingsDraft;
+// IA que escribe los prompts: "same" usa la misma del guion; si no, proveedor, modelo y esfuerzo propios.
+let promptAi = { provider: "same", model: "", effort: "auto" };
+try {
+  const saved = JSON.parse(fromStorage("contraplano:prompt-ai") || "null");
+  if (saved && Object.hasOwn(PROVIDERS, saved.provider) && MODEL_ID.test(saved.model || "")) {
+    promptAi = { provider: saved.provider, model: saved.model, effort: modelEffort(saved.provider, saved.model, saved.effort) };
+  }
+} catch { /* Sin preferencia guardada: igual que el guion. */ }
+let promptDraft;
+const promptProvider = () => promptAi.provider === "same" ? proposalProvider : promptAi.provider;
+const promptConfig = () => promptAi.provider === "same" ? null : { model: promptAi.model, effort: promptAi.effort };
+const promptModelName = () => promptConfig()?.model || aiSettings[promptProvider()].model;
 let editingProvider;
 let youtubeKey = "";
 let cloudKeys = {};
@@ -2115,7 +2140,8 @@ function promptWriterRequest(cuts, lang) {
 
 async function generateAiPrompts(button, statusSelector, lang = state.promptLang || "en") {
   if (busy) return false;
-  const provider = proposalProvider;
+  const provider = promptProvider();
+  const override = promptConfig();
   if (!needKey(provider, statusSelector)) return false;
   const plan = state.plan;
   const revision = state.revision;
@@ -2126,7 +2152,7 @@ async function generateAiPrompts(button, statusSelector, lang = state.promptLang
     for (let start = 0; start < total; start += PROMPT_BATCH) {
       const cuts = plan.cuts.slice(start, start + PROMPT_BATCH);
       status(statusSelector, PROVIDERS[provider].name + " está escribiendo los prompts" + (total > PROMPT_BATCH ? " de los cortes " + (start + 1) + " a " + (start + cuts.length) + " de " + total : "") + ".");
-      const raw = await requestAI(provider, [{ text: promptWriterRequest(cuts, lang) }], provider === "gemini" ? promptWriterSchema : looseSchema(promptWriterSchema), { purpose: "Prompts de imagen y video" });
+      const raw = await requestAI(provider, [{ text: promptWriterRequest(cuts, lang) }], provider === "gemini" ? promptWriterSchema : looseSchema(promptWriterSchema), { purpose: "Prompts de imagen y video", override });
       for (const item of Array.isArray(raw.cuts) ? raw.cuts : []) {
         if (Number.isInteger(item?.index) && plain(item.image) && plain(item.video)) written.set(item.index, { image: plain(item.image), video: plain(item.video) });
       }
@@ -2137,7 +2163,8 @@ async function generateAiPrompts(button, statusSelector, lang = state.promptLang
     state.prompts = plan.cuts.map(cut => ({ index: cut.index, image: written.get(cut.index).image.slice(0, 3000), animation: written.get(cut.index).video.slice(0, 3000), ai: true }));
     state.promptLang = lang;
     state.promptStyle = styleHash();
-    logAction("Prompts escritos con " + aiSettings[provider].model + " en " + PROMPT_LANGS[lang] + " · " + total + " cortes", { save: false });
+    state.promptModel = (override?.model || aiSettings[provider].model).slice(0, 80);
+    logAction("Prompts escritos con " + state.promptModel + " en " + PROMPT_LANGS[lang] + " · " + total + " cortes", { save: false });
     keepDraft();
     autoExport();
     status(statusSelector);
@@ -2272,9 +2299,9 @@ function decodeAiResponse(provider, payload) {
   };
 }
 
-async function requestAI(provider, parts, schema, { googleSearch = false, purpose = "" } = {}) {
+async function requestAI(provider, parts, schema, { googleSearch = false, purpose = "", override = null } = {}) {
   const name = PROVIDERS[provider].name;
-  const config = aiSettings[provider];
+  const config = override ? { ...aiSettings[provider], ...override } : aiSettings[provider];
   const request = aiRequest(provider, config, parts, schema);
   if (googleSearch) request.body.tools = [{ googleSearch: {} }];
   const viaCloud = !config.key && Boolean(cloudKeys[provider]);
@@ -2928,7 +2955,8 @@ function promptWriterBar() {
     note.textContent = "Cambiaste el estilo después de escribir estos prompts. Reescríbelos para aplicarlo.";
     note.dataset.tone = "warn";
   } else {
-    note.textContent = "Prompts escritos por " + PROVIDERS[proposalProvider].name + " en " + PROMPT_LANGS[state.promptLang || "en"] + ", listos para pegar.";
+    note.textContent = "Prompts escritos" + (state.promptModel ? " con " + modelLabel(state.promptModel) : "") + " en " + PROMPT_LANGS[state.promptLang || "en"] + ", listos para pegar." +
+      (state.promptModel === promptModelName() ? "" : " Si los reescribes, se usará " + modelLabel(promptModelName()) + " (lo cambias en Ajustes).");
   }
   const label = el("label", "field-label", "Idioma de los prompts");
   label.htmlFor = "prompt-lang";
@@ -3635,8 +3663,48 @@ function updateEffortFields(fields, wanted = fields.querySelector("[data-effort]
     "Se usa el esfuerzo predeterminado del modelo.";
 }
 
-function renderModelFields(fields, provider) {
-  const { model, effort } = settingsDraft[provider];
+// Nombre legible de un modelo del catálogo (o su ID si es personalizado).
+function modelLabel(model) {
+  for (const items of Object.values(MODEL_CATALOG)) {
+    const found = items.find(item => item.id === model);
+    if (found) return found.name;
+  }
+  return model;
+}
+
+function renderPromptAiFields() {
+  const provider = $("#prompt-provider").value;
+  const fields = $("#prompt-model-settings");
+  const same = provider === "same";
+  fields.hidden = same;
+  const note = $("#prompt-key-note");
+  if (same) {
+    note.hidden = true;
+    return;
+  }
+  if (promptDraft.provider !== provider) {
+    promptDraft = { provider, model: settingsDraft[provider].model, effort: settingsDraft[provider].effort };
+  }
+  renderModelFields(fields, provider, promptDraft);
+  const hasKey = Boolean(settingsDraft[provider].key || cloudKeys[provider]);
+  note.hidden = hasKey;
+  note.textContent = hasKey ? "" : "Necesitas una clave de " + PROVIDERS[provider].name + ": guárdala en Cloudflare o elige ese proveedor arriba para pegarla.";
+}
+
+function capturePromptAiFields() {
+  const provider = $("#prompt-provider").value;
+  if (provider === "same") {
+    promptDraft = { provider: "same", model: "", effort: "auto" };
+    return;
+  }
+  const fields = $("#prompt-model-settings");
+  const picked = selectedModel(fields);
+  const model = MODEL_ID.test(picked) ? picked : promptDraft.model || settingsDraft[provider].model;
+  promptDraft = { provider, model, effort: modelEffort(provider, model, fields.querySelector("[data-effort]").value) };
+}
+
+function renderModelFields(fields, provider, config = settingsDraft[provider]) {
+  const { model, effort } = config;
   fields.dataset.provider = provider;
   const select = fields.querySelector("[data-model]");
   select.replaceChildren(...MODEL_CATALOG[provider].map(item => new Option(item.name, item.id)), new Option("Otro modelo…", "custom"));
@@ -4083,6 +4151,9 @@ function openSettings(neededProvider) {
   settingsDraft = structuredClone(aiSettings);
   $("#provider").value = proposalProvider;
   renderSettingsFields(proposalProvider);
+  promptDraft = structuredClone(promptAi);
+  $("#prompt-provider").value = promptAi.provider;
+  renderPromptAiFields();
   $("#youtube-credentials").hidden = state.kind !== "music";
   $("#extra-keys").hidden = state.kind !== "music";
   $("#youtube-api-key").value = youtubeKey;
@@ -7452,6 +7523,10 @@ for (const fields of $$(".model-settings")) {
   fields.querySelector("[data-model]").addEventListener("change", () => updateEffortFields(fields));
   fields.querySelector("[data-custom-model]").addEventListener("input", () => updateEffortFields(fields));
 }
+$("#prompt-provider").addEventListener("change", () => {
+  capturePromptAiFields();
+  renderPromptAiFields();
+});
 $("#provider").addEventListener("change", event => {
   rememberSettingsFields();
   renderSettingsFields(event.target.value);
@@ -7459,8 +7534,15 @@ $("#provider").addEventListener("change", event => {
 $("#settings-form").addEventListener("submit", event => {
   event.preventDefault();
   rememberSettingsFields();
+  capturePromptAiFields();
   aiSettings = settingsDraft;
   proposalProvider = editingProvider;
+  promptAi = promptDraft;
+  try {
+    if (promptAi.provider === "same") localStorage.removeItem("contraplano:prompt-ai");
+    else localStorage.setItem("contraplano:prompt-ai", JSON.stringify(promptAi));
+  } catch { /* Solo para esta pestaña. */ }
+  if (stage === "prompts") renderPrompts(promptKind, true);
   if (state.kind === "music") youtubeKey = $("#youtube-api-key").value.trim();
   try {
     localStorage.setItem("contraplano:provider", proposalProvider);
@@ -7480,7 +7562,7 @@ $("#settings-form").addEventListener("submit", event => {
   } catch { /* Keys stay in this tab only. */ }
   refreshNavigation();
   $("#settings-dialog").close();
-  toast("Proveedor para el guion · " + PROVIDERS[proposalProvider].name);
+  toast("Guion · " + PROVIDERS[proposalProvider].name + " · Prompts · " + (promptAi.provider === "same" ? "igual que el guion" : PROVIDERS[promptAi.provider].name + " " + modelLabel(promptAi.model)));
 });
 $("#remember-keys").addEventListener("change", event => {
   $("#key-help").textContent = event.target.checked ? KEY_HELP_SAVED : KEY_HELP_TAB;

@@ -1,3 +1,8 @@
+# Modelo propio para escribir los prompts (12-dic-2026)
+
+- En **Ajustes de IA** hay una sección nueva, **IA para los prompts**. Por defecto es "Igual que el guion". Si eliges Gemini, Claude u OpenAI, puedes fijar un modelo y un esfuerzo propios solo para escribir los prompts de imagen y video, por ejemplo Claude Opus 5.5 en Alto, mientras el guion sigue con otro.
+- Arriba de los prompts se indica con qué modelo se escribieron y, si cambiaste el modelo, con cuál se reescribirán. Gastos de IA registra el modelo usado.
+
 # Lipsync con WaveSpeed (12-dic-2026)
 
 - En los cortes marcados con **LIPSYNC**, la ventana de imagen y video suma el lipsync. Al prompt de video del corte se le agrega un botón **Lipsync**.
