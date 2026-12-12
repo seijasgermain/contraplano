@@ -1,0 +1,13 @@
+{
+  // Cloudflare Workers: sirve la app (archivos estáticos) y el intermediario /api/*.
+  // Las claves se guardan como secretos en el panel: Settings > Variables and Secrets.
+  "name": "contraplano",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-12",
+  "assets": {
+    "directory": ".",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "observability": { "enabled": true }
+}

@@ -1,3 +1,16 @@
+# Versión en la nube (12-dic-2026)
+
+- **Publicación en Cloudflare Workers** (`wrangler.jsonc`, `worker/index.js`, `.assetsignore`). El Worker sirve la app y no publica el código del Worker, el README ni las capturas.
+- **Claves API como secretos en Cloudflare**: el intermediario `/api/ai/...` añade la clave guardada y llama a Gemini, Claude, OpenAI o YouTube. Solo acepta las rutas y métodos que usa la app, solo llamadas de la propia página y solo con una sesión válida de Cloudflare Access; si Access no está activo, se niega. Ajustes de IA muestra qué claves hay en la nube.
+- **Google Drive**: botón Conectar / Reconectar Drive, guardado automático en la carpeta Contraplano (una subcarpeta por proyecto), lista de proyectos de Drive en "Abrir proyecto", subir los borradores del navegador, aviso de conflicto si el proyecto cambió en otro dispositivo (cargar la versión de Drive o guardar la tuya como copia) y estado en el pie de página. Los proyectos vacíos no se suben.
+- **Sin conexión**: los cambios quedan pendientes y se suben a Drive al volver internet.
+- **Recordar mis claves en este dispositivo** (desmarcado por defecto) y botón para olvidarlas, para quien no use el intermediario.
+- **Instalable en el teléfono**: manifiesto, iconos (incluido el de iPhone) y márgenes para la muesca.
+- En pantallas táctiles se oculta "Carpeta local" (el guardado en carpeta solo funciona en Chrome o Edge de escritorio).
+- CSP ampliada solo para el inicio de sesión de Google y el propio sitio.
+
+Pruebas: flujo completo en escritorio y en iPhone 13 emulado con Drive e intermediario simulados (conectar, autoguardar, listar y abrir desde otro "dispositivo", conflicto, sin conexión, sesión vencida y reconexión, recordar y olvidar claves, llamada a Claude por el intermediario sin clave en el navegador). Sin errores de consola. axe sin infracciones en Abrir proyecto y Ajustes. El Worker se probó con `wrangler dev`: sirve la app y oculta los archivos internos. Las pruebas del intermediario cubren origen, Access (ctx.access y token JWT válido, de otro equipo, vencido o alterado), rutas, métodos e inyección de la clave. Falta probar con Google, Cloudflare y las claves reales.
+
 # Cambios de la versión mejorada (12-dic-2026)
 
 En este repositorio la versión mejorada ya es `index.html`; la original está en el primer commit de `main`.

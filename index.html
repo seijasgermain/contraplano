@@ -2,10 +2,16 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111115">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; media-src blob: data:; connect-src https://generativelanguage.googleapis.com https://api.anthropic.com https://api.openai.com https://www.googleapis.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://accounts.google.com/gsi/client; style-src 'unsafe-inline' https://accounts.google.com/gsi/style; font-src data:; img-src 'self' data: blob:; manifest-src 'self'; frame-src https://accounts.google.com/gsi/; media-src blob: data:; connect-src 'self' https://generativelanguage.googleapis.com https://api.anthropic.com https://api.openai.com https://www.googleapis.com https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Contraplano">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='8'%20fill='%23ff7892'/%3E%3Cpath%20d='M8%2013l4-4h12l-4%204zM8%2019l4-4h12l-4%204zM8%2023h12l4-4'%20fill='none'%20stroke='%2321171d'%20stroke-width='2'%20stroke-linejoin='round'%20stroke-linecap='round'/%3E%3C/svg%3E">
 <title>Contraplano — Planificador de video</title>
 <style id="fonts">
@@ -575,6 +581,31 @@ body[data-stage="proposal"] #load-demo, body[data-stage="prompts"] #load-demo { 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; scroll-behavior: auto !important; }
 }
+.drive-button[data-state] .icon { color: var(--muted); }
+.drive-button[data-state="on"] .icon { color: var(--green); }
+.drive-button[data-state="saving"] .icon { color: var(--amber); }
+.drive-button[data-state="reconnect"] .icon, .drive-button[data-state="error"] .icon { color: var(--accent); }
+#drive-status:not(:empty)::before { content: "·"; margin-right: 8px; color: var(--line); }
+#drive-status[data-tone="warn"] { color: var(--amber); }
+.drive-box { border: 1px solid var(--line-soft); border-radius: 10px; padding: 12px 13px; margin: 0 0 14px; }
+.drive-box h3 { font: 700 14px var(--display); margin: 0 0 6px; display: flex; gap: 7px; align-items: center; }
+.drive-box h3 .icon { width: 16px; height: 16px; color: var(--green); }
+.drive-box .project-list { margin: 10px 0 8px; }
+.drive-box .project-list:empty { display: none; }
+.cloud-keys-note { color: var(--green) !important; border: 1px solid #3f554c; background: #242d2a; border-radius: 8px; padding: 8px 10px; margin: 0 !important; }
+.check-row { display: flex; gap: 9px; align-items: flex-start; font-size: 13px; color: var(--ink); line-height: 1.45; }
+.check-row input { width: 17px; min-height: 17px; margin: 1px 0 0; accent-color: var(--accent); flex: 0 0 auto; }
+.conflict-times { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px; margin: 0 0 14px; }
+.conflict-times dt { color: var(--muted); }
+.conflict-times dd { margin: 0; }
+#drive-conflict-dialog .button-row { justify-content: flex-end; }
+@media (hover: none) and (pointer: coarse) {
+  #choose-root { display: none; }
+}
+@supports (padding: env(safe-area-inset-top)) {
+  .topbar { padding-top: env(safe-area-inset-top); }
+  .mobile-bar { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+}
 </style>
 </head>
 <body>
@@ -582,6 +613,7 @@ body[data-stage="proposal"] #load-demo, body[data-stage="prompts"] #load-demo { 
   <div class="shell">
     <button type="button" class="brand" id="home" aria-label="Contraplano, volver a la preparación"><span class="brand-mark"><i class="icon" data-icon="splice"></i></span><span>contraplano<span class="brand-dot">.</span></span></button>
     <div class="nav-actions">
+      <button type="button" class="button ghost drive-button" id="drive-button" hidden data-state="off"><i class="icon" data-icon="cloud"></i><span>Conectar Drive</span></button>
       <button type="button" class="button ghost" id="choose-root" title="Elegir la carpeta de proyectos" aria-label="Carpeta local"><i class="icon" data-icon="folder"></i><span>Carpeta local</span></button>
       <button type="button" class="button ghost icon-button" id="open-settings" aria-label="Ajustes de IA" title="Ajustes de IA"><i class="icon" data-icon="settings"></i></button>
       <button type="button" class="button" id="new-project"><i class="icon" data-icon="plus"></i><span>Nuevo proyecto</span></button>
@@ -738,7 +770,7 @@ body[data-stage="proposal"] #load-demo, body[data-stage="prompts"] #load-demo { 
     </aside>
   </div>
   <footer class="local-bar">
-    <div class="local-left"><span class="local-dot" id="local-dot"></span><span id="local-status" role="status">Borrador en este navegador</span></div>
+    <div class="local-left"><span class="local-dot" id="local-dot"></span><span id="local-status" role="status">Borrador en este navegador</span><span id="drive-status" role="status"></span></div>
     <div class="inline-actions">
       <button type="button" class="link-button" id="open-history-footer"><i class="icon" data-icon="clock"></i> Historial</button>
       <button type="button" class="link-button" id="open-projects"><i class="icon" data-icon="folder"></i> Abrir proyecto</button>
@@ -776,12 +808,24 @@ body[data-stage="proposal"] #load-demo, body[data-stage="prompts"] #load-demo { 
     <div id="youtube-credentials" hidden><label for="youtube-api-key" class="field-label">Clave de YouTube Data API v3</label><input type="password" id="youtube-api-key" autocomplete="off" placeholder="Opcional si tu clave de Gemini tiene habilitada esta API"><p class="help"><a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener noreferrer">Habilitar YouTube Data API v3</a></p></div>
       </div>
     </details>
+    <p class="help cloud-keys-note" id="cloud-keys-note" role="status" hidden></p>
+    <label class="check-row" for="remember-keys"><input type="checkbox" id="remember-keys" aria-describedby="key-help"> Recordar mis claves en este dispositivo</label>
     <p class="help" id="key-help">Las claves se guardan en la memoria de esta pestaña y se borran al recargar.</p>
+    <button type="button" class="link-button" id="forget-keys" hidden>Olvidar las claves guardadas en este dispositivo</button>
     <div class="button-row dialog-actions"><a id="provider-key-link" href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer">Obtener una clave</a><button type="submit" class="button primary">Guardar ajustes</button></div>
   </form>
 </dialog>
 <dialog id="projects-dialog" aria-labelledby="projects-heading">
   <div class="dialog-head"><h2 id="projects-heading">Abrir proyecto</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
+  <section class="drive-box" id="drive-projects" aria-labelledby="drive-projects-heading" hidden>
+    <h3 id="drive-projects-heading"><i class="icon" data-icon="cloud"></i> Google Drive</h3>
+    <p id="drive-projects-note" role="status"></p>
+    <div id="drive-project-list" class="project-list"></div>
+    <div class="inline-actions">
+      <button type="button" class="button primary compact" id="drive-connect"><i class="icon" data-icon="cloud"></i> <span>Conectar Google Drive</span></button>
+      <button type="button" class="button ghost compact" id="upload-drafts" hidden><i class="icon" data-icon="upload"></i> Subir borradores de este navegador</button>
+    </div>
+  </section>
   <p id="project-source" role="status"></p>
   <div class="inline-actions">
     <button type="button" class="button primary compact" id="pick-folder"><i class="icon" data-icon="folder"></i> <span>Elegir carpeta</span></button>
@@ -807,6 +851,15 @@ body[data-stage="proposal"] #load-demo, body[data-stage="prompts"] #load-demo { 
   <div class="dialog-head"><h2 id="history-heading">Historial del proyecto</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
   <p id="history-empty">Todavía no hay acciones registradas en este proyecto.</p>
   <ol class="history-list" id="history-all"></ol>
+</dialog>
+<dialog id="drive-conflict-dialog" aria-labelledby="drive-conflict-heading">
+  <div class="dialog-head"><h2 id="drive-conflict-heading">Hay otra versión en Drive</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
+  <p>Este proyecto cambió en Google Drive desde otro dispositivo. Elige qué versión conservar; la otra no se borra hasta que decidas.</p>
+  <dl class="conflict-times"><dt>En este dispositivo</dt><dd id="drive-conflict-local"></dd><dt>En Google Drive</dt><dd id="drive-conflict-remote"></dd></dl>
+  <div class="button-row">
+    <button type="button" class="button" id="drive-keep-copy">Guardar la mía como copia</button>
+    <button type="button" class="button primary" id="drive-use-remote">Cargar la versión de Drive</button>
+  </div>
 </dialog>
 <div class="mobile-bar" id="mobile-bar" aria-hidden="false"><button type="button" class="button primary" id="propose-mobile"><i class="icon" data-icon="spark"></i> <span>Proponer guion</span></button></div>
 <div class="toast" id="toast" role="status" hidden></div>
@@ -885,6 +938,7 @@ const SVG_PATHS = {
   image: "M5 4H19Q21 4 21 6V18Q21 20 19 20H5Q3 20 3 18V6Q3 4 5 4ZM3 16L8 11L12 15L15 12L21 18M17 8A1 1 0 1 1 15 8A1 1 0 1 1 17 8",
   video: "M5 5H15Q17 5 17 7V17Q17 19 15 19H5Q3 19 3 17V7Q3 5 5 5ZM17 10L22 7V17L17 14",
   clock: "M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12ZM12 7V12L15 14",
+  cloud: "M7 18H17.5A4 4 0 0 0 18 10A6 6 0 0 0 6.5 9A4.5 4.5 0 0 0 7 18Z",
 };
 const icon = (name, extra = "") => {
   const node = document.createElement("i");
@@ -1057,6 +1111,17 @@ let aiSettings = Object.fromEntries(Object.entries(PROVIDERS).map(([provider, de
 let settingsDraft;
 let editingProvider;
 let youtubeKey = "";
+let cloudKeys = {};
+const KEYS_STORAGE = "contraplano:keys";
+const KEY_HELP_TAB = "Si no marcas «Recordar», las claves viven solo en esta pestaña y se borran al recargar.";
+const KEY_HELP_SAVED = "Tus claves quedan guardadas solo en este navegador. Nunca se suben a Google Drive ni a otro servidor.";
+try {
+  const savedKeys = JSON.parse(fromStorage(KEYS_STORAGE) || "null");
+  if (savedKeys && typeof savedKeys === "object") {
+    for (const provider of Object.keys(PROVIDERS)) if (typeof savedKeys[provider] === "string") aiSettings[provider].key = savedKeys[provider];
+    if (typeof savedKeys.youtube === "string") youtubeKey = savedKeys.youtube;
+  }
+} catch { /* Ignore unreadable saved keys. */ }
 let audioFiles = { song: null, vocal: null };
 let voicePreview = null;
 let rootFolder = null;
@@ -1099,6 +1164,7 @@ function keepDraft({ disk = true, touch = true } = {}) {
     clearTimeout(diskTimer);
     diskTimer = setTimeout(checkpointInFolder, 550);
   }
+  if (touch) queueDriveSave(snapshot());
 }
 
 const clockTime = new Intl.DateTimeFormat("es-PE", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -1200,7 +1266,7 @@ function refreshNavigation() {
   $("#demo-note").style.marginBottom = "14px";
   const folder = rootFolder || folderForReading;
   const folderLabel = rootFolder ? (rootWritable ? "Carpeta raíz" : "Carpeta pendiente de autorización") : "Carpeta de solo lectura";
-  $("#folder-hint").textContent = folder ? folderLabel + " · " + folder.name : "Elige dónde guardar tus proyectos.";
+  $("#folder-hint").textContent = folder ? folderLabel + " · " + folder.name : driveConfigured() && driveConnected() ? "Se guarda en tu Google Drive · carpeta Contraplano." : driveConfigured() ? "Conecta Google Drive para guardar en tu nube." : "Elige dónde guardar tus proyectos.";
   $("#choose-root").title = folder ? folderLabel + " · " + folder.name : "Elegir la carpeta de proyectos";
   $("#proposal-hint").textContent = "Guion con " + PROVIDERS[proposalProvider].name + (musical ?
     ". Revisa los cortes de cada sección musical." : ". Revisa los cortes antes de generar los prompts.");
@@ -1582,6 +1648,8 @@ async function requestAI(provider, parts, schema, { googleSearch = false } = {})
   const config = aiSettings[provider];
   const request = aiRequest(provider, config, parts, schema);
   if (googleSearch) request.body.tools = [{ googleSearch: {} }];
+  const viaCloud = !config.key && Boolean(cloudKeys[provider]);
+  if (viaCloud) cloudRoute(request, provider);
   let response;
   try {
     response = await fetch(request.url, {
@@ -1596,6 +1664,9 @@ async function requestAI(provider, parts, schema, { googleSearch = false } = {})
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
     const detail = plain(payload?.error?.message);
+    if (viaCloud && [401, 403, 412, 502].includes(response.status) && response.headers.get("Content-Type")?.includes("json") && !payload?.error?.status) {
+      throw new Error("Claves en la nube · " + (detail || "el intermediario no respondió (" + response.status + ")."));
+    }
     if (response.status === 401 || response.status === 403 || /api.key.*(?:invalid|expired)/i.test(detail)) {
       throw new Error(name + " rechazó la clave o sus permisos. Revisa los ajustes de IA.");
     }
@@ -1618,8 +1689,37 @@ async function requestAI(provider, parts, schema, { googleSearch = false } = {})
   throw new Error(name + " no devolvió un resultado utilizable. Intenta nuevamente.");
 }
 
+function cloudRoute(request, provider) {
+  const upstream = new URL(request.url);
+  request.url = "/api/ai/" + provider + upstream.pathname + upstream.search;
+  for (const name of ["x-goog-api-key", "x-api-key", "Authorization", "anthropic-dangerous-direct-browser-access"]) delete request.headers[name];
+  request.headers["X-Contraplano"] = "1";
+  return request;
+}
+
+async function loadCloudKeys() {
+  if (!["https:", "http:"].includes(location.protocol)) return;
+  try {
+    const response = await fetch("/api/keys", { headers: { "X-Contraplano": "1" }, credentials: "same-origin", redirect: "manual", signal: AbortSignal.timeout(10000) });
+    if (!response.ok || !response.headers.get("Content-Type")?.includes("json")) return;
+    const found = await response.json();
+    cloudKeys = Object.fromEntries(["gemini", "claude", "openai", "youtube"].map(name => [name, found?.[name] === true]));
+    refreshNavigation();
+    if ($("#settings-dialog").open) renderCloudKeys();
+  } catch { /* Without the cloud helper, keys are pasted in Settings. */ }
+}
+
+function renderCloudKeys() {
+  const saved = Object.keys(PROVIDERS).filter(provider => cloudKeys[provider]);
+  $("#cloud-keys-note").hidden = !saved.length;
+  $("#cloud-keys-note").textContent = saved.length ? "Claves guardadas en la nube: " + saved.map(provider => PROVIDERS[provider].name + " ✓").join(" · ") +
+    ". No necesitas pegarlas aquí; si pegas una, se usa la tuya en esta pestaña." : "";
+  $("#api-key").placeholder = cloudKeys[editingProvider] ? "Guardada en la nube ✓ (opcional)" : "Pega tu clave API";
+  $("#video-api-key").placeholder = cloudKeys.gemini ? "Guardada en la nube ✓ (opcional)" : "Pega tu clave API";
+}
+
 function needKey(provider, statusSelector) {
-  if (aiSettings[provider].key) return true;
+  if (aiSettings[provider].key || cloudKeys[provider]) return true;
   status(statusSelector, "Introduce tu clave API de " + PROVIDERS[provider].name + " para continuar.", "error");
   openSettings(provider);
   return false;
@@ -2402,6 +2502,7 @@ function checkpointInFolder() {
 }
 
 function autoExport() {
+  queueDriveSave(snapshot(), { exports: true });
   if (!rootWritable) return;
   clearTimeout(diskTimer);
   pendingSave = null;
@@ -2459,6 +2560,16 @@ async function authorizeRoot() {
 }
 
 async function saveProject() {
+  if (driveConfigured() && !rootFolder && (driveConnected() || useFolderInput || driveUsedBefore())) {
+    if (!driveConnected() && !(await connectDrive())) return;
+    state.folder ||= folderName(state);
+    keepDraft({ disk: false });
+    refreshNavigation();
+    queueDriveSave(snapshot(), { exports: true, now: true });
+    toast("Guardando en Google Drive…");
+    logAction("Proyecto guardado en Google Drive");
+    return;
+  }
   const allowed = rootFolder ? await authorizeRoot() : await pickFolder({ browse: false });
   if (!allowed) {
     if (rootFolder) openProjects();
@@ -2657,6 +2768,7 @@ async function listProjects() {
   $("#authorize-folder").hidden = !root || rootWritable;
   $("#open-project-tab").hidden = !useFolderInput || window.top === window || !["https:", "http:"].includes(location.protocol);
   list.replaceChildren();
+  listDriveProjects();
   if (folderForReading) {
     source.textContent = "Carpeta de solo lectura · " + folderForReading.name;
     if (folderForReading.reading) {
@@ -2847,6 +2959,7 @@ function renderSettingsFields(provider) {
   $("#video-credentials").disabled = !separateAnalysis;
   $("#video-api-key").value = separateAnalysis ? settingsDraft.gemini.key : "";
   if (separateAnalysis) renderModelFields($("#analysis-model-settings"), "gemini");
+  renderCloudKeys();
 }
 
 function validMusicDuration(duration) {
@@ -3114,7 +3227,9 @@ async function verifyYoutubeReferences(candidates, bpm) {
   if (!matches.size) return [];
   const url = new URL("https://www.googleapis.com/youtube/v3/videos");
   url.search = new URLSearchParams({ part: "snippet,statistics,status", id: [...matches.keys()].join(",") });
-  const response = await fetch(url, { headers: { "x-goog-api-key": key }, signal: AbortSignal.timeout(25000) }).catch(() => {
+  const request = { url: url.href, headers: { "x-goog-api-key": key } };
+  if (!key && cloudKeys.youtube) cloudRoute(request, "youtube");
+  const response = await fetch(request.url, { headers: request.headers, signal: AbortSignal.timeout(25000) }).catch(() => {
     throw new Error("No se pudo conectar con YouTube para comprobar las vistas.");
   });
   if (!response.ok) throw new Error("YouTube no pudo verificar las vistas. Habilita YouTube Data API v3 para tu clave o agrega una clave de YouTube en Ajustes de IA.");
@@ -3250,14 +3365,457 @@ function openSettings(neededProvider) {
     "Necesaria para analizar la canción y los videos de referencia: Gemini escucha el audio, ve el video completo y entiende enlaces de YouTube." :
     "Necesaria para analizar videos de referencia: Gemini ve el video completo y entiende enlaces de YouTube.";
   $('label[for="video-api-key"]').textContent = "Clave API de Gemini";
+  const keysSaved = Boolean(fromStorage(KEYS_STORAGE));
+  $("#remember-keys").checked = keysSaved;
+  $("#forget-keys").hidden = !keysSaved;
+  $("#key-help").textContent = keysSaved ? KEY_HELP_SAVED : KEY_HELP_TAB;
+  renderCloudKeys();
   $("#settings-dialog").showModal();
   if (neededProvider) {
     $(neededProvider === proposalProvider ? "#api-key" : "#video-api-key").focus();
   }
 }
 
+/* ---------- Google Drive ---------- */
+// ID de cliente OAuth (tipo "Aplicación web"). No es secreto. Ver README.
+const GOOGLE_CLIENT_ID = "";
+const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+const DRIVE_API = "https://www.googleapis.com/drive/v3";
+const DRIVE_UPLOAD = "https://www.googleapis.com/upload/drive/v3";
+const DRIVE_FOLDER_MIME = "application/vnd.google-apps.folder";
+const DRIVE_FLAG = "contraplano:drive";
+const DRIVE_SYNC = "contraplano:drive:sync";
+const drive = {
+  token: "", expires: 0, client: null, gis: null, rootId: "", busy: false, timer: 0,
+  pending: new Map(), state: "idle", savedAt: "", lastError: "", conflict: null,
+};
+
+class DriveAuthError extends Error {}
+
+const driveConfigured = () => /\.apps\.googleusercontent\.com$/.test(GOOGLE_CLIENT_ID);
+const driveConnected = () => Boolean(drive.token) && Date.now() < drive.expires;
+const driveUsedBefore = () => fromStorage(DRIVE_FLAG) === "1";
+
+function driveSyncInfo() {
+  try { return JSON.parse(fromStorage(DRIVE_SYNC) || "{}") || {}; } catch { return {}; }
+}
+
+function setDriveSyncInfo(projectId, info) {
+  const all = driveSyncInfo();
+  if (info) all[projectId] = { ...all[projectId], ...info };
+  else delete all[projectId];
+  try { localStorage.setItem(DRIVE_SYNC, JSON.stringify(all)); } catch { /* Sync info stays in memory for this tab. */ }
+}
+
+function loadGis() {
+  if (window.google?.accounts?.oauth2) return Promise.resolve();
+  drive.gis ||= new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.onload = () => resolve();
+    script.onerror = () => { drive.gis = null; reject(new Error("No se pudo cargar el inicio de sesión de Google. Revisa tu conexión.")); };
+    document.head.append(script);
+  });
+  return drive.gis;
+}
+
+async function connectDrive() {
+  if (!driveConfigured()) {
+    toast("Google Drive aún no está configurado en esta copia de Contraplano.");
+    return false;
+  }
+  if (!navigator.onLine) {
+    toast("Sin conexión. Conecta Drive cuando vuelvas a tener internet.");
+    return false;
+  }
+  try {
+    await loadGis();
+  } catch (error) {
+    toast(error.message);
+    return false;
+  }
+  return new Promise(resolve => {
+    drive.client = google.accounts.oauth2.initTokenClient({
+      client_id: GOOGLE_CLIENT_ID,
+      scope: DRIVE_SCOPE,
+      callback: response => {
+        if (response.error || !response.access_token) {
+          refreshDriveUi();
+          resolve(false);
+          return;
+        }
+        drive.token = response.access_token;
+        drive.expires = Date.now() + (Number(response.expires_in) || 3600) * 1000 - 60000;
+        try { localStorage.setItem(DRIVE_FLAG, "1"); } catch { /* Shows "Conectar" next time. */ }
+        drive.lastError = "";
+        if (drive.state === "auth") drive.state = "idle";
+        refreshDriveUi();
+        logAction("Google Drive conectado", { save: false });
+        queueDriveSave(snapshot(), { exports: true, now: true });
+        if ($("#projects-dialog").open) listProjects();
+        resolve(true);
+      },
+      error_callback: () => { refreshDriveUi(); resolve(false); },
+    });
+    drive.client.requestAccessToken({ prompt: driveUsedBefore() ? "" : "consent" });
+  });
+}
+
+function disconnectDrive() {
+  if (drive.token && window.google?.accounts?.oauth2) google.accounts.oauth2.revoke(drive.token, () => {});
+  drive.token = "";
+  drive.expires = 0;
+  drive.rootId = "";
+  try { localStorage.removeItem(DRIVE_FLAG); } catch { /* Nothing to forget. */ }
+  drive.state = "idle";
+  refreshDriveUi();
+}
+
+async function driveFetch(url, options = {}, kind = "json") {
+  if (!driveConnected()) throw new DriveAuthError("Reconecta Google Drive.");
+  const headers = new Headers(options.headers || {});
+  headers.set("Authorization", "Bearer " + drive.token);
+  let response;
+  try {
+    response = await fetch(url, { ...options, headers });
+  } catch {
+    throw new Error("offline");
+  }
+  if (response.status === 401) {
+    drive.token = "";
+    drive.expires = 0;
+    throw new DriveAuthError("La sesión de Google Drive expiró.");
+  }
+  if (!response.ok) {
+    let detail = "";
+    try { detail = (await response.json()).error?.message || ""; } catch { /* Keep the status code. */ }
+    throw new Error("Google Drive · " + (detail || "error " + response.status));
+  }
+  if (kind === "text") return response.text();
+  return response.status === 204 ? null : response.json();
+}
+
+const driveQuote = (value) => "'" + String(value).replaceAll("\\", "\\\\").replaceAll("'", "\\'") + "'";
+
+async function driveList(query, fields = "files(id,name,modifiedTime,version,parents,appProperties)", orderBy = "") {
+  const params = new URLSearchParams({ q: query + " and trashed=false", fields: "nextPageToken," + fields, pageSize: "200", spaces: "drive" });
+  if (orderBy) params.set("orderBy", orderBy);
+  const files = [];
+  let pageToken = "";
+  do {
+    if (pageToken) params.set("pageToken", pageToken);
+    const page = await driveFetch(DRIVE_API + "/files?" + params);
+    files.push(...(page.files || []));
+    pageToken = page.nextPageToken || "";
+  } while (pageToken && files.length < 1000);
+  return files;
+}
+
+async function driveCreateFolder(name, parent, appProperties) {
+  const body = { name, mimeType: DRIVE_FOLDER_MIME, appProperties };
+  if (parent) body.parents = [parent];
+  return driveFetch(DRIVE_API + "/files?fields=id", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+async function driveRoot() {
+  if (drive.rootId) return drive.rootId;
+  const found = await driveList("mimeType=" + driveQuote(DRIVE_FOLDER_MIME) + " and appProperties has { key='contraplanoRoot' and value='1' }", "files(id)");
+  drive.rootId = found[0]?.id || (await driveCreateFolder("Contraplano", "", { contraplanoRoot: "1" })).id;
+  return drive.rootId;
+}
+
+async function driveProjectFolder(project) {
+  const known = driveSyncInfo()[project.id]?.folderId;
+  if (known) return known;
+  const root = await driveRoot();
+  const found = await driveList("mimeType=" + driveQuote(DRIVE_FOLDER_MIME) + " and " + driveQuote(root) + " in parents and appProperties has { key='contraplanoId' and value=" + driveQuote(project.id) + " }", "files(id)");
+  const folderId = found[0]?.id || (await driveCreateFolder(folderName(project), root, { contraplanoId: project.id })).id;
+  setDriveSyncInfo(project.id, { folderId });
+  return folderId;
+}
+
+async function driveUpload({ folderId, fileId, name, content, mime, appProperties }) {
+  const boundary = "contraplano" + Math.random().toString(16).slice(2);
+  const metadata = fileId ? { name } : { name, parents: [folderId] };
+  if (appProperties) metadata.appProperties = appProperties;
+  const body = "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify(metadata) +
+    "\r\n--" + boundary + "\r\nContent-Type: " + mime + "; charset=UTF-8\r\n\r\n" + content + "\r\n--" + boundary + "--";
+  const url = DRIVE_UPLOAD + "/files" + (fileId ? "/" + fileId : "") + "?uploadType=multipart&fields=id,modifiedTime,version";
+  return driveFetch(url, { method: fileId ? "PATCH" : "POST", headers: { "Content-Type": "multipart/related; boundary=" + boundary }, body });
+}
+
+async function driveReadProject(fileId) {
+  const text = await driveFetch(DRIVE_API + "/files/" + encodeURIComponent(fileId) + "?alt=media", {}, "text");
+  return projectFrom(JSON.parse(text));
+}
+
+async function driveSaveProject(project, { exports = false, force = false } = {}) {
+  const folderId = await driveProjectFolder(project);
+  const existing = await driveList(driveQuote(folderId) + " in parents", "files(id,name,version,modifiedTime)");
+  const byName = new Map(existing.map(file => [file.name, file]));
+  const remote = byName.get("proyecto.json");
+  const known = driveSyncInfo()[project.id];
+  if (remote && !force) {
+    const changedElsewhere = known?.version ? String(remote.version) !== String(known.version) : true;
+    if (changedElsewhere) {
+      const other = await driveReadProject(remote.id).catch(() => null);
+      const differs = other && JSON.stringify({ ...other, updated: "" }) !== JSON.stringify({ ...projectFrom(project), updated: "" });
+      if (differs && (known?.version || other.updated > project.updated)) {
+        throw Object.assign(new Error("conflict"), { conflict: { project, remote: other, fileId: remote.id } });
+      }
+    }
+  }
+  const files = exports ? exportFiles(project) : { "proyecto.json": JSON.stringify(project, null, 2) + "\n" };
+  let saved;
+  for (const [name, content] of Object.entries(files)) {
+    const isProject = name === "proyecto.json";
+    const result = await driveUpload({
+      folderId,
+      fileId: byName.get(name)?.id,
+      name,
+      content,
+      mime: name.endsWith(".json") ? "application/json" : "text/markdown",
+      appProperties: isProject ? { contraplanoApp: "1", contraplanoId: project.id, title: titleOf(project).slice(0, 100), kind: project.kind } : undefined,
+    });
+    if (isProject) saved = result;
+  }
+  setDriveSyncInfo(project.id, { folderId, version: String(saved.version), modified: saved.modifiedTime });
+  return saved;
+}
+
+const blankProject = (project) => !project.name.trim() && !project.story.trim() && !project.url && !project.referenceDraft.trim() &&
+  !project.reference && !project.plan && !project.music?.song && !project.music?.analysis;
+
+function queueDriveSave(project, { exports = false, now = false } = {}) {
+  if (!driveConfigured() || blankProject(project)) return;
+  const previous = drive.pending.get(project.id);
+  drive.pending.set(project.id, { project, exports: exports || Boolean(previous?.exports) });
+  clearTimeout(drive.timer);
+  if (!driveConnected()) {
+    drive.state = driveUsedBefore() ? "auth" : "idle";
+    refreshDriveUi();
+    return;
+  }
+  drive.timer = setTimeout(flushDrive, now ? 0 : 2500);
+}
+
+async function flushDrive() {
+  if (drive.busy || !drive.pending.size) return;
+  if (!driveConnected()) { drive.state = driveUsedBefore() ? "auth" : "idle"; refreshDriveUi(); return; }
+  if (!navigator.onLine) { drive.state = "offline"; refreshDriveUi(); return; }
+  drive.busy = true;
+  drive.state = "saving";
+  refreshDriveUi();
+  try {
+    while (drive.pending.size) {
+      const [id, job] = drive.pending.entries().next().value;
+      drive.pending.delete(id);
+      try {
+        await driveSaveProject(job.project, { exports: job.exports });
+      } catch (error) {
+        if (!drive.pending.has(id)) drive.pending.set(id, job);
+        throw error;
+      }
+    }
+    drive.state = "saved";
+    drive.savedAt = isoDate();
+  } catch (error) {
+    if (error.conflict) {
+      drive.pending.delete(error.conflict.project.id);
+      drive.state = "conflict";
+      showDriveConflict(error.conflict);
+    } else if (error instanceof DriveAuthError) {
+      drive.state = "auth";
+    } else if (error.message === "offline" || !navigator.onLine) {
+      drive.state = "offline";
+    } else {
+      drive.state = "error";
+      drive.lastError = error.message;
+    }
+  } finally {
+    drive.busy = false;
+    refreshDriveUi();
+  }
+}
+
+function showDriveConflict(conflict) {
+  drive.conflict = conflict;
+  $("#drive-conflict-local").textContent = formatWhen(conflict.project.updated);
+  $("#drive-conflict-remote").textContent = formatWhen(conflict.remote.updated);
+  if (!$("#drive-conflict-dialog").open) $("#drive-conflict-dialog").showModal();
+}
+
+async function resolveDriveConflict(choice) {
+  const conflict = drive.conflict;
+  $("#drive-conflict-dialog").close();
+  drive.conflict = null;
+  if (!conflict) return;
+  if (choice === "remote") {
+    const info = await driveFetch(DRIVE_API + "/files/" + encodeURIComponent(conflict.fileId) + "?fields=version").catch(() => null);
+    if (info) setDriveSyncInfo(conflict.remote.id, { version: String(info.version) });
+    if (state.id === conflict.remote.id) loadProject(conflict.remote);
+    else keepDraftOf(conflict.remote);
+    drive.state = "saved";
+    drive.savedAt = isoDate();
+    toast("Se cargó la versión de Google Drive.");
+  } else if (choice === "copy") {
+    const copy = structuredClone(conflict.project);
+    copy.id = newId();
+    copy.name = (titleOf(copy) + " (copia)").slice(0, 120);
+    copy.folder = "";
+    copy.updated = isoDate();
+    if (state.id === conflict.project.id) {
+      initializeProject(copy, stage);
+      logAction("Copia creada por conflicto con Google Drive");
+    } else {
+      keepDraftOf(copy);
+    }
+    queueDriveSave(state.id === copy.id ? snapshot() : copy, { exports: true, now: true });
+    toast("Tu versión se guardó como copia.");
+  }
+  refreshDriveUi();
+}
+
+function keepDraftOf(project) {
+  try { localStorage.setItem(PROJECT_PREFIX + project.id, JSON.stringify(project)); } catch { /* Drive keeps the copy. */ }
+}
+
+async function driveProjects() {
+  const files = await driveList("name='proyecto.json' and appProperties has { key='contraplanoApp' and value='1' }", undefined, "modifiedTime desc");
+  return files;
+}
+
+async function openDriveProject(file, button) {
+  button.disabled = true;
+  try {
+    const project = await driveReadProject(file.id);
+    setDriveSyncInfo(project.id, { folderId: file.parents?.[0] || "", version: String(file.version), modified: file.modifiedTime });
+    loadProject(project);
+  } catch (error) {
+    if (error instanceof DriveAuthError) { drive.state = "auth"; refreshDriveUi(); }
+    status("#project-file-status", error.message === "offline" ? "Sin conexión con Google Drive." : error.message, "error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function listDriveProjects() {
+  const box = $("#drive-projects");
+  const list = $("#drive-project-list");
+  const note = $("#drive-projects-note");
+  box.hidden = !driveConfigured();
+  if (!driveConfigured()) return [];
+  $("#drive-connect").hidden = driveConnected();
+  $("#drive-connect span").textContent = driveUsedBefore() ? "Reconectar Google Drive" : "Conectar Google Drive";
+  $("#upload-drafts").hidden = !driveConnected();
+  list.replaceChildren();
+  if (!driveConnected()) {
+    note.textContent = driveUsedBefore() ? "Vuelve a conectar Drive para ver tus proyectos guardados allí." : "Conecta tu Google Drive para guardar y abrir proyectos desde cualquier dispositivo.";
+    return [];
+  }
+  note.textContent = "Buscando en la carpeta Contraplano de tu Drive…";
+  try {
+    const files = await driveProjects();
+    if (!$("#projects-dialog").open) return files;
+    note.textContent = files.length ? "Carpeta Contraplano de tu Google Drive." : "Todavía no hay proyectos en tu Drive. Se guardarán allí automáticamente.";
+    list.replaceChildren(...files.map(file => {
+      const button = el("button", "button project-entry",
+        el("span", "", file.appProperties?.title || "Proyecto sin título"),
+        el("small", "", (file.appProperties?.kind === "music" ? "Videoclip · " : "") + formatWhen(file.modifiedTime)));
+      button.type = "button";
+      button.addEventListener("click", () => openDriveProject(file, button));
+      return button;
+    }));
+    return files;
+  } catch (error) {
+    if (error instanceof DriveAuthError) { drive.state = "auth"; refreshDriveUi(); listDriveProjects(); return []; }
+    note.textContent = error.message === "offline" ? "Sin conexión con Google Drive." : error.message;
+    return [];
+  }
+}
+
+async function uploadDraftsToDrive() {
+  const button = $("#upload-drafts");
+  button.disabled = true;
+  const drafts = browserProjects();
+  status("#project-file-status", "Subiendo " + drafts.length + (drafts.length === 1 ? " borrador…" : " borradores…"));
+  let done = 0;
+  let conflicts = 0;
+  try {
+    for (const project of drafts) {
+      try {
+        await driveSaveProject(project, { exports: true });
+        done += 1;
+      } catch (error) {
+        if (error.conflict) conflicts += 1;
+        else throw error;
+      }
+    }
+    status("#project-file-status", done + (done === 1 ? " borrador subido" : " borradores subidos") + " a Google Drive." +
+      (conflicts ? " " + conflicts + " ya tenían una versión distinta en Drive y no se tocaron." : ""), "success");
+    logAction("Borradores subidos a Google Drive (" + done + ")");
+    listDriveProjects();
+  } catch (error) {
+    status("#project-file-status", error instanceof DriveAuthError ? "Reconecta Google Drive e inténtalo de nuevo." : error.message === "offline" ? "Sin conexión con Google Drive." : error.message, "error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function refreshDriveUi() {
+  const button = $("#drive-button");
+  const label = $("#drive-button span");
+  const text = $("#drive-status");
+  button.hidden = !driveConfigured();
+  if (!driveConfigured()) { text.textContent = ""; return; }
+  const connected = driveConnected();
+  if (!connected && drive.state !== "offline" && driveUsedBefore()) drive.state = drive.pending.size || drive.state === "auth" ? "auth" : drive.state;
+  button.dataset.state = connected ? (drive.state === "saving" ? "saving" : drive.state === "error" || drive.state === "conflict" ? "error" : "on") : driveUsedBefore() ? "reconnect" : "off";
+  label.textContent = connected ? "Drive" : driveUsedBefore() ? "Reconectar Drive" : "Conectar Drive";
+  button.title = connected ? "Google Drive conectado · abrir proyectos" : "Guardar tus proyectos en Google Drive";
+  const messages = {
+    saving: "Guardando en Google Drive…",
+    saved: drive.savedAt ? "Guardado en Drive · " + formatShort(drive.savedAt) : "Conectado a Google Drive",
+    offline: "Sin conexión · se subirá a Drive al volver",
+    auth: "Drive desconectado · reconecta para seguir guardando",
+    conflict: "Conflicto con la versión de Drive",
+    error: "No se pudo guardar en Drive",
+    idle: connected ? "Conectado a Google Drive" : "",
+  };
+  text.textContent = messages[drive.state] || "";
+  text.title = drive.state === "error" ? drive.lastError : "";
+  text.dataset.tone = ["offline", "auth", "conflict", "error"].includes(drive.state) ? "warn" : "";
+}
+
+$("#drive-button").addEventListener("click", () => {
+  if (driveConnected()) openProjects();
+  else connectDrive();
+});
+$("#drive-connect").addEventListener("click", connectDrive);
+$("#upload-drafts").addEventListener("click", uploadDraftsToDrive);
+$("#drive-use-remote").addEventListener("click", () => resolveDriveConflict("remote"));
+$("#drive-keep-copy").addEventListener("click", () => resolveDriveConflict("copy"));
+$("#drive-conflict-dialog").addEventListener("cancel", () => { drive.conflict = null; });
+window.addEventListener("online", () => {
+  if (drive.state === "offline") drive.state = "idle";
+  refreshDriveUi();
+  flushDrive();
+});
+window.addEventListener("offline", () => {
+  if (drive.pending.size || drive.busy) drive.state = "offline";
+  refreshDriveUi();
+});
+setInterval(() => { if (drive.state === "saved") refreshDriveUi(); else if (drive.token && !driveConnected()) refreshDriveUi(); }, 60000);
+refreshDriveUi();
+
 drawIcons();
 initializeProject(restoreProject());
+loadCloudKeys();
 if (state.plan && isCurrentPlan()) setStage(state.prompts ? "prompts" : "proposal");
 storeRoot("get").then(async handle => {
   if (!handle || rootFolder || folderForReading) return;
@@ -3306,9 +3864,34 @@ $("#settings-form").addEventListener("submit", event => {
       localStorage.setItem("contraplano:effort:" + provider, config.effort);
     }
   } catch { /* Use the selected providers and models for this tab. */ }
+  try {
+    if ($("#remember-keys").checked) {
+      const keys = Object.fromEntries(Object.entries(aiSettings).map(([provider, config]) => [provider, config.key]));
+      keys.youtube = youtubeKey;
+      localStorage.setItem(KEYS_STORAGE, JSON.stringify(keys));
+    } else {
+      localStorage.removeItem(KEYS_STORAGE);
+    }
+  } catch { /* Keys stay in this tab only. */ }
   refreshNavigation();
   $("#settings-dialog").close();
   toast("Proveedor para el guion · " + PROVIDERS[proposalProvider].name);
+});
+$("#remember-keys").addEventListener("change", event => {
+  $("#key-help").textContent = event.target.checked ? KEY_HELP_SAVED : KEY_HELP_TAB;
+});
+$("#forget-keys").addEventListener("click", () => {
+  try { localStorage.removeItem(KEYS_STORAGE); } catch { /* Nothing saved. */ }
+  for (const config of [...Object.values(aiSettings), ...Object.values(settingsDraft || {})]) config.key = "";
+  youtubeKey = "";
+  $("#api-key").value = "";
+  $("#video-api-key").value = "";
+  $("#youtube-api-key").value = "";
+  $("#remember-keys").checked = false;
+  $("#forget-keys").hidden = true;
+  $("#key-help").textContent = KEY_HELP_TAB;
+  refreshNavigation();
+  toast("Claves borradas de este dispositivo.");
 });
 $("#settings-dialog").addEventListener("close", () => {
   $("#api-key").value = "";
