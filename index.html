@@ -452,6 +452,8 @@ details[open] > summary .chevron { rotate: 180deg; }
 .cut-meta label { display: flex; gap: 7px; align-items: center; cursor: pointer; margin-top: 8px; }
 .cut-meta input[type="checkbox"] { width: 15px; min-height: 15px; margin: 0; accent-color: var(--accent); }
 .prompt-switch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
+/* Las pestañas Imagen fija / Video quedan fijas debajo de los pasos al bajar por los cortes. */
+.prompt-switch { position: sticky; top: calc(var(--topbar-h, 72px) + var(--steps-h, 56px)); z-index: 4; padding: 8px 0; background: var(--surface); box-shadow: 0 8px 12px -10px #000c; }
 [data-kind="image"] { --kind-color: #b7d7ff; --kind-bg: #1d2b3c; --kind-line: #4d6a8a; }
 [data-kind="animation"] { --kind-color: #ffcb9a; --kind-bg: #352821; --kind-line: #8b6447; }
 .prompt-switch .button { justify-content: center; white-space: normal; background: var(--input); min-width: 0; }
