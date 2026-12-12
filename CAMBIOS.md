@@ -1,3 +1,8 @@
+# Arreglo: aviso "Hay otra versión en Drive" sin motivo (12-dic-2026)
+
+- Google Drive sube el número de versión de un archivo también por cambios internos suyos. La app lo tomaba como si otro dispositivo hubiera cambiado el proyecto y mostraba el aviso cada rato.
+- Ahora cada dispositivo recuerda la fecha de la última versión que guardó o abrió (`updated`). El aviso solo aparece si lo que hay en Drive es de verdad distinto y vino de otro lado; si es lo mismo que se guardó aquí, se sigue guardando sin preguntar.
+
 # Proponer guion solo cuando ya hay idea (12-dic-2026)
 
 - En el paso 01 (Referencia) el botón principal ahora es "Siguiente: Historia" (o "Siguiente: Idea visual" en videoclips) y lleva al paso 02. "Proponer guion" ya no aparece ahí.
