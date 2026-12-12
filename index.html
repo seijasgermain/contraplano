@@ -1067,6 +1067,9 @@ let toastTimer;
 function toast(message, undo) {
   const node = $("#toast");
   clearTimeout(toastTimer);
+  // Un diálogo modal tapa todo lo demás: el aviso va dentro del último diálogo abierto para que se vea.
+  const host = [...document.querySelectorAll("dialog[open]")].pop() || document.body;
+  if (node.parentElement !== host) host.append(node);
   node.replaceChildren(el("span", "", message));
   if (undo) {
     const button = el("button", "toast-action", "Deshacer");
@@ -3576,7 +3579,7 @@ const DRIVE_SYNC = "contraplano:drive:sync";
 const drive = {
   token: "", expires: 0, client: null, gis: null, rootId: "", busy: false, timer: 0,
   pending: new Map(), state: "idle", savedAt: "", lastError: "", conflict: null,
-  audioPending: new Map(), audioUploading: new Set(), audioLoading: new Set(), audioBusy: false,
+  audioPending: new Map(), audioUploading: new Set(), audioLoading: new Set(), audioBusy: false, connectError: "",
 };
 
 class DriveAuthError extends Error {}
@@ -3635,6 +3638,12 @@ async function loadDriveServer() {
     refreshDriveUi();
     refreshNavigation();
     if (driveConnected()) { queueDriveSave(snapshot(), { exports: true, now: true }); syncAudio(); }
+    let reopen = null;
+    try { reopen = sessionStorage.getItem(DRIVE_REOPEN_LIBRARY); } catch { /* No saved request. */ }
+    if (reopen) {
+      try { sessionStorage.removeItem(DRIVE_REOPEN_LIBRARY); } catch { /* Nothing to forget. */ }
+      if (result && driveServer.connected && state.kind === "music") openLibrary(reopen === "vocal" ? "vocal" : "song");
+    }
   } catch { /* Without the cloud helper, Drive uses the browser sign-in. */ }
 }
 
@@ -3662,27 +3671,37 @@ function loadGis() {
   return drive.gis;
 }
 
+const DRIVE_REOPEN_LIBRARY = "contraplano:library:reopen";
+
 async function connectDrive() {
+  drive.connectError = "";
   if (driveServer.available) {
     if (driveServer.connected && await serverToken()) { refreshDriveUi(); flushDrive(); return true; }
     if (!navigator.onLine) { toast("Sin conexión. Conecta Drive cuando vuelvas a tener internet."); return false; }
     keepDraft({ touch: false });
+    drive.connectError = "Abriendo Google…";
     location.href = "/api/drive/connect";
     return false;
   }
   if (!driveConfigured()) {
-    toast("Google Drive aún no está configurado en esta copia de Contraplano.");
+    drive.connectError = "Google Drive aún no está configurado en esta copia de Contraplano.";
+    toast(drive.connectError);
     return false;
   }
   if (!navigator.onLine) {
-    toast("Sin conexión. Conecta Drive cuando vuelvas a tener internet.");
+    drive.connectError = "Sin conexión. Conecta Drive cuando vuelvas a tener internet.";
+    toast(drive.connectError);
     return false;
   }
-  try {
-    await loadGis();
-  } catch (error) {
-    toast(error.message);
-    return false;
+  // Si Google ya está cargado se abre su ventana en el mismo toque; esperar puede hacer que el teléfono la bloquee.
+  if (!window.google?.accounts?.oauth2) {
+    try {
+      await loadGis();
+    } catch (error) {
+      drive.connectError = error.message;
+      toast(error.message);
+      return false;
+    }
   }
   return new Promise(resolve => {
     drive.client = google.accounts.oauth2.initTokenClient({
@@ -3690,6 +3709,7 @@ async function connectDrive() {
       scope: DRIVE_SCOPE,
       callback: response => {
         if (response.error || !response.access_token) {
+          drive.connectError = response.error === "access_denied" ? "No se dio permiso a Google Drive." : "Google no entregó el permiso de Drive (" + (response.error || "sin respuesta") + ").";
           refreshDriveUi();
           resolve(false);
           return;
@@ -3706,9 +3726,22 @@ async function connectDrive() {
         if ($("#projects-dialog").open) listProjects();
         resolve(true);
       },
-      error_callback: () => { refreshDriveUi(); resolve(false); },
+      error_callback: error => {
+        drive.connectError = error?.type === "popup_failed_to_open"
+          ? "El navegador bloqueó la ventana de Google. Permite ventanas emergentes para este sitio y vuelve a tocar Conectar."
+          : error?.type === "popup_closed" ? "Se cerró la ventana de Google antes de terminar." : "No se pudo abrir la ventana de Google.";
+        if (!$("#library-dialog").open) toast(drive.connectError);
+        refreshDriveUi();
+        resolve(false);
+      },
     });
-    drive.client.requestAccessToken({ prompt: driveUsedBefore() ? "" : "consent" });
+    try {
+      drive.client.requestAccessToken({ prompt: driveUsedBefore() ? "" : "consent" });
+    } catch (error) {
+      drive.connectError = "No se pudo abrir la ventana de Google: " + error.message;
+      toast(drive.connectError);
+      resolve(false);
+    }
   });
 }
 
@@ -4007,12 +4040,36 @@ function renderLibrary() {
   drawIcons($("#library-list"));
 }
 
+async function connectLibraryDrive() {
+  const button = $("#library-drive");
+  button.disabled = true;
+  status("#library-status", "Conectando con Google Drive…");
+  if (driveServer.available) {
+    try { sessionStorage.setItem(DRIVE_REOPEN_LIBRARY, library.target); } catch { /* The library opens by hand after returning. */ }
+  }
+  let ok = false;
+  try {
+    ok = await connectDrive();
+  } finally {
+    button.disabled = false;
+  }
+  if (!ok) {
+    status("#library-status", drive.connectError || "No se pudo conectar Google Drive. Vuelve a intentarlo.", drive.connectError === "Abriendo Google…" ? "" : "error");
+    return;
+  }
+  await openLibrary(library.target);
+}
+
 async function openLibrary(target = "song") {
   library.target = target;
   status("#library-status");
   renderLibrary();
-  $("#library-dialog").showModal();
-  if (!driveLinked()) return;
+  if (!$("#library-dialog").open) $("#library-dialog").showModal();
+  if (!driveLinked()) {
+    // Deja lista la ventana de Google para que el botón Conectar la abra al primer toque.
+    if (!driveServer.available && driveConfigured()) loadGis().catch(() => {});
+    return;
+  }
   try {
     status("#library-status", "Cargando tu biblioteca…");
     await loadLibrary();
@@ -4553,7 +4610,7 @@ $("#library-files").addEventListener("change", event => {
   event.target.value = "";
   uploadToLibrary(files);
 });
-$("#library-drive").addEventListener("click", connectDrive);
+$("#library-drive").addEventListener("click", connectLibraryDrive);
 $("#find-music-references").addEventListener("click", findMusicReferences);
 $("#music-bpm").addEventListener("change", event => {
   const bpm = asBpm(event.target.value);
