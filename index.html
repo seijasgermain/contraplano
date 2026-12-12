@@ -5381,10 +5381,10 @@ async function waveRun(path, body, { onTick, limit }) {
   const id = (await waveJson(path, { method: "POST", body }))?.id;
   if (!WAVE_ID.test(id || "")) throw new Error("WaveSpeed no devolvió un identificador de trabajo.");
   const started = Date.now();
+  let phase = "created";
+  onTick?.(0, phase);
   for (;;) {
     await waitMs(Date.now() - started < 20000 ? 1500 : 3000);
-    const seconds = Math.round((Date.now() - started) / 1000);
-    onTick?.(seconds);
     if (Date.now() - started > limit) throw new Error("WaveSpeed sigue trabajando después de " + Math.round(limit / 60000) + " minutos. Si termina, el resultado aparecerá en tu panel de WaveSpeed.");
     let data;
     try {
@@ -5393,6 +5393,8 @@ async function waveRun(path, body, { onTick, limit }) {
       if (/conectar|tardó/.test(error.message)) continue;
       throw error;
     }
+    if (typeof data.status === "string" && data.status) phase = data.status;
+    onTick?.(Math.round((Date.now() - started) / 1000), phase);
     if (data.status === "completed") {
       const outputs = (Array.isArray(data.outputs) ? data.outputs : []).filter(url => typeof url === "string" && /^https:\/\//.test(url));
       if (!outputs.length) throw new Error("WaveSpeed terminó sin entregar el archivo.");
@@ -5401,6 +5403,11 @@ async function waveRun(path, body, { onTick, limit }) {
     if (["failed", "cancelled", "timeout", "deleted"].includes(data.status)) throw new Error(waveError(0, { message: data.error || "el trabajo terminó como " + data.status }));
   }
 }
+
+// Estado que informa WaveSpeed y tiempo transcurrido, para saber si el pedido espera turno o ya se está generando.
+const WAVE_PHASES = { created: "en cola en WaveSpeed, esperando turno", processing: "generándose en WaveSpeed", completed: "terminado, descargando" };
+const waveProgress = (name, elapsed, phase) => name + " · " + (WAVE_PHASES[phase] || "esperando respuesta de WaveSpeed") + " · " +
+  Math.floor(elapsed / 60) + ":" + pad2(elapsed % 60);
 
 async function waveDownload(id, timeout) {
   const response = await waveFetch("/media/" + id + "/0", { timeout });
@@ -5828,11 +5835,11 @@ async function runImage() {
         refs.push(ref.remote);
       }
     }
-    const label = "Generando la imagen con " + model.name.split(" · ")[0] + "…";
-    show(label);
+    const label = "Imagen con " + model.name.split(" · ")[0];
+    show(label + "…");
     const body = { prompt, aspect_ratio: state.plan.format, resolution, output_format: "png" };
     if (refs.length) body.images = refs;
-    const result = await waveRun(refs.length ? model.refPath : model.path, body, { onTick: seconds => show(label + " " + seconds + " s"), limit: 300000 });
+    const result = await waveRun(refs.length ? model.refPath : model.path, body, { onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase)), limit: 300000 });
     show("Guardando la imagen…");
     const blob = await waveDownload(result.id, 120000);
     recordWaveUsage(job, { model: model.name.split(" · ")[0], purpose: "Imagen del corte " + pad2(job.cutIndex), units: 1, unit: "imágenes", cost: model.prices[resolution] + refs.length * (model.refPrice || 0) });
@@ -5874,14 +5881,14 @@ async function runVideo() {
       show("Subiendo tu imagen…");
       source.remote = await uploadToWave(source.file, "inicio-corte-" + pad2(job.cutIndex));
     }
-    const label = "Animando con " + model.name.split(" · ")[0] + "… suele tardar unos minutos.";
-    show(label);
+    const label = "Video con " + model.name.split(" · ")[0];
+    show(label + "…");
     const body = { image: source.remote, prompt, duration: seconds };
     // MAGI-2 siempre entrega 1080p: no recibe resolución.
     if (Object.keys(model.prices).length > 1) body.resolution = resolution;
     if (model.aspect) body.aspect_ratio = state.plan.format;
     if (model.audio === "option") body.generate_audio = media.videoAudio;
-    const result = await waveRun(model.path, body, { onTick: elapsed => show(label + " " + Math.floor(elapsed / 60) + ":" + pad2(elapsed % 60)), limit: 900000 });
+    const result = await waveRun(model.path, body, { onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase) + (phase === "created" && elapsed >= 60 ? ". WaveSpeed tiene cola: el tiempo de espera depende de ellos, no de la app." : "")), limit: 900000 });
     show("Guardando el video…");
     const blob = await waveDownload(result.id, 600000);
     recordWaveUsage(job, { model: model.name.split(" · ")[0], purpose: "Video del corte " + pad2(job.cutIndex), units: seconds, unit: "segundos", cost: model.prices[resolution] * seconds });
