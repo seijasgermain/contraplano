@@ -55,6 +55,7 @@ En el Worker → **Settings** → **Variables and Secrets** → **Add**, tipo **
 | `OPENAI_API_KEY` | Clave de OpenAI (si usas OpenAI para el guion) |
 | `YOUTUBE_API_KEY` | Opcional. Si no está, se usa la de Gemini |
 | `ELEVENLABS_API_KEY` | Opcional. Clave de ElevenLabs para generar narración, música de fondo y efectos (paso 05 · Audio) |
+| `WAVESPEED_API_KEY` | Opcional. Clave de WaveSpeed para generar la imagen y el video de cada corte desde los prompts |
 
 Para cambiar una clave, edita ese secreto; no hay que volver a publicar. En **Ajustes de IA** verás “Claves guardadas en la nube: … ✓”. Si pegas una clave en Ajustes, esa pestaña usa la tuya en lugar de la guardada.
 

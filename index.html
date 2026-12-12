@@ -689,6 +689,42 @@ body[data-project-kind="narrative"] .steps { grid-template-columns: repeat(5, mi
 .clip-warn { color: var(--amber); font-size: 12px; margin: 0; }
 .audio-card .review-actions .button.accent-outline, .review-actions .button.accent-outline { margin-left: auto; }
 .prompter { width: min(880px, calc(100% - 24px)); }
+.media-gen { width: min(760px, calc(100% - 20px)); }
+.media-gen .help { margin-bottom: 8px; }
+.media-destination { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--input); color: var(--text) !important; }
+.media-destination > span { flex: 1 1 240px; }
+.media-step { border: 1px solid var(--line); border-radius: 11px; padding: 14px; margin: 12px 0; display: grid; gap: 10px; }
+.media-step h3 { display: flex; align-items: center; gap: 9px; margin: 0; font: 700 18px var(--display); }
+.media-num { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent-tint-2); color: var(--accent-soft); font: 700 14px var(--mono); }
+.media-prompt { width: 100%; min-height: 96px; resize: vertical; font: 14px/1.5 var(--body); }
+.media-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.media-grid.three { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); }
+.media-grid select, .media-grid input { width: 100%; }
+.media-step .button-row { margin: 0; }
+.media-step .status { margin: 0; }
+.media-ref-box summary { cursor: pointer; font-weight: 700; color: var(--text); }
+.media-ref-box[open] summary { margin-bottom: 8px; }
+.media-refs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.media-ref { position: relative; margin: 0; }
+.media-ref img { width: 64px; height: 64px; object-fit: cover; border-radius: 7px; border: 1px solid var(--line); display: block; }
+.media-ref-remove { position: absolute; top: -7px; right: -7px; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); display: grid; place-items: center; padding: 0; cursor: pointer; }
+.media-ref-remove .icon { width: 13px; height: 13px; }
+.media-source { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.media-source img { width: 54px; height: 54px; object-fit: cover; border-radius: 7px; border: 1px solid var(--line); }
+.media-source p { margin: 0; flex: 1 1 200px; color: var(--text); }
+.media-figure { margin: 0; display: grid; gap: 6px; justify-items: center; }
+.media-result { max-width: 100%; max-height: 420px; border-radius: 9px; border: 1px solid var(--line); background: #000; }
+.media-figure figcaption { color: var(--green); font-size: 13px; text-align: center; }
+.file-pick { display: inline-flex; }
+.file-pick label { cursor: pointer; }
+.file-pick input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: 2px; }
+.prompt-files { display: flex; gap: 7px; align-items: flex-start; margin: 0 0 8px; font-size: 13px; color: var(--green); }
+.prompt-files .icon { flex: none; margin-top: 2px; }
+@media (max-width: 560px) {
+  .media-gen { padding: 16px; }
+  .media-grid, .media-grid.three { grid-template-columns: minmax(0, 1fr); }
+  .media-step { padding: 11px; }
+}
 .prompter-options { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 10px; margin-bottom: 12px; }
 #prompter-setup .check-row { margin-bottom: 10px; }
 .prompter-meta { display: flex; align-items: center; gap: 12px; color: var(--muted); font: 600 13px var(--mono); }
@@ -1021,7 +1057,7 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
     <ul class="ai-usage-groups" id="ai-usage-groups"></ul>
   </div>
   <ol class="ai-usage-list" id="ai-usage-list" tabindex="0" aria-label="Consultas de IA"></ol>
-  <p class="help">Estimación con las tarifas estándar de cada modelo según los tokens que informa el proveedor. En ElevenLabs se calcula por caracteres o segundos de audio y, con tu plan, se descuenta de tus créditos. La factura real está en el panel de cada proveedor.</p>
+  <p class="help">Estimación con las tarifas estándar de cada modelo según los tokens que informa el proveedor. En ElevenLabs se calcula por caracteres o segundos de audio y, con tu plan, se descuenta de tus créditos. En WaveSpeed, por imagen o por segundo de video según su tarifa publicada. La factura real está en el panel de cada proveedor.</p>
   <p class="help" id="ai-usage-searches" hidden>Las búsquedas de Google de Gemini no se suman: las primeras 5.000 al mes son gratis y después cuestan US$ 14 por cada 1.000.</p>
 </dialog>
 <dialog id="drive-conflict-dialog" aria-labelledby="drive-conflict-heading">
@@ -1059,6 +1095,10 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
     <div class="button-row"><button type="button" class="button primary" id="prompter-save">Guardar toma</button><button type="button" class="button" id="prompter-retry">Grabar otra vez</button><button type="button" class="button ghost" id="prompter-discard">Descartar</button></div>
   </div>
   <p id="prompter-status" class="status" role="status"></p>
+</dialog>
+<dialog id="media-dialog" class="media-gen" aria-labelledby="media-heading">
+  <div class="dialog-head"><h2 id="media-heading">Imagen y video</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
+  <div id="media-body"></div>
 </dialog>
 <div class="toast" id="toast" role="status" hidden></div>
 <script>
@@ -1284,11 +1324,14 @@ function restorePromptLog(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return log;
   for (const [key, entry] of Object.entries(raw).slice(0, 1000)) {
     if (!/^\d{1,3}:(?:image|animation)$/.test(key) || !entry || typeof entry !== "object") continue;
-    if (!PROMPT_STATUSES.includes(entry.status) && !(typeof entry.note === "string" && entry.note.trim())) continue;
+    const files = Array.isArray(entry.files) ? entry.files.filter(file => file && typeof file.file === "string" && file.file && isDateText(file.at)).slice(-20)
+      .map(file => ({ file: file.file.slice(0, 200), where: String(file.where || "").slice(0, 300), model: String(file.model || "").slice(0, 60), at: file.at })) : [];
+    if (!PROMPT_STATUSES.includes(entry.status) && !(typeof entry.note === "string" && entry.note.trim()) && !files.length) continue;
     const clean = { status: PROMPT_STATUSES.includes(entry.status) ? entry.status : "", hash: typeof entry.hash === "string" ? entry.hash.slice(0, 16) : "" };
     if (isDateText(entry.copiedAt)) clean.copiedAt = entry.copiedAt;
     if (isDateText(entry.usedAt)) clean.usedAt = entry.usedAt;
     if (typeof entry.note === "string" && entry.note.trim()) clean.note = entry.note.slice(0, 1000);
+    if (files.length) clean.files = files;
     log[key] = clean;
   }
   return log;
@@ -1344,12 +1387,13 @@ function recordAiUsage(provider, model, payload, purpose, search = false) {
 
 function restoreAiUsage(raw) {
   if (!Array.isArray(raw)) return [];
-  return raw.filter(item => item && isDateText(item.at) && (PROVIDERS[item.provider] || item.provider === "elevenlabs") && typeof item.model === "string")
+  return raw.filter(item => item && isDateText(item.at) && (PROVIDERS[item.provider] || item.provider === "elevenlabs" || item.provider === "wavespeed") && typeof item.model === "string")
     .slice(-MAX_AI_USAGE).map(item => ({
       at: item.at, provider: item.provider, model: item.model.slice(0, 60), purpose: String(item.purpose || "Consulta de IA").slice(0, 120),
       input: Math.max(0, Math.round(Number(item.input) || 0)), output: Math.max(0, Math.round(Number(item.output) || 0)),
       cost: Number.isFinite(item.cost) && item.cost >= 0 ? item.cost : null, search: item.search === true,
-      ...(item.provider === "elevenlabs" ? { unit: item.unit === "segundos" ? "segundos" : "caracteres", credits: Math.max(0, Math.round(Number(item.credits) || 0)) } : {}),
+      ...(item.provider === "elevenlabs" ? { unit: item.unit === "segundos" ? "segundos" : "caracteres", credits: Math.max(0, Math.round(Number(item.credits) || 0)) } :
+        item.provider === "wavespeed" ? { unit: item.unit === "segundos" ? "segundos" : "imágenes" } : {}),
     }));
 }
 
@@ -1377,7 +1421,9 @@ function renderAiUsage() {
     time.dateTime = entry.at;
     const detail = el("div");
     detail.append(el("strong", "", entry.purpose),
-      el("span", "help", entry.provider === "elevenlabs" ?
+      el("span", "help", entry.provider === "wavespeed" ?
+        "WaveSpeed · " + entry.model + " · " + (entry.unit === "segundos" ? tokensText(entry.input) + " segundos de video" : entry.input === 1 ? "1 imagen" : tokensText(entry.input) + " imágenes") :
+        entry.provider === "elevenlabs" ?
         "ElevenLabs · " + entry.model + " · " + tokensText(entry.input) + " " + entry.unit + (entry.credits ? " · " + tokensText(entry.credits) + " créditos" : "") :
         PROVIDERS[entry.provider].name + " · " + entry.model + " · " + tokensText(entry.input) + " tokens de entrada · " + tokensText(entry.output) + " de salida" +
         (entry.search ? " · con búsqueda de Google" : "")));
@@ -2283,7 +2329,7 @@ async function loadCloudKeys() {
     if (!response.ok || !response.headers.get("Content-Type")?.includes("json")) return;
     cloudKeysError = "";
     const found = await response.json();
-    cloudKeys = Object.fromEntries(["gemini", "claude", "openai", "youtube", "elevenlabs"].map(name => [name, found?.[name] === true]));
+    cloudKeys = Object.fromEntries(["gemini", "claude", "openai", "youtube", "elevenlabs", "wavespeed"].map(name => [name, found?.[name] === true]));
     refreshNavigation();
     if (stage === "audio") enterAudioStage();
     if ($("#settings-dialog").open) renderCloudKeys();
@@ -2706,7 +2752,7 @@ function promptEntry(cut, kind) {
 function cleanEntry(cut, kind) {
   const key = promptKey(cut, kind);
   const entry = state.promptLog[key];
-  if (entry && !entry.status && !entry.note) delete state.promptLog[key];
+  if (entry && !entry.status && !entry.note && !entry.files?.length) delete state.promptLog[key];
 }
 
 function markCopied(cut, kind) {
@@ -2803,12 +2849,20 @@ function promptBox(plan, cut, kind) {
   used.setAttribute("aria-label", "Marcar como usado el prompt de " + type.name + " del corte " + String(cut.index).padStart(2, "0"));
   used.dataset.usedKey = promptKey(cut, kind);
   const heading = kind === "image" ? "Prompt de imagen fija" : "Prompt de video";
-  box.append(el("header", "", el("h4", "", icon(type.icon), heading), el("div", "prompt-actions", copy, used)));
+  const make = action(kind === "image" ? "Generar imagen" : "Animar", "compact make-media", kind === "image" ? "spark" : "video", () => openMedia(cut, kind === "image" ? "image" : "video"));
+  make.setAttribute("aria-label", (kind === "image" ? "Generar imagen del corte " : "Animar el corte ") + String(cut.index).padStart(2, "0"));
+  box.append(el("header", "", el("h4", "", icon(type.icon), heading), el("div", "prompt-actions", make, copy, used)));
   const statusText = promptStatusText(cut, kind);
   if (statusText) {
     const line = el("p", "prompt-status", statusText);
     line.dataset.status = current;
     box.append(line);
+  }
+  const files = state.promptLog[promptKey(cut, kind)]?.files || [];
+  if (files.length) {
+    const last = files[files.length - 1];
+    box.append(el("p", "prompt-files", icon(kind === "image" ? "image" : "video"),
+      el("span", "", (files.length > 1 ? files.length + " archivos generados · último: " : "Generado: ") + last.file + " (" + last.model + ", " + formatWhen(last.at) + ") en " + last.where + ".")));
   }
   if (state.prompts?.[cut.index - 1]?.ai) {
     box.append(el("p", "prompt-text", text));
@@ -5228,6 +5282,596 @@ function audioDriveReady() {
   if (stage === "audio") hydrateClips();
   syncAudioClips();
 }
+
+// ---------- WaveSpeed: imagen y video de cada corte ----------
+// Ventana temporal: lo generado solo vive mientras está abierta; cada archivo se guarda al instante en la carpeta del proyecto.
+const WAVE_IMAGE_MODELS = {
+  "nano-banana": {
+    name: "Nano Banana 2.1 · Google", path: "/api/v3/google/nano-banana-2.1/text-to-image", refPath: "/api/v3/google/nano-banana-2.1/edit",
+    prices: { "1k": 0.036, "2k": 0.054, "4k": 0.1215 }, resolution: "2k", refPrice: 0.0018,
+    note: "Sigue muy bien los prompts largos y acepta fotos de referencia para mantener caras y vestuario.",
+  },
+  seedream: {
+    name: "Seedream 5.0 Pro · ByteDance", path: "/api/v3/bytedance/seedream-v5.0-pro",
+    prices: { "1k": 0.0405, "1.5k": 0.0405, "2k": 0.081 }, resolution: "2k",
+    note: "Muy cinematográfico. No usa fotos de referencia.",
+  },
+  flux: {
+    name: "Flux 3 · Black Forest Labs", path: "/api/v3/black-forest-labs/flux-3/text-to-image",
+    prices: { "1k": 0.048, "2k": 0.1 }, resolution: "1k",
+    note: "Fotorrealista y detallado. No usa fotos de referencia.",
+  },
+};
+const WAVE_VIDEO_MODELS = {
+  kling: {
+    name: "Kling 4.0", path: "/api/v3/kwaivgi/kling-v4.0/image-to-video",
+    prices: { "720p": 0.1413, "1080p": 0.2115 }, resolution: "720p", min: 3, max: 30, audio: "always",
+    note: "Movimiento muy natural. El video trae sonido ambiente que puedes silenciar al editar.",
+  },
+  seedance: {
+    name: "Seedance 2.5 Flash · ByteDance", path: "/api/v3/bytedance/seedance-2.5-flash/image-to-video",
+    prices: { "480p": 0.108, "720p": 0.216, "1080p": 0.54 }, resolution: "720p", min: 4, max: 30, audio: "option",
+    note: "Rápido. El sonido es opcional.",
+  },
+};
+const MAX_REFS = 6;
+const WAVE_ID = /^[A-Za-z0-9_-]{6,100}$/;
+const RES_LABEL = { "1k": "1K", "1.5k": "1,5K", "2k": "2K", "4k": "4K", "480p": "480p", "720p": "720p", "1080p": "1080p" };
+
+const savedChoice = (key, options, fallback) => {
+  const value = fromStorage("contraplano:wave:" + key);
+  return Object.hasOwn(options, value || "") ? value : fallback;
+};
+const media = {
+  session: 0, cut: 0, projectId: "", balance: null,
+  imageModel: "nano-banana", imageRes: "2k", videoModel: "kling", videoRes: "720p", videoAudio: false, duration: 5,
+  imagePrompt: "", videoPrompt: "", refs: [], image: null, source: null, video: null,
+  jobs: { image: 0, video: 0 }, status: { image: ["", ""], video: ["", ""] },
+};
+media.imageModel = savedChoice("image", WAVE_IMAGE_MODELS, "nano-banana");
+media.imageRes = savedChoice("image-res", WAVE_IMAGE_MODELS[media.imageModel].prices, WAVE_IMAGE_MODELS[media.imageModel].resolution);
+media.videoModel = savedChoice("video", WAVE_VIDEO_MODELS, "kling");
+media.videoRes = savedChoice("video-res", WAVE_VIDEO_MODELS[media.videoModel].prices, WAVE_VIDEO_MODELS[media.videoModel].resolution);
+
+function waveError(status, payload) {
+  const message = plain(payload?.message || payload?.data?.error || payload?.error?.message);
+  if (status === 412) return "Falta la clave de WaveSpeed en Cloudflare (WAVESPEED_API_KEY, tipo Secret).";
+  if (payload?.error?.message) return message;
+  if (/balance|insufficient|credit|recharge|余额/i.test(message) || status === 402) return "No te queda saldo suficiente en WaveSpeed. Recarga en wavespeed.ai y vuelve a intentarlo.";
+  if (status === 401 || status === 403) return "WaveSpeed rechazó la clave. Revisa WAVESPEED_API_KEY en Cloudflare.";
+  if (status === 429) return "WaveSpeed está recibiendo demasiadas solicitudes a la vez. Espera un momento y vuelve a intentarlo.";
+  if (/sensitive|nsfw|safety|moderat|policy|prohibited/i.test(message)) return "WaveSpeed bloqueó el pedido por sus normas de contenido. Ajusta el prompt y vuelve a intentarlo.";
+  return "WaveSpeed · " + (message || "error " + status).slice(0, 250);
+}
+
+async function waveFetch(path, { method = "GET", body, form, timeout = 60000 } = {}) {
+  if (!cloudKeys.wavespeed) throw new Error("Registra WAVESPEED_API_KEY como Secret en Cloudflare para generar con WaveSpeed.");
+  let response;
+  try {
+    response = await fetch("/api/ai/wavespeed" + path, {
+      method, credentials: "same-origin",
+      headers: { "X-Contraplano": "1", ...(body ? { "Content-Type": "application/json" } : {}) },
+      body: form || (body ? JSON.stringify(body) : undefined),
+      signal: AbortSignal.timeout(timeout),
+    });
+  } catch (error) {
+    throw new Error(error.name === "TimeoutError" ? "WaveSpeed tardó demasiado en responder. Intenta nuevamente." : "No se pudo conectar con WaveSpeed. Revisa tu conexión.");
+  }
+  if (!response.ok) throw new Error(waveError(response.status, await response.json().catch(() => null)));
+  return response;
+}
+
+async function waveJson(path, options) {
+  const data = await (await waveFetch(path, options)).json().catch(() => null);
+  if (!data || (data.code && data.code !== 200)) throw new Error(waveError(data?.code || 0, data || {}));
+  return data.data || {};
+}
+
+const waitMs = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+// Envía el trabajo y consulta el resultado hasta que termina.
+async function waveRun(path, body, { onTick, limit }) {
+  const id = (await waveJson(path, { method: "POST", body }))?.id;
+  if (!WAVE_ID.test(id || "")) throw new Error("WaveSpeed no devolvió un identificador de trabajo.");
+  const started = Date.now();
+  for (;;) {
+    await waitMs(Date.now() - started < 20000 ? 1500 : 3000);
+    const seconds = Math.round((Date.now() - started) / 1000);
+    onTick?.(seconds);
+    if (Date.now() - started > limit) throw new Error("WaveSpeed sigue trabajando después de " + Math.round(limit / 60000) + " minutos. Si termina, el resultado aparecerá en tu panel de WaveSpeed.");
+    let data;
+    try {
+      data = await waveJson("/api/v3/predictions/" + id + "/result", { timeout: 30000 });
+    } catch (error) {
+      if (/conectar|tardó/.test(error.message)) continue;
+      throw error;
+    }
+    if (data.status === "completed") {
+      const outputs = (Array.isArray(data.outputs) ? data.outputs : []).filter(url => typeof url === "string" && /^https:\/\//.test(url));
+      if (!outputs.length) throw new Error("WaveSpeed terminó sin entregar el archivo.");
+      return { id, remote: outputs[0] };
+    }
+    if (["failed", "cancelled", "timeout", "deleted"].includes(data.status)) throw new Error(waveError(0, { message: data.error || "el trabajo terminó como " + data.status }));
+  }
+}
+
+async function waveDownload(id, timeout) {
+  const response = await waveFetch("/media/" + id + "/0", { timeout });
+  return response.blob();
+}
+
+async function loadWaveBalance() {
+  if (!cloudKeys.wavespeed) return;
+  try {
+    const value = Number((await waveJson("/api/v3/balance", { timeout: 20000 })).balance);
+    media.balance = Number.isFinite(value) ? value : null;
+  } catch {
+    media.balance = null;
+  }
+  const node = $("#media-balance");
+  if (node) node.textContent = balanceText();
+}
+
+const balanceText = () => media.balance === null ? "" : "Saldo en WaveSpeed: " + usd(media.balance) + ".";
+
+// Las fotos se achican a 2048 px antes de subirlas: alcanza para referencia y sube rápido desde el teléfono.
+async function shrinkImage(file, max = 2048) {
+  const bitmap = await createImageBitmap(file).catch(() => { throw new Error("No se pudo leer " + (file.name || "la imagen") + "."); });
+  const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+  if (scale === 1 && file.size < 8_000_000 && /^image\/(?:png|jpeg)$/.test(file.type)) {
+    bitmap.close();
+    return file;
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("No se pudo preparar la imagen.")), "image/jpeg", 0.9));
+}
+
+async function uploadToWave(file, name) {
+  const blob = await shrinkImage(file);
+  const form = new FormData();
+  form.append("file", blob, name + (blob.type === "image/png" ? ".png" : ".jpg"));
+  const url = (await waveJson("/api/v3/media/upload/binary", { method: "POST", form, timeout: 120000 }))?.download_url;
+  if (!/^https:\/\//.test(url || "")) throw new Error("WaveSpeed no aceptó la imagen subida.");
+  return url;
+}
+
+// ---------- Guardado en la carpeta del proyecto ----------
+const mediaExt = (type, kind) => /png/.test(type) ? "png" : /jpe?g/.test(type) ? "jpg" : /webp/.test(type) ? "webp" : kind === "video" ? "mp4" : "png";
+
+async function freeName(directory, base, ext) {
+  for (let n = 1; n < 100; n++) {
+    const name = base + (n > 1 ? "-" + n : "") + "." + ext;
+    if (!(await findEntry(directory.getFileHandle(name)))) return name;
+  }
+  return base + "-" + Date.now() + "." + ext;
+}
+
+const generatedFiles = (index, kind) => state.promptLog?.[index + ":" + kind]?.files || [];
+
+// Debe llamarse al inicio del clic: pedir permiso de la carpeta necesita el gesto del usuario.
+async function mediaJob(kind) {
+  let root = rootFolder && rootWritable ? rootFolder : null;
+  if (rootFolder && !rootWritable && await authorizeRoot()) root = rootFolder;
+  if (root) state.folder ||= folderName(state);
+  return {
+    kind, root, session: media.session, projectId: state.id, cutIndex: media.cut,
+    folder: state.folder || folderName(state), name: titleOf(state),
+  };
+}
+
+async function saveGenerated(job, blob) {
+  const ext = mediaExt(blob.type, job.kind);
+  const base = "corte-" + pad2(job.cutIndex);
+  if (job.root) {
+    try {
+      const ready = state.id === job.projectId ? await saveInFolder(snapshot(), { quiet: true, root: job.root }) : true;
+      if (ready) {
+        const directory = await job.root.getDirectoryHandle(job.folder, { create: true });
+        const name = await freeName(directory, base, ext);
+        await writeFile(directory, name, blob);
+        return { file: name, where: job.root.name + "/" + job.folder };
+      }
+    } catch { /* Si la carpeta falla, se descarga igual para no perder lo generado. */ }
+  }
+  const kind = job.kind === "video" ? "animation" : "image";
+  const count = state.id === job.projectId ? generatedFiles(job.cutIndex, kind).length : 0;
+  const name = base + (count ? "-" + (count + 1) : "") + "." + ext;
+  downloadBlob(blob, job.folder + "-" + name);
+  let where = "Descargas";
+  if (driveConfigured() && driveLinked()) {
+    try {
+      const project = storedProject(job.projectId);
+      if (!project) throw new Error("sin proyecto");
+      const folderId = await driveProjectFolder(project);
+      await driveUploadFile({
+        name, parents: [folderId], mimeType: blob.type || (job.kind === "video" ? "video/mp4" : "image/png"),
+        appProperties: { contraplanoId: job.projectId, contraplanoMedia: kind + ":" + job.cutIndex },
+      }, blob);
+      where = "Descargas y la carpeta del proyecto en Google Drive";
+    } catch {
+      where = "Descargas (no se pudo copiar a Google Drive)";
+    }
+  }
+  return { file: job.folder + "-" + name, where };
+}
+
+function rememberGenerated(job, saved, model) {
+  if (state.id !== job.projectId) return;
+  const cut = planCutOf(job.cutIndex);
+  if (!cut) return;
+  const kind = job.kind === "video" ? "animation" : "image";
+  const entry = promptEntry(cut, kind);
+  entry.files = [...(entry.files || []), { file: saved.file.slice(0, 200), where: saved.where.slice(0, 300), model, at: isoDate() }].slice(-20);
+  entry.status = "used";
+  entry.usedAt = isoDate();
+  entry.hash = hashText(promptText(state, cut, kind));
+  logAction(cutLabel(cut, kind) + " generado con " + model + " · " + saved.file);
+  rerenderPrompts();
+}
+
+function recordWaveUsage(job, { model, purpose, units, unit, cost }) {
+  if (state.id !== job.projectId) return;
+  state.aiUsage.push({ at: isoDate(), provider: "wavespeed", model, purpose, input: units, output: 0, cost: Math.round(cost * 1e6) / 1e6, unit });
+  if (state.aiUsage.length > MAX_AI_USAGE) state.aiUsage.splice(0, state.aiUsage.length - MAX_AI_USAGE);
+  keepDraft({ touch: false });
+  renderAiUsage();
+}
+
+// ---------- Ventana ----------
+function openMedia(cut, focus = "image") {
+  closeMediaSession();
+  media.cut = cut.index;
+  media.projectId = state.id;
+  media.imagePrompt = promptText(state, cut, "image");
+  media.videoPrompt = promptText(state, cut, "animation");
+  const model = WAVE_VIDEO_MODELS[media.videoModel];
+  media.duration = Math.min(model.max, Math.max(model.min, Math.round(cut.duration) || 5));
+  media.status = { image: ["", ""], video: ["", ""] };
+  renderMedia();
+  $("#media-dialog").showModal();
+  loadWaveBalance();
+  (focus === "video" ? $("#media-video-prompt") : $("#media-image-prompt"))?.focus({ preventScroll: true });
+  if (focus === "video") $("#media-video")?.scrollIntoView({ block: "start" });
+}
+
+// Al cerrar se olvida lo generado en pantalla (ya quedó guardado en la carpeta).
+function closeMediaSession() {
+  media.session += 1;
+  for (const item of [media.image, media.source, media.video, ...media.refs]) if (item?.url) URL.revokeObjectURL(item.url);
+  media.image = media.source = media.video = null;
+  media.refs = [];
+  media.jobs = { image: 0, video: 0 };
+}
+
+function mediaStatus(kind, session, message, tone = "") {
+  if (session !== media.session) return;
+  media.status[kind] = [message, tone];
+  const node = $("#media-" + kind + "-status");
+  if (node) { node.textContent = message; node.dataset.tone = tone; }
+}
+
+function choiceSelect(id, options, value, onChange, label = (key, item) => item.name) {
+  const select = el("select", "", ...Object.entries(options).map(([key, item]) => {
+    const option = el("option", "", label(key, item));
+    option.value = key;
+    return option;
+  }));
+  select.id = id;
+  select.value = value;
+  select.addEventListener("change", () => onChange(select.value));
+  return select;
+}
+
+const labeled = (id, text, control, extra = "") => {
+  const label = el("label", "field-label", text);
+  label.htmlFor = id;
+  return el("div", extra, label, control);
+};
+
+function filePicker(id, text, multiple, onFiles) {
+  const input = el("input", "visually-hidden");
+  input.type = "file";
+  input.id = id;
+  input.accept = "image/png,image/jpeg,image/webp";
+  input.multiple = multiple;
+  input.addEventListener("change", () => { onFiles([...input.files]); input.value = ""; });
+  const label = el("label", "button compact", icon("image"), el("span", "", text));
+  label.htmlFor = id;
+  return el("span", "file-pick", input, label);
+}
+
+function mediaDestination() {
+  const line = el("p", "media-destination");
+  const folder = state.folder || folderName(state);
+  if (rootFolder) {
+    line.append(icon("folder"), el("span", "", "Cada archivo se guarda solo en " + rootFolder.name + "/" + folder + " como corte-" + pad2(media.cut) + ".png y corte-" + pad2(media.cut) + ".mp4" + (rootWritable ? "." : " (te pedirá permiso para escribir).")));
+  } else {
+    const drive = driveConfigured() && driveLinked();
+    line.append(icon("download"), el("span", "", "Cada archivo se descarga solo en tu carpeta de Descargas como " + folder + "-corte-" + pad2(media.cut) + ".png" + (drive ? " y se copia en la carpeta del proyecto en Google Drive." : ".")));
+    if (!useFolderInput) {
+      const pick = action("Guardar en mi carpeta de proyectos", "compact", "folder", async () => {
+        if (await pickFolder({ browse: false })) renderMedia();
+      });
+      line.append(pick);
+    }
+  }
+  return line;
+}
+
+function renderMedia() {
+  const body = $("#media-body");
+  const cut = planCutOf(media.cut);
+  if (!body || !cut || !state.plan) return;
+  const plan = state.plan;
+  $("#media-heading").textContent = "Corte " + pad2(cut.index) + " · imagen y video";
+  const top = [];
+  if (!cloudKeys.wavespeed) top.push(el("p", "audio-warn", "Para generar registra WAVESPEED_API_KEY como Secret en Cloudflare (Settings › Variables and Secrets) y recarga la página."));
+  const balance = el("p", "help", balanceText());
+  balance.id = "media-balance";
+  top.push(el("p", "help media-cut", cut.shot + " · " + sec(cut.duration) + " · " + plan.format), balance, mediaDestination());
+
+  // 1 · Imagen
+  const imageModel = WAVE_IMAGE_MODELS[media.imageModel];
+  if (!imageModel.prices[media.imageRes]) media.imageRes = imageModel.resolution;
+  const imagePrompt = el("textarea", "media-prompt");
+  imagePrompt.id = "media-image-prompt";
+  imagePrompt.rows = 5;
+  imagePrompt.value = media.imagePrompt;
+  imagePrompt.addEventListener("input", () => { media.imagePrompt = imagePrompt.value; });
+  const imageControls = el("div", "media-grid",
+    labeled("media-image-model", "Modelo de imagen", choiceSelect("media-image-model", WAVE_IMAGE_MODELS, media.imageModel, value => {
+      media.imageModel = value;
+      media.imageRes = WAVE_IMAGE_MODELS[value].prices[media.imageRes] ? media.imageRes : WAVE_IMAGE_MODELS[value].resolution;
+      try { localStorage.setItem("contraplano:wave:image", value); } catch { /* Solo se recuerda si se puede. */ }
+      renderMedia();
+    })),
+    labeled("media-image-res", "Resolución", choiceSelect("media-image-res", imageModel.prices, media.imageRes, value => {
+      media.imageRes = value;
+      try { localStorage.setItem("contraplano:wave:image-res", value); } catch { /* Solo se recuerda si se puede. */ }
+      renderMedia();
+    }, (key, price) => RES_LABEL[key] + " · " + usd(price))));
+  const imageSection = el("section", "media-step");
+  imageSection.id = "media-image";
+  imageSection.append(el("h3", "", el("span", "media-num", "1"), "Imagen"),
+    labeled("media-image-prompt", "Prompt de imagen (puedes ajustarlo solo para esta vez)", imagePrompt), imageControls, el("p", "help", imageModel.note));
+  if (imageModel.refPath) {
+    const refs = el("div", "media-refs");
+    for (const [position, ref] of media.refs.entries()) {
+      const thumb = el("img", "");
+      thumb.src = ref.url;
+      thumb.alt = "Referencia " + (position + 1);
+      const remove = el("button", "media-ref-remove", icon("close"));
+      remove.type = "button";
+      remove.setAttribute("aria-label", "Quitar referencia " + (position + 1));
+      remove.addEventListener("click", () => {
+        URL.revokeObjectURL(ref.url);
+        media.refs.splice(position, 1);
+        renderMedia();
+      });
+      refs.append(el("figure", "media-ref", thumb, remove));
+    }
+    const box = el("details", "media-ref-box");
+    box.open = media.refs.length > 0;
+    box.append(el("summary", "", "Fotos de referencia (opcional)" + (media.refs.length ? " · " + media.refs.length : "")),
+      el("p", "help", "Hasta " + MAX_REFS + ". Sirven para mantener la cara del artista o de un personaje en todos los cortes. Cada una suma " + usd(imageModel.refPrice) + "."),
+      refs);
+    if (media.refs.length < MAX_REFS) box.append(filePicker("media-ref-input", "Añadir fotos", true, files => {
+      for (const file of files.filter(item => /^image\//.test(item.type)).slice(0, MAX_REFS - media.refs.length)) {
+        media.refs.push({ file, url: URL.createObjectURL(file), remote: "" });
+      }
+      renderMedia();
+    }));
+    imageSection.append(box);
+  }
+  const refCount = imageModel.refPath ? media.refs.length : 0;
+  const imageCost = imageModel.prices[media.imageRes] + refCount * (imageModel.refPrice || 0);
+  const imageGo = action((media.image ? "Generar otra imagen" : "Generar imagen") + " · aprox. " + usd(imageCost), "primary", "spark", () => runImage());
+  imageGo.id = "media-image-go";
+  imageGo.disabled = Boolean(media.jobs.image) || !cloudKeys.wavespeed;
+  const imageStatus = el("p", "status", media.status.image[0]);
+  imageStatus.id = "media-image-status";
+  imageStatus.dataset.tone = media.status.image[1];
+  imageStatus.setAttribute("role", "status");
+  imageSection.append(el("div", "button-row", imageGo), imageStatus);
+  if (media.image) {
+    const picture = el("img", "media-result");
+    picture.src = media.image.url;
+    picture.alt = "Imagen generada para el corte " + pad2(cut.index);
+    imageSection.append(el("figure", "media-figure", picture, el("figcaption", "", "Guardada como " + media.image.saved.file + " en " + media.image.saved.where + ".")));
+  }
+
+  // 2 · Video
+  const videoModel = WAVE_VIDEO_MODELS[media.videoModel];
+  if (!videoModel.prices[media.videoRes]) media.videoRes = videoModel.resolution;
+  media.duration = Math.min(videoModel.max, Math.max(videoModel.min, media.duration));
+  const videoSection = el("section", "media-step");
+  videoSection.id = "media-video";
+  videoSection.append(el("h3", "", el("span", "media-num", "2"), "Animar"));
+  const start = el("div", "media-source");
+  if (media.image) {
+    const thumb = el("img", "");
+    thumb.src = media.image.url;
+    thumb.alt = "";
+    start.append(thumb, el("p", "", "Se anima la imagen que acabas de generar."));
+  } else if (media.source) {
+    const thumb = el("img", "");
+    thumb.src = media.source.url;
+    thumb.alt = "";
+    start.append(thumb, el("p", "", "Se anima tu imagen: " + (media.source.file.name || "imagen") + "."));
+  } else {
+    start.append(el("p", "", "Genera la imagen arriba o elige una imagen tuya como primer fotograma."));
+  }
+  if (!media.image) start.append(filePicker("media-source-input", media.source ? "Cambiar imagen" : "Usar una imagen mía", false, files => {
+    const file = files.find(item => /^image\//.test(item.type));
+    if (!file) return;
+    if (media.source?.url) URL.revokeObjectURL(media.source.url);
+    media.source = { file, url: URL.createObjectURL(file), remote: "" };
+    renderMedia();
+  }));
+  const videoPrompt = el("textarea", "media-prompt");
+  videoPrompt.id = "media-video-prompt";
+  videoPrompt.rows = 4;
+  videoPrompt.value = media.videoPrompt;
+  videoPrompt.addEventListener("input", () => { media.videoPrompt = videoPrompt.value; });
+  const duration = el("input", "");
+  duration.type = "number";
+  duration.id = "media-duration";
+  duration.min = String(videoModel.min);
+  duration.max = String(videoModel.max);
+  duration.step = "1";
+  duration.value = String(media.duration);
+  duration.addEventListener("change", () => {
+    media.duration = Math.min(videoModel.max, Math.max(videoModel.min, Math.round(Number(duration.value)) || videoModel.min));
+    renderMedia();
+  });
+  const videoControls = el("div", "media-grid three",
+    labeled("media-video-model", "Modelo de video", choiceSelect("media-video-model", WAVE_VIDEO_MODELS, media.videoModel, value => {
+      media.videoModel = value;
+      media.videoRes = WAVE_VIDEO_MODELS[value].prices[media.videoRes] ? media.videoRes : WAVE_VIDEO_MODELS[value].resolution;
+      try { localStorage.setItem("contraplano:wave:video", value); } catch { /* Solo se recuerda si se puede. */ }
+      renderMedia();
+    })),
+    labeled("media-video-res", "Resolución", choiceSelect("media-video-res", videoModel.prices, media.videoRes, value => {
+      media.videoRes = value;
+      try { localStorage.setItem("contraplano:wave:video-res", value); } catch { /* Solo se recuerda si se puede. */ }
+      renderMedia();
+    }, (key, price) => RES_LABEL[key] + " · " + usd(price) + "/s")),
+    labeled("media-duration", "Segundos (corte: " + sec(cut.duration) + ")", duration));
+  videoSection.append(start, labeled("media-video-prompt", "Prompt de video", videoPrompt), videoControls, el("p", "help", videoModel.note));
+  if (videoModel.audio === "option") {
+    const check = el("input", "");
+    check.type = "checkbox";
+    check.id = "media-video-audio";
+    check.checked = media.videoAudio;
+    check.addEventListener("change", () => { media.videoAudio = check.checked; });
+    const row = el("label", "check-row", check, " Generar sonido ambiente");
+    row.htmlFor = "media-video-audio";
+    videoSection.append(row);
+  }
+  if (cut.lipsync) videoSection.append(el("p", "audio-warn", "Este corte lleva lipsync: el video sale sin sincronizar la boca. Después pásalo por tu herramienta de lipsync con la voz del corte."));
+  const videoCost = videoModel.prices[media.videoRes] * media.duration;
+  const videoGo = action((media.video ? "Animar otra vez" : "Animar") + " · aprox. " + usd(videoCost), "primary", "video", () => runVideo());
+  videoGo.id = "media-video-go";
+  videoGo.disabled = Boolean(media.jobs.video) || !cloudKeys.wavespeed || (!media.image && !media.source);
+  const videoStatus = el("p", "status", media.status.video[0]);
+  videoStatus.id = "media-video-status";
+  videoStatus.dataset.tone = media.status.video[1];
+  videoStatus.setAttribute("role", "status");
+  videoSection.append(el("div", "button-row", videoGo), videoStatus);
+  if (media.video) {
+    const player = el("video", "media-result");
+    player.src = media.video.url;
+    player.controls = true;
+    player.playsInline = true;
+    player.loop = true;
+    player.setAttribute("aria-label", "Video generado para el corte " + pad2(cut.index));
+    videoSection.append(el("figure", "media-figure", player, el("figcaption", "", "Guardado como " + media.video.saved.file + " en " + media.video.saved.where + ".")));
+  }
+  const close = action("Cerrar", "ghost", "close", () => $("#media-dialog").close());
+  body.replaceChildren(...top, imageSection, videoSection,
+    el("p", "help", "Lo que generes aquí no se queda en la app: se guarda en tu carpeta y el prompt queda marcado como usado. Los precios son aproximados según la tarifa publicada por WaveSpeed."),
+    el("div", "button-row", close));
+  drawIcons(body);
+}
+
+async function runImage() {
+  if (media.jobs.image) return;
+  const cut = planCutOf(media.cut);
+  if (!cut) return;
+  const job = await mediaJob("image");
+  const model = WAVE_IMAGE_MODELS[media.imageModel];
+  const resolution = media.imageRes;
+  const prompt = media.imagePrompt.trim();
+  const show = (message, tone) => mediaStatus("image", job.session, message, tone);
+  if (!prompt) return show("Escribe el prompt de la imagen.", "error");
+  media.jobs.image = job.session;
+  renderMedia();
+  try {
+    const refs = [];
+    if (model.refPath && media.refs.length) {
+      show("Subiendo fotos de referencia…");
+      for (const ref of media.refs) {
+        ref.remote ||= await uploadToWave(ref.file, "referencia");
+        refs.push(ref.remote);
+      }
+    }
+    const label = "Generando la imagen con " + model.name.split(" · ")[0] + "…";
+    show(label);
+    const body = { prompt, aspect_ratio: state.plan.format, resolution, output_format: "png" };
+    if (refs.length) body.images = refs;
+    const result = await waveRun(refs.length ? model.refPath : model.path, body, { onTick: seconds => show(label + " " + seconds + " s"), limit: 300000 });
+    show("Guardando la imagen…");
+    const blob = await waveDownload(result.id, 120000);
+    recordWaveUsage(job, { model: model.name.split(" · ")[0], purpose: "Imagen del corte " + pad2(job.cutIndex), units: 1, unit: "imágenes", cost: model.prices[resolution] + refs.length * (model.refPrice || 0) });
+    const saved = await saveGenerated(job, blob);
+    rememberGenerated(job, saved, model.name.split(" · ")[0]);
+    if (job.session === media.session) {
+      if (media.image?.url) URL.revokeObjectURL(media.image.url);
+      if (media.source?.url) URL.revokeObjectURL(media.source.url);
+      media.image = { url: URL.createObjectURL(blob), remote: result.remote, saved };
+      media.source = null;
+    }
+    show("");
+    toast("Imagen guardada como " + saved.file + ".");
+    loadWaveBalance();
+  } catch (error) {
+    show(error.message, "error");
+  } finally {
+    if (media.jobs.image === job.session) media.jobs.image = 0;
+    if (job.session === media.session) renderMedia();
+  }
+}
+
+async function runVideo() {
+  if (media.jobs.video || (!media.image && !media.source)) return;
+  const cut = planCutOf(media.cut);
+  if (!cut) return;
+  const job = await mediaJob("video");
+  const model = WAVE_VIDEO_MODELS[media.videoModel];
+  const resolution = media.videoRes;
+  const seconds = media.duration;
+  const prompt = media.videoPrompt.trim();
+  const source = media.image || media.source;
+  const show = (message, tone) => mediaStatus("video", job.session, message, tone);
+  if (!prompt) return show("Escribe el prompt del video.", "error");
+  media.jobs.video = job.session;
+  renderMedia();
+  try {
+    if (!source.remote) {
+      show("Subiendo tu imagen…");
+      source.remote = await uploadToWave(source.file, "inicio-corte-" + pad2(job.cutIndex));
+    }
+    const label = "Animando con " + model.name.split(" · ")[0] + "… suele tardar unos minutos.";
+    show(label);
+    const body = { image: source.remote, prompt, duration: seconds, resolution };
+    if (model.audio === "always") body.aspect_ratio = state.plan.format;
+    else body.generate_audio = media.videoAudio;
+    const result = await waveRun(model.path, body, { onTick: elapsed => show(label + " " + Math.floor(elapsed / 60) + ":" + pad2(elapsed % 60)), limit: 900000 });
+    show("Guardando el video…");
+    const blob = await waveDownload(result.id, 600000);
+    recordWaveUsage(job, { model: model.name.split(" · ")[0], purpose: "Video del corte " + pad2(job.cutIndex), units: seconds, unit: "segundos", cost: model.prices[resolution] * seconds });
+    const saved = await saveGenerated(job, blob);
+    rememberGenerated(job, saved, model.name.split(" · ")[0]);
+    if (job.session === media.session) {
+      if (media.video?.url) URL.revokeObjectURL(media.video.url);
+      media.video = { url: URL.createObjectURL(blob), saved };
+    }
+    show("");
+    toast("Video guardado como " + saved.file + ".");
+    loadWaveBalance();
+  } catch (error) {
+    show(error.message, "error");
+  } finally {
+    if (media.jobs.video === job.session) media.jobs.video = 0;
+    if (job.session === media.session) renderMedia();
+  }
+}
+
+$("#media-dialog").addEventListener("close", closeMediaSession);
 
 // ---------- ElevenLabs ----------
 const eleven = { voices: null, voicesError: "", voicesLoading: false, subscription: null, working: "", cancel: false, preview: null };

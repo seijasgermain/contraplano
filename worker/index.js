@@ -46,7 +46,37 @@ const UPSTREAMS = {
     auth: (headers, key) => headers.set("xi-api-key", key),
     expose: ["character-cost", "request-id"],
   },
+  // WaveSpeed: imágenes y videos por corte (modelos permitidos), resultado, subida de referencias y saldo.
+  wavespeed: {
+    origin: "https://api.wavespeed.ai",
+    routes: [
+      ["GET", /^\/api\/v3\/balance$/],
+      ["POST", /^\/api\/v3\/(?:google\/nano-banana-2\.1\/(?:text-to-image|edit)|bytedance\/seedream-v5\.0-pro|black-forest-labs\/flux-3\/text-to-image|kwaivgi\/kling-v4\.0\/image-to-video|bytedance\/seedance-2\.5-flash\/image-to-video)$/],
+      ["GET", /^\/api\/v3\/predictions\/[A-Za-z0-9_-]{6,100}\/result$/],
+      ["POST", /^\/api\/v3\/media\/upload\/binary$/],
+      ["GET", /^\/media\/[A-Za-z0-9_-]{6,100}\/\d$/],
+    ],
+    secret: env => env.WAVESPEED_API_KEY,
+    auth: (headers, key) => headers.set("Authorization", "Bearer " + key),
+  },
 };
+
+// Descarga el archivo generado por WaveSpeed (imagen o video) a partir del id de la predicción:
+// la URL sale de la propia respuesta de WaveSpeed, así que esto no sirve como proxy abierto.
+async function wavespeedMedia(path, key) {
+  const [, , id, n] = path.split("/");
+  const result = await fetch("https://api.wavespeed.ai/api/v3/predictions/" + id + "/result", { headers: { Authorization: "Bearer " + key } });
+  if (!result.ok) return new Response(result.body, { status: result.status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+  const data = (await result.json().catch(() => null))?.data;
+  const target = data?.status === "completed" ? data.outputs?.[Number(n)] : "";
+  if (typeof target !== "string" || !/^https:\/\/[^/?#\s]+\//.test(target)) return json({ error: { message: "Ese resultado todavía no tiene un archivo." } }, 404);
+  const file = await fetch(target);
+  const type = (file.headers.get("Content-Type") || "").split(";")[0].trim();
+  const guessed = /\.png(?:$|\?)/i.test(target) ? "image/png" : /\.jpe?g(?:$|\?)/i.test(target) ? "image/jpeg" : /\.webp(?:$|\?)/i.test(target) ? "image/webp" : /\.mp4(?:$|\?)/i.test(target) ? "video/mp4" : "";
+  const mime = /^(?:image|video)\//.test(type) ? type : guessed;
+  if (!file.ok || !mime) return json({ error: { message: "No se pudo descargar el archivo generado." } }, 502);
+  return new Response(file.body, { status: 200, headers: { "Content-Type": mime, "Cache-Control": "no-store" } });
+}
 
 const routeMethod = (upstream, path) => upstream.routes ? upstream.routes.find(([, pattern]) => pattern.test(path))?.[0] :
   upstream.path.test(path) ? upstream.method : "";
@@ -241,13 +271,14 @@ async function handleApi(request, env, ctx, url) {
     return json(Object.fromEntries(Object.entries(UPSTREAMS).map(([name, upstream]) => [name, Boolean(upstream.secret(env))])));
   }
 
-  const match = url.pathname.match(/^\/api\/ai\/(gemini|claude|openai|youtube|elevenlabs)(\/.*)$/);
+  const match = url.pathname.match(/^\/api\/ai\/(gemini|claude|openai|youtube|elevenlabs|wavespeed)(\/.*)$/);
   const upstream = match && UPSTREAMS[match[1]];
   const method = upstream && routeMethod(upstream, match[2]);
   if (!method) return json({ error: { message: "Ruta no permitida." } }, 404);
   if (request.method !== method) return json({ error: { message: "Método no permitido." } }, 405);
   const key = upstream.secret(env);
   if (!key) return json({ error: { message: "No hay una clave guardada en la nube para " + match[1] + "." } }, 412);
+  if (match[1] === "wavespeed" && match[2].startsWith("/media/")) return wavespeedMedia(match[2], key);
 
   const target = new URL(upstream.origin + match[2]);
   for (const [name, value] of url.searchParams) if (name !== "key") target.searchParams.append(name, value);
