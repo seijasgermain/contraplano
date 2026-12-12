@@ -4,6 +4,7 @@
 - Ajustes de IA ya no pide claves que estén guardadas en Cloudflare: se ocultan los campos, "Recordar mis claves" y los enlaces para obtener claves, y queda el aviso "Claves guardadas en la nube".
 - Se quita el botón "Cargar ejemplo" (era solo para revisar el diseño).
 - La barra superior y los pasos 01–04 quedan fijos arriba al desplazarse, en computadora y teléfono.
+- La Ficha del proyecto pasa a la izquierda en computadora y va primero en el teléfono al preparar el proyecto (es lo primero que se llena).
 - Sin el Worker (abriendo `index.html` en local) todo funciona como antes: inicio de sesión de Google en el navegador y claves pegadas en Ajustes.
 
 # Versión en la nube (12-dic-2026)

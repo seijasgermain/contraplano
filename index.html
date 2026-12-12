@@ -285,7 +285,7 @@ h1 { font: 700 clamp(35px, 5.3vw, 64px)/1.04 var(--display); letter-spacing: -.0
 .step-number { display: grid; place-items: center; min-width: 27px; height: 23px; border-radius: 5px; border: 1px solid #393842; color: var(--muted); font: 700 11px var(--mono); }
 .step[aria-current="step"] .step-number { color: #ffb5c4; border-color: #754351; background: #4c2a39; }
 .step[data-done="true"]:not([aria-current]) .step-number { color: var(--green); border-color: #3f554c; }
-.layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 350px); align-items: start; gap: 23px; }
+.layout { display: grid; grid-template-columns: minmax(320px, 350px) minmax(0, 1fr); align-items: start; gap: 23px; }
 .column { min-width: 0; display: grid; gap: 19px; }
 .card { min-width: 0; border: 1px solid var(--line); background: var(--surface); border-radius: 13px; padding: 22px 23px; }
 .card-heading { display: flex; align-items: flex-start; gap: 13px; margin-bottom: 21px; }
@@ -473,11 +473,13 @@ dialog form { display: grid; gap: 12px; }
 }
 @media (max-width: 1100px) {
   .shell { width: calc(100% - 64px); }
-  .layout { grid-template-columns: minmax(0, 1fr) minmax(285px, 305px); gap: 17px; }
+  .layout { grid-template-columns: minmax(285px, 305px) minmax(0, 1fr); gap: 17px; }
 }
 @media (max-width: 820px) {
   .shell { width: calc(100% - 40px); }
   .layout { grid-template-columns: minmax(0, 1fr); }
+  /* En el teléfono la Ficha va primero al preparar; en Propuesta y Prompts, el contenido primero. */
+  body:not([data-stage="reference"]) .sidebar { order: 1; }
   .hero { padding-top: 37px; }
   .film { right: -120px; }
   .sidebar { max-width: none; }
@@ -642,6 +644,57 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
 
   <div class="demo-note" id="demo-note" hidden><i class="icon" data-icon="play"></i> Ejemplo de 1 min. Puedes revisar y aprobar sus cortes sin configurar la IA.</div>
   <div class="layout" id="workspace">
+    <aside class="card sidebar" id="project-card" aria-labelledby="project-heading">
+      <div class="card-heading">
+        <span class="section-icon neutral"><i class="icon" data-icon="sliders"></i></span>
+        <div><h2 id="project-heading">Ficha del proyecto</h2></div>
+      </div>
+      <div class="project-fields" id="project-fields">
+        <fieldset>
+          <legend class="field-label">Tipo de proyecto</legend>
+          <div class="choices formats">
+            <label class="choice"><input type="radio" name="project-kind" value="narrative" checked><span>Narrativo</span></label>
+            <label class="choice"><input type="radio" name="project-kind" value="music"><span>Videoclip musical</span></label>
+          </div>
+        </fieldset>
+        <div>
+          <label for="project-name" class="field-label">Nombre del proyecto</label>
+          <input id="project-name" type="text" maxlength="80" placeholder="Proyecto sin título" autocomplete="off">
+        </div>
+        <fieldset id="narrative-duration">
+          <legend class="field-label">Duración final</legend>
+          <div class="choices durations">
+            <label class="choice"><input type="radio" name="duration" value="60" checked><span>1 min</span></label>
+            <label class="choice"><input type="radio" name="duration" value="300"><span>5 min</span></label>
+            <label class="choice"><input type="radio" name="duration" value="480"><span>8 min</span></label>
+            <label class="choice"><input type="radio" name="duration" value="600"><span>10 min</span></label>
+          </div>
+        </fieldset>
+        <div id="song-duration-field" hidden><p class="field-label">Duración del videoclip</p><p class="music-duration" id="song-duration">Cargar canción</p></div>
+        <fieldset>
+          <legend class="field-label">Formato de video</legend>
+          <div class="choices formats">
+            <label class="choice"><input type="radio" name="format" value="16:9" checked><span><i class="aspect horizontal" aria-hidden="true"></i><span class="format-text">16:9<small>Horizontal</small></span></span></label>
+            <label class="choice"><input type="radio" name="format" value="9:16"><span><i class="aspect vertical" aria-hidden="true"></i><span class="format-text">9:16<small>Vertical</small></span></span></label>
+          </div>
+        </fieldset>
+      </div>
+      <div class="sidebar-summary" id="project-summary" hidden></div>
+      <div class="sidebar-action" id="prepare-actions">
+        <button type="button" class="button primary" id="propose"><i class="icon" data-icon="spark"></i> <span>Proponer guion</span><i class="icon trailing" data-icon="arrow"></i></button>
+        <p class="help" id="proposal-hint">Revisa los cortes antes de generar los prompts.</p>
+        <p class="status" id="proposal-status" role="status"></p>
+      </div>
+      <div class="sidebar-action" id="result-actions" hidden>
+        <button type="button" class="button primary" id="jump-review"><i class="icon" data-icon="check"></i> <span>Ir a revisión</span><i class="icon trailing" data-icon="arrow"></i></button>
+        <button type="button" class="button" id="save-project"><i class="icon" data-icon="save"></i> <span>Guardar proyecto</span></button>
+        <p class="help" id="folder-hint">Elige dónde guardar tus proyectos.</p>
+      </div>
+      <div class="history-preview" id="history-preview" hidden>
+        <div class="history-head"><h3>Historial</h3><button type="button" class="link-button" id="open-history">Ver todo</button></div>
+        <ol class="history-list" id="history-recent"></ol>
+      </div>
+    </aside>
     <div class="column">
       <div class="column" id="prepare">
         <section class="card" id="music-card" aria-labelledby="music-heading" hidden>
@@ -718,58 +771,6 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
       <div class="column" id="proposal-view" hidden></div>
       <div class="column" id="prompts-view" hidden></div>
     </div>
-
-    <aside class="card sidebar" id="project-card" aria-labelledby="project-heading">
-      <div class="card-heading">
-        <span class="section-icon neutral"><i class="icon" data-icon="sliders"></i></span>
-        <div><h2 id="project-heading">Ficha del proyecto</h2></div>
-      </div>
-      <div class="project-fields" id="project-fields">
-        <fieldset>
-          <legend class="field-label">Tipo de proyecto</legend>
-          <div class="choices formats">
-            <label class="choice"><input type="radio" name="project-kind" value="narrative" checked><span>Narrativo</span></label>
-            <label class="choice"><input type="radio" name="project-kind" value="music"><span>Videoclip musical</span></label>
-          </div>
-        </fieldset>
-        <div>
-          <label for="project-name" class="field-label">Nombre del proyecto</label>
-          <input id="project-name" type="text" maxlength="80" placeholder="Proyecto sin título" autocomplete="off">
-        </div>
-        <fieldset id="narrative-duration">
-          <legend class="field-label">Duración final</legend>
-          <div class="choices durations">
-            <label class="choice"><input type="radio" name="duration" value="60" checked><span>1 min</span></label>
-            <label class="choice"><input type="radio" name="duration" value="300"><span>5 min</span></label>
-            <label class="choice"><input type="radio" name="duration" value="480"><span>8 min</span></label>
-            <label class="choice"><input type="radio" name="duration" value="600"><span>10 min</span></label>
-          </div>
-        </fieldset>
-        <div id="song-duration-field" hidden><p class="field-label">Duración del videoclip</p><p class="music-duration" id="song-duration">Cargar canción</p></div>
-        <fieldset>
-          <legend class="field-label">Formato de video</legend>
-          <div class="choices formats">
-            <label class="choice"><input type="radio" name="format" value="16:9" checked><span><i class="aspect horizontal" aria-hidden="true"></i><span class="format-text">16:9<small>Horizontal</small></span></span></label>
-            <label class="choice"><input type="radio" name="format" value="9:16"><span><i class="aspect vertical" aria-hidden="true"></i><span class="format-text">9:16<small>Vertical</small></span></span></label>
-          </div>
-        </fieldset>
-      </div>
-      <div class="sidebar-summary" id="project-summary" hidden></div>
-      <div class="sidebar-action" id="prepare-actions">
-        <button type="button" class="button primary" id="propose"><i class="icon" data-icon="spark"></i> <span>Proponer guion</span><i class="icon trailing" data-icon="arrow"></i></button>
-        <p class="help" id="proposal-hint">Revisa los cortes antes de generar los prompts.</p>
-        <p class="status" id="proposal-status" role="status"></p>
-      </div>
-      <div class="sidebar-action" id="result-actions" hidden>
-        <button type="button" class="button primary" id="jump-review"><i class="icon" data-icon="check"></i> <span>Ir a revisión</span><i class="icon trailing" data-icon="arrow"></i></button>
-        <button type="button" class="button" id="save-project"><i class="icon" data-icon="save"></i> <span>Guardar proyecto</span></button>
-        <p class="help" id="folder-hint">Elige dónde guardar tus proyectos.</p>
-      </div>
-      <div class="history-preview" id="history-preview" hidden>
-        <div class="history-head"><h3>Historial</h3><button type="button" class="link-button" id="open-history">Ver todo</button></div>
-        <ol class="history-list" id="history-recent"></ol>
-      </div>
-    </aside>
   </div>
   <footer class="local-bar">
     <div class="local-left"><span class="local-dot" id="local-dot"></span><span id="local-status" role="status">Borrador en este navegador</span><span id="drive-status" role="status"></span></div>
