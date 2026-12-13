@@ -615,78 +615,143 @@ body[data-project-kind="narrative"] .steps { grid-template-columns: repeat(5, mi
 .cut-image { margin: 0 0 10px; }
 .cutbar-entry { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 14px; }
 .cutbar-entry .help { margin: 0; }
-.cutbar-entry .help[data-tone="warn"], .cutbar-summary[data-tone="warn"] { color: var(--amber); }
-.cutbar-dialog { width: min(1100px, calc(100% - 20px)); }
-.cutbar-dialog .help { margin-bottom: 8px; }
-.cutbar-summary { margin: 4px 0 0; font-size: 14px; color: var(--text); }
-.cutbar-vocal { display: grid; gap: 6px; justify-items: start; margin: 0 0 6px; }
-.cutbar-vocal .audio-warn { margin: 0; }
-.cutbar-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 10px 0; }
-.cutbar-zoom { display: flex; align-items: center; gap: 4px; }
-.cutbar-zoom-label { font-size: 13px; color: var(--muted); min-width: 150px; text-align: center; white-space: nowrap; }
-.cutbar-listen { margin: 0; }
-.cutbar-scroll { overflow-x: auto; overflow-y: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--input); padding: 8px 0 2px; overscroll-behavior-x: contain; }
-.cutbar-track { position: relative; height: 152px; min-width: 100%; }
-.cutbar-sections { position: absolute; inset: 0 0 auto 0; height: 22px; }
-.cutbar-section { position: absolute; top: 0; height: 22px; box-sizing: border-box; padding: 0 6px; font-size: 11.5px; line-height: 22px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-left: 1px solid var(--line); }
-.cutbar-wave { position: absolute; left: 0; top: 28px; height: 56px; width: 100%; color: #8d8998; }
-.cutbar-cuts { position: absolute; left: 0; right: 0; top: 90px; height: 36px; }
-.cutbar-cut { position: absolute; top: 0; height: 36px; min-width: 0; margin: 0; padding: 0; box-sizing: border-box; border: 1px solid var(--line); border-radius: 0; background: var(--surface); color: var(--text); font: 600 12px var(--mono); overflow: hidden; cursor: pointer; }
-.cutbar-cut span { display: block; overflow: hidden; white-space: nowrap; }
-.cutbar-cut.lip { background: #362e29; border-color: #654b3b; color: var(--amber); }
-.cutbar-cut[aria-current="true"] { box-shadow: inset 0 0 0 2px var(--accent); color: var(--ink); z-index: 2; }
-.cutbar-cut:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: -4px; z-index: 3; }
-.cutbar-edge { position: absolute; top: 28px; height: 98px; width: 0; border-left: 2px solid var(--line); transform: translateX(-1px); pointer-events: none; }
-.cutbar-edge.section { top: 0; height: 126px; border-left: 3px solid #6a6774; transform: translateX(-1.5px); }
-.cutbar-edge.splits { border-left: 3px solid #ff6161; z-index: 4; }
-.cutbar-playhead { position: absolute; top: 0; height: 126px; width: 0; border-left: 2px solid var(--ink); pointer-events: none; z-index: 5; }
-.cutbar-ruler { position: absolute; left: 0; right: 0; top: 130px; height: 20px; }
-.cutbar-ruler span { position: absolute; top: 0; padding-left: 3px; border-left: 1px solid var(--line); font-size: 10.5px; line-height: 16px; color: var(--muted); white-space: nowrap; }
-.cutbar-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 0; font-size: 12.5px; }
-.cutbar-key::before { content: ""; display: inline-block; vertical-align: -2px; margin-right: 6px; width: 12px; height: 12px; border-radius: 3px; }
-.cutbar-key.lip::before { background: #362e29; border: 1px solid #654b3b; }
-.cutbar-key.splits::before { width: 0; border-radius: 0; border-left: 3px solid #ff6161; }
-.cutbar-key.section::before { width: 0; border-radius: 0; border-left: 3px solid #6a6774; }
-.cutbar-panel { display: grid; gap: 6px; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
-.cutbar-panel h3 { margin: 0; font-size: 16px; color: var(--ink); }
-.cutbar-panel p { margin: 0; }
-.cutbar-panel .audio-warn { margin: 0; }
-.cutbar-time { color: var(--text); font-size: 14px; }
-.cutbar-panel h3:focus { outline: none; }
-.cutbar-draft { display: grid; gap: 8px; margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
-.cutbar-draft[data-changed="true"] { border-color: var(--accent-line-strong); background: var(--accent-tint); }
-.cutbar-draft p { margin: 0; }
-.cutbar-draft .inline-actions { margin: 0; }
-.cutbar-notice { margin: 8px 0 0; font-size: 13.5px; color: var(--green); }
-.cutbar-notice[data-tone="warn"] { color: var(--amber); }
-.cutbar-cut.moved { border-color: var(--accent-line-strong); }
-.cutbar-cut.locked { background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(255, 255, 255, .07) 6px 9px); }
-.cutbar-ghost { position: absolute; top: 28px; height: 98px; width: 0; border-left: 2px dashed var(--faint); transform: translateX(-1px); pointer-events: none; z-index: 3; }
-.cutbar-handles { position: absolute; inset: 0; pointer-events: none; }
-.cutbar-handle { position: absolute; top: 82px; height: 52px; display: flex; justify-content: center; transform: translateX(-50%); pointer-events: auto; cursor: ew-resize; touch-action: none; z-index: 6; border-radius: 6px; }
-.cutbar-handle i { position: relative; display: block; width: 4px; height: 100%; border-radius: 2px; background: var(--accent); box-shadow: 0 0 0 1px var(--page); }
-.cutbar-handle i::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 12px; height: 12px; border-radius: 50%; transform: translateX(-50%); background: inherit; box-shadow: 0 0 0 1px var(--page); }
-.cutbar-handle.moved i, .cutbar-handle.dragging i { background: var(--accent-pale); }
+.cutbar-entry .help[data-tone="warn"] { color: var(--amber); }
+/* Línea de tiempo de cortes: ventana a pantalla completa en el teléfono; reproducción, línea, leyenda, panel y pie. */
+#cuts-dialog { width: min(1100px, calc(100% - 20px)); height: min(900px, calc(100dvh - 36px)); padding: 14px 18px 0; overflow: hidden; }
+#cuts-dialog[open] { display: flex; flex-direction: column; -webkit-tap-highlight-color: transparent; }
+#cuts-dialog .dialog-head { margin-bottom: 4px; gap: 2px; flex: none; }
+#cuts-dialog .dialog-head h2 { flex: 1; min-width: 0; font-size: 21px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#cuts-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.cutbar-head-tools { display: flex; gap: 0; }
+.cutbar-icon { width: 42px; height: 42px; flex: none; display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: 11px; background: transparent; color: var(--text); }
+.cutbar-icon:hover:not(:disabled) { background: #26262d; }
+.cutbar-icon:disabled { opacity: .3; }
+.cutbar-icon .icon svg { width: 22px; height: 22px; }
+.cutbar-vocal { display: grid; gap: 6px; justify-items: start; margin: 0 0 6px; flex: none; }
+.cutbar-vocal .audio-warn, .cutbar-vocal .help { margin: 0; }
+.cutbar-transport { display: flex; align-items: center; gap: 8px; padding: 2px 0 8px; flex: none; }
+.cutbar-play { width: 50px; height: 50px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--accent); color: var(--accent-ink); }
+.cutbar-play .icon svg { width: 24px; height: 24px; }
+.cutbar-play .icon path { fill: currentColor; }
+.cutbar-clock { flex: 1; min-width: 0; }
+.cutbar-clockline { display: block; white-space: nowrap; }
+.cutbar-now { font-size: 21px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.cutbar-total { font-size: 14px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.cutbar-now-cut { display: block; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cutbar-chip { height: 40px; flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 0 10px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); color: var(--muted); font-size: 13px; }
+.cutbar-chip .icon svg { width: 17px; height: 17px; }
+.cutbar-chip[aria-pressed="true"], #cutbar-listen-source { color: var(--ink); border-color: var(--accent-line); background: var(--accent-tint); }
+.cutbar-tl { position: relative; height: 178px; flex: none; margin-inline: -18px; background: #0d0d10; border-block: 1px solid var(--line); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.cutbar-scroller { position: absolute; inset: 0; z-index: 1; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; touch-action: pan-x; overscroll-behavior: contain; }
+.cutbar-scroller::-webkit-scrollbar { display: none; }
+.cutbar-track { position: relative; height: 100%; }
+.cutbar-sec { position: absolute; top: 24px; height: 22px; padding: 2px 8px; border-left: 3px solid var(--c); border-radius: 6px; background: color-mix(in srgb, var(--c) 30%, transparent); color: var(--ink); font-size: 12px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cutbar-sec.novoice { color: var(--muted); }
+.cutbar-sec-label { display: inline-block; will-change: transform; }
+.cutbar-cut { position: absolute; top: 106px; height: 64px; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; min-width: 0; margin: 0; padding: 5px 6px 4px 8px; border: 1px solid #3a3a44; border-radius: 9px; background: #24242c; color: var(--text); text-align: left; overflow: hidden; touch-action: pan-x; }
+.cutbar-cut .num { font-weight: 700; color: var(--ink); font-size: 14px; line-height: 16px; }
+.cutbar-cut .dur { font-size: 12px; line-height: 14px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cutbar-cut .badges { display: flex; gap: 3px; min-height: 14px; }
+.cutbar-cut .badges .icon svg { width: 14px; height: 14px; }
+.cutbar-cut.lip { background: #3a2f1f; border-color: #8a6d3d; }
+.cutbar-cut.lip .badges [data-icon="mic"] { color: var(--amber); }
+.cutbar-cut.pin { background-image: repeating-linear-gradient(135deg, transparent 0 7px, rgba(255, 255, 255, .06) 7px 13px); }
+.cutbar-cut.changed .num::after { content: " •"; color: var(--accent); }
+.cutbar-cut.sel { padding: 4px 18px 3px 20px; border: 2px solid var(--accent); box-shadow: 0 0 0 1px rgba(0, 0, 0, .6); }
+.cutbar-cut.sel.first { padding-left: 7px; }
+.cutbar-cut.narrow .dur, .cutbar-cut.narrow .badges { display: none; }
+.cutbar-cut.tiny { padding: 0; }
+.cutbar-cut.tiny .num { display: none; }
+.cutbar-cut:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: -4px; }
+.cutbar-handle { position: absolute; top: 100px; height: 76px; z-index: 3; padding: 0; border: 0; background: transparent; touch-action: none; cursor: ew-resize; }
+.cutbar-handle .grip { position: absolute; top: 6px; bottom: 6px; border-radius: 5px; background-color: var(--accent); box-shadow: 0 0 0 2px #0d0d10;
+  background-image: linear-gradient(90deg, transparent 35%, rgba(24, 19, 43, .65) 35% 45%, transparent 45% 55%, rgba(24, 19, 43, .65) 55% 65%, transparent 65%);
+  background-size: 100% 22px; background-position: center; background-repeat: no-repeat; }
+.cutbar-handle.active .grip { background-color: #fff; }
 .cutbar-handle.locked { cursor: not-allowed; }
-.cutbar-handle.locked i { background: var(--faint); }
+.cutbar-handle.locked .grip { background-color: #6c6873; }
 .cutbar-handle:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 1px; }
-.cutbar-edit { display: grid; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
-.cutbar-edit .inline-actions, .cutbar-lock .inline-actions, .cutbar-fix-row .inline-actions { margin: 0; }
-.cutbar-edit-label { font-size: 14px; color: var(--text); }
-.cutbar-edit-time { font-variant-numeric: tabular-nums; }
-.cutbar-step { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
-.cutbar-lock { display: grid; gap: 4px; }
-.cutbar-duration { border-top: 0; padding-top: 4px; }
-.cutbar-duration-row { display: grid; grid-template-columns: auto auto minmax(60px, 96px) auto auto; gap: 6px; align-items: center; justify-content: start; }
-.cutbar-dur-step { min-width: 0; padding-inline: 9px; justify-content: center; white-space: nowrap; }
-.cutbar-duration-field { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; color: var(--muted); }
-.cutbar-duration .cutbar-duration-input { width: 100%; min-width: 0; min-height: 36px; padding: 4px 8px; text-align: center; font: inherit; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); background: var(--page); border: 1px solid var(--line); border-radius: 8px; }
-.cutbar-duration-input:disabled { opacity: .55; }
-.cutbar-subhead { margin-top: 6px; }
+.cutbar-canvas { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; pointer-events: none; }
+.cutbar-playhead { position: absolute; top: 0; bottom: 0; left: 50%; z-index: 4; width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .45); pointer-events: none; }
+.cutbar-playhead::before { content: ""; position: absolute; top: 0; left: -5px; border: 6px solid transparent; border-top: 8px solid #fff; border-bottom: 0; }
+.cutbar-tip { position: absolute; top: 74px; z-index: 5; transform: translateX(-50%); padding: 3px 8px; border-radius: 8px; background: #fff; color: #121216; font-size: 13px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; box-shadow: 0 2px 8px rgba(0, 0, 0, .5); pointer-events: none; }
+.cutbar-tip.limit { background: var(--amber); }
+.cutbar-hint { position: absolute; left: 12px; right: 12px; top: 24px; z-index: 6; max-width: 420px; margin: 0 auto; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid #4a4650; border-radius: 14px; background: rgba(27, 27, 32, .97); font-size: 13.5px; box-shadow: 0 6px 20px rgba(0, 0, 0, .5); }
+.cutbar-hint p { flex: 1; margin: 0; color: var(--text); }
+.cutbar-hint button { flex: none; height: 40px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.cutbar-legend { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; min-height: 44px; padding: 2px 0; font-size: 12px; color: var(--muted); flex: none; }
+.cutbar-keys { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; }
+.cutbar-key, .cutbar-key-ghost { display: inline-flex; align-items: center; gap: 4px; }
+.cutbar-key .icon svg { width: 14px; height: 14px; }
+.cutbar-key.lip .icon { color: var(--amber); }
+.cutbar-mark-red { width: 10px; height: 10px; background: #ff5d6c; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.cutbar-ghost-mark { width: 0; height: 12px; border-left: 2px dashed var(--faint); }
+.cutbar-fix { flex: none; height: 34px; padding: 0 12px; border: 1px solid #7a3942; border-radius: 17px; background: #3a1d22; color: #ffc4ca; font-size: 12.5px; white-space: nowrap; }
+.cutbar-zoom { display: inline-flex; margin-left: auto; }
+.cutbar-zoom .cutbar-icon { width: 40px; height: 36px; }
+.cutbar-notice { margin: 0; padding: 6px 0; border-top: 1px solid var(--line-soft); font-size: 13px; color: var(--text); flex: none; }
+.cutbar-notice[data-tone="warn"] { color: var(--amber); }
+.cutbar-notice[data-tone="ok"] { color: var(--green); }
+.cutbar-panel { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 0 8px; }
+.cutbar-panel h3 { margin: 4px 0 8px; font-size: 16px; color: var(--ink); }
+.cutbar-panel h3:focus { outline: none; }
+.cutbar-panel p { margin: 0 0 8px; }
+.cutbar-panel .inline-actions { margin: 8px 0 0; }
+.cutbar-wide { min-height: 46px; }
+.cutbar-tips { margin: 12px 0 0; padding-left: 18px; color: var(--muted); font-size: 13.5px; }
+.cutbar-tips li { margin: 6px 0; }
+.cutbar-tips b { color: var(--text); font-weight: 600; }
+.cutbar-selrow { display: flex; align-items: center; gap: 2px; }
+.cutbar-nav { min-width: 52px; height: 42px; display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; border: 0; border-radius: 11px; background: transparent; color: var(--muted); font-size: 13px; }
+.cutbar-nav:disabled { opacity: .3; }
+.cutbar-nav .icon svg { width: 20px; height: 20px; }
+.cutbar-seltitle { flex: 1; min-width: 0; text-align: center; }
+.cutbar-seltitle strong { display: block; font-size: 16px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cutbar-seltitle span { display: block; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cutbar-flags { display: grid; gap: 3px; margin: 10px 0 0; padding: 0; list-style: none; }
+.cutbar-flags li { display: flex; gap: 7px; align-items: baseline; font-size: 13px; color: var(--text); }
+.cutbar-flags li::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--faint); transform: translateY(-1px); }
+.cutbar-flags li.red::before { background: #ff5d6c; }
+.cutbar-flags li.amber::before { background: var(--amber); }
+.cutbar-flags li.ok::before { background: var(--green); }
+.cutbar-stepper { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.cutbar-step-label { flex: 1; font-size: 13px; color: var(--muted); }
+.cutbar-step { width: 52px; height: 48px; flex: none; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: #23232a; color: var(--ink); font-size: 24px; line-height: 1; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.cutbar-step[aria-disabled="true"] { opacity: .4; }
+.cutbar-valbox { display: inline-flex; align-items: baseline; gap: 4px; color: var(--muted); }
+#cuts-dialog .cutbar-dur-input { width: 84px; height: 48px; padding: 0 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--page); color: var(--ink); font: inherit; font-size: 20px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+#cuts-dialog .cutbar-dur-input:disabled { color: var(--faint); }
+.cutbar-panel .cutbar-dur-help { margin: 6px 0 0; font-size: 12.5px; }
+.cutbar-tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+.cutbar-tool { min-height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 6px 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); font-size: 12.5px; line-height: 1.15; text-align: center; }
+.cutbar-tool:hover { background: #23232a; }
+.cutbar-tool .icon svg { width: 22px; height: 22px; }
+.cutbar-tool[aria-disabled="true"] { opacity: .45; }
+#cutbar-lip[aria-pressed="true"] { background: #3a2f1f; border-color: #8a6d3d; color: var(--amber); }
+#cutbar-pin[aria-pressed="true"] { background: var(--accent-tint); border-color: var(--accent-line-strong); color: var(--accent-pale); }
+#cutbar-listen[aria-pressed="true"] { background: #23302a; border-color: #4d6e5c; color: var(--green); }
+.cutbar-more { margin-top: 8px; }
 .cutbar-fix-row { display: grid; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
-.cutbar-apply-list { margin: 0; padding-left: 18px; font-size: 13.5px; color: var(--text); }
-.cutbar-key.locked::before { background: var(--surface) repeating-linear-gradient(135deg, transparent 0 3px, rgba(255, 255, 255, .25) 3px 5px); border: 1px solid var(--line); }
-.cutbar-key.ghost::before { width: 0; border-radius: 0; border-left: 2px dashed var(--faint); }
+.cutbar-fix-row p { margin: 0; }
+.cutbar-fix-row .inline-actions { margin: 0; }
+.cutbar-apply-list { margin: 0 0 8px; padding-left: 18px; font-size: 13.5px; color: var(--text); }
+.cutbar-apply-list li { margin: 4px 0; }
+.cutbar-foot { display: flex; gap: 10px; flex: none; margin-inline: -18px; padding: 8px 18px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bar); }
+.cutbar-foot .button { flex: 1; min-width: 0; justify-content: center; min-height: 46px; padding-inline: 10px; white-space: nowrap; }
+@media (min-width: 720px) {
+  .cutbar-tools { grid-template-columns: repeat(6, 1fr); }
+}
+@media (max-width: 640px) {
+  #cuts-dialog { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; padding: 6px 10px 0; border: 0; border-radius: 0; }
+  #cuts-dialog .dialog-head h2 { font-size: 19px; }
+  .cutbar-legend.has-fix .cutbar-keys { display: none; }
+  .cutbar-tl { margin-inline: -10px; }
+  .cutbar-foot { margin-inline: -10px; padding-inline: 10px; }
+}
+@media (max-height: 640px) {
+  .cutbar-transport { padding-bottom: 4px; }
+  .cutbar-tool { min-height: 52px; }
+}
 .prompt-timing { display: grid; gap: 6px; margin: 8px 0; padding: 10px 12px; border: 1px solid #654b3b; border-radius: 8px; background: #2a231f; color: var(--text); font-size: 13.5px; }
 .prompt-timing p { margin: 0; }
 .prompt-timing .inline-actions { margin: 0; }
