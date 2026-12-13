@@ -236,7 +236,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
   --mono: ui-monospace, "Courier New", monospace;
 }
 * { box-sizing: border-box; }
-.visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.visually-hidden { position: absolute !important; left: 0; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.55 var(--body); }
 button, input, textarea, select { font: inherit; }
@@ -805,6 +805,21 @@ body[data-project-kind="narrative"] .steps { grid-template-columns: repeat(5, mi
 .reflib-info { display: grid; gap: 2px; flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
 .reflib-info .help { margin: 0; font-size: 12px; }
 .reflib-new { margin: 0; }
+.sheet-gen > summary .icon:first-child { color: var(--accent); }
+.sheet-gen-body { display: grid; gap: 10px; padding-bottom: 12px; }
+.sheet-gen-body .help, .sheet-gen-body .audio-warn { margin: 0; }
+.sheet-gen-want { display: grid; gap: 8px; }
+.sheet-gen-group { border: 1px solid var(--line-soft, var(--line)); border-radius: 8px; padding: 6px 10px 8px; margin: 0; display: grid; gap: 6px; }
+.sheet-gen-group legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
+.sheet-gen-total { margin: 0; font-size: 14px; color: var(--text); }
+.sheet-gen-results { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(136px, 100%), 1fr)); gap: 8px; }
+.sheet-gen-card { margin: 0; min-width: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
+.sheet-gen-card .inline-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.sheet-gen-card .inline-actions .button { flex: 1 1 100%; min-width: 0; justify-content: center; white-space: normal; text-align: center; }
+.sheet-gen-image { min-width: 0; aspect-ratio: 3 / 4; background: #000; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; color: var(--muted); overflow: hidden; }
+.sheet-gen-image img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.sheet-gen-card figcaption { display: grid; gap: 6px; padding: 8px; font-size: 13px; min-width: 0; }
+.sheet-gen-card .audio-warn { font-size: 12px; overflow-wrap: anywhere; }
 .reflib-editor { display: grid; gap: 12px; max-height: min(64vh, 640px); overflow: auto; padding-right: 2px; }
 .reflib-editor .field-label { margin-top: 0; }
 .reflib-editor input, .reflib-editor textarea { width: 100%; }
@@ -6421,7 +6436,7 @@ function assembleRefs(cut, model) {
     block = (missing.length === 1 ? "Falta la foto de cara de " + missing[0].name + " (" + missing[0].id + ")" : "Faltan las fotos de cara de " + missing.map(item => item.name + " (" + item.id + ")").join(", ")) +
       ". Sin ella no se genera, para no inventar su apariencia.";
   } else if (required.length && !model.refPath) {
-    block = name + " todavía no recibe fotos de referencia en la app. Para este corte elige Nano Banana 2.1 o Seedream 5.0 Pro.";
+    block = name + " todavía no recibe fotos de referencia en la app. Para este corte elige Nano Banana 2.1, Nano Banana Pro o Seedream 5.0 Pro.";
   } else if (required.length > max) {
     block = "Este corte necesita " + required.length + " fotos obligatorias y " + name + " acepta " + max + ". Elige un modelo que acepte más o quita personajes del corte en Revisar referencias.";
   }
@@ -6893,6 +6908,7 @@ function libDropPhoto(draft, photo) {
 }
 
 function discardLibDraft() {
+  if (refLib.edit?.genKey) dropSheetGen("lib-" + refLib.edit.genKey);
   for (const photo of refLib.edit?.photos || []) if (photo.url && !photo.drive) URL.revokeObjectURL(photo.url);
   refLib.edit = null;
   refLib.confirm = "";
@@ -7004,6 +7020,31 @@ function libSlot(draft, role, look) {
   return slot;
 }
 
+function libGenAdapter(draft) {
+  if (!draft.genKey) draft.genKey = newId();
+  return {
+    key: "lib-" + draft.genKey,
+    name: () => plain(draft.name) || "el personaje",
+    looks: () => draft.looks,
+    description: () => draft.description,
+    hasPhoto: (role, look) => draft.photos.some(photo => photo.role === role && (role !== "body" || photo.look === look)),
+    baseStamp: () => draft.photos.find(photo => photo.role === "face")?.id || "",
+    base: async () => {
+      const photo = draft.photos.find(other => other.role === "face");
+      if (!photo) return null;
+      if (photo.blob) return photo.blob;
+      const url = photo.drive ? await libDriveUrl(photo.drive) : "";
+      return url ? (await fetch(url)).blob() : null;
+    },
+    apply: async (role, look, blob) => libAddPhoto(draft, role, blob, look),
+    descId: "lib-desc",
+    editDescription: (text) => { draft.description = text; draft.dirty = true; },
+    setDescription: (text) => { draft.description = text; draft.dirty = true; },
+    setWardrobe: (text) => { const look = draft.looks[0]; if (look && !plain(look.wardrobe)) { look.wardrobe = text; draft.dirty = true; } },
+    rerender: () => renderRefLib(),
+  };
+}
+
 function libField(id, text, value, max, onInput, rows = 0) {
   const control = el(rows ? "textarea" : "input", "");
   control.id = id;
@@ -7059,7 +7100,7 @@ function renderLibEditor(dialog) {
     const grid = el("div", "ref-photos");
     for (const role of SHEET_ROLES) grid.append(libSlot(draft, role));
     sheet.append(el("summary", "", "Hoja completa (opcional): ángulos y expresiones · " + filled + " de " + SHEET_ROLES.length, icon("chevron", "chevron")), grid);
-    body.append(sheet);
+    body.append(sheet, sheetGenPanel(libGenAdapter(draft)));
   }
   if (draft.type === "character" || draft.type === "location") {
     const importRow = el("div", "button-row ref-import");
@@ -7111,11 +7152,15 @@ function renderLibEditor(dialog) {
   nodes.push(body);
   const save = action(draft.entry ? "Guardar cambios" : "Guardar en la biblioteca", "primary", "upload", async () => {
     if (refLib.busy) return;
+    const genKey = draft.genKey ? "lib-" + draft.genKey : "";
+    if (genKey && sheetGens.get(genKey)?.busy) return libStatus("Espera a que terminen las fotos que se están creando.", "error");
+    if (genKey && sheetPending(genKey)) return libStatus("Revisa las fotos creadas con IA (Usar o Descartar) antes de guardar.", "error");
     refLib.busy = true;
     refLib.confirm = "";
     renderRefLib();
     try {
       const entry = await saveLibDraft(draft);
+      if (draft.genKey) dropSheetGen("lib-" + draft.genKey);
       refLib.edit = null;
       afterLibChange(false);
       libStatus(entry.name + " quedó en tu biblioteca" + (draft.entry ? " (versión " + entry.version + ")." : ". Ya puedes usarlo en cualquier proyecto."), "success");
@@ -7437,6 +7482,31 @@ function refImportRow(item) {
   return [importRow, el("p", "help", hint)];
 }
 
+function refGenAdapter(item) {
+  const projectId = state.id;
+  return {
+    key: "ref-" + projectId + "-" + item.id,
+    name: () => item.name,
+    looks: () => item.looks,
+    description: () => item.description,
+    hasPhoto: (role, look) => role === "body" ? Boolean(bodyPhoto(item, lookOf(item, look))) : item.photos.some(photo => photo.role === role),
+    baseStamp: () => facePhoto(item)?.id || "",
+    base: async () => { const photo = facePhoto(item); return photo ? refBlob(photo) : null; },
+    apply: async (role, look, blob) => {
+      if (state.id !== projectId) throw new Error("Cambiaste de proyecto: abre otra vez el proyecto de " + item.name + ".");
+      await addRefPhoto(item, role, blob, look);
+      refOpen.add(item.id);
+      if (SHEET_ROLES.includes(role)) refOpen.add(item.id + ":sheet");
+      keepDraft();
+    },
+    descId: "ref-desc-" + item.id,
+    editDescription: (text) => { item.description = text; keepDraft(); },
+    setDescription: (text) => { item.description = text; logAction("Descripción de " + item.id + " " + item.name + " escrita con IA desde su foto"); keepDraft(); },
+    setWardrobe: (text) => { const look = item.looks[0]; if (look && !plain(look.wardrobe)) { look.wardrobe = text; keepDraft(); } },
+    rerender: () => refreshRefsUi(),
+  };
+}
+
 function refItemBlock(item, inPlan) {
   const details = el("details", "ref-item");
   details.dataset.ref = item.id;
@@ -7463,7 +7533,7 @@ function refItemBlock(item, inPlan) {
     for (const role of SHEET_ROLES) grid.append(refPhotoSlot(item, role));
     sheet.append(el("summary", "", "Hoja completa (opcional): ángulos y expresiones · " + filled + " de " + SHEET_ROLES.length, icon("chevron", "chevron")),
       el("p", "help", "Se guarda entera. A cada corte se le envía como máximo una de estas fotos, la que pide el plano (perfil, espaldas, triste, cantando…), además de la cara y el vestuario."), grid);
-    body.append(photos, sheet);
+    body.append(photos, sheet, sheetGenPanel(refGenAdapter(item)));
     body.append(...refImportRow(item));
   } else {
     photos.append(refPhotoSlot(item, "view"));
@@ -7722,6 +7792,11 @@ const WAVE_IMAGE_MODELS = {
     name: "Nano Banana 2.1 · Google", path: "/api/v3/google/nano-banana-2.1/text-to-image", refPath: "/api/v3/google/nano-banana-2.1/edit",
     prices: { "1k": 0.036, "2k": 0.054, "4k": 0.1215 }, resolution: "2k", maxRefs: 14, refEach: 0.0018, refFree: 0,
     note: "Sigue muy bien los prompts largos. Recibe hasta 14 fotos de referencia para mantener caras, vestuario y escenarios.",
+  },
+  "nano-banana-pro": {
+    name: "Nano Banana Pro · Google", path: "/api/v3/google/nano-banana-pro/text-to-image", refPath: "/api/v3/google/nano-banana-pro/edit",
+    prices: { "1k": 0.126, "2k": 0.126, "4k": 0.216 }, resolution: "2k", maxRefs: 14, refEach: 0, refFree: 0,
+    note: "El modelo de imagen más capaz de Google: el que mejor mantiene caras y estilos. Más caro. Recibe hasta 14 fotos de referencia.",
   },
   seedream: {
     name: "Seedream 5.0 Pro · ByteDance", path: "/api/v3/bytedance/seedream-v5.0-pro", refPath: "/api/v3/bytedance/seedream-v5.0-pro/edit",
@@ -8162,6 +8237,446 @@ function recordWaveUsage(job, { model, purpose, units, unit, cost }) {
   if (state.aiUsage.length > MAX_AI_USAGE) state.aiUsage.splice(0, state.aiUsage.length - MAX_AI_USAGE);
   keepDraft({ touch: false });
   renderAiUsage();
+}
+
+// ---------- Crear la hoja de un personaje desde una foto ----------
+// Gemini escribe la descripción fija mirando la foto, y un modelo de WaveSpeed crea las demás fotos (cara en otro
+// estilo, cuerpo por look, ángulos y expresiones) usando la cara de la ficha como referencia. Sin foto, primero crea
+// la cara desde la descripción. Cada foto creada se revisa: solo entra a la ficha la que se aprueba con «Usar».
+// Sirve en la biblioteca y en las fichas del proyecto.
+const SHEET_STYLES = {
+  photo: { label: "Ultra realista", prompt: "Photorealistic photograph, natural skin texture, true-to-life detail." },
+  cinema: { label: "Cinematográfico", prompt: "Cinematic film still look, photorealistic, shallow depth of field, filmic color grading." },
+  "3d": { label: "3D animación (tipo Pixar)", prompt: "Stylized 3D animated feature film character render: appealing proportions, large expressive eyes, soft subsurface skin, polished CG materials, soft global illumination." },
+  cartoon: { label: "Cartoon", prompt: "2D cartoon illustration: clean bold outlines, flat vibrant colors, simplified shapes." },
+  anime: { label: "Anime", prompt: "Anime illustration: clean line art, cel shading, expressive eyes." },
+  clay: { label: "Plastilina", prompt: "Claymation stop-motion character: handmade plasticine look, visible fingerprints and soft clay texture." },
+  comic: { label: "Cómic", prompt: "Comic book illustration: inked line art, halftone shading, bold colors." },
+  custom: { label: "Otro", prompt: "" },
+};
+const SHEET_PROMPTS = {
+  face: "Head-and-shoulders portrait, looking straight at the camera, neutral relaxed expression, mouth closed.",
+  body: "Full-body shot, standing naturally, the whole figure visible from head to feet, facing the camera.",
+  "angle-front": "Head-and-shoulders portrait, looking straight at the camera, neutral relaxed expression.",
+  "angle-34": "Head-and-shoulders portrait in three-quarter view: head turned about 45 degrees to one side, eyes following the head, neutral expression.",
+  "angle-profile": "Head-and-shoulders portrait in strict side profile (90 degrees), neutral expression.",
+  "angle-back": "Head-and-shoulders view from directly behind: back of the head, hair and shoulders visible, face not visible.",
+  "expr-neutral": "Close-up portrait facing the camera with a calm neutral expression, mouth closed.",
+  "expr-happy": "Close-up portrait facing the camera, genuinely happy, wide natural smile.",
+  "expr-sad": "Close-up portrait facing the camera, sad expression, downturned mouth, glassy eyes.",
+  "expr-angry": "Close-up portrait facing the camera, angry expression, furrowed brows, tense jaw.",
+  "expr-surprise": "Close-up portrait facing the camera, surprised expression, raised eyebrows, mouth slightly open.",
+  "expr-talking": "Close-up portrait facing the camera, captured mid-sentence while talking or singing, mouth naturally open.",
+};
+const SHEET_MODELS = () => Object.keys(WAVE_IMAGE_MODELS).filter(id => WAVE_IMAGE_MODELS[id].refPath);
+const sheetGens = new Map();
+const describeSchema = shape({ ...strings("description", "wardrobe") });
+
+function sheetGenOf(key) {
+  if (!sheetGens.has(key)) {
+    const models = Object.fromEntries(SHEET_MODELS().map(id => [id, 1]));
+    const model = savedChoice("sheet-model", models, "nano-banana");
+    sheetGens.set(key, {
+      key, open: false, busy: false, status: "", tone: "", want: null, describe: null, results: new Map(), baseUrl: "", baseFor: "",
+      model, res: savedChoice("sheet-res", WAVE_IMAGE_MODELS[model].prices, WAVE_IMAGE_MODELS[model].resolution),
+      style: savedChoice("sheet-style", SHEET_STYLES, "photo"), custom: fromStorage("contraplano:wave:sheet-custom") || "", faceStyle: "", balance: null,
+      variants: 1, serial: 0,
+    });
+  }
+  return sheetGens.get(key);
+}
+
+function dropSheetGen(key) {
+  const gen = sheetGens.get(key);
+  if (!gen) return;
+  for (const result of gen.results.values()) if (result.url) URL.revokeObjectURL(result.url);
+  sheetGens.delete(key);
+}
+
+const sheetPending = (key) => [...(sheetGens.get(key)?.results.values() || [])].filter(result => result.state === "done").length;
+
+function sheetTargets(adapter) {
+  const targets = [{ key: "face", role: "face", look: "", label: "Cara de frente", group: "Cara" }];
+  for (const look of adapter.looks()) targets.push({ key: "body-" + look.id, role: "body", look: look.id, label: "Cuerpo entero · " + look.name, group: "Cuerpo y vestuario" });
+  for (const role of SHEET_ROLES) targets.push({ key: role, role, look: "", label: REF_ROLES[role].label, group: REF_ROLES[role].sheet === "angle" ? "Ángulos" : "Expresiones" });
+  return targets;
+}
+
+const sheetUnitCost = (gen, withRef = true) => { const model = WAVE_IMAGE_MODELS[gen.model]; return model.prices[gen.res] + (withRef ? refCost(model, 1) : 0); };
+const sheetRealistic = (gen) => gen.style === "photo" || gen.style === "cinema";
+
+// Sin foto de la cara: opciones de cara creadas solo con la descripción (cada tanda con números nuevos para comparar).
+function sheetTextTargets(gen) {
+  return Array.from({ length: gen.variants }, () => {
+    gen.serial += 1;
+    return { key: "face-" + gen.serial, role: "face", look: "", label: "Cara · opción " + gen.serial, group: "Cara" };
+  });
+}
+
+function sheetTextPrompt(adapter, gen) {
+  const look = adapter.looks()[0];
+  return [
+    "Character reference portrait of one original character, to be reused as the identity reference for a whole character sheet.",
+    "Character: " + plain(adapter.description()) + ".",
+    plain(look?.wardrobe) ? "Outfit: " + plain(look.wardrobe) + "." : "",
+    "Style: " + (sheetStyleText(gen) || SHEET_STYLES.photo.prompt),
+    SHEET_PROMPTS.face,
+    "Clear, well-defined facial features, the whole head and hair visible. Plain light-gray seamless background, soft even light, sharp focus. Only this one character, no text, no watermark.",
+  ].filter(Boolean).join("\n");
+}
+const sheetStyleText = (gen) => gen.style === "custom" ? plain(gen.custom) : SHEET_STYLES[gen.style].prompt;
+
+// Selección por defecto: con un estilo que no es foto real, primero la cara en ese estilo; después, lo que falta.
+function sheetDefaultWant(adapter, gen) {
+  const targets = sheetTargets(adapter);
+  if (!sheetRealistic(gen) && gen.faceStyle !== gen.style + ":" + gen.custom) return new Set(["face"]);
+  return new Set(targets.filter(target => target.key !== "face" && !adapter.hasPhoto(target.role, target.look)).map(target => target.key));
+}
+
+function sheetPrompt(adapter, gen, target) {
+  const realistic = sheetRealistic(gen);
+  const look = adapter.looks().find(item => item.id === target.look);
+  const description = plain(adapter.description());
+  return [
+    "The reference image shows the character. Create a new image of exactly the same character.",
+    realistic ? "Keep the identical face, facial structure, eyes, nose, mouth, skin tone, age, hair color, hairstyle and any distinctive marks. Do not beautify, de-age or change ethnicity." :
+      "Keep the same recognizable identity in this style: face shape, eye color, skin tone, hair color and hairstyle, age and distinctive marks.",
+    description ? "Character: " + description + "." : "",
+    "Style: " + (sheetStyleText(gen) || SHEET_STYLES.photo.prompt),
+    SHEET_PROMPTS[target.role],
+    target.role === "body" ? (plain(look?.wardrobe) ? "Outfit: " + plain(look.wardrobe) + "." : "Same outfit as in the reference image.") : "Same clothing as in the reference image.",
+    "Plain light-gray seamless background, soft even light, sharp focus. Only this one character, no text, no watermark.",
+  ].filter(Boolean).join("\n");
+}
+
+async function sheetBalance(adapter, gen) {
+  if (!cloudKeys.wavespeed || gen.balance !== null) return;
+  try {
+    const value = Number((await waveJson("/api/v3/balance", { timeout: 20000 })).balance);
+    gen.balance = Number.isFinite(value) ? value : null;
+  } catch {
+    gen.balance = null;
+  }
+  if (gen.balance !== null) refreshSheetPanel(adapter);
+}
+
+// Redibuja el panel en su lugar y devuelve el foco al mismo control (casillas y opciones tienen id fijo).
+let sheetRefreshing = false;
+function refreshSheetPanel(adapter) {
+  const node = document.getElementById("sheet-gen-" + adapter.key);
+  if (!node || sheetRefreshing) return;
+  const focused = node.contains(document.activeElement) ? document.activeElement.id : "";
+  sheetRefreshing = true;
+  try {
+    node.replaceWith(sheetGenPanel(adapter));
+  } finally {
+    sheetRefreshing = false;
+  }
+  if (focused) document.getElementById(focused)?.focus({ preventScroll: true });
+}
+
+function sheetStatus(adapter, gen, text = "", tone = "") {
+  gen.status = text;
+  gen.tone = tone;
+  const node = document.getElementById("sheet-gen-status-" + adapter.key);
+  if (node) { node.textContent = text; node.dataset.tone = tone; }
+}
+
+async function sheetUploadBase(adapter, gen, base) {
+  const stamp = base.size + ":" + base.type + ":" + (adapter.baseStamp?.() || "");
+  if (gen.baseUrl && gen.baseFor === stamp) return gen.baseUrl;
+  sheetStatus(adapter, gen, "Subiendo la foto base a WaveSpeed…");
+  gen.baseUrl = await uploadBlob(await shrinkImage(base), "base.jpg", "la foto base");
+  gen.baseFor = stamp;
+  return gen.baseUrl;
+}
+
+async function sheetCreateOne(adapter, gen, target, baseUrl) {
+  const model = WAVE_IMAGE_MODELS[gen.model];
+  const previous = gen.results.get(target.key);
+  if (previous?.url) URL.revokeObjectURL(previous.url);
+  const fromText = !baseUrl;
+  const result = { target, state: "running", phase: "", url: "", blob: null, error: "", style: gen.style + ":" + gen.custom, cost: sheetUnitCost(gen, !fromText) };
+  gen.results.set(target.key, result);
+  refreshSheetPanel(adapter);
+  try {
+    const body = { prompt: fromText ? sheetTextPrompt(adapter, gen) : sheetPrompt(adapter, gen, target), aspect_ratio: target.role === "body" ? "9:16" : "3:4", resolution: gen.res, output_format: "png" };
+    if (!fromText) body.images = [baseUrl];
+    const run = await waveRun(fromText ? model.path : model.refPath, body, { onTick: (elapsed, phase) => {
+      result.phase = (WAVE_PHASES[phase] || "esperando a WaveSpeed") + " · " + Math.floor(elapsed / 60) + ":" + pad2(elapsed % 60);
+      const node = document.querySelector("#sheet-gen-" + CSS.escape(adapter.key) + " [data-gen='" + target.key + "'] .sheet-gen-phase");
+      if (node) node.textContent = result.phase;
+    }, limit: 300000 });
+    const blob = await waveDownload(run.id, 120000);
+    if (state) recordWaveUsage({ projectId: state.id }, { model: model.name.split(" · ")[0], purpose: "Hoja de " + adapter.name() + " · " + target.label.toLowerCase() + (fromText ? " (desde la descripción)" : ""), units: 1, unit: "imágenes", cost: result.cost });
+    result.blob = blob;
+    result.url = URL.createObjectURL(blob);
+    result.state = "done";
+  } catch (error) {
+    result.state = "error";
+    result.error = error.message;
+  }
+  refreshSheetPanel(adapter);
+}
+
+async function runSheetGen(adapter, only = null) {
+  const gen = sheetGenOf(adapter.key);
+  if (gen.busy) return;
+  const fromText = !adapter.hasPhoto("face", "");
+  if (fromText && !plain(adapter.description())) return sheetStatus(adapter, gen, "Escribe primero cómo es: edad aparente, piel, cabello, ojos, rasgos y ropa.", "error");
+  if (gen.style === "custom" && !plain(gen.custom) && (only || fromText || gen.want.size)) return sheetStatus(adapter, gen, "Escribe el estilo que quieres.", "error");
+  const targets = only ? [only] : fromText ? sheetTextTargets(gen) : sheetTargets(adapter).filter(target => gen.want.has(target.key));
+  const describe = !only && !fromText && gen.describe;
+  if (!targets.length && !describe) return sheetStatus(adapter, gen, "Marca al menos una foto o la descripción.", "error");
+  gen.busy = true;
+  refreshSheetPanel(adapter);
+  try {
+    const base = fromText ? null : await adapter.base();
+    if (!fromText && !base) throw new Error("Sube primero la foto de la cara de frente: es la base de todo lo demás.");
+    if (describe) {
+      sheetStatus(adapter, gen, "Gemini está mirando la foto para escribir la descripción…");
+      const result = await requestAI("gemini", [
+        { inlineData: { mimeType: base.type || "image/jpeg", data: await base64Audio(await shrinkImage(base, 1024)) } },
+        { text: "Mira la foto y describe a la persona o personaje para una ficha que se copiará igual en cada prompt de imagen. En «description», una o dos frases en español con edad aparente, tono de piel, cabello (color, largo, textura y peinado), color de ojos, rasgos distintivos visibles (lunares, pecas, cicatrices, barba, gafas) y complexión si se ve. Sin nombre, sin juicios y sin inventar lo que no se ve. En «wardrobe», una frase con la ropa visible (vacía si no se ve)." },
+      ], describeSchema, { purpose: "Descripción de " + adapter.name() + " desde su foto" });
+      if (plain(result.description)) adapter.setDescription(shortText(result.description, 800));
+      if (plain(result.wardrobe)) adapter.setWardrobe(shortText(result.wardrobe, 400));
+      gen.describe = false;
+      adapter.rerender();
+    }
+    if (targets.length) {
+      const baseUrl = fromText ? "" : await sheetUploadBase(adapter, gen, base);
+      sheetStatus(adapter, gen, fromText ? (targets.length === 1 ? "Creando la cara desde tu descripción…" : "Creando " + targets.length + " opciones de la cara desde tu descripción…") :
+        targets.length === 1 ? "Creando 1 foto…" : "Creando " + targets.length + " fotos, de a tres a la vez…");
+      const queue = [...targets];
+      const worker = async () => { while (queue.length) await sheetCreateOne(adapter, gen, queue.shift(), baseUrl); };
+      await Promise.all([worker(), worker(), worker()]);
+      if (!fromText && !only) gen.want = new Set();
+      const failed = targets.filter(target => gen.results.get(target.key)?.state === "error").length;
+      const next = fromText ? "Si te gusta, «Usar» la pone como cara de la ficha y después creas el resto con esa misma cara." : "Revisa cada foto: «Usar» la pone en la ficha.";
+      sheetStatus(adapter, gen, (failed ? failed + (failed === 1 ? " foto falló. " : " fotos fallaron. ") : "") + next, failed ? "error" : "success");
+    } else {
+      sheetStatus(adapter, gen, "Descripción lista. Revísala arriba y corrígela si hace falta.", "success");
+    }
+  } catch (error) {
+    sheetStatus(adapter, gen, error.message, "error");
+  } finally {
+    gen.busy = false;
+    gen.balance = null;
+    refreshSheetPanel(adapter);
+    sheetBalance(adapter, gen);
+  }
+}
+
+async function useSheetResult(adapter, result) {
+  const gen = sheetGenOf(adapter.key);
+  try {
+    await adapter.apply(result.target.role, result.target.look, result.blob);
+    if (result.target.role === "face") {
+      gen.faceStyle = result.style;
+      gen.baseUrl = "";
+      gen.want = null;
+      for (const [key, other] of gen.results) {
+        if (other === result || other.target.role !== "face" || other.state === "used" || other.state === "running") continue;
+        if (other.url) URL.revokeObjectURL(other.url);
+        gen.results.delete(key);
+      }
+    }
+    result.state = "used";
+    adapter.rerender();
+  } catch (error) {
+    sheetStatus(adapter, gen, error.message, "error");
+  }
+}
+
+function sheetChoice(name, legend, options, current, onPick, disabled) {
+  const group = el("fieldset", "chip-group");
+  group.append(el("legend", "field-label", legend));
+  const row = el("div", "chip-row");
+  for (const [value, text] of options) {
+    const input = el("input", "");
+    input.type = "radio";
+    input.name = name;
+    input.value = value;
+    input.id = name + "-" + value.replace(/[^a-z0-9]/gi, "");
+    input.checked = value === current;
+    input.disabled = disabled;
+    input.addEventListener("change", () => onPick(value));
+    row.append(el("label", "choice chip", input, el("span", "", text)));
+  }
+  group.append(row);
+  return group;
+}
+
+function sheetGenPanel(adapter) {
+  const gen = sheetGenOf(adapter.key);
+  if (!gen.want) gen.want = sheetDefaultWant(adapter, gen);
+  const fromText = !adapter.hasPhoto("face", "");
+  const canWeb = Boolean(aiSettings.gemini.key || cloudKeys.gemini);
+  if (gen.describe === null && !fromText) gen.describe = canWeb && !plain(adapter.description());
+  const details = el("details", "ref-sheet sheet-gen");
+  details.id = "sheet-gen-" + adapter.key;
+  details.open = gen.open;
+  details.addEventListener("toggle", () => { gen.open = details.open; if (details.open) sheetBalance(adapter, gen); });
+  const pending = sheetPending(adapter.key);
+  details.append(el("summary", "", icon("spark"), "Crear la ficha con IA" + (pending ? " · " + pending + " por revisar" : ""), icon("chevron", "chevron")));
+  const body = el("div", "sheet-gen-body");
+  const rerender = () => refreshSheetPanel(adapter);
+  if (fromText) {
+    body.append(el("p", "help", "Todavía no hay foto de la cara. Si tienes una, súbela arriba en «Cara de frente» y será la base. Si no, describe a la persona aquí y crea la cara: si te gusta, «Usar» la pone en la ficha y después creas el resto con esa misma cara."));
+    const desc = el("textarea", "");
+    desc.id = "sheet-desc-" + adapter.key;
+    desc.rows = 3;
+    desc.maxLength = 800;
+    desc.value = adapter.description();
+    desc.placeholder = "Ej. mujer de unos 28 años, piel morena clara, cabello negro rizado hasta los hombros, ojos color miel, lunar sobre el labio";
+    desc.disabled = gen.busy;
+    desc.addEventListener("focus", () => { if (desc.value !== adapter.description()) desc.value = adapter.description(); });
+    desc.addEventListener("change", () => {
+      adapter.editDescription(desc.value.trim());
+      const other = document.getElementById(adapter.descId);
+      if (other) other.value = desc.value.trim();
+    });
+    body.append(labeled(desc.id, "Cómo es (es la descripción fija de la ficha)", desc));
+  } else {
+    body.append(el("p", "help", "Usa la cara de frente de la ficha como base. Gemini escribe la descripción y el modelo crea las fotos que marques con esa misma cara. Revisa cada una: solo entra a la ficha la que apruebes con «Usar»."));
+  }
+  // Estilo
+  body.append(sheetChoice("sheet-style-" + adapter.key, "Estilo de las imágenes", Object.entries(SHEET_STYLES).map(([id, style]) => [id, style.label]), gen.style, value => {
+    gen.style = value; remember("sheet-style", value); gen.want = null; rerender();
+  }, gen.busy));
+  if (gen.style === "custom") {
+    const custom = el("input", "");
+    custom.id = "sheet-custom-" + adapter.key;
+    custom.maxLength = 300;
+    custom.value = gen.custom;
+    custom.placeholder = "Ej. acuarela suave, tonos pastel";
+    custom.addEventListener("change", () => { gen.custom = custom.value.trim(); remember("sheet-custom", gen.custom); });
+    body.append(labeled(custom.id, "Describe el estilo", custom));
+  }
+  if (!fromText && !sheetRealistic(gen) && gen.faceStyle !== gen.style + ":" + gen.custom) body.append(el("p", "help", "Con este estilo, crea primero la cara y apruébala. Después el resto sale a partir de esa cara, así todas las fotos quedan iguales."));
+  // Modelo y calidad
+  const model = WAVE_IMAGE_MODELS[gen.model];
+  body.append(sheetChoice("sheet-model-" + adapter.key, "Modelo", SHEET_MODELS().map(id => [id, WAVE_IMAGE_MODELS[id].name.split(" · ")[0]]), gen.model, value => {
+    gen.model = value; remember("sheet-model", value);
+    if (!Object.hasOwn(WAVE_IMAGE_MODELS[value].prices, gen.res)) gen.res = WAVE_IMAGE_MODELS[value].resolution;
+    rerender();
+  }, gen.busy));
+  body.append(el("p", "help", model.note));
+  body.append(sheetChoice("sheet-res-" + adapter.key + "-" + gen.model, "Calidad (precio por foto)", Object.keys(model.prices).map(res => [res, res.toUpperCase() + " · " + usd(model.prices[res] + (fromText ? 0 : refCost(model, 1)))]), gen.res, value => {
+    gen.res = value; remember("sheet-res", value); rerender();
+  }, gen.busy));
+  const statusNode = el("p", "status", gen.status);
+  statusNode.id = "sheet-gen-status-" + adapter.key;
+  statusNode.dataset.tone = gen.tone;
+  statusNode.setAttribute("role", "status");
+  if (fromText) {
+    body.append(sheetChoice("sheet-variants-" + adapter.key, "Opciones de cara a la vez", [1, 2, 3, 4].map(n => [String(n), String(n)]), String(gen.variants), value => { gen.variants = Number(value); rerender(); }, gen.busy));
+    const unit = sheetUnitCost(gen, false);
+    body.append(el("p", "sheet-gen-total", gen.variants + (gen.variants === 1 ? " foto × " : " fotos × ") + usd(unit) + " = " + usd(gen.variants * unit) + " aprox.",
+      gen.balance !== null ? el("span", "help", " · Saldo en WaveSpeed: " + usd(gen.balance)) : ""));
+    const go = action(gen.busy ? "Creando…" : (gen.variants === 1 ? "Crear la cara" : "Crear " + gen.variants + " opciones de cara") + " · " + usd(gen.variants * unit), "primary", "spark", () => runSheetGen(adapter));
+    go.disabled = gen.busy || !cloudKeys.wavespeed;
+    body.append(el("div", "button-row", go));
+    if (!cloudKeys.wavespeed) body.append(el("p", "audio-warn", "Registra WAVESPEED_API_KEY como Secret en Cloudflare para crear fotos."));
+    body.append(statusNode);
+  }
+  // Qué crear
+  const want = el("div", "sheet-gen-want");
+  if (canWeb) {
+    const row = el("label", "check-row");
+    const box = el("input", "");
+    box.type = "checkbox";
+    box.id = "sheet-describe-" + adapter.key;
+    box.checked = gen.describe;
+    box.disabled = gen.busy;
+    box.addEventListener("change", () => { gen.describe = box.checked; rerender(); });
+    row.append(box, el("span", "", "Escribir la descripción fija con Gemini" + (plain(adapter.description()) ? " (reemplaza la actual)" : "") + " · menos de US$ 0.01"));
+    want.append(row);
+  }
+  const targets = sheetTargets(adapter);
+  for (const group of ["Cara", "Cuerpo y vestuario", "Ángulos", "Expresiones"]) {
+    const set = el("fieldset", "sheet-gen-group");
+    set.append(el("legend", "", group));
+    for (const target of targets.filter(item => item.group === group)) {
+      const row = el("label", "check-row");
+      const box = el("input", "");
+      box.type = "checkbox";
+      box.id = "sheet-want-" + adapter.key + "-" + target.key;
+      box.checked = gen.want.has(target.key);
+      box.disabled = gen.busy;
+      box.addEventListener("change", () => { if (box.checked) gen.want.add(target.key); else gen.want.delete(target.key); rerender(); });
+      const has = adapter.hasPhoto(target.role, target.look);
+      row.append(box, el("span", "", target.label + (target.key === "face" ? (has ? " · reemplaza la actual en el estilo elegido" : "") : has ? " · ya tiene foto" : "")));
+      set.append(row);
+    }
+    want.append(set);
+  }
+  if (!fromText) body.append(want);
+  // Total y botón
+  const count = gen.want.size;
+  const unit = sheetUnitCost(gen);
+  const total = count * unit;
+  const label = count ? "Crear " + count + (count === 1 ? " foto" : " fotos") + " · " + usd(total) + (gen.describe ? " + descripción" : "") : gen.describe ? "Escribir la descripción" : "Crear";
+  const go = action(gen.busy ? "Creando…" : label, "primary", "spark", () => runSheetGen(adapter));
+  go.disabled = gen.busy || (!count && !gen.describe) || (count > 0 && !cloudKeys.wavespeed);
+  if (!fromText) {
+    body.append(el("p", "sheet-gen-total", count ? count + (count === 1 ? " foto × " : " fotos × ") + usd(unit) + " = " + usd(total) + " aprox." : "Ninguna foto marcada.",
+      gen.balance !== null ? el("span", "help", " · Saldo en WaveSpeed: " + usd(gen.balance)) : ""));
+    body.append(el("div", "button-row", go));
+    if (count && !cloudKeys.wavespeed) body.append(el("p", "audio-warn", "Registra WAVESPEED_API_KEY como Secret en Cloudflare para crear fotos."));
+    body.append(statusNode);
+  }
+  // Resultados
+  if (gen.results.size) {
+    const grid = el("div", "sheet-gen-results");
+    for (const [key, result] of gen.results) {
+      const card = el("figure", "sheet-gen-card");
+      card.dataset.gen = key;
+      const frame = el("div", "sheet-gen-image");
+      if (result.url) {
+        const img = el("img", "");
+        img.src = result.url;
+        img.alt = result.target.label + " creada para " + adapter.name();
+        frame.append(img);
+      } else {
+        frame.append(icon(result.state === "error" ? "close" : "spark"));
+      }
+      const caption = el("figcaption", "", el("strong", "", result.target.label));
+      if (result.state === "running") caption.append(el("span", "help sheet-gen-phase", result.phase || "enviando…"));
+      if (result.state === "error") caption.append(el("span", "audio-warn", result.error));
+      if (result.state === "used") caption.append(el("span", "badge green", "✓ En la ficha"));
+      const buttons = el("div", "inline-actions");
+      if (result.state === "done") {
+        const use = action("Usar", "compact accent-outline", "check", () => useSheetResult(adapter, result));
+        use.setAttribute("aria-label", "Usar " + result.target.label.toLowerCase() + " en la ficha");
+        buttons.append(use);
+      }
+      if (result.state === "error" || result.state === "done") {
+        const again = action("Repetir · " + usd(sheetUnitCost(gen, !fromText)).replace(" ", "\u00a0"), "compact ghost", "refresh", () => runSheetGen(adapter, result.target));
+        again.setAttribute("aria-label", "Repetir " + result.target.label.toLowerCase() + " por " + usd(sheetUnitCost(gen, !fromText)));
+        again.disabled = gen.busy || !cloudKeys.wavespeed;
+        buttons.append(again);
+      }
+      if (result.state !== "running") {
+        const drop = action(result.state === "used" ? "Quitar de la lista" : "Descartar", "compact ghost", "close", () => {
+          if (result.url) URL.revokeObjectURL(result.url);
+          gen.results.delete(key);
+          rerender();
+        });
+        drop.setAttribute("aria-label", (result.state === "used" ? "Quitar de la lista " : "Descartar ") + result.target.label.toLowerCase());
+        drop.disabled = gen.busy;
+        buttons.append(drop);
+      }
+      caption.append(buttons);
+      card.append(frame, caption);
+      grid.append(card);
+    }
+    body.append(grid);
+  }
+  details.append(body);
+  drawIcons(details);
+  return details;
 }
 
 // ---------- Ventana ----------

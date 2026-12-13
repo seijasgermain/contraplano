@@ -1,3 +1,19 @@
+# Crear la ficha de un personaje con IA (13-dic-2026)
+
+- En cada ficha de personaje (en la biblioteca y en el paso 04 del proyecto) hay una sección nueva: **Crear la ficha con IA**.
+- **Con una foto de la cara**: la usa como base.
+  - **Gemini** mira la foto y escribe la descripción fija (edad aparente, piel, cabello, ojos, rasgos). Si el primer look no tiene vestuario escrito, también lo escribe. Cuesta menos de US$ 0.01.
+  - El modelo de imagen crea, con esa misma cara, las fotos que marques: cuerpo entero de cada look, los 4 ángulos y las 6 expresiones. Por defecto marca solo las que faltan.
+- **Sin foto**: describes a la persona y la app crea la cara (de 1 a 4 opciones a la vez). Si te gusta una, «Usar» la pone como cara de la ficha y las otras opciones se descartan. Después creas el resto de la ficha a partir de esa cara.
+- **Estilo**: ultra realista, cinematográfico, 3D animación (tipo Pixar), cartoon, anime, plastilina, cómic u otro que escribas. Con un estilo que no es foto real, primero se crea la cara en ese estilo y, cuando la apruebas, el resto sale a partir de ella para que todas las fotos queden iguales.
+- **Modelo**: Nano Banana 2.1, **Nano Banana Pro** (nuevo: el modelo de imagen más capaz de Google, el que mejor mantiene caras; US$ 0.126 por foto en 1K o 2K y US$ 0.216 en 4K) o Seedream 5.0 Pro.
+- **Calidad** 1K, 2K o 4K con el precio por foto a la vista, el total antes de crear y el saldo de WaveSpeed.
+- **Cada foto se revisa**: «Usar» la pone en la ficha, «Repetir» la vuelve a crear (con su precio) y «Descartar» la quita. Nada entra a la ficha sin aprobarlo. En la biblioteca no deja guardar mientras haya fotos creadas sin revisar o creándose.
+- Cada foto creada queda anotada en **Gastos de IA** del proyecto abierto.
+- Nano Banana Pro también aparece en la ventana de cada corte para crear imágenes con referencias.
+- Arreglo en el intermediario de Cloudflare: Seedream 5.0 Pro **con fotos de referencia** daba "Ruta no permitida". Ya funciona.
+- En el teléfono, la ventana de la biblioteca ya no se puede arrastrar de lado (unos botones de subir fotos invisibles la ensanchaban).
+
 # Botón «Biblioteca» y crear fichas sin abrir un proyecto (13-dic-2026)
 
 - Arriba, junto a la nube de Drive, hay un botón **Biblioteca** (en el teléfono es el ícono de la persona). Abre tu biblioteca desde cualquier paso, aunque no tengas un proyecto avanzado.
