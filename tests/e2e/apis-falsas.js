@@ -33,6 +33,7 @@ export async function apisFalsas(page, opciones = {}) {
   // app() da acceso al estado y a acciones de prueba, tanto en la versión armada (window.contraplano)
   // como en la antigua de un solo archivo (funciones globales).
   await page.addInitScript(() => {
+    /* global state, stage, loadDemo, setStage */
     window.app = () => window.contraplano || { get state() { return state; }, get stage() { return stage; }, loadDemo: () => loadDemo(), setStage: (...args) => setStage(...args) };
   });
   const llamadas = [];

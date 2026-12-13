@@ -11,10 +11,14 @@
     "test:worker": "vitest run tests/worker",
     "test:e2e": "playwright test",
     "test:e2e:update": "playwright test --update-snapshots",
-    "check": "npm test && npm run test:e2e"
+    "check": "npm run lint && npm test && npm run test:e2e",
+    "lint": "eslint ."
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@playwright/test": "1.63.0",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
     "vite": "^8.4.2",
     "vite-plugin-singlefile": "^2.3.4",
     "vitest": "^5.1.2",

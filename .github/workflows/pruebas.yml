@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   unitarias:
-    name: Unitarias y nube (Vitest)
+    name: Revisión y pruebas unitarias (ESLint + Vitest)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -24,6 +24,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run lint
       - run: npm test
 
   recorridos:
