@@ -1,3 +1,11 @@
+# Búsqueda por BPM sin medir el audio (13-dic-2026)
+
+- La comprobación del tempo en la muestra de audio rechazaba canciones que sí estaban bien. Con la batería de una canción real, el pulso a la mitad del tempo casi siempre sale más fuerte, y la app lo tomaba como un error de Deezer. En pruebas con música real y sintética aceptaba solo 29 de 66 tempos correctos. Por decisión de Belkis, **ya no se mide el audio**.
+- Ahora la búsqueda funciona como la de ChatGPT. Gemini busca en Google canciones famosas de ese tempo (o del doble, contables al mismo pulso) en páginas de BPM como tunebat o songbpm. Cada canción se comprueba en YouTube: videoclip oficial con más de 10 millones de vistas.
+- Cada tarjeta trae el enlace a su página de BPM (**Fuente del BPM · tunebat.com**) para revisarlo. Si la web no dio la página, el enlace es **Buscar el BPM** (búsqueda en Google de esa canción).
+- Si la web encuentra menos de 10 canciones, se completan con Deezer, con el BPM de su ficha. GetSongBPM sigue de respaldo si algún día se registra su clave.
+- Si no sale nada, el mensaje explica qué pasó con la búsqueda web y con Deezer.
+
 # Videoclip: quién canta y dónde ocurre, desde tu biblioteca (13-dic-2026)
 
 - En **Datos de la canción y el artista** (paso 01) hay dos preguntas nuevas, cuando Google Drive está conectado:
