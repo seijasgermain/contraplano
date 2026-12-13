@@ -5936,7 +5936,8 @@ const REF_ROLES = {
   face: { label: "Cara de frente", file: "cara", types: ["character"] },
   body: { label: "Cuerpo entero con el vestuario", file: "cuerpo", types: ["character"] },
   view: { label: "Vista general", file: "vista", types: ["location", "object", "style"] },
-  detail: { label: "Otra vista", file: "otra-vista", types: ["location"] },
+  detail: { label: "Detalle u otra vista", file: "detalle", types: ["location"] },
+  aerial: { label: "Vista aérea", file: "aerea", types: ["location"] },
   // Hoja completa del personaje (opcional): se guarda entera y cada corte usa como máximo una de estas fotos.
   "angle-front": { label: "De frente", file: "frente", types: ["character"], sheet: "angle", short: "de frente" },
   "angle-34": { label: "Tres cuartos", file: "tres-cuartos", types: ["character"], sheet: "angle", short: "tres cuartos" },
@@ -6189,8 +6190,12 @@ function forgetRefPhoto(photo) {
 }
 
 // Reparte varias fotos según su nombre de archivo (retrato, cuerpo-completo, perfil, expresion-Alegre-2…).
-function sheetRoleFor(fileName) {
+function sheetRoleFor(fileName, type = "character") {
   const name = nameKey(fileName.replace(/\.[a-z0-9]{2,5}$/i, ""));
+  if (type === "location") {
+    return [["aerial", /aere|aerial|drone|cenital|pajaro/], ["detail", /detalle|detail|otra vista/], ["view", /vista general|general|exterior|interior|establishing|vista|principal/]]
+      .find(([, pattern]) => pattern.test(name))?.[0] || "";
+  }
   const rules = [
     ["expr-neutral", /neutr/], ["expr-happy", /alegr|feliz|happy|sonri|smil|risa/], ["expr-sad", /trist|sad|llor/], ["expr-angry", /enoj|enfad|ira\b|rabia|angry/],
     ["expr-surprise", /sorpr|asombr|surpris/], ["expr-talking", /habl|cant|talk|sing/],
@@ -6207,7 +6212,7 @@ async function importSheet(item, files) {
   const unknown = [];
   const taken = new Set();
   for (const file of images) {
-    const role = sheetRoleFor(file.name);
+    const role = sheetRoleFor(file.name, item.type);
     if (!role || taken.has(role)) { unknown.push(file.name); continue; }
     taken.add(role);
     try {
@@ -6309,6 +6314,15 @@ const SHEET_WORDS = [
 ];
 const CLOSE_SHOT = /\b(primer\w* plano|primerisimo|close|closeup|detalle|plano medio corto|retrato)\b/;
 
+// Segunda foto del escenario: la aérea solo si el plano es aéreo; si no, el detalle (si cabe).
+const AERIAL_SHOT = /\b(aere\w*|drone|dron|cenital|vista de pajaro|aerial|bird s eye|plano general extremo|gran plano general)\b/;
+function locationExtra(cut, photos) {
+  const text = nameKey([cut.shot, cut.camera, cut.action].join(" "));
+  const aerial = photos.find(photo => photo.role === "aerial");
+  if (aerial && AERIAL_SHOT.test(text)) return aerial;
+  return photos.find(photo => photo.role === "detail") || null;
+}
+
 function sheetExtra(cut, item) {
   const sheet = item.photos.filter(photo => REF_ROLES[photo.role]?.sheet && !refStore.missing.has(photo.id));
   if (!sheet.length) return null;
@@ -6339,9 +6353,13 @@ function assembleRefs(cut, model) {
     if (extra) entries.push({ kind: "sheet", key: "sheet:" + extra.id, item, look, photo: extra, required: false });
   }
   if (refs.location) {
-    const views = refs.location.photos.filter(photo => ["view", "detail"].includes(photo.role) && !refStore.missing.has(photo.id))
-      .sort((a, b) => (a.role === "view" ? 0 : 1) - (b.role === "view" ? 0 : 1));
-    views.forEach((photo, index) => entries.push({ kind: index ? "location-extra" : "location", key: "loc:" + photo.id, item: refs.location, photo, required: !index }));
+    const order = ["view", "detail", "aerial"];
+    const views = refs.location.photos.filter(photo => order.includes(photo.role) && !refStore.missing.has(photo.id)).sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role));
+    if (views.length) {
+      entries.push({ kind: "location", key: "loc:" + views[0].id, item: refs.location, photo: views[0], required: true });
+      const extra = locationExtra(cut, views.slice(1));
+      if (extra) entries.push({ kind: "location-extra", key: "loc:" + extra.id, item: refs.location, photo: extra, required: false });
+    }
   }
   if (media.prev?.blob) entries.push({ kind: "prev", key: "prev:" + media.prev.cut, cutIndex: media.prev.cut, blob: media.prev.blob, url: media.prev.url, source: media.prev, required: false });
   for (const item of refs.objects) {
@@ -6405,7 +6423,9 @@ function refPromptBlock(list, refs, lang = state.promptLang) {
         "La imagen " + n + " es " + item.name + " (" + item.id + ") " + REF_ROLES[entry.photo.role].short + ": la misma persona; úsala solo para el ángulo o la expresión.";
       case "location": return en ? "Image " + n + " is the setting " + item.id + ", " + item.name + ": keep its architecture, materials and atmosphere." :
         "La imagen " + n + " es el escenario " + item.id + ", " + item.name + ": mantén su arquitectura, materiales y atmósfera.";
-      case "location-extra": return en ? "Image " + n + " is another view of the setting " + item.id + "." : "La imagen " + n + " es otra vista del escenario " + item.id + ".";
+      case "location-extra": return entry.photo?.role === "aerial" ?
+        (en ? "Image " + n + " is an aerial view of the setting " + item.id + ": keep its layout and surroundings." : "La imagen " + n + " es una vista aérea del escenario " + item.id + ": mantén su distribución y su entorno.") :
+        (en ? "Image " + n + " is another view or detail of the setting " + item.id + "." : "La imagen " + n + " es otra vista o un detalle del escenario " + item.id + ".");
       case "prev": return en ? "Image " + n + " is the previous shot (cut " + pad2(entry.cutIndex) + "): keep continuity of lighting, positions and wardrobe." :
         "La imagen " + n + " es el plano anterior (corte " + pad2(entry.cutIndex) + "): mantén la continuidad de luz, posiciones y vestuario.";
       case "object": return en ? "Image " + n + " shows the object " + item.id + ", " + item.name + ": keep its shape, color and details." :
@@ -6512,7 +6532,7 @@ function refsMediaBlock(cut, model) {
       if (url) thumb.src = url;
       thumb.alt = "";
       const what = entry.item ? entry.item.id + " · " + entry.item.name : entry.kind === "prev" ? "Corte " + pad2(entry.cutIndex) : "Foto extra";
-      const role = entry.kind === "sheet" ? REF_ROLES[entry.photo.role].short : { face: "cara", body: "vestuario" + (entry.look ? " · " + entry.look.name : ""), location: "escenario", "location-extra": "otra vista", prev: "continuidad", object: "objeto", style: "estilo", extra: "solo esta vez" }[entry.kind];
+      const role = entry.kind === "sheet" ? REF_ROLES[entry.photo.role].short : { face: "cara", body: "vestuario" + (entry.look ? " · " + entry.look.name : ""), location: "escenario", "location-extra": entry.photo?.role === "aerial" ? "vista aérea" : "detalle", prev: "continuidad", object: "objeto", style: "estilo", extra: "solo esta vez" }[entry.kind];
       const figure = el("figure", "media-ref", thumb, el("figcaption", "", el("b", "", "Imagen " + (index + 1)), " " + what + " · " + role));
       if (!entry.required) {
         const remove = el("button", "media-ref-remove", icon("close"));
@@ -7024,6 +7044,32 @@ function refTextField(id, text, value, max, onChange, rows = 0) {
   return labeled(id, text, control);
 }
 
+// Botones para importar varias fotos (o una carpeta) y repartirlas por su nombre de archivo.
+function refImportRow(item) {
+  const importRow = el("div", "button-row ref-import");
+  const onImport = async files => {
+    if (!files.length) return;
+    toast("Importando " + files.length + (files.length === 1 ? " foto…" : " fotos…"));
+    const { placed, unknown } = await importSheet(item, files);
+    refOpen.add(item.id);
+    if (placed.length) refOpen.add(item.id + ":sheet");
+    keepDraft();
+    refreshRefsUi();
+    toast((placed.length ? placed.length + (placed.length === 1 ? " foto ubicada" : " fotos ubicadas") + "." : "No se ubicó ninguna foto.") +
+      (unknown.length ? " Sin reconocer por su nombre: " + unknown.slice(0, 4).join(", ") + (unknown.length > 4 ? "…" : "") + ". Súbelas en su casilla." : ""));
+  };
+  importRow.append(filePicker("ref-import-" + item.id, "Importar varias fotos", true, onImport));
+  const folderPick = filePicker("ref-folder-" + item.id, "Importar carpeta", true, onImport, "image/*", "folder");
+  const folderInput = folderPick.querySelector("input");
+  if ("webkitdirectory" in folderInput && !matchMedia("(pointer: coarse)").matches) {
+    folderInput.webkitdirectory = true;
+    importRow.append(folderPick);
+  }
+  const hint = item.type === "location" ? "Reparte las fotos según su nombre: vista general, detalle y aérea." :
+    "Reparte las fotos según su nombre: retrato, cuerpo-completo, frente, tres-cuartos, perfil, espalda y expresion-Alegre, Triste, Enojo, Sorpresa, Hablando o Neutral.";
+  return [importRow, el("p", "help", hint)];
+}
+
 function refItemBlock(item, inPlan) {
   const details = el("details", "ref-item");
   details.dataset.ref = item.id;
@@ -7051,31 +7097,13 @@ function refItemBlock(item, inPlan) {
     sheet.append(el("summary", "", "Hoja completa (opcional): ángulos y expresiones · " + filled + " de " + SHEET_ROLES.length, icon("chevron", "chevron")),
       el("p", "help", "Se guarda entera. A cada corte se le envía como máximo una de estas fotos, la que pide el plano (perfil, espaldas, triste, cantando…), además de la cara y el vestuario."), grid);
     body.append(photos, sheet);
-    const importRow = el("div", "button-row ref-import");
-    const onImport = async files => {
-      if (!files.length) return;
-      toast("Importando " + files.length + (files.length === 1 ? " foto…" : " fotos…"));
-      const { placed, unknown } = await importSheet(item, files);
-      refOpen.add(item.id);
-      if (placed.length) refOpen.add(item.id + ":sheet");
-      keepDraft();
-      refreshRefsUi();
-      toast((placed.length ? placed.length + (placed.length === 1 ? " foto ubicada" : " fotos ubicadas") + "." : "No se ubicó ninguna foto.") +
-        (unknown.length ? " Sin reconocer por su nombre: " + unknown.slice(0, 4).join(", ") + (unknown.length > 4 ? "…" : "") + ". Súbelas en su casilla." : ""));
-    };
-    importRow.append(filePicker("ref-import-" + item.id, "Importar varias fotos", true, onImport));
-    const folderPick = filePicker("ref-folder-" + item.id, "Importar carpeta", true, onImport, "image/*", "folder");
-    const folderInput = folderPick.querySelector("input");
-    if ("webkitdirectory" in folderInput && !matchMedia("(pointer: coarse)").matches) {
-      folderInput.webkitdirectory = true;
-      importRow.append(folderPick);
-    }
-    body.append(importRow, el("p", "help", "Reparte las fotos según su nombre: retrato, cuerpo-completo, frente, tres-cuartos, perfil, espalda y expresion-Alegre, Triste, Enojo, Sorpresa, Hablando o Neutral."));
+    body.append(...refImportRow(item));
   } else {
     photos.append(refPhotoSlot(item, "view"));
-    if (item.type === "location") photos.append(refPhotoSlot(item, "detail"));
+    if (item.type === "location") photos.append(refPhotoSlot(item, "detail"), refPhotoSlot(item, "aerial"));
   }
   if (item.type !== "character") body.append(photos);
+  if (item.type === "location") body.append(...refImportRow(item));
   if (item.type === "character") {
     const looks = el("div", "ref-looks");
     for (const look of item.looks) {

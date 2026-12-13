@@ -1,3 +1,9 @@
+# Escenarios con vista aérea e importar sus fotos (13-dic-2026)
+
+- La ficha de cada escenario tiene tres fotos: **vista general** (obligatoria), **detalle u otra vista** y **vista aérea**. Es como Belkis los tenía organizados: aerea, interior-Detalle e interior-Vista general.
+- **Importar varias fotos** e **Importar carpeta** también en los escenarios. Reparten las fotos por su nombre: "vista general" o "interior" va a la vista general, "detalle" al detalle, y "aerea" o "drone" a la vista aérea.
+- Cada corte manda la vista general y, como mucho, una foto más del escenario. Manda la aérea solo si el plano es aéreo, cenital o con dron. Si no, manda el detalle cuando cabe. El prompt dice cuál es cuál.
+
 # Búsqueda por BPM: más caminos para encontrar canciones (13-dic-2026)
 
 - Con 88 BPM la búsqueda decía que Deezer no tenía canciones. La búsqueda de Deezer filtrada solo por BPM puede venir vacía, así que ahora la app prueba también con palabras de búsqueda (el género del artista y otras comunes como pop, latin o rock) junto al mismo filtro de BPM.
