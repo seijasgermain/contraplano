@@ -1,0 +1,81 @@
+// Recorrido completo con el proyecto de ejemplo: historia → propuesta → prompts → marcar usado.
+// La "IA" es falsa (tests/e2e/apis-falsas.js), así que no hay gasto.
+import { expect, test } from "@playwright/test";
+import { apisFalsas, sinRedExterna } from "./apis-falsas.js";
+
+async function hastaPrompts(page) {
+  await page.goto("/");
+  await page.evaluate(() => loadDemo());
+  await page.locator('label:has(input[name="style-visual"][value="Realista cinematográfico"])').click();
+  await page.locator("#propose").click();
+  await page.getByRole("button", { name: "Aprobar propuesta" }).click();
+  await page.locator("#generate-prompts").click();
+  await expect(page.locator(".filter-chip", { hasText: "Todos" })).toBeVisible();
+}
+
+test.beforeEach(async ({ page }, testInfo) => {
+  testInfo.errores = [];
+  page.on("pageerror", (error) => testInfo.errores.push(error.message));
+  await sinRedExterna(page);
+});
+
+test.afterEach(async ({}, testInfo) => {
+  expect(testInfo.errores, "errores de JavaScript en la página").toEqual([]);
+});
+
+test("del ejemplo a los prompts escritos por la IA", async ({ page }) => {
+  const llamadas = await apisFalsas(page);
+  await hastaPrompts(page);
+  const total = await page.evaluate(() => state.plan.cuts.length);
+  expect(total).toBeGreaterThan(0);
+  await expect(page.locator(".filter-chip", { hasText: "Todos" })).toHaveText("Todos " + total);
+  expect(llamadas.filter((llamada) => llamada.ruta.startsWith("/api/ai/")).length).toBe(1);
+  const prompts = await page.evaluate(() => state.prompts.map((prompt) => prompt.image));
+  expect(prompts[0]).toContain("Cinematic still for cut 1");
+});
+
+test("cada corte se puede hacer por fuera: copiar prompt de imagen y de video", async ({ page }) => {
+  await apisFalsas(page);
+  await hastaPrompts(page);
+  const total = await page.evaluate(() => state.plan.cuts.length);
+  // Cuenta también los cortes plegados: cada uno tiene su botón de copiar.
+  await expect(page.locator('button[aria-label^="Copiar prompt de imagen del corte"]')).toHaveCount(total);
+  await page.getByRole("button", { name: "Video / animación" }).click();
+  await expect(page.locator('button[aria-label^="Copiar prompt de video del corte"]')).toHaveCount(total);
+});
+
+test("marcar un prompt como usado se guarda y sigue tras recargar", async ({ page }) => {
+  await apisFalsas(page);
+  await hastaPrompts(page);
+  const total = await page.evaluate(() => state.plan.cuts.length);
+  await page.getByRole("button", { name: "Marcar como usado el prompt de imagen del corte 01" }).click();
+  await expect(page.locator(".filter-chip", { hasText: "Usados" })).toHaveText("Usados 1");
+  await expect(page.locator(".progress-box").first()).toContainText("1/" + total);
+  const registro = await page.evaluate(() => state.promptLog["1:image"]);
+  expect(registro.status).toBe("used");
+  expect(registro.usedAt).toBeTruthy();
+
+  await page.reload();
+  await page.evaluate(() => setStage("prompts", true));
+  await expect(page.locator(".filter-chip", { hasText: "Usados" })).toHaveText("Usados 1");
+});
+
+test("si la IA llega a su límite, la app lo explica y no se queda cargando", async ({ page }) => {
+  await apisFalsas(page);
+  await page.route("**/api/ai/**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: " " + JSON.stringify({ error: { message: "" }, contraplanoStatus: 429 }) }));
+  await page.goto("/");
+  await page.evaluate(() => loadDemo());
+  await page.locator('label:has(input[name="style-visual"][value="Realista cinematográfico"])').click();
+  await page.locator("#propose").click();
+  await page.getByRole("button", { name: "Aprobar propuesta" }).click();
+  await page.locator("#generate-prompts").click();
+  await expect(page.locator("#prompts-gen-status")).toContainText("límite de uso");
+  await expect(page.locator("#generate-prompts")).toBeEnabled();
+});
+
+test("captura de la lista de prompts", async ({ page }) => {
+  await apisFalsas(page);
+  await hastaPrompts(page);
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page).toHaveScreenshot("prompts.png", { mask: [page.locator("time"), page.locator(".history-list")] });
+});

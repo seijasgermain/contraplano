@@ -81,3 +81,18 @@ En la app, pulsa **Conectar Drive** una vez y acepta en Google. Cada cambio se g
 Abre la dirección del Worker en el teléfono, entra con tu correo y:
 - **iPhone (Safari)**: Compartir → **Agregar a pantalla de inicio**.
 - **Android (Chrome)**: menú ⋮ → **Instalar app** o **Agregar a la pantalla principal**.
+
+## Pruebas automáticas
+
+Ninguna prueba usa claves reales ni gasta dinero: las APIs se simulan.
+
+```bash
+npm install          # una vez
+npm test             # Worker y lógica (Vitest)
+npm run test:e2e     # recorridos en teléfono y escritorio (Playwright)
+npm run test:e2e:update   # solo si un cambio de pantalla es intencional: actualiza las capturas
+```
+
+- `tests/worker/`: caracterización de `worker/index.js` (Access, claves que nunca salen, rutas permitidas, streaming contra el 524, Drive).
+- `tests/e2e/`: la app tal como está (inicio, ejemplo → propuesta → prompts → marcar usado, errores de IA) y capturas de referencia.
+- GitHub Actions (`.github/workflows/pruebas.yml`) corre todo en cada push y PR. Nada de esto se publica en la web (`.assetsignore`).

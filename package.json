@@ -1,0 +1,17 @@
+{
+  "name": "contraplano",
+  "private": true,
+  "type": "module",
+  "description": "Contraplano: planificador audiovisual. Herramientas de prueba (no se publican).",
+  "scripts": {
+    "test": "vitest run",
+    "test:worker": "vitest run tests/worker",
+    "test:e2e": "playwright test",
+    "test:e2e:update": "playwright test --update-snapshots",
+    "check": "npm test && npm run test:e2e"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "vitest": "^5.1.2"
+  }
+}
