@@ -1,3 +1,13 @@
+# Cargas más visibles y la canción en un solo bloque (13-dic-2026)
+
+- Todo lo que está en curso (analizar, buscar, subir, generar, escribir prompts) se ve igual: un recuadro de color con un círculo que gira, el texto más grande y el **tiempo que lleva** (0:12).
+- El botón que lo inició también gira mientras trabaja, y aparece una barra de color bajo la cabecera.
+- Si bajas o subes y el aviso queda fuera de la pantalla, abajo aparece una cápsula con lo que está pasando y el tiempo. Al tocarla te lleva al aviso.
+- **Buscar videoclips por BPM** se ve más: el botón es más visible y, mientras busca, se muestran los pasos (Google, Deezer si hace falta, elegir las más parecidas, verificar en YouTube) con el que está en curso, los hechos, los que no hicieron falta y, si falla, dónde se detuvo.
+- **Canción del videoclip** es un solo bloque: **Subir canción y voz** (eliges los dos archivos a la vez) o **Mi biblioteca**, que trae las dos partes. Debajo se ven «Canción completa» y «Voz aislada», con «Falta (obligatoria)» en ámbar si no está alguna y un botón para subir o cambiar cada una.
+- Si eliges los dos archivos y el nombre no dice cuál es la voz (voz, vocal, acapella…), se pregunta cuál es. Si eliges uno solo, va a la parte que falta y avisa que falta la otra.
+- **Escuchar** el fragmento del Short se corta justo en el final elegido, muestra «0:12 / 0:30» y se detiene si cambias el tramo.
+
 # Videoclip corto (Shorts, TikTok, Reels): eliges el fragmento de la canción (13-dic-2026)
 
 - En el videoclip, **Duración del videoclip** ahora tiene dos opciones: **Canción completa** o **Fragmento (Short)**. En formato 9:16 aparece un aviso para elegir el fragmento.
