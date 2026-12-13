@@ -805,6 +805,9 @@ body[data-project-kind="narrative"] .steps { grid-template-columns: repeat(5, mi
 .reflib-info { display: grid; gap: 2px; flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
 .reflib-info .help { margin: 0; font-size: 12px; }
 .reflib-new { margin: 0; }
+.lib-switch { margin: 0 0 12px; }
+.lib-switch-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.lib-switch-buttons .button[aria-pressed="true"] { cursor: default; }
 .sheet-gen > summary .icon:first-child { color: var(--accent); }
 .sheet-gen-body { display: grid; gap: 10px; padding-bottom: 12px; }
 .sheet-gen-body .help, .sheet-gen-body .audio-warn { margin: 0; }
@@ -920,7 +923,7 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
     <div class="project-title untitled" id="project-title" title="Proyecto sin título"><span class="project-title-kind" id="project-title-kind">Proyecto</span><span class="project-title-name" id="project-title-name">Proyecto sin título</span></div>
     <div class="nav-actions">
       <button type="button" class="button ghost drive-button" id="drive-button" hidden data-state="off"><i class="icon" data-icon="cloud"></i><span>Conectar Drive</span></button>
-      <button type="button" class="button ghost library-button" id="open-library" hidden title="Biblioteca de personajes y escenarios" aria-label="Biblioteca"><i class="icon" data-icon="user"></i><span>Biblioteca</span></button>
+      <button type="button" class="button ghost library-button" id="open-library" hidden title="Biblioteca: canciones, personajes y escenarios" aria-label="Biblioteca"><i class="icon" data-icon="user"></i><span>Biblioteca</span></button>
       <button type="button" class="button ghost" id="choose-root" title="Elegir la carpeta de proyectos" aria-label="Carpeta local"><i class="icon" data-icon="folder"></i><span>Carpeta local</span></button>
       <button type="button" class="button ghost icon-button" id="open-settings" aria-label="Ajustes de IA" title="Ajustes de IA"><i class="icon" data-icon="settings"></i></button>
       <button type="button" class="button" id="new-project"><i class="icon" data-icon="plus"></i><span>Nuevo proyecto</span></button>
@@ -1180,6 +1183,7 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
 </dialog>
 <dialog id="library-dialog" aria-labelledby="library-heading">
   <div class="dialog-head"><h2 id="library-heading">Mi biblioteca de canciones</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
+  <div class="lib-switch" id="library-switch" hidden></div>
   <p class="help">Sube aquí, de una vez, las canciones y voces que usarás. Se guardan en tu Google Drive (carpeta Contraplano › Canciones) y puedes elegirlas desde cualquier proyecto o dispositivo.</p>
   <p class="help" id="library-target" hidden></p>
   <div class="library-connect" id="library-connect" hidden><p>Conecta Google Drive para usar la biblioteca.</p><button type="button" class="button compact" id="library-drive"><i class="icon" data-icon="cloud"></i> Conectar Drive</button></div>
@@ -1410,6 +1414,10 @@ const titleOf = (project) => project.name.trim() || "Proyecto sin título";
 
 function fromStorage(key) {
   try { return localStorage.getItem(key); } catch { return null; }
+}
+
+function toStorage(key, value) {
+  try { localStorage.setItem(key, value); } catch { /* Solo se pierde la preferencia. */ }
 }
 
 function projectFrom(file) {
@@ -4823,7 +4831,8 @@ async function loadDriveServer() {
     try { reopen = sessionStorage.getItem(DRIVE_REOPEN_LIBRARY); } catch { /* No saved request. */ }
     if (reopen) {
       try { sessionStorage.removeItem(DRIVE_REOPEN_LIBRARY); } catch { /* Nothing to forget. */ }
-      if (result && driveServer.connected && state.kind === "music") openLibrary(reopen === "vocal" ? "vocal" : "song");
+      if (result && driveServer.connected && reopen === "browse") openLibrary("browse");
+      else if (result && driveServer.connected && state.kind === "music") openLibrary(reopen === "vocal" ? "vocal" : "song");
     }
   } catch { /* Without the cloud helper, Drive uses the browser sign-in. */ }
 }
@@ -5130,7 +5139,33 @@ async function driveUploadAudio(job) {
 }
 
 // ---------- Biblioteca de canciones (carpeta Contraplano/Canciones en Drive) ----------
+// target: "song" o "vocal" eligen para el proyecto; "browse" es solo ver y subir (desde el botón Biblioteca de arriba).
 const library = { folderId: "", items: [], loaded: false, busy: false, target: "song" };
+const LIB_TAB_KEY = "contraplano:library:tab";
+
+// El botón «Biblioteca» de arriba abre la última biblioteca que se usó: canciones o personajes y escenarios.
+function openMainLibrary() {
+  if (fromStorage(LIB_TAB_KEY) === "songs") openLibrary("browse");
+  else openRefLib();
+}
+
+function libSwitch(current) {
+  const group = el("div", "lib-switch-buttons");
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", "Bibliotecas");
+  for (const [id, text, symbol] of [["songs", "Canciones", "music"], ["refs", "Personajes y escenarios", "user"]]) {
+    const button = action(text, "compact" + (id === current ? " accent-outline" : " ghost"), symbol, () => {
+      if (id === current) return;
+      toStorage(LIB_TAB_KEY, id);
+      if (id === "songs") { $("#reflib-dialog")?.close(); openLibrary("browse"); }
+      else { $("#library-dialog").close(); openRefLib(); }
+    });
+    button.setAttribute("aria-pressed", String(id === current));
+    group.append(button);
+  }
+  drawIcons(group);
+  return group;
+}
 const LIBRARY_MAX_BYTES = 150_000_000;
 
 async function libraryFolder() {
@@ -5199,8 +5234,11 @@ function renderLibrary() {
   const linked = driveLinked();
   $("#library-connect").hidden = linked;
   $("#library-upload").disabled = !linked || library.busy;
+  const browse = library.target === "browse";
+  $("#library-switch").hidden = !browse;
+  if (browse) $("#library-switch").replaceChildren(libSwitch("songs"));
   $("#library-target").textContent = library.target === "vocal" ? "Elige la voz aislada de este proyecto." : "Elige la canción de este proyecto.";
-  $("#library-target").hidden = !linked || state.kind !== "music";
+  $("#library-target").hidden = !linked || state.kind !== "music" || browse;
   const items = library.items;
   $("#library-empty").hidden = !linked || !library.loaded || items.length > 0;
   $("#library-list").replaceChildren(...items.map(item => {
@@ -5209,7 +5247,7 @@ function renderLibrary() {
     const info = el("div");
     info.append(el("strong", "", item.name), el("span", "help", [item.duration ? timecode(item.duration) : "", item.size ? (item.size / 1e6).toFixed(1) + " MB" : ""].filter(Boolean).join(" · ")));
     const actions = el("div", "inline-actions");
-    if (state.kind === "music") {
+    if (state.kind === "music" && !browse) {
       const use = action(current ? "En uso" : library.target === "vocal" ? "Usar como voz" : "Usar", "compact" + (current ? "" : " accent-outline"), "check", () => useLibraryItem(item));
       use.disabled = current || library.busy || busy;
       actions.append(use);
@@ -5246,6 +5284,7 @@ async function connectLibraryDrive() {
 
 async function openLibrary(target = "song") {
   library.target = target;
+  if (target === "browse") toStorage(LIB_TAB_KEY, "songs");
   status("#library-status");
   renderLibrary();
   if (!$("#library-dialog").open) $("#library-dialog").showModal();
@@ -5590,7 +5629,7 @@ function refreshDriveUi() {
   text.dataset.tone = ["offline", "auth", "conflict", "error"].includes(drive.state) ? "warn" : "";
 }
 
-$("#open-library").addEventListener("click", () => openRefLib());
+$("#open-library").addEventListener("click", () => openMainLibrary());
 $("#drive-button").addEventListener("click", () => {
   if (driveLinked()) openProjects();
   else connectDrive();
@@ -6846,6 +6885,7 @@ async function openRefLib(filter = "", pick = "") {
   }
   dialog.dataset.filter = filter;
   dialog.dataset.pick = pick;
+  if (!filter && !pick) toStorage(LIB_TAB_KEY, "refs");
   refLib.status = "";
   if (!dialog.open && refLib.edit && !refLib.edit.dirty) discardLibDraft();
   renderRefLib();
@@ -7187,10 +7227,11 @@ function renderRefLib() {
   const title = el("h2", "", pick === "singer" ? "¿Quién canta?" : pick === "place" ? "¿Dónde ocurre?" : "Biblioteca de referencias");
   title.id = "reflib-title";
   const close = action("Cerrar", "ghost compact", "close", () => dialog.close());
-  const nodes = [el("div", "dialog-head", title, close),
-    el("p", "help", pick === "singer" ? "Elige de tu biblioteca a la persona que canta. La IA la usa como protagonista con su apariencia y sus looks, sin cambiarlos." :
+  const nodes = [el("div", "dialog-head", title, close)];
+  if (!pick && !filter) nodes.push(el("div", "lib-switch", libSwitch("refs")));
+  nodes.push(el("p", "help", pick === "singer" ? "Elige de tu biblioteca a la persona que canta. La IA la usa como protagonista con su apariencia y sus looks, sin cambiarlos." :
       pick === "place" ? "Elige de tu biblioteca los escenarios donde ocurre el videoclip. Puedes elegir varios." :
-      "Personajes, escenarios, objetos y estilos guardados en tu Google Drive (Contraplano › Biblioteca), para usarlos en cualquier proyecto con sus fotos. Crea uno nuevo aquí con sus fotos, o guarda la ficha de un proyecto con «Guardar en la biblioteca».")];
+      "Personajes, escenarios, objetos y estilos guardados en tu Google Drive (Contraplano › Biblioteca), para usarlos en cualquier proyecto con sus fotos. Crea uno nuevo aquí con sus fotos, o guarda la ficha de un proyecto con «Guardar en la biblioteca»."));
   if (!driveLinked()) {
     const connect = action("Conectar Drive", "compact", "cloud", async () => {
       connect.disabled = true;
