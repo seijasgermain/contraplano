@@ -1,3 +1,9 @@
+# Canción analizada: sin gastos por error (13-dic-2026)
+
+- Cuando la canción ya está analizada, el botón queda desactivado como **Canción analizada** y no vuelve a llamar a Gemini.
+- Para analizarla otra vez está **Volver a analizar**, que pide confirmación ("Confirmar: analizar otra vez") y avisa que Gemini vuelve a cobrar. Si no confirmas en 8 segundos, se desarma solo.
+- Si cambias la canción, el análisis anterior se borra y el botón vuelve a estar activo.
+
 # Referencias de personajes y escenarios en cada corte (13-dic-2026)
 
 - Al aprobar la propuesta, cada personaje y escenario recibe una **ficha con código fijo**: P1, P2… para personajes y E1, E2… para escenarios. También puedes crear fichas de objetos (O1…) y de estilo (S1…). En un videoclip, el artista es P1. La propuesta muestra los códigos y la IA del guion indica en cada corte qué personajes salen y en qué escenario.
