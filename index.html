@@ -352,6 +352,42 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent-line-stro
 .status:empty { display: none; }
 .status[data-tone="error"] { color: #ffb7c4; border-color: #6b4651; background: #30232c; }
 .status[data-tone="success"] { color: var(--green); border-color: #3f554c; background: #242d2a; }
+.status[data-tone="warn"] { color: var(--amber); border-color: #5c4a33; background: #2e2922; }
+/* Lo que está en curso: borde y fondo de color, giro y tiempo transcurrido. */
+.status[data-tone="busy"] { display: flex; align-items: center; gap: 10px; color: var(--ink); font-size: 14px; font-weight: 650; line-height: 1.4; border-color: var(--accent-line-strong); background: var(--accent-dim); box-shadow: inset 3px 0 0 var(--accent); }
+.status[data-tone="busy"]::before, .spinner { content: ""; flex: none; width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--accent-line); border-top-color: var(--accent); animation: spin .8s linear infinite; }
+.status-text { flex: 1; min-width: 0; }
+.status-elapsed { flex: none; margin-left: auto; font: 650 12px/1 var(--mono); color: var(--accent-pale); background: #00000040; padding: 4px 7px; border-radius: 5px; white-space: nowrap; }
+.button.is-busy, .button.is-busy:disabled { opacity: 1; cursor: progress; }
+.button.is-busy > .icon:first-child svg { display: none; }
+.button.is-busy > .icon:first-child::before { content: ""; display: block; width: 100%; height: 100%; box-sizing: border-box; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent; animation: spin .8s linear infinite; }
+.activity-bar { position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; overflow: hidden; background: var(--accent-dim); pointer-events: none; }
+.activity-bar::after { content: ""; position: absolute; top: 0; bottom: 0; left: -40%; width: 40%; background: var(--accent); animation: activity-slide 1.3s ease-in-out infinite; }
+.activity-pill { position: fixed; left: 50%; translate: -50% 0; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 7; display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100% - 24px); padding: 9px 12px; border: 1px solid var(--accent-line-strong); border-radius: 999px; background: #2a2230; color: var(--ink); font: 650 13.5px/1.35 var(--body); text-align: left; box-shadow: 0 8px 24px #0008; cursor: pointer; }
+.activity-pill .activity-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.activity-pill.above-toast { bottom: calc(72px + env(safe-area-inset-bottom)); }
+.status.flash { outline: 2px solid var(--accent); outline-offset: 2px; }
+.progress-steps { list-style: none; margin: 10px 0 0; padding: 10px 12px; display: grid; gap: 9px; border: 1px solid var(--line); border-radius: 8px; background: #1d1d23; }
+.progress-steps li { display: grid; grid-template-columns: 18px minmax(0, 1fr); column-gap: 10px; align-items: center; font-size: 13.5px; line-height: 1.4; color: var(--muted); }
+.progress-steps li[data-state="active"] { color: var(--ink); font-weight: 650; }
+.progress-steps li[data-state="done"] { color: var(--green); }
+.progress-steps li[data-state="skipped"] { opacity: .6; }
+.progress-steps li[data-state="failed"] { color: #ffb7c4; }
+.progress-mark { width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%; border: 2px solid #4a4855; display: grid; place-items: center; font: 800 10px/1 var(--mono); }
+.progress-steps li[data-state="active"] .progress-mark { border-color: var(--accent-line); border-top-color: var(--accent); animation: spin .8s linear infinite; }
+.progress-steps li[data-state="done"] .progress-mark { border-color: var(--green); }
+.progress-steps li[data-state="done"] .progress-mark::after { content: "✓"; }
+.progress-steps li[data-state="skipped"] .progress-mark::after { content: "–"; }
+.progress-steps li[data-state="failed"] .progress-mark { border-color: #ffb7c4; }
+.progress-steps li[data-state="failed"] .progress-mark::after { content: "✕"; }
+.progress-detail { grid-column: 2; font: 600 12px/1.3 var(--mono); color: var(--accent-soft); }
+.progress-steps .progress-note { grid-column: 2; font-size: 12px; color: var(--muted); font-weight: 400; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes activity-slide { from { left: -40%; } to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) {
+  .status[data-tone="busy"]::before, .spinner, .button.is-busy > .icon:first-child::before, .progress-steps li[data-state="active"] .progress-mark { animation-duration: 2.4s; }
+  .activity-bar::after { animation-duration: 3s; }
+}
 .import-box { margin-top: 17px; border-top: 1px solid var(--line-soft); padding-top: 13px; }
 summary { list-style: none; }
 summary::-webkit-details-marker { display: none; }
@@ -375,6 +411,16 @@ details[open] > summary .chevron { rotate: 180deg; }
 .music-controls, .music-suggestions { display: grid; gap: 10px; }
 .music-upload-row { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 10px; }
 .music-upload-row .help { margin: 0; overflow-wrap: anywhere; }
+.song-pair { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: #1d1d23; }
+.song-pair > .help { margin: 0; }
+.song-part { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: center; padding: 8px 10px; border-radius: 6px; background: #24242b; }
+.song-part-label { font-weight: 700; font-size: 13.5px; }
+.song-part .help { grid-column: 1; margin: 0; overflow-wrap: anywhere; }
+.song-part .button { grid-column: 2; grid-row: 1 / span 2; }
+.song-part.missing { box-shadow: inset 3px 0 0 var(--amber); }
+.song-part.missing .help { color: var(--amber); }
+.pair-chooser { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--accent-line-strong); border-radius: 8px; background: var(--accent-dim); }
+.pair-chooser .field-label { margin: 0; }
 .music-numbers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .music-tempo .help { margin: 6px 0 0; }
 .tempo-options { flex-wrap: wrap; gap: 6px; margin-top: 6px; }
@@ -956,6 +1002,7 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
       <button type="button" class="button" id="new-project"><i class="icon" data-icon="plus"></i><span>Nuevo proyecto</span></button>
     </div>
   </div>
+  <div class="activity-bar" id="activity-bar" hidden></div>
 </header>
 <main class="shell">
   <header class="hero">
@@ -1062,17 +1109,29 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
             <div><h2 id="music-heading">Canción del videoclip</h2><p>Usa la mezcla completa para analizar el ritmo y la voz aislada para los tramos de lipsync.</p></div>
           </div>
           <div class="music-controls">
-            <div class="music-upload-row">
-              <button type="button" class="button compact" id="select-song"><i class="icon" data-icon="upload"></i> Subir canción</button>
-              <button type="button" class="button compact library-button" id="library-song"><i class="icon" data-icon="music"></i> Mi biblioteca</button>
-              <span class="help" id="song-name">MP3, WAV, M4A u OGG</span>
-              <input type="file" id="song-file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.flac,.aac" hidden>
-            </div>
-            <div class="music-upload-row">
-              <button type="button" class="button compact" id="select-vocal"><i class="icon" data-icon="upload"></i> Subir voz aislada</button>
-              <button type="button" class="button compact library-button" id="library-vocal"><i class="icon" data-icon="music"></i> Mi biblioteca</button>
-              <span class="help" id="vocal-name">La misma toma vocal, alineada con la canción</span>
-              <input type="file" id="vocal-file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.flac,.aac" hidden>
+            <div class="song-pair" id="song-pair">
+              <div class="music-upload-row">
+                <button type="button" class="button accent-outline" id="select-pair"><i class="icon" data-icon="upload"></i> <span>Subir canción y voz</span></button>
+                <button type="button" class="button library-button" id="library-song"><i class="icon" data-icon="music"></i> Mi biblioteca</button>
+                <input type="file" id="pair-files" accept="audio/*,.wav,.mp3,.m4a,.ogg,.flac,.aac" multiple hidden>
+              </div>
+              <p class="help" id="pair-help">Elige los dos archivos a la vez: la canción completa y la voz aislada (la misma toma, sin música). «Mi biblioteca» trae las dos partes juntas.</p>
+              <div class="song-part" id="song-part">
+                <span class="song-part-label">Canción completa</span>
+                <span class="help" id="song-name">Falta</span>
+                <button type="button" class="button compact" id="select-song" aria-describedby="song-name">Subir</button>
+                <input type="file" id="song-file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.flac,.aac" hidden>
+              </div>
+              <div class="song-part" id="vocal-part">
+                <span class="song-part-label">Voz aislada</span>
+                <span class="help" id="vocal-name">Falta</span>
+                <button type="button" class="button compact" id="select-vocal" aria-describedby="vocal-name">Subir</button>
+                <input type="file" id="vocal-file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.flac,.aac" hidden>
+              </div>
+              <div class="pair-chooser" id="pair-chooser" hidden>
+                <p class="field-label" id="pair-chooser-label">¿Cuál de los dos es la voz aislada?</p>
+                <div class="inline-actions" id="pair-chooser-options" role="group" aria-labelledby="pair-chooser-label"></div>
+              </div>
             </div>
             <div class="music-numbers">
               <div><label class="field-label" for="music-bpm">Tempo (BPM)</label><input id="music-bpm" type="number" min="30" max="300" step="0.1" placeholder="Se mide al subir la canción" aria-describedby="music-tempo"><div class="music-tempo" id="music-tempo" role="status"></div></div>
@@ -1101,8 +1160,9 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
           <p class="help" id="reference-help">Gemini analiza YouTube público o MP4/WebM directo por HTTPS (hasta 15 MB).</p>
           <p class="status" id="reference-status" role="status"></p>
           <div class="music-references" id="music-references" hidden>
-            <button type="button" class="button compact" id="find-music-references"><i class="icon" data-icon="spark"></i> <span>Buscar videoclips por BPM</span></button>
+            <button type="button" class="button accent-outline" id="find-music-references"><i class="icon" data-icon="spark"></i> <span>Buscar videoclips por BPM</span></button>
             <p class="help">Hasta cinco videoclips oficiales de YouTube con al menos 10 millones de vistas y el tempo a menos de 3 BPM del tuyo. Gemini busca en Google canciones de ese tempo en páginas de BPM (tunebat, songbpm…) y cada una trae el enlace para revisarlo; si encuentra pocas, se completan con <a href="https://www.deezer.com" target="_blank" rel="noopener">Deezer</a> (respaldo: <a href="https://getsongbpm.com" target="_blank" rel="noopener">GetSongBPM.com</a>). El tempo no se mide en el audio. Las vistas, de YouTube.</p>
+            <ol class="progress-steps" id="music-reference-steps" aria-label="Pasos de la búsqueda" hidden></ol>
             <p class="status" id="music-reference-status" role="status"></p>
             <div id="music-suggestions" class="music-suggestions"></div>
           </div>
@@ -1328,6 +1388,7 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
   <div id="media-body"></div>
 </dialog>
 <div class="toast" id="toast" role="status" hidden></div>
+<button type="button" class="activity-pill" id="activity-pill" hidden><span class="spinner" aria-hidden="true"></span><span class="activity-text"></span><span class="status-elapsed" aria-hidden="true"></span></button>
 <script>
 "use strict";
 
@@ -1452,10 +1513,103 @@ function action(label, style, symbol, handler) {
   return button;
 }
 
+// ---------- Progreso visible ----------
+// Todo lo que está en curso se ve igual: recuadro de color con giro y tiempo transcurrido, una barra bajo la cabecera
+// y, si el aviso queda fuera de la pantalla, una píldora arriba que lleva hasta él. Un mensaje que termina en «…» cuenta como en curso.
+const progressJobs = new Map();
+let progressTimer = 0;
+const CLOCK_PATTERN = /\d+:\d\d(?!\d)/;
+const isBusyTone = (message, tone) => Boolean(message) && (tone === "busy" || (!tone && /…\s*$/.test(message)));
+function clockSince(start) {
+  const seconds = Math.max(0, Math.floor((Date.now() - start) / 1000));
+  return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+}
+
+function trackProgress(key, message, tone, { keep = false } = {}) {
+  if (isBusyTone(message, tone)) {
+    const job = progressJobs.get(key);
+    progressJobs.set(key, { start: job?.start ?? Date.now(), message, keep: keep || Boolean(job?.keep) });
+  } else {
+    progressJobs.delete(key);
+  }
+  if (progressJobs.size && !progressTimer) progressTimer = setInterval(progressTick, 1000);
+  progressTick();
+}
+
+function paintStatus(node, message = "", tone = "") {
+  if (!node) return;
+  message = String(message ?? "");
+  const running = isBusyTone(message, tone);
+  const key = node.id || node;
+  node.dataset.tone = running ? "busy" : tone;
+  node.classList.remove("flash");
+  if (!running) {
+    node.removeAttribute("aria-busy");
+    node.textContent = message;
+  } else {
+    node.setAttribute("aria-busy", "true");
+    const parts = [el("span", "status-text", message)];
+    if (!CLOCK_PATTERN.test(message)) {
+      const time = el("span", "status-elapsed", clockSince(progressJobs.get(key)?.start ?? Date.now()));
+      time.setAttribute("aria-hidden", "true");
+      parts.push(time);
+    }
+    node.replaceChildren(...parts);
+  }
+  // Se registra después de pintar: el recuento revisa que el aviso siga en curso.
+  if (!node.id || !progressJobs.get(key)?.keep) trackProgress(key, message, tone);
+}
+
 function status(selector, message = "", tone = "") {
-  const node = $(selector);
-  node.textContent = message;
-  node.dataset.tone = tone;
+  paintStatus($(selector), message, tone);
+}
+
+// Texto del aviso sin el reloj (para copiarlo a otro nodo al volver a dibujar).
+function progressNote(text) {
+  const node = el("p", "status");
+  paintStatus(node, text, "busy");
+  return node;
+}
+
+const statusText = (node) => node?.querySelector(":scope > .status-text")?.textContent ?? node?.textContent ?? "";
+
+function progressNodeVisible(node) {
+  if (!node?.isConnected || !node.getClientRects().length) return false;
+  const rect = node.getBoundingClientRect();
+  const top = document.querySelector(".topbar")?.getBoundingClientRect().bottom || 0;
+  return rect.bottom > top + 4 && rect.top < innerHeight - 4;
+}
+
+function progressTick() {
+  let pick = null;
+  for (const [key, job] of progressJobs) {
+    const node = typeof key === "string" ? document.getElementById(key) : key;
+    const shown = Boolean(node?.isConnected && node.dataset.tone === "busy");
+    if (!shown && !job.keep) { progressJobs.delete(key); continue; }
+    const time = shown && node.querySelector(":scope > .status-elapsed");
+    if (time) time.textContent = clockSince(job.start);
+    if (!(shown && progressNodeVisible(node)) && (!pick || job.start > pick.job.start)) pick = { key, job, node: shown ? node : null };
+  }
+  const bar = document.getElementById("activity-bar");
+  let working = false;
+  try { working = busy; } catch { /* Todavía arrancando. */ }
+  if (bar) bar.hidden = !progressJobs.size && !working;
+  const pill = document.getElementById("activity-pill");
+  if (pill) {
+    const dialogOpen = Boolean(document.querySelector("dialog[open]"));
+    pill.hidden = !pick || dialogOpen;
+    if (pick && !dialogOpen) {
+      pill.classList.toggle("above-toast", !document.getElementById("toast")?.hidden);
+      pill.querySelector(".activity-text").textContent = pick.job.message;
+      const time = pill.querySelector(".status-elapsed");
+      time.hidden = CLOCK_PATTERN.test(pick.job.message);
+      time.textContent = clockSince(pick.job.start);
+      pill.dataset.key = typeof pick.key === "string" ? pick.key : "";
+      pill._target = pick.node;
+      pill.title = pick.node ? "Ir al aviso" : "";
+    }
+  }
+  if (!progressJobs.size && progressTimer) { clearInterval(progressTimer); progressTimer = 0; }
 }
 
 let toastTimer;
@@ -1988,15 +2142,19 @@ function updateStoryCount() {
 
 function setBusy(value, button, message) {
   busy = value;
-  const controls = "#analyze, #propose, #use-reference, #import-reference, #reference-url, #reference-text, #story, #project-name, #home, #new-project, #choose-root, #open-projects, #open-settings, #analyze-song, #reanalyze-song, #find-music-references, #select-song, #select-vocal, #library-song, #library-vocal, #music-bpm, #vocal-offset, [name='duration'], [name='format'], [name='project-kind'], [name='clip-mode'], [name='clip-length'], #clip-seconds, #clip-start, #clip-suggest";
+  const controls = "#analyze, #propose, #use-reference, #import-reference, #reference-url, #reference-text, #story, #project-name, #home, #new-project, #choose-root, #open-projects, #open-settings, #analyze-song, #reanalyze-song, #find-music-references, #select-song, #select-vocal, #library-song, #select-pair, #music-bpm, #vocal-offset, [name='duration'], [name='format'], [name='project-kind'], [name='clip-mode'], [name='clip-length'], #clip-seconds, #clip-start, #clip-suggest";
   $$(controls).forEach(node => { node.disabled = value; });
   if (button) {
     const label = button.querySelector("span");
     if (value) button.dataset.normalLabel = label.textContent;
     label.textContent = value ? message : button.dataset.normalLabel;
+    button.classList.toggle("is-busy", value);
+    if (value) button.setAttribute("aria-busy", "true");
+    else button.removeAttribute("aria-busy");
   }
   refreshNavigation();
   refreshSongButton();
+  progressTick();
 }
 
 // Una canción ya analizada no se vuelve a enviar a Gemini por error: hay que pedirlo y confirmarlo.
@@ -2539,7 +2697,7 @@ async function generateAiPrompts(button, statusSelector, lang = state.promptLang
   try {
     for (let start = 0; start < total; start += PROMPT_BATCH) {
       const cuts = plan.cuts.slice(start, start + PROMPT_BATCH);
-      status(statusSelector, PROVIDERS[provider].name + " está escribiendo los prompts" + (total > PROMPT_BATCH ? " de los cortes " + (start + 1) + " a " + (start + cuts.length) + " de " + total : "") + ".");
+      status(statusSelector, PROVIDERS[provider].name + " está escribiendo los prompts" + (total > PROMPT_BATCH ? " de los cortes " + (start + 1) + " a " + (start + cuts.length) + " de " + total : "") + ".", "busy");
       const raw = await requestAI(provider, [{ text: promptWriterRequest(cuts, lang) }], provider === "gemini" ? promptWriterSchema : looseSchema(promptWriterSchema), { purpose: "Prompts de imagen y video", override });
       for (const item of Array.isArray(raw.cuts) ? raw.cuts : []) {
         if (Number.isInteger(item?.index) && plain(item.image) && plain(item.video)) written.set(item.index, { image: plain(item.image), video: plain(item.video) });
@@ -2808,7 +2966,7 @@ async function analyzeVideo() {
   if (!needKey("gemini", "#reference-status")) return;
   const button = $("#analyze");
   setBusy(true, button, "Analizando…");
-  status("#reference-status", "Gemini está observando los cortes y la puesta en escena.");
+  status("#reference-status", "Gemini está observando los cortes y la puesta en escena.", "busy");
   try {
     const data = validateReference(await requestAI("gemini", [
       { fileData, videoMetadata: { fps: 4 } },
@@ -2928,7 +3086,7 @@ async function generateProposal(notes = "", button = $("#propose")) {
   const provider = proposalProvider;
   if (!needKey(provider, feedback)) return;
   setBusy(true, button, notes ? "Aplicando cambios…" : "Preparando guion…");
-  status(feedback, PROVIDERS[provider].name + " está distribuyendo las escenas y los cortes.");
+  status(feedback, PROVIDERS[provider].name + " está distribuyendo las escenas y los cortes.", "busy");
   let finished = false;
   try {
     const raw = await requestAI(provider, [{ text: planRequest(notes) }], provider === "gemini" ? planSchema : strictPlanSchema, { purpose: state.kind === "music" ? "Propuesta de videoclip" : "Propuesta de guion" });
@@ -3933,7 +4091,7 @@ async function listProjects() {
   if (folderForReading) {
     source.textContent = "Carpeta de solo lectura · " + folderForReading.name;
     if (folderForReading.reading) {
-      list.append(el("p", "", "Buscando proyectos…"));
+      list.append(progressNote("Buscando proyectos…"));
       showDrafts();
     } else {
       showFolderProjects(folderForReading);
@@ -3954,7 +4112,7 @@ async function listProjects() {
     showDrafts();
     return;
   }
-  list.append(el("p", "", "Buscando proyectos…"));
+  list.append(progressNote("Buscando proyectos…"));
   try {
     await checkpointInFolder();
     const discovered = await projectsInFolder(root);
@@ -4236,8 +4394,12 @@ function renderMusic() {
       (loaded ? (drive.audioUploading.has(state.id + ":" + key) ? " · Subiendo a Drive…" : file.library ? " · De tu biblioteca" : file.driveId ? " · En Drive" : "") :
         drive.audioLoading.has(state.id + ":" + key) ? " · Descargando de Drive…" :
         file.driveId && driveConfigured() && !driveLinked() ? " · En Drive (conecta Drive o vuelve a adjuntar)" : " · Volver a adjuntar") :
-      (key === "song" ? "MP3, WAV, M4A u OGG" : state.music.song ? "Falta (obligatoria): la misma toma vocal, alineada con la canción" : "Obligatoria: la misma toma vocal, alineada con la canción");
+      (key === "song" ? "Falta (obligatoria): la mezcla completa, para el tempo y el análisis" : "Falta (obligatoria): la misma toma vocal, sin música, para el lipsync");
+    $("#" + key + "-part").classList.toggle("missing", !file);
+    $("#select-" + key).textContent = file ? "Cambiar" : "Subir";
+    $("#select-" + key).setAttribute("aria-label", (file ? "Cambiar " : "Subir ") + (key === "song" ? "la canción completa" : "la voz aislada"));
   }
+  $("#select-pair span").textContent = state.music.song && state.music.vocal ? "Cambiar canción y voz" : "Subir canción y voz";
   $("#music-bpm").value = state.music.bpm || "";
   renderTempo();
   measureSongTempo();
@@ -4278,6 +4440,51 @@ async function decodeLocalAudio(file) {
   } finally {
     await context.close().catch(() => {});
   }
+}
+
+// Canción completa + voz aislada en un solo paso. Con dos archivos, la voz se reconoce por el nombre (voz, vocal, acapella…);
+// si no se puede saber, se pregunta. Con uno solo, va a la parte que falta.
+const isAudioPick = (file) => /^audio\//.test(file.type) || /\.(wav|mp3|m4a|ogg|flac|aac)$/i.test(file.name);
+
+async function loadSongPair(files) {
+  if (busy) return;
+  hidePairChooser();
+  const audio = files.filter(isAudioPick).slice(0, 2);
+  if (!audio.length) {
+    status("#music-status", files.length ? "Elige archivos de audio (MP3, WAV, M4A u OGG)." : "", files.length ? "error" : "");
+    return;
+  }
+  if (audio.length === 1) {
+    const [file] = audio;
+    const key = VOCAL_NAME.test(file.name) ? "vocal" : !state.music.song ? "song" : !state.music.vocal ? "vocal" : "song";
+    await loadMusicAudio(file, key);
+    if (!state.music.song || !state.music.vocal) status("#music-status", (state.music.song ? "Falta la voz aislada" : "Falta la canción completa") + ": súbela con «Subir» en su fila. Van siempre las dos.", "error");
+    return;
+  }
+  const marked = audio.filter(file => VOCAL_NAME.test(file.name));
+  if (marked.length === 1) return loadPairInOrder(audio.find(file => file !== marked[0]), marked[0]);
+  showPairChooser(audio);
+}
+
+async function loadPairInOrder(song, vocal) {
+  hidePairChooser();
+  await loadMusicAudio(song, "song");
+  await loadMusicAudio(vocal, "vocal");
+  if (state.music.song && state.music.vocal) status("#music-status", "Canción completa y voz aislada listas. El tempo se mide en tu navegador; ya puedes analizarla.", "success");
+}
+
+function showPairChooser(files) {
+  const box = $("#pair-chooser");
+  $("#pair-chooser-options").replaceChildren(...files.map((file, index) => action(file.name, "compact", "mic", () => loadPairInOrder(files[1 - index], file))),
+    action("Cancelar", "compact ghost", "close", hidePairChooser));
+  drawIcons(box);
+  box.hidden = false;
+  $("#pair-chooser-options button").focus();
+}
+
+function hidePairChooser() {
+  $("#pair-chooser").hidden = true;
+  $("#pair-chooser-options").replaceChildren();
 }
 
 async function loadMusicAudio(file, key) {
@@ -4575,6 +4782,7 @@ function setClip(changes, message) {
   const before = JSON.stringify(state.music.clip);
   state.music.clip = next;
   if (JSON.stringify(next) !== before) {
+    stopClip();
     if (message) logAction(message, { save: false });
     markInputsChanged();
   }
@@ -4614,7 +4822,7 @@ function renderClip() {
   }));
   $("#clip-suggest").disabled = busy || !state.music.song;
   $("#clip-listen").disabled = !audioFiles.song;
-  $("#clip-listen").querySelector("span").textContent = clipPlayer ? "Detener" : "Escuchar";
+  if (!clipPlayer) $("#clip-listen").querySelector("span").textContent = "Escuchar";
   drawIcons($("#clip-sections"));
 }
 
@@ -4622,6 +4830,7 @@ function stopClip() {
   if (!clipPlayer) return;
   const player = clipPlayer;
   clipPlayer = null;
+  clearInterval(player.timer);
   try { player.source.stop(); } catch { /* Ya terminó. */ }
   player.context.close().catch(() => {});
   const button = $("#clip-listen span");
@@ -4633,13 +4842,26 @@ function toggleClipListen() {
   const range = clipRange();
   if (!range || !audioFiles.song) return;
   const context = new AudioContext();
+  context.resume?.().catch(() => {});
   const source = context.createBufferSource();
   source.buffer = audioFiles.song.buffer;
   source.connect(context.destination);
-  source.onended = () => { if (clipPlayer?.source === source) stopClip(); };
-  source.start(0, range.start, range.length);
-  clipPlayer = { context, source };
-  $("#clip-listen span").textContent = "Detener";
+  const begin = context.currentTime + 0.05;
+  // Suena solo el tramo elegido: se corta al final del fragmento aunque el navegador ignore la duración.
+  source.start(begin, range.start, range.length);
+  source.stop(begin + range.length);
+  const player = { context, source };
+  const mss = (seconds) => Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0");
+  const tick = () => {
+    const played = Math.min(range.length, Math.max(0, context.currentTime - begin));
+    if (context.currentTime - begin >= range.length + 0.3) { stopClip(); return; }
+    const label = $("#clip-listen span");
+    if (label) label.textContent = "Detener · " + mss(played) + " / " + mss(range.length);
+  };
+  source.onended = () => { if (clipPlayer === player) stopClip(); };
+  player.timer = setInterval(tick, 250);
+  clipPlayer = player;
+  tick();
 }
 
 const clipSchema = shape({ start: types.number, ...strings("reason") });
@@ -4655,7 +4877,7 @@ async function suggestClip() {
   if (!needKey("gemini", "#clip-status")) return;
   const button = $("#clip-suggest");
   setBusy(true, button, "Escuchando…");
-  status("#clip-status", "Gemini está buscando el tramo más pegadizo de " + clip.length + " s.");
+  status("#clip-status", "Gemini está buscando el tramo más pegadizo de " + clip.length + " s.", "busy");
   try {
     const duration = state.music.song.duration;
     const parts = [];
@@ -4751,7 +4973,7 @@ function renderTempo() {
   box.replaceChildren();
   if (state.kind !== "music" || !music.song) return;
   if (measuring) {
-    box.append(el("p", "help", "Midiendo el tempo en tu navegador con la canción completa…"));
+    box.append(progressNote("Midiendo el tempo en tu navegador con la canción completa…"));
     return;
   }
   if (!tempo) {
@@ -4806,7 +5028,7 @@ async function analyzeSong({ force = false } = {}) {
   if (!needKey("gemini", "#music-status")) return;
   const button = $("#analyze-song");
   setBusy(true, button, "Analizando…");
-  status("#music-status", "Gemini está revisando el tempo, las secciones y la entrada de la voz.");
+  status("#music-status", "Gemini está revisando el tempo, las secciones y la entrada de la voz.", "busy");
   try {
     const duration = state.music.song.duration;
     const audio = waveBlob(audioFiles.song.buffer, 0, duration, { rate: 8000, mono: true });
@@ -5148,6 +5370,34 @@ async function verifyYoutubeReferences(songs, onStep = () => {}) {
   return { videos: videos.slice(0, 5), checked };
 }
 
+// Pasos de la búsqueda por BPM, para ver en qué va y dónde se detuvo si falla.
+const BPM_STEPS = [
+  { id: "web", label: "Buscar en Google canciones de ese tempo (Gemini)" },
+  { id: "catalog", label: "Completar con Deezer", note: "Solo si la web trae pocas" },
+  { id: "rank", label: "Elegir las más parecidas a tu canción", note: "Solo si hubo que completar" },
+  { id: "youtube", label: "Verificar en YouTube: videoclip oficial con más de 10 millones de vistas" },
+];
+const bpmStepOf = (text) => /YouTube/.test(text) ? "youtube" : /parecidas/.test(text) ? "rank" : /Deezer|GetSongBPM|éxitos/.test(text) ? "catalog" : "web";
+
+function renderBpmSteps(progress) {
+  const list = $("#music-reference-steps");
+  if (!list) return;
+  list.hidden = !progress;
+  if (!progress) { list.replaceChildren(); return; }
+  const order = BPM_STEPS.map(step => step.id);
+  const at = progress.finished ? order.length : order.indexOf(progress.active);
+  list.replaceChildren(...BPM_STEPS.filter(step => step.id !== "web" || progress.web).map(step => {
+    const index = order.indexOf(step.id);
+    const state = progress.failed === step.id || progress.errors?.has(step.id) ? "failed" : index === at ? "active" : index < at ? (progress.visited.has(step.id) ? "done" : "skipped") : "pending";
+    const item = el("li", "", el("span", "progress-mark"), el("span", "", step.label));
+    item.dataset.state = state;
+    if (state === "active" && progress.detail) item.append(el("span", "progress-detail", progress.detail));
+    else if (state === "pending" && step.note) item.append(el("span", "progress-note", step.note));
+    else if (state === "skipped") item.append(el("span", "progress-note", "No hizo falta"));
+    return item;
+  }));
+}
+
 async function findMusicReferences() {
   if (busy) return;
   const bpm = state.music.bpm;
@@ -5162,26 +5412,28 @@ async function findMusicReferences() {
     return;
   }
   const button = $("#find-music-references");
-  setBusy(true, button, "Buscando…");
-  const started = Date.now();
-  let step = "Buscando canciones de " + Math.round(bpm) + " BPM";
-  const show = () => {
-    const seconds = Math.floor((Date.now() - started) / 1000);
-    status("#music-reference-status", step + " · " + Math.floor(seconds / 60) + ":" + pad2(seconds % 60));
-  };
-  show();
-  const timer = setInterval(show, 1000);
+  setBusy(true, button, "Buscando videoclips…");
+  const first = canWeb ? "web" : "catalog";
+  const progress = { web: canWeb, active: first, visited: new Set([first]), errors: new Set(), detail: "", failed: "", finished: false };
+  status("#music-reference-status", "Buscando videoclips de " + Math.round(bpm) + " BPM", "busy");
+  renderBpmSteps(progress);
   try {
-    const onStep = text => { step = text; show(); };
+    const onStep = text => {
+      const id = bpmStepOf(text);
+      progress.active = id;
+      progress.visited.add(id);
+      progress.detail = text.includes(" · ") ? text.split(" · ").slice(1).join(" · ") : "";
+      renderBpmSteps(progress);
+    };
     // 1. Búsqueda web con Gemini: canciones famosas con su página de BPM.
     let webError = null;
-    const web = canWeb ? await webCatalog(bpm, onStep).catch(error => { webError = error; return []; }) : [];
+    const web = canWeb ? await webCatalog(bpm, onStep).catch(error => { webError = error; progress.errors.add("web"); return []; }) : [];
     // 2. Si la web trae pocas, se completan con Deezer (BPM de su ficha) o GetSongBPM.
     let more = [];
     let deezerError = null;
     let deezerStats = null;
     if (web.length < 10 && cloudKeys.deezer) {
-      more = await deezerCatalog(bpm, onStep).catch(error => { deezerError = error; return []; });
+      more = await deezerCatalog(bpm, onStep).catch(error => { deezerError = error; progress.errors.add("catalog"); return []; });
       deezerStats = more.stats || null;
     }
     if (!web.length && !more.length && cloudKeys.getsongbpm) {
@@ -5199,7 +5451,8 @@ async function findMusicReferences() {
     // Lo de la web ya viene elegido por parecido; lo demás lo ordena la IA.
     const ranked = [...web, ...await rankBySimilarity(more)];
     const { videos, checked } = await verifyYoutubeReferences(ranked, onStep);
-    clearInterval(timer);
+    progress.finished = true;
+    renderBpmSteps(videos.length ? null : progress);
     state.music.recommendations = videos;
     keepDraft();
     renderMusicReferences();
@@ -5207,10 +5460,10 @@ async function findMusicReferences() {
       (videos.length === 1 ? "Una referencia cumple los criterios." : videos.length + " referencias cumplen los criterios.") + " Revisa el BPM en su fuente antes de usarla." :
       "Revisé " + checked + " canciones de ese tempo y ninguna tiene un videoclip oficial con más de 10 millones de vistas. Prueba con un BPM cercano.", videos.length ? "success" : "");
   } catch (error) {
-    clearInterval(timer);
+    progress.failed = progress.active;
+    renderBpmSteps(progress);
     status("#music-reference-status", error.message || "No se pudieron comprobar las referencias.", "error");
   } finally {
-    clearInterval(timer);
     setBusy(false, button);
   }
 }
@@ -8473,9 +8726,9 @@ function refsCard() {
   const undescribed = canDescribe() ? state.refs.items.filter(refNeedsDescription).length : 0;
   const describeNote = refDescribe.project === state.id ? refDescribe.status : "";
   if (undescribed || refDescribe.busy || describeNote) {
-    const describeStatus = el("p", "status", describeNote);
+    const describeStatus = el("p", "status");
     describeStatus.id = "refs-describe-status";
-    describeStatus.dataset.tone = refDescribe.tone;
+    paintStatus(describeStatus, describeNote, refDescribe.tone);
     describeStatus.setAttribute("role", "status");
     if (undescribed || refDescribe.busy) card.append(el("div", "button-row", describeMissingButton(undescribed, refDescribe.busy, describeRefsMissing)));
     card.append(describeStatus);
@@ -9434,8 +9687,7 @@ function refreshSheetPanel(adapter) {
 function sheetStatus(adapter, gen, text = "", tone = "") {
   gen.status = text;
   gen.tone = tone;
-  const node = document.getElementById("sheet-gen-status-" + adapter.key);
-  if (node) { node.textContent = text; node.dataset.tone = tone; }
+  paintStatus(document.getElementById("sheet-gen-status-" + adapter.key), text, tone);
 }
 
 async function sheetUploadBase(adapter, gen, base) {
@@ -9622,9 +9874,9 @@ function sheetGenPanel(adapter) {
   body.append(sheetChoice("sheet-res-" + adapter.key + "-" + gen.model, "Calidad (precio por foto)", Object.keys(model.prices).map(res => [res, res.toUpperCase() + " · " + usd(model.prices[res] + (fromText ? 0 : refCost(model, 1)))]), gen.res, value => {
     gen.res = value; remember("sheet-res", value); rerender();
   }, gen.busy));
-  const statusNode = el("p", "status", gen.status);
+  const statusNode = el("p", "status");
   statusNode.id = "sheet-gen-status-" + adapter.key;
-  statusNode.dataset.tone = gen.tone;
+  paintStatus(statusNode, gen.status, gen.tone);
   statusNode.setAttribute("role", "status");
   if (fromText) {
     body.append(sheetChoice("sheet-variants-" + adapter.key, text.variants, [1, 2, 3, 4].map(n => [String(n), String(n)]), String(gen.variants), value => { gen.variants = Number(value); rerender(); }, gen.busy));
@@ -9773,6 +10025,8 @@ function openMedia(cut, focus = "image") {
 // Al cerrar se olvida lo generado en pantalla (ya quedó guardado en la carpeta).
 function closeMediaSession() {
   media.session += 1;
+  for (const key of [...progressJobs.keys()]) if (typeof key === "string" && key.startsWith("media-")) progressJobs.delete(key);
+  progressTick();
   for (const item of [media.image, media.source, media.video, media.audio, media.audioFile, media.lipVideo, media.lip, media.talk, media.prev, ...media.refs]) if (item?.url) URL.revokeObjectURL(item.url);
   media.image = media.source = media.video = media.audio = media.audioFile = media.lipVideo = media.lip = media.talk = media.prev = null;
   media.refs = [];
@@ -9784,8 +10038,9 @@ function closeMediaSession() {
 function mediaStatus(kind, session, message, tone = "") {
   if (session !== media.session) return;
   media.status[kind] = [message, tone];
-  const node = $("#media-" + kind + "-status");
-  if (node) { node.textContent = message; node.dataset.tone = tone; }
+  // Sigue contando aunque la ventana del corte se vuelva a dibujar.
+  trackProgress("media-" + kind + "-status", message, tone, { keep: true });
+  paintStatus($("#media-" + kind + "-status"), message, tone);
 }
 
 function choiceSelect(id, options, value, onChange, label = (key, item) => item.name) {
@@ -10019,9 +10274,9 @@ function lipAudioBlock(cut, info, seconds) {
     if (media.audio?.key === "file") { URL.revokeObjectURL(media.audio.url); media.audio = null; }
     renderMedia();
   }));
-  const status = el("p", "status", media.status.audio[0]);
+  const status = el("p", "status");
   status.id = "media-audio-status";
-  status.dataset.tone = media.status.audio[1];
+  paintStatus(status, media.status.audio[0], media.status.audio[1]);
   status.setAttribute("role", "status");
   box.append(buttons, player, status);
   return box;
@@ -10087,9 +10342,9 @@ function lipsyncSection(cut) {
   const go = action((media.lip ? "Sincronizar otra vez" : "Sincronizar labios") + " · aprox. " + usd(model.prices[media.lipRes] * billed), "primary", "mic", () => runLipsync());
   go.id = "media-lip-go";
   go.disabled = Boolean(media.jobs.lip) || !cloudKeys.wavespeed || !source || !info.ready || Boolean(blocked);
-  const status = el("p", "status", media.status.lip[0]);
+  const status = el("p", "status");
   status.id = "media-lip-status";
-  status.dataset.tone = media.status.lip[1];
+  paintStatus(status, media.status.lip[0], media.status.lip[1]);
   status.setAttribute("role", "status");
   section.append(el("p", "help", "El resultado dura lo mismo que el audio (" + secondsText(seconds) + "). Se cobra por segundo de audio" + (model.minBill > 1 ? ", con un mínimo de " + model.minBill + " s." : ".")),
     el("div", "button-row", go), status);
@@ -10128,7 +10383,7 @@ async function runLipsync() {
     show(label + "…");
     const body = { video: source.remote, audio: audio.remote, ...(model.extra || {}) };
     if (Object.keys(model.prices).length > 1) body.resolution = resolution;
-    const result = await waveRun(model.path, body, { onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase) + (phase === "created" && elapsed >= 60 ? ". WaveSpeed tiene cola: el tiempo de espera depende de ellos, no de la app." : "")), limit: 900000 });
+    const result = await waveRun(model.path, body, { onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase) + (phase === "created" && elapsed >= 60 ? ". WaveSpeed tiene cola: el tiempo de espera depende de ellos, no de la app." : ""), "busy"), limit: 900000 });
     show("Guardando el video…");
     const blob = await waveDownload(result.id, 600000);
     recordWaveUsage(job, { model: name, purpose: "Lipsync del corte " + pad2(job.cutIndex), units: seconds, unit: "segundos", cost: model.prices[resolution] * seconds });
@@ -10180,7 +10435,7 @@ async function runTalk() {
     const body = { image: source.remote, audio: audio.remote };
     if (model.prompt && prompt) body.prompt = prompt;
     if (Object.keys(model.prices).length > 1) body.resolution = resolution;
-    const result = await waveRun(model.path, body, { onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase) + (phase === "created" && elapsed >= 60 ? ". WaveSpeed tiene cola: el tiempo de espera depende de ellos, no de la app." : "")), limit: 900000 });
+    const result = await waveRun(model.path, body, { onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase) + (phase === "created" && elapsed >= 60 ? ". WaveSpeed tiene cola: el tiempo de espera depende de ellos, no de la app." : ""), "busy"), limit: 900000 });
     show("Guardando el video…");
     const blob = await waveDownload(result.id, 600000);
     recordWaveUsage(job, { model: name, purpose: "Video con lipsync del corte " + pad2(job.cutIndex), units: seconds, unit: "segundos", cost: model.prices[resolution] * seconds });
@@ -10244,9 +10499,9 @@ function renderMedia() {
   imageGo.id = "media-image-go";
   imageGo.disabled = Boolean(media.jobs.image) || !cloudKeys.wavespeed || Boolean(refsBlock.assembled.block);
   if (refsBlock.assembled.block) imageGo.setAttribute("aria-describedby", "media-refs-block");
-  const imageStatus = el("p", "status", media.status.image[0]);
+  const imageStatus = el("p", "status");
   imageStatus.id = "media-image-status";
-  imageStatus.dataset.tone = media.status.image[1];
+  paintStatus(imageStatus, media.status.image[0], media.status.image[1]);
   imageStatus.setAttribute("role", "status");
   imageSection.append(el("div", "button-row", imageGo), imageStatus);
   if (media.image) {
@@ -10334,9 +10589,9 @@ function renderMedia() {
     const talkGo = action((media.talk ? "Animar con lipsync otra vez" : "Animar con lipsync") + " · aprox. " + usd(talkCost), "primary", "video", () => runTalk());
     talkGo.id = "media-talk-go";
     talkGo.disabled = Boolean(media.jobs.talk) || !cloudKeys.wavespeed || (!media.image && !media.source) || !info.ready;
-    const talkStatus = el("p", "status", media.status.talk[0]);
+    const talkStatus = el("p", "status");
     talkStatus.id = "media-talk-status";
-    talkStatus.dataset.tone = media.status.talk[1];
+    paintStatus(talkStatus, media.status.talk[0], media.status.talk[1]);
     talkStatus.setAttribute("role", "status");
     videoSection.append(el("p", "help", "El video dura lo mismo que el audio (" + secondsText(seconds) + "). Se cobra por segundo de audio" + (talkModel.minBill > 1 ? ", con un mínimo de " + talkModel.minBill + " s." : ".")),
       el("div", "button-row", talkGo), talkStatus);
@@ -10382,9 +10637,9 @@ function renderMedia() {
     const videoGo = action((media.video ? "Animar otra vez" : "Animar") + " · aprox. " + usd(videoCost), "primary", "video", () => runVideo());
     videoGo.id = "media-video-go";
     videoGo.disabled = Boolean(media.jobs.video) || !cloudKeys.wavespeed || (!media.image && !media.source);
-    const videoStatus = el("p", "status", media.status.video[0]);
+    const videoStatus = el("p", "status");
     videoStatus.id = "media-video-status";
-    videoStatus.dataset.tone = media.status.video[1];
+    paintStatus(videoStatus, media.status.video[0], media.status.video[1]);
     videoStatus.setAttribute("role", "status");
     videoSection.append(el("div", "button-row", videoGo), videoStatus);
     if (media.video) videoSection.append(resultVideo(media.video, "Video generado para el corte " + pad2(cut.index)));
@@ -10424,7 +10679,7 @@ async function runImage() {
     const labels = refPromptBlock(assembled.list, assembled.refs);
     const body = { prompt: [labels, prompt].filter(Boolean).join("\n\n"), aspect_ratio: state.plan.format, resolution, output_format: "png" };
     if (refs.length) body.images = refs;
-    const result = await waveRun(refs.length ? model.refPath : model.path, body, { onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase)), limit: 300000 });
+    const result = await waveRun(refs.length ? model.refPath : model.path, body, { onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase), "busy"), limit: 300000 });
     show("Guardando la imagen…");
     const blob = await waveDownload(result.id, 120000);
     recordWaveUsage(job, { model: model.name.split(" · ")[0], purpose: "Imagen del corte " + pad2(job.cutIndex), units: 1, unit: "imágenes", cost: model.prices[resolution] + refCost(model, refs.length) });
@@ -10474,7 +10729,7 @@ async function runVideo() {
     if (Object.keys(model.prices).length > 1) body.resolution = resolution;
     if (model.aspect) body.aspect_ratio = state.plan.format;
     if (model.audio === "option") body.generate_audio = media.videoAudio;
-    const result = await waveRun(model.path, body, { onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase) + (phase === "created" && elapsed >= 60 ? ". WaveSpeed tiene cola: el tiempo de espera depende de ellos, no de la app." : "")), limit: 900000 });
+    const result = await waveRun(model.path, body, { onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase) + (phase === "created" && elapsed >= 60 ? ". WaveSpeed tiene cola: el tiempo de espera depende de ellos, no de la app." : ""), "busy"), limit: 900000 });
     show("Guardando el video…");
     const blob = await waveDownload(result.id, 600000);
     recordWaveUsage(job, { model: model.name.split(" · ")[0], purpose: "Video del corte " + pad2(job.cutIndex), units: seconds, unit: "segundos", cost: model.prices[resolution] * seconds });
@@ -11380,7 +11635,7 @@ function renderAudio(preserve = false) {
   const statusNode = el("p", "status");
   statusNode.id = "audio-status";
   statusNode.setAttribute("role", "status");
-  if (previousStatus) { statusNode.textContent = previousStatus.textContent; if (previousStatus.dataset.tone) statusNode.dataset.tone = previousStatus.dataset.tone; }
+  if (previousStatus) paintStatus(statusNode, statusText(previousStatus), previousStatus.dataset.tone === "busy" ? "busy" : previousStatus.dataset.tone || "");
   const ready = audioPlanReady();
   if (!ready) {
     const prepare = action(state.audio.plan ? "Preparar audio otra vez" : "Preparar audio con " + PROVIDERS[proposalProvider].name, "primary", "spark", () => prepareAudioPlan(prepare));
@@ -11694,7 +11949,12 @@ $("#reanalyze-song").addEventListener("click", () => {
   analyzeSong({ force: true });
 });
 $("#library-song").addEventListener("click", () => openLibrary("song"));
-$("#library-vocal").addEventListener("click", () => openLibrary("song"));
+$("#select-pair").addEventListener("click", () => $("#pair-files").click());
+$("#pair-files").addEventListener("change", event => {
+  const files = [...event.target.files];
+  event.target.value = "";
+  loadSongPair(files);
+});
 $("#library-upload").addEventListener("click", () => {
   library.draft = { title: "", song: null, vocal: null, durations: {} };
   $("#library-new-title").value = "";
@@ -11732,6 +11992,15 @@ $("#library-part-file").addEventListener("change", event => {
 });
 $("#library-drive").addEventListener("click", connectLibraryDrive);
 $("#find-music-references").addEventListener("click", findMusicReferences);
+$("#activity-pill").addEventListener("click", event => {
+  const node = event.currentTarget._target;
+  if (!node?.isConnected) return;
+  node.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  node.classList.add("flash");
+  setTimeout(() => node.classList.remove("flash"), 1600);
+});
+addEventListener("scroll", () => { if (progressJobs.size) progressTick(); }, { passive: true });
+addEventListener("resize", () => { if (progressJobs.size) progressTick(); });
 $("#music-bpm").addEventListener("change", event => {
   const bpm = asBpm(event.target.value);
   if (bpm === state.music.bpm) return;
