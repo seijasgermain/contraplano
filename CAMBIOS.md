@@ -4,6 +4,19 @@
 - **Bloquea mientras no estén al día:** un prompt de video marcado «Cambió» no se copia, no se marca como usado y el corte no se anima (tampoco en un paso con lipsync) hasta actualizarlo.
 - **Si la IA falla o no hay clave:** el aviso lo dice y ofrece **Actualizar con IA** (solo ese corte), **Actualizar los N prompts con IA** arriba de la lista del paso 04, o **Está bien así**, que deja el prompt tal cual para los tiempos de ahora.
 - Cada prompt guarda con qué lipsync se escribió, así que también se detecta cuando solo cambia el lipsync.
+
+# La ropa del look siempre en el prompt, y nada de ropa inventada (13-dic-2026)
+
+- **El prompt de imagen siempre dice la ropa del look**, aunque vaya su foto adjunta. El escritor de prompts ahora la escribe completa (prenda, color, tela y accesorios). Los prompts que no la dicen se arreglan solos al escribirlos; si eso falla, el paso 04 muestra **Poner la ropa del look en esos N prompts**.
+- **En la ventana del corte**, si el prompt no dice la ropa, avisa y ofrece **Agregar la ropa del look al prompt** (o escribirla tú con «Ajustar el prompt»). Si el guion del corte pide otra prenda que el look (por ejemplo, un vestido gris cuando el look es top y leggings), pregunta: **Usar la ropa del look** o **Crear el look que pide el guion**. Solo ofrece otro look de la ficha si coincide la prenda y el color.
+- **Ficha que duda** («Top o vestido gris…»): avisa que no se puede comprobar la ropa y ofrece leerla de la foto. La lectura con IA ya no escribe «X o Y».
+- **Más prendas reconocidas:** chaquetas, casacas, abrigos, gabardinas, chalecos, cárdigan, delantal, vaqueros, chándal, bermudas y otras ya cuentan como ropa del look (antes una chaqueta en el prompt no se comparaba).
+- **Ya no existe «Generar igual»:** la imagen se genera cuando la ropa del prompt es la del look.
+- **La foto que falta siempre se crea antes** (cuerpo entero de un look o vista del lugar) y te la muestro para que la apruebes; ya no hay casilla para saltarlo. «Cancelar» no genera la imagen. Si prefieres una foto tuya, la subes en «Revisar referencias del corte».
+- **Look sacado de una imagen ya generada** («Guardar esta ropa como look», o **Crear la foto del look con esta ropa** cuando el look no tiene foto): la imagen del corte ya no se guarda tal cual (traía el sofá, la pose y el fondo a los demás cortes). Se crea con la cara de la ficha y esa ropa una foto de cuerpo entero, de pie y con fondo neutro, y te la muestro para aprobarla. El corte no se vuelve a generar.
+- **Arreglo:** si la ventana de un corte se cerraba y se abría otra enseguida, el aviso de cierre llegaba tarde y borraba la ventana nueva (la imagen ya generada o las fotos cargadas desaparecían). Ya no pasa.
+- **Rehacer el cuerpo entero de un look que ya tiene foto** (ficha › «Crear la ficha con IA»): por defecto copia la ropa de la foto actual, sin su lugar ni su pose (casilla **Copiar la ropa de la foto actual del look**). Sirve para limpiar un look que se guardó con una imagen de escena.
+
 # Arreglo: «Reescribir solo este prompt con IA» fallaba con Claude (13-dic-2026)
 
 - Con Claude como IA de los prompts, «Reescribir solo este prompt con IA» (aviso «Cambió» del prompt de video) daba el error «output_config.format.schema: For 'object' type, 'additionalProperties' must be explicitly set to false». El esquema de esa respuesta no lo decía; ya lo dice.
