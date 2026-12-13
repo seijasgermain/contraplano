@@ -46,6 +46,7 @@ const UPSTREAMS = {
     routes: [
       ["GET", /^\/search\/track$/],
       ["GET", /^\/track\/\d{1,15}$/],
+      ["GET", /^\/chart\/\d{1,6}\/tracks$/],
       ["GET", /^\/preview\/\d{1,15}$/],
     ],
     secret: () => "public",
