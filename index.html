@@ -736,6 +736,59 @@ body[data-project-kind="narrative"] .steps { grid-template-columns: repeat(5, mi
   .media-grid, .media-grid.three { grid-template-columns: minmax(0, 1fr); }
   .media-step { padding: 11px; }
 }
+.refs-card { display: grid; gap: 10px; margin-bottom: 16px; padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.refs-card h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 17px; }
+.refs-card > .help, .refs-card > .audio-warn { margin: 0; }
+.refs-group { margin: 6px 0 0; font: 700 11px var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.ref-item { border: 1px solid var(--line); border-radius: 9px; background: var(--input); }
+.ref-item > summary { display: flex; align-items: center; gap: 9px; padding: 10px 12px; cursor: pointer; list-style: none; min-height: 44px; }
+.ref-item > summary::-webkit-details-marker { display: none; }
+.ref-item > summary .chevron { margin-left: auto; transition: rotate .15s; }
+.ref-item[open] > summary .chevron { rotate: 180deg; }
+.ref-code { font: 700 12px var(--mono); color: var(--accent-soft); background: var(--accent-tint); border: 1px solid var(--accent-line); border-radius: 5px; padding: 2px 6px; }
+.ref-name { font-weight: 700; overflow-wrap: anywhere; min-width: 0; }
+.badge.warn { background: #3a2526; border-color: #7a4447; color: #ffb1a8; }
+.ref-body { display: grid; gap: 10px; padding: 0 12px 12px; }
+.ref-body .help { margin: 0; }
+.ref-body textarea, .ref-body input:not([type="file"]) { width: 100%; }
+.ref-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.ref-slot { display: flex; gap: 10px; align-items: flex-start; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); min-width: 0; }
+.ref-slot[data-empty="true"] { border-style: dashed; }
+.ref-thumb { flex: none; width: 72px; height: 72px; border-radius: 7px; background: #000; display: grid; place-items: center; overflow: hidden; color: var(--muted); }
+.ref-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ref-slot-body { display: grid; gap: 6px; min-width: 0; }
+.ref-slot-body .audio-warn { margin: 0; font-size: 12px; }
+.ref-slot-label { font-size: 13px; color: var(--text); }
+.ref-slot-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.ref-looks { display: grid; gap: 8px; }
+.ref-look { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 8px; }
+.refs-add { margin: 4px 0 0; }
+.refs-media { display: grid; gap: 8px; padding: 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--input); min-width: 0; }
+.refs-media > p { margin: 0; }
+.refs-media .media-refs { margin: 4px 0 0; gap: 12px; }
+.refs-media .media-ref { width: 92px; }
+.refs-media .media-ref img { width: 92px; height: 92px; }
+.refs-media figcaption { font-size: 11px; line-height: 1.3; color: var(--text); margin-top: 4px; overflow-wrap: anywhere; }
+.refs-media .button-row { margin: 0; align-items: flex-end; }
+.refs-media select { max-width: 100%; }
+.refs-preview summary { cursor: pointer; color: var(--text); font-size: 13px; }
+.refs-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 var(--mono); color: var(--muted); margin: 6px 0 0; padding: 8px; background: var(--surface); border-radius: 7px; }
+.prompt-refs { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; margin: 0 0 8px; font-size: 13px; color: var(--text); }
+.prompt-refs > span { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.prompt-refs[data-tone="warn"] { color: var(--amber); }
+.prompt-refs .icon { flex: none; }
+.refs-dialog { width: min(680px, calc(100% - 20px)); }
+.refs-review-list { display: grid; gap: 10px; margin-bottom: 8px; }
+.refs-review-row { display: grid; gap: 8px; padding: 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--input); }
+.refs-review-row[data-tone="warn"] { border-inline-start: 4px solid var(--amber); }
+.refs-review-row h3 { margin: 0; font-size: 15px; }
+.refs-review-row p { margin: 0; }
+.refs-review-label { font-size: 13px; color: var(--text) !important; }
+.refs-review-row select { width: 100%; }
+@media (max-width: 560px) {
+  .refs-card { padding: 13px; }
+  .ref-look { grid-template-columns: minmax(0, 1fr); }
+}
 .prompter-options { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 10px; margin-bottom: 12px; }
 #prompter-setup .check-row { margin-bottom: 10px; }
 .prompter-meta { display: flex; align-items: center; gap: 12px; color: var(--muted); font: 600 13px var(--mono); }
@@ -1283,7 +1336,7 @@ const emptyMusic = () => ({ song: null, vocal: null, bpm: 0, offset: 0, analysis
 const emptyProject = () => ({
   version: 1, id: newId(), name: "", url: "", story: "", referenceDraft: "", duration: 60, format: "16:9",
   reference: null, plan: null, approved: false, prompts: null, demo: false, revision: 0, revisionNotes: "",
-  folder: "", updated: isoDate(), kind: "narrative", music: emptyMusic(), promptLog: {}, history: [], aiUsage: [], audio: emptyAudio(), promptLang: "en", style: emptyStyle(), artist: emptyArtist(), promptStyle: "", promptModel: "",
+  folder: "", updated: isoDate(), kind: "narrative", music: emptyMusic(), promptLog: {}, history: [], aiUsage: [], audio: emptyAudio(), promptLang: "en", style: emptyStyle(), artist: emptyArtist(), promptStyle: "", promptModel: "", refs: emptyRefs(),
 });
 const titleOf = (project) => project.name.trim() || "Proyecto sin título";
 
@@ -1336,6 +1389,7 @@ function projectFrom(file) {
   project.history = restoreHistory(file.history);
   project.aiUsage = restoreAiUsage(file.aiUsage);
   project.audio = restoreAudio(file.audio);
+  project.refs = restoreRefs(file.refs);
   return project;
 }
 
@@ -1837,12 +1891,13 @@ const referenceSchema = shape({
 });
 const planSchema = shape({
   ...strings("title", "summary", "visual"),
-  cast: listOf(shape(strings("name", "look", "wardrobe")), 18),
-  locations: listOf(shape(strings("name", "description")), 24),
+  cast: listOf(shape(strings("id", "name", "look", "wardrobe")), 18),
+  locations: listOf(shape(strings("id", "name", "description")), 24),
   chapters: listOf(shape(strings("title", "story", "audio")), 10, 1),
   cuts: listOf(shape({
     chapter: types.integer, duration: types.number,
-    ...strings("shot", "camera", "action", "cast", "wardrobe", "location", "speed", "dialogue"),
+    ...strings("shot", "camera", "action", "cast", "wardrobe", "location", "locationId", "speed", "dialogue"),
+    castIds: listOf(types.string, 12),
     lipsync: types.bool,
   }), 180, 1),
 });
@@ -1910,6 +1965,43 @@ function fitDurations(cuts, seconds) {
   return slices.map(slice => slice.units);
 }
 
+// Códigos estables P1, P2… / E1, E2…: se respetan los que trae la IA si son válidos y únicos; si no, se numeran.
+function codedList(items, prefix) {
+  const pattern = new RegExp("^" + prefix + "\\d{1,2}$");
+  const used = new Set();
+  const coded = items.map(item => {
+    const code = plain(item?.id).toUpperCase();
+    if (!pattern.test(code) || used.has(code)) return { item, code: "" };
+    used.add(code);
+    return { item, code };
+  });
+  let next = 1;
+  for (const entry of coded) {
+    if (entry.code) continue;
+    while (used.has(prefix + next)) next++;
+    entry.code = prefix + next;
+    used.add(entry.code);
+  }
+  return coded;
+}
+
+const nameKey = (text) => plain(text).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9ñ]+/g, " ").trim();
+// Códigos de las fichas cuyo nombre aparece en un texto libre ("Lía con abrigo y Marco" → P1, P2).
+function namesIn(text, entries) {
+  const haystack = " " + nameKey(text) + " ";
+  if (!haystack.trim()) return [];
+  return entries.filter(entry => {
+    const name = nameKey(entry.name);
+    if (!name) return false;
+    if (haystack.includes(" " + name + " ")) return true;
+    const first = name.split(" ")[0];
+    if (first.length >= 3 && haystack.includes(" " + first + " ")) return true;
+    // A veces el corte copia la descripción del personaje o del lugar en vez de su nombre.
+    const described = nameKey(entry.look || entry.description);
+    return described.length >= 12 && haystack.includes(" " + described + " ");
+  }).map(entry => entry.id);
+}
+
 function validatePlan(raw, duration, format, revision, music = null) {
   const chapters = list(raw.chapters, true).map(chapter => ({
     title: required(chapter.title), story: required(chapter.story), audio: plain(chapter.audio),
@@ -1943,10 +2035,19 @@ function validatePlan(raw, duration, format, revision, music = null) {
       dialogue: plain(cut.dialogue), lipsync: cut.lipsync === true && (music ? music.sections[chapter].vocals : Boolean(plain(cut.dialogue))),
     };
   });
+  const cast = codedList(list(raw.cast), "P").map(({ code, item }) => ({ id: code, name: required(item.name), look: plain(item.look), wardrobe: plain(item.wardrobe) }));
+  const locations = codedList(list(raw.locations), "E").map(({ code, item }) => ({ id: code, name: required(item.name), description: plain(item.description) }));
+  // Cada corte apunta a los códigos de sus personajes (P1…) y su escenario (E1…). Si la IA no los dio (propuestas
+  // anteriores), se deducen por nombre a partir del texto del corte.
+  inputCuts.forEach((input, index) => {
+    const cut = cuts[index];
+    const given = Array.isArray(input.castIds) ? input.castIds.map(id => plain(id).toUpperCase()) : null;
+    cut.castIds = given ? [...new Set(given)].filter(id => cast.some(person => person.id === id)) : namesIn(cut.cast, cast);
+    const place = plain(input.locationId).toUpperCase();
+    cut.locationId = locations.some(location => location.id === place) ? place : (input.locationId === undefined ? namesIn(cut.location, locations)[0] || "" : "");
+  });
   return {
-    title: required(raw.title), summary: required(raw.summary), visual: required(raw.visual), chapters, cuts,
-    cast: list(raw.cast).map(person => ({ name: required(person.name), look: plain(person.look), wardrobe: plain(person.wardrobe) })),
-    locations: list(raw.locations).map(location => ({ name: required(location.name), description: plain(location.description) })),
+    title: required(raw.title), summary: required(raw.summary), visual: required(raw.visual), chapters, cuts, cast, locations,
     duration, format, revision: Number.isInteger(revision) ? revision : -1,
     ...(music ? { music } : {}),
   };
@@ -1959,6 +2060,7 @@ const STYLE_PALETTES = ["Cálida", "Fría", "Neón nocturna", "Pastel", "Alto co
 const ARTIST_GENRES = ["Pop", "Reguetón", "Rock", "Balada", "Salsa", "Cumbia", "Trap", "Electrónica", "Folk", "Otro"];
 const ARTIST_WHO = ["Solo el artista", "Banda", "Bailarines", "Actores con historia"];
 const ARTIST_TYPES = ["Interpretación", "Narrativo", "Conceptual", "Mixto"];
+const CODES_RULE = "Da a cada personaje un id P1, P2… y a cada escenario un id E1, E2… En cada corte, castIds lista los id de los personajes que se ven en cuadro (lista vacía si no se ve a nadie) y locationId es el id de su escenario (vacío si no aplica). El mismo personaje o lugar lleva siempre el mismo id, aunque cambie su vestuario o la luz. Si hay propuestaAnterior, conserva sus id.";
 const STYLE_RULE = "Respeta el estilo elegido por la autora (campo estilo): define con él la dirección visual, la luz, la paleta, los personajes y los encuadres, y no incluyas nada de lo que pide evitar. Si el estilo no indica algo, propónlo tú de forma coherente.";
 
 const emptyStyle = () => ({ visual: "", other: "", tones: [], palette: "", era: "", refs: "", avoid: "" });
@@ -2478,6 +2580,7 @@ function planRequest(notes) {
     "En un mismo bloque alterna interpretación, acciones visuales y planos de apoyo cuando convenga. Coordina los cambios de plano y energía con la música. Describe el encuadre, la acción visible, qué hace la cámara y los rasgos de continuidad de personaje, vestuario y escenario. Límite de 180 cortes.",
     STYLE_RULE,
     "Si hay datos del artista, la persona que canta es ese artista: inclúyela en cast con su nombre, sus rasgos y su vestuario tal como se indican, y respeta quién aparece y el tipo de videoclip.",
+    CODES_RULE + " Si hay artista, su id es P1.",
     "Marca lipsync=true solo cuando una persona interpreta la canción en cuadro con la boca visible, y solo en una sección vocal. Deja dialogue vacío. Usa audio para indicar la función musical de cada escena. En secciones instrumentales usa planos que no requieran sincronización vocal.",
     JSON.stringify({
       ideaVisual: state.story, estilo: styleBrief(), artista: artistBrief(), analisisMusical: state.music.analysis, bpm: state.music.bpm || null, formato: state.format,
@@ -2492,6 +2595,7 @@ function planRequest(notes) {
     "Propón duraciones positivas en segundos y haz que en total sumen la duración pedida. Equilibra la velocidad de referencia y el tiempo que necesita la acción. Evita cortar un diálogo a mitad de frase salvo decisión deliberada. Distingue cámara lenta de cámara normal.",
     "Marca lipsync=true únicamente cuando alguien hable en cuadro y su boca sea visible para sincronizarla después. Copia el parlamento en dialogue e identifica al hablante; para voz en off o habla fuera de cuadro, usa lipsync=false. Respeta el relato y los diálogos proporcionados.",
     "Usa descripciones concisas. El número de cortes debe corresponder al ritmo de la referencia y a la nueva duración; límite 180.",
+    CODES_RULE,
     STYLE_RULE,
     JSON.stringify({
       relato: state.story, estilo: styleBrief(), segundos: state.duration, formato: state.format, analisisDeReferencia: reference,
@@ -2661,9 +2765,9 @@ function buildStoryCard(plan) {
   const production = el("details", "result-details", el("summary", "", icon("sliders"), "Dirección visual, personajes y escenarios", icon("chevron", "chevron")));
   const productionBody = el("div", "production-details", factList([["Dirección visual", plan.visual, true]]));
   if (plan.cast.length) productionBody.append(el("section", "", el("h3", "", "Personajes y vestuario"),
-    ...plan.cast.map(person => factList([["Personaje", person.name, true], ["Rasgos", person.look], ["Vestuario", person.wardrobe]]))));
+    ...plan.cast.map(person => factList([["Personaje", person.id + " · " + person.name, true], ["Rasgos", person.look], ["Vestuario", person.wardrobe]]))));
   if (plan.locations.length) productionBody.append(el("section", "", el("h3", "", "Escenarios"),
-    factList(plan.locations.map(location => [location.name, location.description || "Sin descripción adicional."]))));
+    factList(plan.locations.map(location => [location.id + " · " + location.name, location.description || "Sin descripción adicional."]))));
   production.append(productionBody);
   card.append(production);
   return card;
@@ -2688,6 +2792,7 @@ function proposalControls() {
     controls.append(action("Aprobar propuesta", "primary", "check", () => {
       if (busy) return;
       state.approved = true;
+      syncRefItems();
       logAction("Propuesta aprobada", { save: false });
       keepDraft();
       autoExport();
@@ -2911,6 +3016,8 @@ function promptBox(plan, cut, kind) {
     line.dataset.status = current;
     box.append(line);
   }
+  const refsNow = kind === "image" ? refLine(cut) : null;
+  if (refsNow) box.append(refsNow);
   const files = state.promptLog[promptKey(cut, kind)]?.files || [];
   if (files.length) {
     const last = files[files.length - 1];
@@ -2991,6 +3098,7 @@ function promptWriterBar() {
 
 function renderPrompts(preferredKind = "image", preserveOpen = false) {
   const plan = state.plan;
+  if (syncRefItems()) keepDraft();
   const view = $("#prompts-view");
   const expanded = new Set(preserveOpen ? $$(".cut[open]", view).map(row => row.dataset.cutIndex) : []);
   stopVoicePreview();
@@ -3071,6 +3179,12 @@ function renderPrompts(preferredKind = "image", preserveOpen = false) {
       dot.title = PROMPT_KINDS[kind].label + ": " + { used: "usado", stale: "cambió desde que se usó", copied: "copiado", pending: "pendiente" }[current];
       return dot;
     }));
+    if (refMissingFor(cut)) {
+      const flag = el("span", "status-dot", "! REF");
+      flag.dataset.status = "stale";
+      flag.title = "Referencias: faltan fotos de cara o hay personajes sin ficha";
+      dots.append(flag);
+    }
     dots.setAttribute("aria-label", $$(".status-dot", dots).map(dot => dot.title).join(" · "));
     summary.insertBefore(dots, summary.lastElementChild);
     row.open = preserveOpen ? expanded.has(row.dataset.cutIndex) : index === 0;
@@ -3083,7 +3197,7 @@ function renderPrompts(preferredKind = "image", preserveOpen = false) {
   const backRow = el("div", "review-actions", action("Volver a la propuesta", "ghost", "back", () => setStage("proposal", true)));
   if (state.kind !== "music") backRow.append(action("Siguiente: audio", "accent-outline", "mic", () => setStage("audio", true)));
   card.append(controls, help, progress, filters, list, empty, backRow);
-  view.replaceChildren(card);
+  view.replaceChildren(refsCard(), card);
   drawIcons(view);
   renderProjectSummary(plan);
 }
@@ -5459,9 +5573,925 @@ async function hydrateClips() {
 
 function audioDriveReady() {
   syncPendingMedia();
+  syncRefPhotos();
   if (!state?.audio || !driveConfigured() || !driveLinked()) return;
   if (stage === "audio") hydrateClips();
   syncAudioClips();
+}
+
+// ---------- Fichas de referencia: personajes, escenarios, objetos y estilo ----------
+// Cada personaje y escenario de la propuesta tiene una ficha con código fijo (P1, E1…), una descripción que se copia
+// igual en cada prompt y sus fotos. Las fotos son entradas de la autora: se guardan en este navegador, en Drive
+// (carpeta Referencias del proyecto) y, si hay carpeta local, también ahí. Lo generado sigue sin guardarse en la app.
+const REF_TYPES = {
+  character: { prefix: "P", label: "Personaje", plural: "Personajes" },
+  location: { prefix: "E", label: "Escenario", plural: "Escenarios" },
+  object: { prefix: "O", label: "Objeto", plural: "Objetos" },
+  style: { prefix: "S", label: "Estilo", plural: "Referencias de estilo" },
+};
+const REF_ROLES = {
+  face: { label: "Cara de frente", file: "cara", types: ["character"] },
+  body: { label: "Cuerpo entero con el vestuario", file: "cuerpo", types: ["character"] },
+  view: { label: "Vista general", file: "vista", types: ["location", "object", "style"] },
+  detail: { label: "Otra vista", file: "otra-vista", types: ["location"] },
+};
+const MAX_REF_ITEMS = 40;
+const MAX_REF_PHOTOS = 12;
+const MAX_LOOKS = 6;
+const REF_CODE = /^[PEOS]\d{1,2}$/;
+const PHOTO_ID = /^[0-9a-f]{12}$/;
+const LOOK_ID = /^[a-f]$/;
+function emptyRefs() { return { items: [], cuts: {}, rev: -1 }; }
+
+function restoreRefs(raw) {
+  const refs = emptyRefs();
+  if (!raw || typeof raw !== "object") return refs;
+  const seen = new Set();
+  for (const item of Array.isArray(raw.items) ? raw.items.slice(0, MAX_REF_ITEMS) : []) {
+    const type = REF_TYPES[item?.type];
+    if (!type || typeof item.id !== "string" || !REF_CODE.test(item.id) || item.id[0] !== type.prefix || seen.has(item.id)) continue;
+    seen.add(item.id);
+    const looks = item.type === "character" && Array.isArray(item.looks) ? item.looks.filter(look => look && LOOK_ID.test(look.id)).slice(0, MAX_LOOKS)
+      .map(look => ({ id: look.id, name: shortText(look.name, 60) || "Look " + look.id.toUpperCase(), wardrobe: shortText(look.wardrobe, 400) })) : [];
+    if (item.type === "character" && !looks.length) looks.push({ id: "a", name: "Look A", wardrobe: "" });
+    const photos = (Array.isArray(item.photos) ? item.photos : []).filter(photo => photo && PHOTO_ID.test(photo.id) && REF_ROLES[photo.role]?.types.includes(item.type))
+      .slice(0, MAX_REF_PHOTOS).map(photo => {
+        const clean = {
+          id: photo.id, role: photo.role, look: photo.role === "body" && looks.some(look => look.id === photo.look) ? photo.look : "",
+          name: shortText(photo.name, 120) || photo.id + ".jpg", mime: /^image\/(?:png|jpeg|webp)$/.test(photo.mime) ? photo.mime : "image/jpeg",
+          size: Number.isSafeInteger(photo.size) && photo.size > 0 ? photo.size : 0, at: isDateText(photo.at) ? photo.at : isoDate(),
+        };
+        if (typeof photo.drive === "string" && DRIVE_FILE_ID.test(photo.drive)) clean.drive = photo.drive;
+        return clean;
+      });
+    refs.items.push({ id: item.id, type: item.type, name: shortText(item.name, 80) || item.id, description: shortText(item.description, 800), looks, photos });
+  }
+  if (Number.isInteger(raw.rev)) refs.rev = raw.rev;
+  if (raw.cuts && typeof raw.cuts === "object" && !Array.isArray(raw.cuts)) {
+    for (const [key, entry] of Object.entries(raw.cuts).slice(0, 400)) {
+      if (!/^\d{1,3}$/.test(key) || !entry || typeof entry !== "object") continue;
+      const chars = (Array.isArray(entry.chars) ? entry.chars : []).filter(item => item && seen.has(item.id) && item.id[0] === "P").slice(0, 12)
+        .map(item => ({ id: item.id, look: LOOK_ID.test(item.look || "") ? item.look : "a" }));
+      refs.cuts[key] = {
+        chars: chars.filter((item, index) => chars.findIndex(other => other.id === item.id) === index),
+        location: typeof entry.location === "string" && seen.has(entry.location) && entry.location[0] === "E" ? entry.location : "",
+        objects: [...new Set((Array.isArray(entry.objects) ? entry.objects : []).filter(id => seen.has(id) && id[0] === "O"))].slice(0, 12),
+      };
+    }
+  }
+  return refs;
+}
+
+const refItem = (id) => state.refs.items.find(item => item.id === id) || null;
+const refItems = (type) => state.refs.items.filter(item => item.type === type);
+const lookOf = (item, id) => item?.looks.find(look => look.id === id) || item?.looks[0] || null;
+const facePhoto = (item) => item.photos.find(photo => photo.role === "face") || null;
+const bodyPhoto = (item, look) => item.photos.find(photo => photo.role === "body" && (photo.look || "a") === (look?.id || "a")) || null;
+const viewPhoto = (item) => item.photos.find(photo => photo.role === "view") || null;
+
+function nextRefCode(type) {
+  const prefix = REF_TYPES[type].prefix;
+  let n = 1;
+  while (refItem(prefix + n)) n++;
+  return prefix + n;
+}
+
+// Empareja los personajes y escenarios de la propuesta con sus fichas por nombre (la IA puede renumerar al rehacerla).
+function refMapFor(plan) {
+  const map = {};
+  if (!plan) return map;
+  for (const [type, entries] of [["character", plan.cast], ["location", plan.locations]]) {
+    for (const entry of entries) {
+      const item = state.refs.items.find(candidate => candidate.type === type && nameKey(candidate.name) === nameKey(entry.name));
+      if (item) map[entry.id] = item.id;
+    }
+  }
+  return map;
+}
+
+// La propuesta aprobada crea las fichas que falten. Las fichas que ya no aparecen se conservan con sus fotos.
+function syncRefItems() {
+  const plan = state.plan;
+  if (!plan || !state.approved) return false;
+  let changed = false;
+  for (const [type, entries] of [["character", plan.cast], ["location", plan.locations]]) {
+    for (const entry of entries) {
+      if (state.refs.items.length >= MAX_REF_ITEMS) break;
+      if (state.refs.items.some(item => item.type === type && nameKey(item.name) === nameKey(entry.name))) continue;
+      const id = refItem(entry.id) ? nextRefCode(type) : entry.id;
+      state.refs.items.push(type === "character" ?
+        { id, type, name: entry.name.slice(0, 80), description: entry.look.slice(0, 800), looks: [{ id: "a", name: "Look A", wardrobe: entry.wardrobe.slice(0, 400) }], photos: [] } :
+        { id, type, name: entry.name.slice(0, 80), description: entry.description.slice(0, 800), looks: [], photos: [] });
+      changed = true;
+    }
+  }
+  // Al rehacer la propuesta cambian los cortes: las asignaciones a mano de la versión anterior ya no valen.
+  if (state.refs.rev !== plan.revision) {
+    state.refs.cuts = {};
+    state.refs.rev = plan.revision;
+    changed = true;
+  }
+  return changed;
+}
+
+// Qué fichas usa un corte: lo confirmado a mano o, si no, lo que dice la propuesta.
+function cutRefs(cut) {
+  const override = state.refs.rev === state.plan?.revision ? state.refs.cuts[cut.index] : null;
+  const map = refMapFor(state.plan);
+  const chars = override ? override.chars : (cut.castIds || []).map(id => map[id]).filter(Boolean).map(id => ({ id, look: "a" }));
+  const seen = new Set();
+  return {
+    chars: chars.map(entry => ({ item: refItem(entry.id), look: entry.look })).filter(entry => entry.item && !seen.has(entry.item.id) && seen.add(entry.item.id))
+      .map(entry => ({ item: entry.item, look: lookOf(entry.item, entry.look) })),
+    location: refItem(override ? override.location : map[cut.locationId] || ""),
+    objects: (override ? override.objects : []).map(refItem).filter(Boolean),
+    style: refItems("style"),
+    confirmed: Boolean(override),
+    // El corte nombra a alguien que no tiene ficha: hay que asignarlo a mano.
+    unmatched: !override && Boolean(plain(cut.cast)) && !(cut.castIds || []).length,
+  };
+}
+
+function setCutRefs(cut, change) {
+  const current = cutRefs(cut);
+  const next = {
+    chars: current.chars.map(entry => ({ id: entry.item.id, look: entry.look?.id || "a" })),
+    location: current.location?.id || "",
+    objects: current.objects.map(item => item.id),
+  };
+  change(next);
+  if (state.refs.rev !== state.plan.revision) {
+    state.refs.cuts = {};
+    state.refs.rev = state.plan.revision;
+  }
+  state.refs.cuts[cut.index] = next;
+  keepDraft();
+}
+
+const cutsUsing = (item) => (state.plan?.cuts || []).filter(cut => {
+  const refs = cutRefs(cut);
+  return refs.chars.some(entry => entry.item === item) || refs.location === item || refs.objects.includes(item) || item.type === "style";
+});
+
+// ---------- Fotos de las fichas: navegador, Drive y carpeta local ----------
+const refStore = { project: "", blobs: new Map(), urls: new Map(), loading: new Map(), missing: new Set(), remote: new Map(), busy: false };
+const refKey = (projectId, photoId) => "ref:" + projectId + ":" + photoId;
+
+function resetRefStore() {
+  if (refStore.project === state?.id) return;
+  for (const url of refStore.urls.values()) URL.revokeObjectURL(url);
+  refStore.project = state?.id || "";
+  refStore.blobs.clear();
+  refStore.urls.clear();
+  refStore.loading.clear();
+  refStore.missing.clear();
+}
+
+function rememberRefBlob(photoId, blob) {
+  const old = refStore.urls.get(photoId);
+  if (old) URL.revokeObjectURL(old);
+  refStore.blobs.set(photoId, blob);
+  refStore.urls.set(photoId, URL.createObjectURL(blob));
+  refStore.missing.delete(photoId);
+}
+
+// Trae una foto: primero de este navegador y, si no está (otro equipo), de Drive.
+async function refBlob(photo) {
+  resetRefStore();
+  if (refStore.blobs.has(photo.id)) return refStore.blobs.get(photo.id);
+  if (refStore.loading.has(photo.id)) return refStore.loading.get(photo.id);
+  const projectId = state.id;
+  const job = (async () => {
+    let blob = await idbClip("get", refKey(projectId, photo.id));
+    if (!blob && photo.drive && driveConfigured() && driveLinked()) {
+      try {
+        blob = new Blob([await driveFetch(DRIVE_API + "/files/" + encodeURIComponent(photo.drive) + "?alt=media", {}, "blob")], { type: photo.mime });
+        await idbClip("put", refKey(projectId, photo.id), blob);
+      } catch (error) {
+        if (error instanceof DriveAuthError) noteDriveFailure(error);
+        blob = null;
+      }
+    }
+    if (projectId !== state.id) return blob;
+    if (blob) rememberRefBlob(photo.id, blob);
+    else refStore.missing.add(photo.id);
+    return blob;
+  })();
+  refStore.loading.set(photo.id, job);
+  try {
+    return await job;
+  } finally {
+    refStore.loading.delete(photo.id);
+  }
+}
+
+const refSlug = (text) => nameKey(text).replace(/ /g, "-").slice(0, 30) || "ficha";
+const refFileName = (item, role, look) => item.id + "-" + refSlug(item.name) + "-" + REF_ROLES[role].file + (role === "body" && item.looks.length > 1 ? "-" + look : "") + ".jpg";
+
+// Una sola foto por papel (y por look en el vestuario): una foto nueva reemplaza a la anterior.
+async function addRefPhoto(item, role, file, look = "") {
+  if (!/^image\//.test(file.type || "")) throw new Error("Elige una imagen JPG, PNG o WebP.");
+  const blob = await shrinkImage(file);
+  const mime = blob.type === "image/png" ? "image/png" : "image/jpeg";
+  const lookId = role === "body" ? (look || item.looks[0]?.id || "a") : "";
+  const photo = {
+    id: newId().slice(0, 12), role, look: lookId, name: refFileName(item, role, lookId).replace(/\.jpg$/, mime === "image/png" ? ".png" : ".jpg"),
+    mime, size: blob.size, at: isoDate(),
+  };
+  const replaced = item.photos.filter(other => other.role === role && (role !== "body" || (other.look || "a") === lookId));
+  if (!(await idbClip("put", refKey(state.id, photo.id), blob))) throw new Error("Este navegador no pudo guardar la foto. Libera espacio e inténtalo de nuevo.");
+  for (const old of replaced) forgetRefPhoto(old);
+  item.photos = [...item.photos.filter(other => !replaced.includes(other)), photo].slice(-MAX_REF_PHOTOS);
+  resetRefStore();
+  rememberRefBlob(photo.id, blob);
+  logAction("Foto de referencia: " + item.id + " " + item.name + " · " + REF_ROLES[role].label.toLowerCase());
+  saveRefLocal(photo, blob);
+  syncRefPhotos();
+  return photo;
+}
+
+function forgetRefPhoto(photo) {
+  idbClip("delete", refKey(state.id, photo.id));
+  const url = refStore.urls.get(photo.id);
+  if (url) URL.revokeObjectURL(url);
+  refStore.urls.delete(photo.id);
+  refStore.blobs.delete(photo.id);
+  refStore.remote.delete(photo.id);
+  if (photo.drive && driveConfigured() && driveLinked()) driveTrash(photo.drive);
+}
+
+function removeRefPhoto(item, photo) {
+  forgetRefPhoto(photo);
+  item.photos = item.photos.filter(other => other !== photo);
+  logAction("Foto de referencia quitada: " + item.id + " " + item.name);
+}
+
+// Copia en la carpeta del proyecto (Referencias/) cuando hay carpeta local con permiso.
+async function saveRefLocal(photo, blob) {
+  if (!rootFolder || !rootWritable) return;
+  try {
+    state.folder ||= folderName(state);
+    const project = await rootFolder.getDirectoryHandle(state.folder, { create: true });
+    const directory = await project.getDirectoryHandle("Referencias", { create: true });
+    await writeFile(directory, photo.name, blob);
+  } catch { /* La copia local es un extra: la foto ya está en el navegador y va a Drive. */ }
+}
+
+async function driveRefFolder(project) {
+  const known = driveSyncInfo()[project.id]?.refFolderId;
+  if (known) return known;
+  const parent = await driveProjectFolder(project);
+  const found = await driveList("mimeType=" + driveQuote(DRIVE_FOLDER_MIME) + " and " + driveQuote(parent) + " in parents and appProperties has { key='contraplanoRefFolder' and value=" + driveQuote(project.id) + " }", "files(id)");
+  const folderId = found[0]?.id || (await driveCreateFolder("Referencias", parent, { contraplanoRefFolder: project.id })).id;
+  setDriveSyncInfo(project.id, { refFolderId: folderId });
+  return folderId;
+}
+
+// Sube a Drive las fotos de fichas que aún no están ahí (comprobando el tamaño).
+async function syncRefPhotos() {
+  if (refStore.busy || !state?.refs || !driveConfigured() || !driveLinked() || !navigator.onLine) return;
+  refStore.busy = true;
+  const projectId = state.id;
+  let done = 0;
+  try {
+    for (const item of [...state.refs.items]) {
+      for (const photo of [...item.photos]) {
+        if (photo.drive) continue;
+        if (state.id !== projectId) return;
+        const blob = await idbClip("get", refKey(projectId, photo.id));
+        if (!blob) continue;
+        try {
+          const folderId = await driveRefFolder(state);
+          const id = await driveUploadVerified({
+            name: photo.name, parents: [folderId], mimeType: photo.mime,
+            appProperties: { contraplanoId: projectId, contraplanoRef: item.id, contraplanoPhoto: photo.id },
+          }, blob);
+          if (state.id === projectId && item.photos.includes(photo)) {
+            photo.drive = id;
+            done++;
+          } else {
+            await driveTrash(id);
+          }
+        } catch (error) {
+          noteDriveFailure(error);
+          return;
+        }
+      }
+    }
+  } finally {
+    refStore.busy = false;
+    if (done && state.id === projectId) {
+      keepDraft({ touch: false });
+      queueDriveSave(snapshot());
+      refreshRefsUi();
+    }
+  }
+}
+
+// ---------- Armado de las referencias de un corte ----------
+// Orden fijo: personajes (cara y vestuario del look), escenario, corte previo, objetos, estilo y fotos extra.
+// Lo obligatorio (cara y vestuario de cada personaje, vista del escenario) nunca se recorta: si no cabe, no se genera.
+const REF_PRIORITY = { prev: 1, object: 2, style: 3, extra: 4, "location-extra": 5 };
+
+function assembleRefs(cut, model) {
+  const refs = cutRefs(cut);
+  const entries = [];
+  const missing = [];
+  for (const { item, look } of refs.chars) {
+    const face = facePhoto(item);
+    if (!face || refStore.missing.has(face.id)) missing.push(item);
+    else entries.push({ kind: "face", key: "face:" + face.id, item, look, photo: face, required: true });
+    const body = bodyPhoto(item, look);
+    if (body && !refStore.missing.has(body.id)) entries.push({ kind: "body", key: "body:" + body.id, item, look, photo: body, required: true });
+  }
+  if (refs.location) {
+    const views = refs.location.photos.filter(photo => ["view", "detail"].includes(photo.role) && !refStore.missing.has(photo.id))
+      .sort((a, b) => (a.role === "view" ? 0 : 1) - (b.role === "view" ? 0 : 1));
+    views.forEach((photo, index) => entries.push({ kind: index ? "location-extra" : "location", key: "loc:" + photo.id, item: refs.location, photo, required: !index }));
+  }
+  if (media.prev?.blob) entries.push({ kind: "prev", key: "prev:" + media.prev.cut, cutIndex: media.prev.cut, blob: media.prev.blob, url: media.prev.url, source: media.prev, required: false });
+  for (const item of refs.objects) {
+    const photo = viewPhoto(item);
+    if (photo && !refStore.missing.has(photo.id)) entries.push({ kind: "object", key: "obj:" + photo.id, item, photo, required: false });
+  }
+  for (const item of refs.style) {
+    const photo = viewPhoto(item);
+    if (photo && !refStore.missing.has(photo.id)) entries.push({ kind: "style", key: "style:" + photo.id, item, photo, required: false });
+  }
+  media.refs.forEach((ref, index) => entries.push({ kind: "extra", key: "extra:" + index, blob: ref.file, url: ref.url, source: ref, required: false }));
+  const usable = entries.filter(entry => !media.refSkip.has(entry.key));
+  const required = usable.filter(entry => entry.required);
+  const max = model.refPath ? model.maxRefs : 0;
+  const optional = usable.filter(entry => !entry.required).sort((a, b) => REF_PRIORITY[a.kind] - REF_PRIORITY[b.kind]);
+  const room = Math.max(0, max - required.length);
+  const kept = new Set([...required, ...optional.slice(0, room)]);
+  const list = usable.filter(entry => kept.has(entry));
+  const dropped = optional.slice(room);
+  const loading = entries.some(entry => entry.photo && !refStore.blobs.has(entry.photo.id));
+  const name = model.name.split(" · ")[0];
+  let block = "";
+  if (missing.length) {
+    block = (missing.length === 1 ? "Falta la foto de cara de " + missing[0].name + " (" + missing[0].id + ")" : "Faltan las fotos de cara de " + missing.map(item => item.name + " (" + item.id + ")").join(", ")) +
+      ". Sin ella no se genera, para no inventar su apariencia.";
+  } else if (required.length && !model.refPath) {
+    block = name + " todavía no recibe fotos de referencia en la app. Para este corte elige Nano Banana 2.1 o Seedream 5.0 Pro.";
+  } else if (required.length > max) {
+    block = "Este corte necesita " + required.length + " fotos obligatorias y " + name + " acepta " + max + ". Elige un modelo que acepte más o quita personajes del corte en Revisar referencias.";
+  }
+  return { refs, list, dropped, missing, loading, block, max };
+}
+
+// Carga en memoria las fotos que usará el corte (de este navegador o de Drive).
+async function loadCutRefPhotos(cut) {
+  const refs = cutRefs(cut);
+  const photos = [
+    ...refs.chars.flatMap(({ item, look }) => [facePhoto(item), bodyPhoto(item, look)]),
+    ...(refs.location?.photos || []), ...refs.objects.map(viewPhoto), ...refs.style.map(viewPhoto),
+  ].filter(Boolean);
+  await Promise.all(photos.map(photo => refBlob(photo)));
+}
+
+// Texto que se antepone al prompt: dice qué es cada imagen y copia la descripción fija de cada personaje. Sin IA.
+function refPromptBlock(list, refs, lang = state.promptLang) {
+  if (!list.length && !refs.chars.length) return "";
+  const en = lang !== "es";
+  const lines = list.map((entry, index) => {
+    const n = index + 1;
+    const item = entry.item;
+    const look = entry.look?.name ? " (" + entry.look.name + (entry.look.wardrobe ? ": " + entry.look.wardrobe : "") + ")" : "";
+    switch (entry.kind) {
+      case "face": return en ? "Image " + n + " is " + item.name + " (character " + item.id + "): keep exactly this person's face, hair, skin tone, age and features." :
+        "La imagen " + n + " es " + item.name + " (personaje " + item.id + "): mantén exactamente su cara, cabello, tono de piel, edad y rasgos.";
+      case "body": return en ? "Image " + n + " shows the outfit of " + item.name + look + ": keep this wardrobe exactly." :
+        "La imagen " + n + " muestra el vestuario de " + item.name + look + ": mantén exactamente esta ropa.";
+      case "location": return en ? "Image " + n + " is the setting " + item.id + ", " + item.name + ": keep its architecture, materials and atmosphere." :
+        "La imagen " + n + " es el escenario " + item.id + ", " + item.name + ": mantén su arquitectura, materiales y atmósfera.";
+      case "location-extra": return en ? "Image " + n + " is another view of the setting " + item.id + "." : "La imagen " + n + " es otra vista del escenario " + item.id + ".";
+      case "prev": return en ? "Image " + n + " is the previous shot (cut " + pad2(entry.cutIndex) + "): keep continuity of lighting, positions and wardrobe." :
+        "La imagen " + n + " es el plano anterior (corte " + pad2(entry.cutIndex) + "): mantén la continuidad de luz, posiciones y vestuario.";
+      case "object": return en ? "Image " + n + " shows the object " + item.id + ", " + item.name + ": keep its shape, color and details." :
+        "La imagen " + n + " muestra el objeto " + item.id + ", " + item.name + ": mantén su forma, color y detalles.";
+      case "style": return en ? "Image " + n + " is a style reference only: take only its palette, light and texture, not its content or people." :
+        "La imagen " + n + " es solo una referencia de estilo: toma únicamente su paleta, luz y textura, no su contenido ni sus personas.";
+      default: return en ? "Image " + n + " is an extra reference for this shot." : "La imagen " + n + " es una referencia extra para este plano.";
+    }
+  });
+  const people = refs.chars.map(({ item, look }) => item.name + " (" + item.id + ")" + (item.description ? ": " + item.description.replace(/\s+/g, " ").replace(/[.\s]+$/, "") : "") +
+    (look?.wardrobe ? (en ? "; wardrobe: " : "; vestuario: ") + look.wardrobe.replace(/\s+/g, " ").replace(/[.\s]+$/, "") : "") + ".");
+  return [
+    lines.length ? (en ? "Reference images, in order:" : "Imágenes de referencia, en orden:") : "",
+    ...lines,
+    people.length ? (en ? "Characters (keep their appearance identical to the references):" : "Personajes (mantén su apariencia idéntica a las referencias):") : "",
+    ...people,
+    refs.chars.length > 1 ? (en ? "Each person appears once; never mix or swap their faces." : "Cada persona aparece una sola vez; nunca mezcles ni intercambies sus caras.") : "",
+  ].filter(Boolean).join("\n");
+}
+
+async function refUploadUrl(entry, cutIndex, position) {
+  if (entry.photo) {
+    if (refStore.remote.has(entry.photo.id)) return refStore.remote.get(entry.photo.id);
+    const blob = await refBlob(entry.photo);
+    if (!blob) throw new Error("No se encontró la foto de " + entry.item.name + " en este equipo ni en Drive.");
+    const url = await uploadBlob(blob, entry.photo.name, "la foto de " + entry.item.name);
+    refStore.remote.set(entry.photo.id, url);
+    return url;
+  }
+  entry.source.remote ||= await uploadToWave(entry.blob, "corte-" + pad2(cutIndex) + "-ref-" + position);
+  return entry.source.remote;
+}
+
+// Imágenes ya generadas de otros cortes, para usarlas como referencia de continuidad.
+function generatedImageCuts(exclude) {
+  return (state.plan?.cuts || []).filter(cut => cut.index !== exclude && generatedFiles(cut.index, "image").length);
+}
+
+function suggestedPrevCut(cut) {
+  const options = generatedImageCuts(cut.index).filter(other => other.index < cut.index);
+  const same = options.filter(other => other.chapter === cut.chapter);
+  return (same.length ? same : options).pop() || null;
+}
+
+// Lee la última imagen del corte: de la carpeta local si hay permiso; si no, de Drive.
+async function loadCutImage(index) {
+  const files = generatedFiles(index, "image");
+  for (const file of [...files].reverse()) {
+    if (rootFolder && !file.file.includes("/")) {
+      try {
+        if (rootWritable || await rootFolder.queryPermission({ mode: "read" }) === "granted") {
+          const directory = await findEntry(rootFolder.getDirectoryHandle(state.folder || folderName(state)));
+          const handle = directory && await findEntry(directory.getFileHandle(file.file));
+          if (handle) return await handle.getFile();
+        }
+      } catch { /* Se intenta con Drive. */ }
+    }
+    if (file.drive && driveConfigured() && driveLinked()) {
+      try {
+        return await driveFetch(DRIVE_API + "/files/" + encodeURIComponent(file.drive) + "?alt=media", {}, "blob");
+      } catch (error) {
+        if (error instanceof DriveAuthError) noteDriveFailure(error);
+      }
+    }
+  }
+  return null;
+}
+
+async function choosePrevCut(index) {
+  const session = media.session;
+  if (media.prev?.url) URL.revokeObjectURL(media.prev.url);
+  media.prev = null;
+  media.prevStatus = "";
+  if (!index) return renderMedia();
+  media.prevStatus = "Buscando la imagen del corte " + pad2(index) + "…";
+  renderMedia();
+  const blob = await loadCutImage(index);
+  if (session !== media.session) return;
+  if (!blob) {
+    media.prevStatus = "No se encontró la imagen del corte " + pad2(index) + " en tu carpeta ni en Google Drive.";
+  } else {
+    media.prev = { cut: index, blob, url: URL.createObjectURL(blob), remote: "" };
+    media.prevStatus = "";
+  }
+  renderMedia();
+}
+
+// ---------- Ventana del corte: bloque "Referencias de este corte" ----------
+function refsMediaBlock(cut, model) {
+  const assembled = assembleRefs(cut, model);
+  const { refs, list, dropped, missing, block, loading } = assembled;
+  const box = el("div", "refs-media");
+  box.id = "media-refs";
+  const cost = refCost(model, list.length);
+  box.append(el("strong", "", "Referencias de este corte"),
+    el("p", "help", list.length ? list.length + " de " + model.maxRefs + " fotos" + (cost ? " · suma " + usd(cost) : "") + (loading ? " · cargando…" : "") :
+      refs.chars.length || refs.location ? (loading ? "Cargando las fotos de las fichas…" : "Este corte no tiene fotos disponibles todavía.") :
+      "Este corte no usa personajes ni escenarios con ficha."));
+  if (list.length) {
+    const grid = el("div", "media-refs");
+    list.forEach((entry, index) => {
+      const thumb = el("img", "");
+      const url = entry.photo ? refStore.urls.get(entry.photo.id) : entry.url;
+      if (url) thumb.src = url;
+      thumb.alt = "";
+      const what = entry.item ? entry.item.id + " · " + entry.item.name : entry.kind === "prev" ? "Corte " + pad2(entry.cutIndex) : "Foto extra";
+      const role = { face: "cara", body: "vestuario" + (entry.look ? " · " + entry.look.name : ""), location: "escenario", "location-extra": "otra vista", prev: "continuidad", object: "objeto", style: "estilo", extra: "solo esta vez" }[entry.kind];
+      const figure = el("figure", "media-ref", thumb, el("figcaption", "", el("b", "", "Imagen " + (index + 1)), " " + what + " · " + role));
+      if (!entry.required) {
+        const remove = el("button", "media-ref-remove", icon("close"));
+        remove.type = "button";
+        remove.setAttribute("aria-label", "Quitar imagen " + (index + 1) + " de esta generación");
+        remove.addEventListener("click", () => {
+          if (entry.kind === "extra") {
+            URL.revokeObjectURL(entry.url);
+            media.refs.splice(media.refs.indexOf(entry.source), 1);
+          } else if (entry.kind === "prev") {
+            choosePrevCut(0);
+            return;
+          } else {
+            media.refSkip.add(entry.key);
+          }
+          renderMedia();
+        });
+        figure.append(remove);
+      }
+      grid.append(figure);
+    });
+    box.append(grid);
+  }
+  if (dropped.length) box.append(el("p", "help", "No caben en " + model.name.split(" · ")[0] + ": " + dropped.map(entry => entry.item ? entry.item.id + " " + entry.item.name : entry.kind === "prev" ? "corte " + pad2(entry.cutIndex) : "foto extra").join(", ") + "."));
+  if (media.refSkip.size) box.append(action("Volver a incluir las que quitaste", "compact ghost", "back", () => { media.refSkip.clear(); renderMedia(); }));
+  for (const item of missing) {
+    box.append(filePicker("media-face-" + item.id, "Subir foto de cara de " + item.name, false, async files => {
+      try {
+        await addRefPhoto(item, "face", files[0]);
+        keepDraft();
+        refreshRefsUi();
+      } catch (error) {
+        toast(error.message);
+      }
+    }, "image/png,image/jpeg,image/webp", "image"));
+  }
+  if (refs.unmatched) box.append(el("p", "audio-warn", "El corte menciona personajes sin ficha (" + cut.cast + "). Revísalo en Revisar referencias."));
+  if (block) {
+    const warn = el("p", "audio-warn", block);
+    warn.id = "media-refs-block";
+    box.append(warn);
+  }
+  const tools = el("div", "button-row");
+  const options = generatedImageCuts(cut.index);
+  if (options.length) {
+    const suggested = suggestedPrevCut(cut);
+    const select = el("select", "", el("option", "", "Sin corte previo"), ...options.map(other => {
+      const option = el("option", "", "Corte " + pad2(other.index) + (other.index === suggested?.index ? " (sugerido)" : ""));
+      option.value = other.index;
+      return option;
+    }));
+    select.id = "media-prev-cut";
+    select.firstChild.value = "";
+    select.value = media.prev ? String(media.prev.cut) : "";
+    select.addEventListener("change", () => choosePrevCut(Number(select.value) || 0));
+    tools.append(labeled("media-prev-cut", "Imagen de un corte previo (continuidad)", select));
+  }
+  if (media.refs.length < 4) tools.append(filePicker("media-ref-input", "Añadir foto solo para esta vez", true, files => {
+    for (const file of files.filter(item => /^image\//.test(item.type)).slice(0, 4 - media.refs.length)) media.refs.push({ file, url: URL.createObjectURL(file), remote: "" });
+    renderMedia();
+  }));
+  tools.append(action("Revisar referencias del corte", "compact ghost", "sliders", () => openRefReview(cut.index)));
+  tools.append(action("Copiar con referencias", "compact ghost", "copy", () => copyWithRefs(cut, model)));
+  box.append(tools);
+  if (media.prevStatus) box.append(el("p", "help", media.prevStatus));
+  const text = refPromptBlock(list, refs);
+  if (text) {
+    const preview = el("details", "refs-preview");
+    preview.append(el("summary", "", "Texto que se añade delante del prompt"), el("pre", "", text));
+    box.append(preview);
+  }
+  return { box, assembled };
+}
+
+// Para generar por fuera: copia el prompt ya etiquetado y guarda las fotos numeradas en el mismo orden.
+async function copyWithRefs(cut, model) {
+  const { list, refs, block } = assembleRefs(cut, model.refPath ? model : WAVE_IMAGE_MODELS["nano-banana"]);
+  if (block && !/todavía no recibe/.test(block)) return toast(block);
+  const text = [refPromptBlock(list, refs), media.imagePrompt.trim()].filter(Boolean).join("\n\n");
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    return toast("El navegador no dejó copiar. Copia el texto desde \"Texto que se añade delante del prompt\".");
+  }
+  let directory = null;
+  if (rootFolder && (rootWritable || await authorizeRoot())) {
+    try { directory = await rootFolder.getDirectoryHandle(state.folder ||= folderName(state), { create: true }); } catch { directory = null; }
+  }
+  for (const [index, entry] of list.entries()) {
+    const blob = entry.photo ? await refBlob(entry.photo) : entry.blob;
+    if (!blob) continue;
+    const code = entry.item?.id || (entry.kind === "prev" ? "corte-" + pad2(entry.cutIndex) : "extra");
+    const name = "corte-" + pad2(cut.index) + "-ref-" + (index + 1) + "-" + code + "." + (blob.type === "image/png" ? "png" : "jpg");
+    if (directory) await writeFile(directory, name, blob).catch(() => downloadBlob(blob, name));
+    else downloadBlob(blob, name);
+  }
+  markCopied(cut, "image");
+  logAction("Prompt del corte " + pad2(cut.index) + " copiado con " + list.length + " referencias");
+  toast("Prompt copiado. " + (list.length ? list.length + (list.length === 1 ? " foto guardada" : " fotos guardadas") + " como corte-" + pad2(cut.index) + "-ref-1…" + (directory ? " en la carpeta del proyecto." : " en Descargas.") : ""));
+}
+
+// ---------- Paso 04: fichas de referencia ----------
+const refOpen = new Set();
+
+function refreshRefsUi() {
+  if (!state?.plan) return;
+  if (stage === "prompts" && state.prompts) rerenderPrompts();
+  if ($("#media-dialog")?.open) renderMedia();
+  if ($("#refs-dialog")?.open) renderRefReview();
+}
+
+function refStatus(item) {
+  if (item.type === "character") return facePhoto(item) ? "" : "Falta foto de cara";
+  if (item.type === "location") return viewPhoto(item) ? "" : "Sin foto";
+  return viewPhoto(item) ? "" : "Sin foto";
+}
+
+function refPhotoSlot(item, role, look) {
+  const photo = role === "face" ? facePhoto(item) : role === "body" ? bodyPhoto(item, look) : item.photos.find(other => other.role === role);
+  const id = "ref-" + item.id + "-" + role + (look ? "-" + look.id : "");
+  const slot = el("div", "ref-slot");
+  slot.dataset.empty = String(!photo);
+  const label = REF_ROLES[role].label + (role === "body" && item.looks.length > 1 ? " · " + look.name : "") + (role === "face" ? " (obligatoria)" : "");
+  const thumb = el("div", "ref-thumb");
+  if (photo) {
+    const img = el("img", "");
+    img.alt = label + " de " + item.name;
+    img.dataset.photo = photo.id;
+    const url = refStore.urls.get(photo.id);
+    if (url) img.src = url;
+    thumb.append(img);
+  } else {
+    thumb.append(icon("image"));
+  }
+  const upload = filePicker(id, photo ? "Cambiar" : "Subir foto", false, async files => {
+    try {
+      await addRefPhoto(item, role, files[0], look?.id || "");
+      refOpen.add(item.id);
+      keepDraft();
+      refreshRefsUi();
+    } catch (error) {
+      toast(error.message);
+    }
+  }, "image/png,image/jpeg,image/webp", "image");
+  const buttons = el("div", "ref-slot-actions", upload);
+  if (photo) {
+    const remove = action("Quitar", "compact ghost", "close", () => {
+      removeRefPhoto(item, photo);
+      keepDraft();
+      refreshRefsUi();
+    });
+    remove.setAttribute("aria-label", "Quitar " + label.toLowerCase() + " de " + item.name);
+    buttons.append(remove);
+  }
+  const missing = photo && refStore.missing.has(photo.id) ? el("p", "audio-warn", "No está en este equipo ni en Drive. Súbela otra vez.") : "";
+  slot.append(thumb, el("div", "ref-slot-body", el("span", "ref-slot-label", label), buttons, missing));
+  return slot;
+}
+
+function refTextField(id, text, value, max, onChange, rows = 0) {
+  const control = el(rows ? "textarea" : "input", "");
+  control.id = id;
+  control.maxLength = max;
+  control.value = value;
+  if (rows) control.rows = rows;
+  control.addEventListener("change", () => onChange(control.value.trim()));
+  return labeled(id, text, control);
+}
+
+function refItemBlock(item, inPlan) {
+  const details = el("details", "ref-item");
+  details.dataset.ref = item.id;
+  const status = refStatus(item);
+  details.open = refOpen.has(item.id);
+  details.addEventListener("toggle", () => { if (details.open) refOpen.add(item.id); else refOpen.delete(item.id); });
+  const uses = cutsUsing(item).length;
+  const badge = el("span", "badge" + (status ? (item.type === "character" ? " warn" : " amber") : " green"), status || "✓ Lista");
+  details.append(el("summary", "", el("span", "ref-code", item.id), el("span", "ref-name", item.name), badge, icon("chevron", "chevron")));
+  const body = el("div", "ref-body");
+  const changed = () => { keepDraft(); refreshRefsUi(); };
+  body.append(el("p", "help", REF_TYPES[item.type].label + (item.type === "style" ? " · se usa en todos los cortes" : " · aparece en " + uses + (uses === 1 ? " corte" : " cortes")) + "."));
+  body.append(refTextField("ref-name-" + item.id, "Nombre", item.name, 80, value => { item.name = value || item.name; changed(); }));
+  if (item.type !== "style") body.append(refTextField("ref-desc-" + item.id, item.type === "character" ? "Descripción fija (edad aparente, piel, cabello, ojos, rasgos). Se copia igual en cada prompt" : "Descripción fija. Se copia igual en cada prompt", item.description, 800, value => { item.description = value; changed(); }, 3));
+  const photos = el("div", "ref-photos");
+  if (item.type === "character") {
+    photos.append(refPhotoSlot(item, "face"));
+    for (const look of item.looks) photos.append(refPhotoSlot(item, "body", look));
+  } else {
+    photos.append(refPhotoSlot(item, "view"));
+    if (item.type === "location") photos.append(refPhotoSlot(item, "detail"));
+  }
+  body.append(photos);
+  if (item.type === "character") {
+    const looks = el("div", "ref-looks");
+    for (const look of item.looks) {
+      looks.append(el("div", "ref-look",
+        refTextField("ref-look-name-" + item.id + look.id, "Nombre del look", look.name, 60, value => { look.name = value || look.name; changed(); }),
+        refTextField("ref-look-wardrobe-" + item.id + look.id, "Vestuario de este look", look.wardrobe, 400, value => { look.wardrobe = value; changed(); })));
+    }
+    body.append(looks);
+    if (item.looks.length < MAX_LOOKS) body.append(action("Añadir otro look", "compact ghost", "plus", () => {
+      const id = "abcdef"[item.looks.length];
+      item.looks.push({ id, name: "Look " + id.toUpperCase(), wardrobe: "" });
+      refOpen.add(item.id);
+      changed();
+    }));
+  }
+  if (!inPlan) body.append(action("Eliminar ficha", "compact ghost", "close", () => {
+    for (const photo of item.photos) forgetRefPhoto(photo);
+    state.refs.items = state.refs.items.filter(other => other !== item);
+    for (const entry of Object.values(state.refs.cuts)) {
+      entry.chars = entry.chars.filter(char => char.id !== item.id);
+      entry.objects = entry.objects.filter(id => id !== item.id);
+      if (entry.location === item.id) entry.location = "";
+    }
+    logAction("Ficha eliminada: " + item.id + " " + item.name);
+    changed();
+  }));
+  details.append(body);
+  return details;
+}
+
+function refsCard() {
+  const plan = state.plan;
+  const card = el("section", "refs-card");
+  card.id = "refs-card";
+  const map = refMapFor(plan);
+  const inPlan = new Set(Object.values(map));
+  const lacking = refItems("character").filter(item => !facePhoto(item) && cutsUsing(item).length);
+  const pendingCuts = plan.cuts.filter(cut => cutRefs(cut).unmatched).length;
+  const heading = el("div", "refs-heading", el("h3", "", icon("image"), "Referencias de personajes y escenarios"));
+  card.append(heading, el("p", "help", "Cada corte usa al generar las fotos de sus fichas, en orden y con su papel escrito en el prompt. Un personaje sin foto de cara no se puede generar. Las fotos se guardan en Google Drive (carpeta Referencias) para seguir desde otro equipo."));
+  if (lacking.length) card.append(el("p", "audio-warn", (lacking.length === 1 ? "Falta la foto de cara de " : "Faltan las fotos de cara de ") + lacking.map(item => item.name + " (" + item.id + ")").join(", ") + "."));
+  if (pendingCuts) card.append(el("p", "audio-warn", pendingCuts + (pendingCuts === 1 ? " corte nombra" : " cortes nombran") + " personajes sin ficha. Asígnalos en Revisar referencias."));
+  for (const type of Object.keys(REF_TYPES)) {
+    const items = refItems(type);
+    if (!items.length) continue;
+    card.append(el("h4", "refs-group", REF_TYPES[type].plural), ...items.map(item => refItemBlock(item, inPlan.has(item.id))));
+  }
+  const add = el("div", "button-row refs-add");
+  for (const type of Object.keys(REF_TYPES)) {
+    add.append(action({ character: "Añadir personaje", location: "Añadir escenario", object: "Añadir objeto", style: "Añadir referencia de estilo" }[type], "compact ghost", "plus", () => {
+      if (state.refs.items.length >= MAX_REF_ITEMS) return toast("Llegaste al máximo de " + MAX_REF_ITEMS + " fichas.");
+      const id = nextRefCode(type);
+      state.refs.items.push({ id, type, name: type === "style" ? "Estilo " + id.slice(1) : REF_TYPES[type].label + " " + id.slice(1), description: "", looks: type === "character" ? [{ id: "a", name: "Look A", wardrobe: "" }] : [], photos: [] });
+      refOpen.add(id);
+      logAction("Ficha creada: " + id);
+      keepDraft();
+      refreshRefsUi();
+    }));
+  }
+  add.append(action("Revisar referencias por corte", "compact", "sliders", () => openRefReview()));
+  card.append(add);
+  hydrateRefThumbs(card);
+  return card;
+}
+
+function hydrateRefThumbs(container) {
+  const photos = new Map(state.refs.items.flatMap(item => item.photos.map(photo => [photo.id, photo])));
+  for (const img of container.querySelectorAll("img[data-photo]:not([src])")) {
+    const photo = photos.get(img.dataset.photo);
+    if (!photo) continue;
+    refBlob(photo).then(blob => {
+      if (blob && refStore.urls.has(photo.id)) img.src = refStore.urls.get(photo.id);
+      else if (!blob && img.isConnected) img.closest(".ref-slot")?.querySelector(".ref-slot-body")?.append(el("p", "audio-warn", "No está en este equipo ni en Drive. Súbela otra vez."));
+    });
+  }
+}
+
+// Línea de referencias en el prompt de imagen de cada corte.
+function refLine(cut) {
+  const refs = cutRefs(cut);
+  const parts = [
+    ...refs.chars.map(({ item, look }) => item.id + " " + item.name + (item.looks.length > 1 && look ? " (" + look.name + ")" : "") + (facePhoto(item) ? "" : " · sin foto de cara")),
+    refs.location ? refs.location.id + " " + refs.location.name : "",
+    ...refs.objects.map(item => item.id + " " + item.name),
+  ].filter(Boolean);
+  if (!parts.length && !refs.unmatched) return null;
+  const missing = refs.chars.some(({ item }) => !facePhoto(item)) || refs.unmatched;
+  const line = el("p", "prompt-refs", icon("image"), el("span", "", "Referencias: " + (parts.join(" · ") || "ninguna") + (refs.unmatched ? " · nombra personajes sin ficha" : "") + (refs.confirmed ? " · revisado" : "")));
+  if (missing) line.dataset.tone = "warn";
+  const review = action("Revisar", "compact ghost", "sliders", () => openRefReview(cut.index));
+  review.setAttribute("aria-label", "Revisar referencias del corte " + pad2(cut.index));
+  line.append(review);
+  return line;
+}
+
+const refMissingFor = (cut) => {
+  const refs = cutRefs(cut);
+  return refs.unmatched || refs.chars.some(({ item }) => !facePhoto(item));
+};
+
+// ---------- Revisar referencias por corte ----------
+let refReviewFocus = 0;
+
+function openRefReview(focusIndex = 0) {
+  let dialog = $("#refs-dialog");
+  if (!dialog) {
+    dialog = el("dialog", "refs-dialog");
+    dialog.id = "refs-dialog";
+    dialog.setAttribute("aria-labelledby", "refs-dialog-title");
+    document.body.append(dialog);
+    dialog.addEventListener("close", () => {
+      if (stage === "prompts" && state.prompts) rerenderPrompts();
+      if ($("#media-dialog")?.open) renderMedia();
+    });
+  }
+  refReviewFocus = focusIndex;
+  renderRefReview();
+  if (!dialog.open) dialog.showModal();
+  const target = focusIndex ? dialog.querySelector('[data-cut="' + focusIndex + '"]') : null;
+  if (target) {
+    target.scrollIntoView({ block: "start" });
+    target.querySelector("button, select")?.focus({ preventScroll: true });
+  }
+}
+
+function renderRefReview() {
+  const dialog = $("#refs-dialog");
+  if (!dialog || !state.plan) return;
+  const scroll = dialog.querySelector(".refs-review-list")?.scrollTop || 0;
+  const characters = refItems("character");
+  const locations = refItems("location");
+  const objects = refItems("object");
+  const title = el("h2", "", "Revisar referencias por corte");
+  title.id = "refs-dialog-title";
+  const close = action("Cerrar", "ghost compact", "close", () => dialog.close());
+  const cuts = refReviewFocus ? state.plan.cuts.filter(cut => cut.index === refReviewFocus) : state.plan.cuts;
+  const listNode = el("div", "refs-review-list");
+  for (const cut of cuts) {
+    const refs = cutRefs(cut);
+    const row = el("section", "refs-review-row");
+    row.dataset.cut = cut.index;
+    if (refs.unmatched || refs.chars.some(({ item }) => !facePhoto(item))) row.dataset.tone = "warn";
+    row.append(el("h3", "", "Corte " + pad2(cut.index), el("span", "help", " · " + cut.shot + (refs.confirmed ? " · revisado" : ""))),
+      el("p", "help refs-review-action", cut.action + (cut.cast ? " · Personajes en el guion: " + cut.cast : "") + (cut.location ? " · Lugar: " + cut.location : "")));
+    if (characters.length) {
+      const chips = el("div", "chip-row");
+      chips.setAttribute("role", "group");
+      chips.setAttribute("aria-label", "Personajes en cuadro del corte " + pad2(cut.index));
+      for (const item of characters) {
+        const on = refs.chars.some(entry => entry.item === item);
+        const chip = el("button", "filter-chip", item.id + " " + item.name);
+        chip.type = "button";
+        chip.setAttribute("aria-pressed", String(on));
+        chip.addEventListener("click", () => {
+          setCutRefs(cut, next => {
+            next.chars = on ? next.chars.filter(entry => entry.id !== item.id) : [...next.chars, { id: item.id, look: item.looks[0]?.id || "a" }];
+          });
+          renderRefReview();
+        });
+        chips.append(chip);
+      }
+      row.append(el("p", "refs-review-label", "Personajes en cuadro"), chips);
+      for (const { item, look } of refs.chars.filter(entry => entry.item.looks.length > 1)) {
+        const id = "refs-look-" + cut.index + "-" + item.id;
+        const select = el("select", "", ...item.looks.map(option => {
+          const node = el("option", "", option.name + (option.wardrobe ? " · " + option.wardrobe.slice(0, 40) : ""));
+          node.value = option.id;
+          return node;
+        }));
+        select.id = id;
+        select.value = look?.id || "a";
+        select.addEventListener("change", () => {
+          setCutRefs(cut, next => { next.chars = next.chars.map(entry => entry.id === item.id ? { ...entry, look: select.value } : entry); });
+          renderRefReview();
+        });
+        row.append(labeled(id, "Look de " + item.name, select));
+      }
+    }
+    if (locations.length) {
+      const id = "refs-loc-" + cut.index;
+      const select = el("select", "", el("option", "", "Sin escenario con ficha"), ...locations.map(item => {
+        const option = el("option", "", item.id + " · " + item.name);
+        option.value = item.id;
+        return option;
+      }));
+      select.id = id;
+      select.firstChild.value = "";
+      select.value = refs.location?.id || "";
+      select.addEventListener("change", () => {
+        setCutRefs(cut, next => { next.location = select.value; });
+        renderRefReview();
+      });
+      row.append(labeled(id, "Escenario", select));
+    }
+    if (objects.length) {
+      const chips = el("div", "chip-row");
+      chips.setAttribute("role", "group");
+      chips.setAttribute("aria-label", "Objetos del corte " + pad2(cut.index));
+      for (const item of objects) {
+        const on = refs.objects.includes(item);
+        const chip = el("button", "filter-chip", item.id + " " + item.name);
+        chip.type = "button";
+        chip.setAttribute("aria-pressed", String(on));
+        chip.addEventListener("click", () => {
+          setCutRefs(cut, next => { next.objects = on ? next.objects.filter(other => other !== item.id) : [...next.objects, item.id]; });
+          renderRefReview();
+        });
+        chips.append(chip);
+      }
+      row.append(el("p", "refs-review-label", "Objetos"), chips);
+    }
+    if (refs.confirmed) row.append(action("Volver a lo que dice la propuesta", "compact ghost", "back", () => {
+      delete state.refs.cuts[cut.index];
+      keepDraft();
+      renderRefReview();
+    }));
+    listNode.append(row);
+  }
+  const footer = el("div", "button-row dialog-actions");
+  if (refReviewFocus) footer.append(action("Ver todos los cortes", "ghost compact", "sliders", () => { refReviewFocus = 0; renderRefReview(); }));
+  footer.append(action("Listo", "primary", "check", () => dialog.close()));
+  dialog.replaceChildren(el("div", "dialog-head", title, close),
+    el("p", "help", "Marca quién aparece en cuadro en cada corte, con qué look, y en qué escenario. Eso decide qué fotos recibe el modelo."),
+    listNode, footer);
+  drawIcons(dialog);
+  listNode.scrollTop = scroll;
 }
 
 // ---------- WaveSpeed: imagen y video de cada corte ----------
@@ -5469,18 +6499,19 @@ function audioDriveReady() {
 const WAVE_IMAGE_MODELS = {
   "nano-banana": {
     name: "Nano Banana 2.1 · Google", path: "/api/v3/google/nano-banana-2.1/text-to-image", refPath: "/api/v3/google/nano-banana-2.1/edit",
-    prices: { "1k": 0.036, "2k": 0.054, "4k": 0.1215 }, resolution: "2k", refPrice: 0.0018,
-    note: "Sigue muy bien los prompts largos y acepta fotos de referencia para mantener caras y vestuario.",
+    prices: { "1k": 0.036, "2k": 0.054, "4k": 0.1215 }, resolution: "2k", maxRefs: 14, refEach: 0.0018, refFree: 0,
+    note: "Sigue muy bien los prompts largos. Recibe hasta 14 fotos de referencia para mantener caras, vestuario y escenarios.",
   },
   seedream: {
-    name: "Seedream 5.0 Pro · ByteDance", path: "/api/v3/bytedance/seedream-v5.0-pro",
-    prices: { "1k": 0.0405, "1.5k": 0.0405, "2k": 0.081 }, resolution: "2k",
-    note: "Muy cinematográfico. No usa fotos de referencia.",
+    name: "Seedream 5.0 Pro · ByteDance", path: "/api/v3/bytedance/seedream-v5.0-pro", refPath: "/api/v3/bytedance/seedream-v5.0-pro/edit",
+    prices: { "1k": 0.0405, "1.5k": 0.0405, "2k": 0.081 }, resolution: "2k", maxRefs: 10, refEach: 0.0027, refFree: 1,
+    note: "Muy cinematográfico. Recibe hasta 10 fotos de referencia.",
   },
   flux: {
     name: "Flux 3 · Black Forest Labs", path: "/api/v3/black-forest-labs/flux-3/text-to-image",
     prices: { "1k": 0.048, "2k": 0.1 }, resolution: "1k",
-    note: "Fotorrealista y detallado. No usa fotos de referencia.",
+    maxRefs: 0,
+    note: "Fotorrealista y detallado. En la app todavía no recibe fotos de referencia: úsalo solo en cortes sin personajes con ficha.",
   },
 };
 const WAVE_VIDEO_MODELS = {
@@ -5535,7 +6566,8 @@ const WAVE_TALK_MODELS = {
     note: "Boca muy precisa sobre una cara clara y de frente. Mantiene la resolución de la imagen. No usa prompt.",
   },
 };
-const MAX_REFS = 6;
+// Lo que suman las fotos de referencia según la tarifa de WaveSpeed (12-dic-2026).
+const refCost = (model, count) => model.refPath ? Math.max(0, count - (model.refFree || 0)) * (model.refEach || 0) : 0;
 const WAVE_ID = /^[A-Za-z0-9_-]{6,100}$/;
 const RES_LABEL = { orig: "Original", "1k": "1K", "1.5k": "1,5K", "2k": "2K", "4k": "4K", "480p": "480p", "720p": "720p", "1080p": "1080p" };
 
@@ -5546,7 +6578,7 @@ const savedChoice = (key, options, fallback) => {
 const media = {
   session: 0, cut: 0, projectId: "", balance: null,
   imageModel: "nano-banana", imageRes: "2k", videoModel: "kling", videoRes: "720p", videoAudio: false, duration: 5,
-  imagePrompt: "", videoPrompt: "", refs: [], image: null, source: null, video: null,
+  imagePrompt: "", videoPrompt: "", refs: [], refSkip: new Set(), prev: null, prevStatus: "", image: null, source: null, video: null,
   jobs: { image: 0, video: 0, lip: 0, talk: 0, audio: 0 }, status: { image: ["", ""], video: ["", ""], lip: ["", ""], talk: ["", ""], audio: ["", ""] },
   lipMode: "normal", lipModel: "sync3", lipRes: "orig", talkModel: "infinitetalk", talkRes: "720p", lipLang: "",
   audio: null, audioFile: null, lipVideo: null, lipSearch: "", lip: null, talk: null,
@@ -5799,15 +6831,19 @@ async function uploadGeneratedToDrive(item) {
   const project = storedProject(item.projectId);
   if (!project) throw new Error("El proyecto ya no está en este navegador.");
   const folderId = await driveProjectFolder(project);
-  const mimeType = item.blob.type || MEDIA_MIME[item.kind] || "application/octet-stream";
+  return driveUploadVerified({
+    name: item.name, parents: [folderId], mimeType: item.blob.type || MEDIA_MIME[item.kind] || "application/octet-stream",
+    appProperties: { contraplanoId: item.projectId, contraplanoMedia: item.media },
+  }, item.blob);
+}
+
+// Sube a Drive y comprueba que el tamaño coincide; si no, borra la copia y lo intenta una vez más.
+async function driveUploadVerified(metadata, blob) {
   for (let attempt = 0; ; attempt++) {
     try {
-      const id = await driveUploadFile({
-        name: item.name, parents: [folderId], mimeType,
-        appProperties: { contraplanoId: item.projectId, contraplanoMedia: item.media },
-      }, item.blob);
+      const id = await driveUploadFile(metadata, blob);
       const info = await driveFetch(DRIVE_API + "/files/" + encodeURIComponent(id) + "?fields=size");
-      if (Number(info?.size) === item.blob.size) return id;
+      if (Number(info?.size) === blob.size) return id;
       await driveTrash(id);
       if (attempt) throw new Error("La copia en Google Drive quedó incompleta.");
     } catch (error) {
@@ -5920,6 +6956,8 @@ function openMedia(cut, focus = "image") {
   media.lipSearch = "";
   renderMedia();
   $("#media-dialog").showModal();
+  const refSession = media.session;
+  loadCutRefPhotos(cut).then(() => { if (refSession === media.session) renderMedia(); });
   loadWaveBalance();
   if (focus === "lipsync") {
     const target = media.lipMode === "onestep" ? $("#media-video") : $("#media-lipsync");
@@ -5943,9 +6981,11 @@ function openMedia(cut, focus = "image") {
 // Al cerrar se olvida lo generado en pantalla (ya quedó guardado en la carpeta).
 function closeMediaSession() {
   media.session += 1;
-  for (const item of [media.image, media.source, media.video, media.audio, media.audioFile, media.lipVideo, media.lip, media.talk, ...media.refs]) if (item?.url) URL.revokeObjectURL(item.url);
-  media.image = media.source = media.video = media.audio = media.audioFile = media.lipVideo = media.lip = media.talk = null;
+  for (const item of [media.image, media.source, media.video, media.audio, media.audioFile, media.lipVideo, media.lip, media.talk, media.prev, ...media.refs]) if (item?.url) URL.revokeObjectURL(item.url);
+  media.image = media.source = media.video = media.audio = media.audioFile = media.lipVideo = media.lip = media.talk = media.prev = null;
   media.refs = [];
+  media.refSkip = new Set();
+  media.prevStatus = "";
   media.jobs = { image: 0, video: 0, lip: 0, talk: 0, audio: 0 };
 }
 
@@ -6405,40 +7445,13 @@ function renderMedia() {
   imageSection.id = "media-image";
   imageSection.append(el("h3", "", el("span", "media-num", "1"), "Imagen"),
     labeled("media-image-prompt", "Prompt de imagen (puedes ajustarlo solo para esta vez)", imagePrompt), imageControls, el("p", "help", imageModel.note));
-  if (imageModel.refPath) {
-    const refs = el("div", "media-refs");
-    for (const [position, ref] of media.refs.entries()) {
-      const thumb = el("img", "");
-      thumb.src = ref.url;
-      thumb.alt = "Referencia " + (position + 1);
-      const remove = el("button", "media-ref-remove", icon("close"));
-      remove.type = "button";
-      remove.setAttribute("aria-label", "Quitar referencia " + (position + 1));
-      remove.addEventListener("click", () => {
-        URL.revokeObjectURL(ref.url);
-        media.refs.splice(position, 1);
-        renderMedia();
-      });
-      refs.append(el("figure", "media-ref", thumb, remove));
-    }
-    const box = el("details", "media-ref-box");
-    box.open = media.refs.length > 0;
-    box.append(el("summary", "", "Fotos de referencia (opcional)" + (media.refs.length ? " · " + media.refs.length : "")),
-      el("p", "help", "Hasta " + MAX_REFS + ". Sirven para mantener la cara del artista o de un personaje en todos los cortes. Cada una suma " + usd(imageModel.refPrice) + "."),
-      refs);
-    if (media.refs.length < MAX_REFS) box.append(filePicker("media-ref-input", "Añadir fotos", true, files => {
-      for (const file of files.filter(item => /^image\//.test(item.type)).slice(0, MAX_REFS - media.refs.length)) {
-        media.refs.push({ file, url: URL.createObjectURL(file), remote: "" });
-      }
-      renderMedia();
-    }));
-    imageSection.append(box);
-  }
-  const refCount = imageModel.refPath ? media.refs.length : 0;
-  const imageCost = imageModel.prices[media.imageRes] + refCount * (imageModel.refPrice || 0);
+  const refsBlock = refsMediaBlock(cut, imageModel);
+  imageSection.append(refsBlock.box);
+  const imageCost = imageModel.prices[media.imageRes] + refCost(imageModel, refsBlock.assembled.list.length);
   const imageGo = action((media.image ? "Generar otra imagen" : "Generar imagen") + " · aprox. " + usd(imageCost), "primary", "spark", () => runImage());
   imageGo.id = "media-image-go";
-  imageGo.disabled = Boolean(media.jobs.image) || !cloudKeys.wavespeed;
+  imageGo.disabled = Boolean(media.jobs.image) || !cloudKeys.wavespeed || Boolean(refsBlock.assembled.block);
+  if (refsBlock.assembled.block) imageGo.setAttribute("aria-describedby", "media-refs-block");
   const imageStatus = el("p", "status", media.status.image[0]);
   imageStatus.id = "media-image-status";
   imageStatus.dataset.tone = media.status.image[1];
@@ -6606,22 +7619,24 @@ async function runImage() {
   media.jobs.image = job.session;
   renderMedia();
   try {
+    await loadCutRefPhotos(cut);
+    const assembled = assembleRefs(cut, model);
+    if (assembled.block) throw new Error(assembled.block);
     const refs = [];
-    if (model.refPath && media.refs.length) {
-      show("Subiendo fotos de referencia…");
-      for (const ref of media.refs) {
-        ref.remote ||= await uploadToWave(ref.file, "referencia");
-        refs.push(ref.remote);
-      }
+    if (assembled.list.length) {
+      show("Subiendo " + assembled.list.length + (assembled.list.length === 1 ? " foto de referencia…" : " fotos de referencia…"));
+      for (const [index, entry] of assembled.list.entries()) refs.push(await refUploadUrl(entry, job.cutIndex, index + 1));
     }
     const label = "Imagen con " + model.name.split(" · ")[0];
     show(label + "…");
-    const body = { prompt, aspect_ratio: state.plan.format, resolution, output_format: "png" };
+    const labels = refPromptBlock(assembled.list, assembled.refs);
+    const body = { prompt: [labels, prompt].filter(Boolean).join("\n\n"), aspect_ratio: state.plan.format, resolution, output_format: "png" };
     if (refs.length) body.images = refs;
     const result = await waveRun(refs.length ? model.refPath : model.path, body, { onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase)), limit: 300000 });
     show("Guardando la imagen…");
     const blob = await waveDownload(result.id, 120000);
-    recordWaveUsage(job, { model: model.name.split(" · ")[0], purpose: "Imagen del corte " + pad2(job.cutIndex), units: 1, unit: "imágenes", cost: model.prices[resolution] + refs.length * (model.refPrice || 0) });
+    recordWaveUsage(job, { model: model.name.split(" · ")[0], purpose: "Imagen del corte " + pad2(job.cutIndex), units: 1, unit: "imágenes", cost: model.prices[resolution] + refCost(model, refs.length) });
+    if (assembled.list.length) logAction("Corte " + pad2(job.cutIndex) + " generado con referencias: " + assembled.list.map(entry => entry.item ? entry.item.id + (entry.kind === "face" ? " cara" : entry.kind === "body" ? " vestuario" : "") : entry.kind === "prev" ? "corte " + pad2(entry.cutIndex) : "extra").join(", "));
     const saved = await saveGenerated(job, blob);
     rememberGenerated(job, saved, model.name.split(" · ")[0]);
     if (job.session === media.session) {
@@ -7675,6 +8690,7 @@ $("#prompter-dialog").addEventListener("close", () => {
 });
 window.addEventListener("online", syncAudioClips);
 window.addEventListener("online", syncPendingMedia);
+window.addEventListener("online", syncRefPhotos);
 
 function measureStickyBars() {
   document.documentElement.style.setProperty("--topbar-h", $(".topbar").offsetHeight + "px");
