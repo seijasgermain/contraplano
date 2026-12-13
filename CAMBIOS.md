@@ -1,3 +1,13 @@
+# Comprobar antes y después: colores de las referencias y resumen del video (13-dic-2026)
+
+- Cada cosa que va con foto de referencia tiene un color y un código: la persona (P1), su vestuario (P1 look), el escenario (E1) y los objetos (O1). En la ventana del corte, cada foto de **Referencias de este corte** lleva el borde y el código de su color.
+- El prompt de imagen se lee con las palabras resaltadas en el color de la foto con la que deben coincidir (por ejemplo «a long red silk dress» en el color del vestuario). Lo punteado no tiene foto todavía y sale solo del texto. **Ajustar el prompt** lo deja editar y **Listo** vuelve a la vista con colores.
+- Si el prompt deja de describir algo que va con foto (por ejemplo, borras la descripción de la persona), aparece el aviso «El prompt no describe Samira (P1)…».
+- En el paso de los prompts se ven los mismos colores en el prompt de imagen y en la línea de **Referencias**.
+- El video tiene un resumen en palabras sencillas: **Empieza** (desde qué plano), **Qué pasa**, **Cámara** (cómo se mueve), **Termina** y **Dura**. Se ve en la ventana del corte antes de animar, en el paso de los prompts y en prompts.md al exportar.
+- Con el video listo, debajo aparece **Compara con el video**: cada punto con **Sí** o **No**. Si algo no coincide, lo dice («No coincide: Termina…») para ajustar el prompt y animar otra vez.
+- Los colores y el resumen los escribe la IA junto con los prompts. En proyectos con prompts escritos antes, el resumen sale del guion del corte y, para ver los colores, hay que volver a escribir los prompts con IA. La IA también recibe ahora las referencias de cada corte (con el look y su vestuario) para describirlas bien.
+
 # Cada corte sabe qué look lleva, y la foto que falta se crea antes (13-dic-2026)
 
 - Al proponer el guion, la IA ahora dice en cada corte qué look lleva cada personaje («Principal» o el nombre de un look nuevo o guardado, por ejemplo «Gala roja»). Antes la app adivinaba buscando el nombre del look en el texto del corte y, si no lo encontraba, usaba el Look A sin avisar.

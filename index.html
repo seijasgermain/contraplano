@@ -925,6 +925,39 @@ select[aria-invalid="true"] { border-color: var(--amber); }
 .prompt-refs > span { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
 .prompt-refs[data-tone="warn"] { color: var(--amber); }
 .prompt-refs .icon { flex: none; }
+/* Colores de referencia: la foto y las palabras del prompt que deben coincidir con ella llevan el mismo color y código. */
+.ref-chip { white-space: nowrap; }
+.ref-chip::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 5px; border-radius: 50%; background: var(--ref, var(--faint)); vertical-align: 0; }
+.ref-mark { color: inherit; background: color-mix(in srgb, var(--ref) 20%, transparent); border-bottom: 2px solid var(--ref); border-radius: 3px; padding: 0 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.ref-mark[data-photo="no"] { border-bottom-style: dashed; background: color-mix(in srgb, var(--ref) 9%, transparent); }
+.ref-tag { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 4px; background: var(--ref); color: #15151b; font: 750 10px/1.55 var(--mono); letter-spacing: .02em; vertical-align: 1px; white-space: nowrap; }
+figcaption .ref-tag { margin: 0 2px 0 0; }
+.media-ref.has-ref img { border: 3px solid var(--ref); }
+.media-prompt-block { display: grid; gap: 8px; min-width: 0; }
+.media-prompt-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.media-prompt-head .field-label { margin: 0; }
+.media-prompt-block .marked-prompt { margin: 0; }
+/* Resumen del video en palabras sencillas y lista para compararlo con el resultado. */
+.video-summary { display: grid; gap: 8px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--input); min-width: 0; }
+.video-summary.compact { margin: 0 0 10px; padding: 9px 11px; font-size: 13px; }
+.video-summary > strong { color: var(--ink); }
+.video-summary .help, .video-summary .status { margin: 0; }
+.summary-list { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 12px; margin: 0; }
+.summary-list dt { color: var(--muted); font-weight: 700; }
+.summary-list dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.video-check { display: grid; gap: 6px; }
+.video-check-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding: 7px 9px; border-radius: 7px; border: 1px solid var(--line); }
+.video-check-row p { margin: 0; flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.video-check-row[data-answer="yes"] { border-color: #3f554c; background: #242d2a; }
+.video-check-row[data-answer="no"] { border-color: #5c4a33; background: #2e2922; }
+.video-check-buttons { display: flex; gap: 6px; flex: none; }
+.video-check-buttons .button { min-width: 52px; justify-content: center; }
+.video-check-buttons .button.is-on[data-answer="yes"] { border-color: var(--green); color: var(--green); }
+.video-check-buttons .button.is-on[data-answer="no"] { border-color: var(--amber); color: var(--amber); }
+@media (max-width: 720px) {
+  .summary-list { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .summary-list dd { margin-bottom: 6px; }
+}
 .refs-dialog { width: min(680px, calc(100% - 20px)); }
 .refs-review-list { display: grid; gap: 10px; margin-bottom: 8px; }
 .refs-review-row { display: grid; gap: 8px; padding: 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--input); }
@@ -2673,7 +2706,10 @@ function renderArtist() {
 
 // ---------- Prompts reales escritos por la IA ----------
 const PROMPT_LANGS = { en: "inglés", es: "español" };
-const promptWriterSchema = shape({ cuts: listOf(shape({ index: types.integer, ...strings("image", "video") }), 30, 1) });
+const promptWriterSchema = shape({ cuts: listOf(shape({
+  index: types.integer, ...strings("image", "video", "inicio", "pasa", "camara", "final"),
+  marcas: listOf(shape(strings("ref", "que", "texto")), 12),
+}), 30, 1) });
 const PROMPT_BATCH = 24;
 
 function promptWriterRequest(cuts, lang) {
@@ -2684,6 +2720,9 @@ function promptWriterRequest(cuts, lang) {
     "Cada herramienta recibe un prompt por separado y no conoce el guion ni los nombres de los personajes o lugares: cada prompt debe describir por sí solo, con rasgos físicos, vestuario, lugar, luz y estilo, todo lo que tiene que aparecer. Si un personaje es abstracto o simbólico (una presencia, una idea), descríbelo de forma visual concreta (luz, partículas, silueta, textura).",
     "image: un solo párrafo de 60 a 110 palabras para generar el fotograma inicial del corte. Incluye el sujeto y su acción o pose, el tipo de plano y la composición, el escenario con detalles, la iluminación, la paleta de color, la atmósfera, la óptica o textura de cámara y la dirección visual del proyecto. Termina con la relación de aspecto (" + plan.format + ", " + (plan.format === "9:16" ? "vertical" : "horizontal") + "). Sin etiquetas, sin listas, sin comillas, sin texto ni letras dentro de la imagen.",
     "video: un solo párrafo de 40 a 90 palabras para animar ese fotograma inicial. Describe qué se mueve y cómo, el movimiento de cámara, la velocidad (normal o cámara lenta), cómo termina el corte y su duración en segundos. Mantén la misma apariencia, vestuario, luz y escenario de la imagen. Si el corte tiene lipsync, pide el rostro y la boca visibles y que la persona hable o cante la línea indicada; si no, sin diálogo.",
+    "Si un corte trae referencias, son las fotos que acompañarán al prompt: describe a cada personaje con el look y el vestuario indicados para ese corte, y el escenario y los objetos que trae.",
+    "marcas: copia tal cual, letra por letra, los fragmentos cortos del prompt de imagen (de 2 a 10 palabras) que describen a cada personaje, su vestuario, el escenario y los objetos del corte. ref es el código de la referencia (P1, E1, O1) o, si el corte no trae referencias, el nombre del personaje, escenario u objeto. que es persona, vestuario, escenario u objeto. Marca el vestuario aparte de la persona (por ejemplo «a long red silk dress»).",
+    "inicio, pasa, camara y final: resumen del prompt de video para que la autora lo compare con el video generado. Escríbelos siempre en español sencillo aunque los prompts vayan en otro idioma: una frase corta cada uno, sin palabras en inglés ni jerga (si usas un término de cine, explícalo entre paréntesis, como «plano medio (de la cintura para arriba)»). inicio: con qué plano empieza y qué se ve. pasa: qué ocurre, en orden. camara: cómo se mueve la cámara, o «Fija, no se mueve». final: cómo termina el corte, qué se ve al final. Deben decir lo mismo que el prompt de video.",
     "Mantén la continuidad visual entre cortes: el mismo personaje se describe siempre con los mismos rasgos y vestuario.",
     "El estilo elegido por la autora manda: refléjalo en cada prompt de imagen y de video (técnica visual, tono, paleta y luz, época y lugar) y respeta lo que pide evitar. Si el artista de un videoclip aparece en el corte, descríbelo con sus rasgos y termina el prompt de imagen indicando que se use la foto de referencia de ese artista; no pongas su nombre como única descripción.",
     "Devuelve un elemento por cada corte recibido, con su index.",
@@ -2696,9 +2735,44 @@ function promptWriterRequest(cuts, lang) {
         accion: cut.action, personajes: cut.cast || undefined, vestuario: cut.wardrobe || undefined, escenario: cut.location || undefined,
         velocidad: cut.speed, lipsync: cut.lipsync || undefined, linea: cut.lipsync ? (cut.dialogue || "la letra de la canción en ese tramo") : undefined,
         anterior: plan.cuts[cut.index - 2]?.action, siguiente: plan.cuts[cut.index]?.action,
+        referencias: writerRefs(cut),
       })),
     }),
   ].join("\n\n");
+}
+
+// Referencias del corte para quien escribe los prompts: código, nombre y, en personajes, el look y su vestuario.
+function writerRefs(cut) {
+  if (!state.refs?.items?.length) return undefined;
+  const refs = cutRefs(cut);
+  const list = [
+    ...refs.chars.map(({ item, look }) => ({ codigo: item.id, tipo: "personaje", nombre: item.name, look: look?.name, vestuario: look?.wardrobe || undefined })),
+    refs.location ? { codigo: refs.location.id, tipo: "escenario", nombre: refs.location.name } : null,
+    ...refs.objects.map(item => ({ codigo: item.id, tipo: "objeto", nombre: item.name })),
+  ].filter(Boolean);
+  return list.length ? list : undefined;
+}
+
+// Qué describe cada marca del prompt de imagen (para pintarla con el color de su foto).
+const MARK_KINDS = ["persona", "vestuario", "escenario", "objeto"];
+
+// Marcas y resumen que devuelve la IA: solo se guardan las marcas que de verdad están en el prompt de imagen.
+function cleanMarks(raw, image) {
+  const lower = String(image || "").toLowerCase();
+  const out = [];
+  for (const mark of Array.isArray(raw) ? raw : []) {
+    const text = plain(mark?.texto ?? mark?.text).slice(0, 160);
+    const ref = plain(mark?.ref).slice(0, 60);
+    const what = MARK_KINDS.find(kind => kind === nameKey(mark?.que ?? mark?.what)) || "persona";
+    if (text.length >= 3 && ref && lower.includes(text.toLowerCase())) out.push({ ref, what, text });
+  }
+  return out.slice(0, 12);
+}
+
+function cleanSummary(raw) {
+  const fields = { start: raw?.inicio ?? raw?.start, action: raw?.pasa ?? raw?.action, camera: raw?.camara ?? raw?.camera, end: raw?.final ?? raw?.end };
+  const out = Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, plain(value).slice(0, 300)]));
+  return out.start && out.action ? out : null;
 }
 
 async function generateAiPrompts(button, statusSelector, lang = state.promptLang || "en") {
@@ -2717,13 +2791,19 @@ async function generateAiPrompts(button, statusSelector, lang = state.promptLang
       status(statusSelector, PROVIDERS[provider].name + " está escribiendo los prompts" + (total > PROMPT_BATCH ? " de los cortes " + (start + 1) + " a " + (start + cuts.length) + " de " + total : "") + ".", "busy");
       const raw = await requestAI(provider, [{ text: promptWriterRequest(cuts, lang) }], provider === "gemini" ? promptWriterSchema : looseSchema(promptWriterSchema), { purpose: "Prompts de imagen y video", override });
       for (const item of Array.isArray(raw.cuts) ? raw.cuts : []) {
-        if (Number.isInteger(item?.index) && plain(item.image) && plain(item.video)) written.set(item.index, { image: plain(item.image), video: plain(item.video) });
+        if (Number.isInteger(item?.index) && plain(item.image) && plain(item.video)) {
+          const image = plain(item.image).slice(0, 3000);
+          written.set(item.index, { image, video: plain(item.video), summary: cleanSummary(item), marks: cleanMarks(item.marcas, image) });
+        }
       }
       const missing = cuts.filter(cut => !written.has(cut.index));
       if (missing.length) throw new Error(PROVIDERS[provider].name + " no devolvió los prompts de " + (missing.length === 1 ? "un corte" : missing.length + " cortes") + ". Intenta otra vez.");
     }
     if (state.plan !== plan || state.revision !== revision) return false;
-    state.prompts = plan.cuts.map(cut => ({ index: cut.index, image: written.get(cut.index).image.slice(0, 3000), animation: written.get(cut.index).video.slice(0, 3000), ai: true }));
+    state.prompts = plan.cuts.map(cut => {
+      const item = written.get(cut.index);
+      return { index: cut.index, image: item.image, animation: item.video.slice(0, 3000), ai: true, ...(item.summary ? { summary: item.summary } : {}), ...(item.marks.length ? { marks: item.marks } : {}) };
+    });
     state.promptLang = lang;
     state.promptStyle = styleHash();
     state.promptModel = (override?.model || aiSettings[provider].model).slice(0, 80);
@@ -2782,7 +2862,12 @@ function promptToText(fields) {
 function restorePrompts(raw, plan) {
   if (Array.isArray(raw) && raw.length === plan.cuts.length && raw.every((item, index) => item && item.ai === true && item.index === index + 1 &&
       typeof item.image === "string" && item.image.trim() && typeof item.animation === "string" && item.animation.trim())) {
-    return raw.map(item => ({ index: item.index, image: item.image.slice(0, 3000), animation: item.animation.slice(0, 3000), ai: true }));
+    return raw.map(item => {
+      const image = item.image.slice(0, 3000);
+      const summary = item.summary ? cleanSummary(item.summary) : null;
+      const marks = cleanMarks(item.marks, image);
+      return { index: item.index, image, animation: item.animation.slice(0, 3000), ai: true, ...(summary ? { summary } : {}), ...(marks.length ? { marks } : {}) };
+    });
   }
   return createPrompts(plan);
 }
@@ -3494,7 +3579,22 @@ function promptBox(plan, cut, kind) {
       el("span", "", (files.length > 1 ? files.length + " archivos generados · último: " : "Generado: ") + last.file + " (" + last.model + ", " + formatWhen(last.at) + ") en " + last.where + ".")));
   }
   if (state.prompts?.[cut.index - 1]?.ai) {
-    box.append(el("p", "prompt-text", text));
+    if (kind === "image") {
+      // Lo que debe coincidir con cada foto, en su color (punteado si esa cosa aún no tiene foto).
+      const palette = refPalette(cut);
+      const sent = new Set([...palette].filter(([key, info]) => refHasPhoto(key, info)).map(([key]) => key));
+      const spans = promptSpans(cut, text, palette);
+      box.append(markedPrompt(text, spans, palette, sent));
+      const gaps = promptGaps(cut, spans, palette, sent);
+      if (gaps?.length) {
+        const warn = el("p", "prompt-refs", icon("image"), el("span", "", gapWarning(gaps)));
+        warn.dataset.tone = "warn";
+        box.append(warn);
+      }
+    } else {
+      box.append(el("p", "prompt-text", text));
+      if (state.prompts[cut.index - 1].summary) box.append(el("div", "video-summary compact", el("strong", "", "Qué debe pasar en el video"), summaryList(videoSummary(cut).rows)));
+    }
     const sheet = el("details", "prompt-sheet");
     sheet.append(el("summary", "", "Ficha del corte"), factList(fields));
     box.append(sheet);
@@ -3731,6 +3831,9 @@ function formattedPrompts(project) {
         mark + (entry?.note ? "\n\n**Nota** · " + entry.note : ""),
         kind === "animation" && cut.lipsync && "**LIPSYNC** · " + (plan.music ? "Voz aislada, tramo " + songRange(cut) + " de la canción" : cut.dialogue),
         item[kind],
+        kind === "animation" && item.summary && "**Qué debe pasar** (para compararlo con el video)\n" +
+          [["Empieza", item.summary.start], ["Qué pasa", item.summary.action], ["Cámara", item.summary.camera], ["Termina", item.summary.end]]
+            .filter(([, text]) => text).map(([label, text]) => "- " + label + ": " + text).join("\n"),
       ].filter(Boolean).join("\n\n");
     });
     return ["## " + type.label, ...cuts].join("\n\n");
@@ -7713,11 +7816,195 @@ async function choosePrevCut(index) {
 }
 
 // ---------- Ventana del corte: bloque "Referencias de este corte" ----------
+// ---------- Verificar: colores de las referencias, marcas en el prompt y resumen del video ----------
+// Cada cosa con foto de referencia (persona, su vestuario, escenario, objeto) tiene un color. El mismo color marca
+// la foto y las palabras del prompt que la describen, para comprobar que coinciden antes de generar.
+const REF_COLORS = ["#f5b942", "#5cc8ff", "#ff6fb5", "#9be15d", "#ff9a4d", "#b69cff", "#3fd6c0", "#ff7a7a"];
+
+function refPalette(cut) {
+  const refs = cutRefs(cut);
+  const palette = new Map();
+  const add = (key, info) => palette.set(key, { ...info, color: REF_COLORS[palette.size % REF_COLORS.length] });
+  for (const { item, look } of refs.chars) {
+    add(item.id, { item, look, what: "persona", tag: item.id, label: item.name + " (" + item.id + ")" });
+    add(item.id + ":look", { item, look, what: "vestuario", tag: item.id + " look", label: "el vestuario" + (look ? " «" + look.name + "»" : "") + " de " + item.name });
+  }
+  if (refs.location) add(refs.location.id, { item: refs.location, what: "escenario", tag: refs.location.id, label: "el escenario " + refs.location.name + " (" + refs.location.id + ")" });
+  for (const item of refs.objects) add(item.id, { item, what: "objeto", tag: item.id, label: "el objeto " + item.name + " (" + item.id + ")" });
+  return palette;
+}
+
+// Clave de color de una foto del armado (cara y fotos extra de un personaje → la persona; cuerpo entero → su vestuario).
+function refPhotoKey(entry) {
+  if (!entry.item) return "";
+  if (entry.kind === "body") return entry.item.id + ":look";
+  return ["face", "sheet", "location", "location-extra", "object"].includes(entry.kind) ? entry.item.id : "";
+}
+
+// Sin el armado de la ventana (lista de prompts): ¿esa cosa tiene foto en su ficha?
+function refHasPhoto(key, info) {
+  if (key.endsWith(":look")) return Boolean(info.look && bodyPhoto(info.item, info.look));
+  if (info.what === "persona") return Boolean(facePhoto(info.item));
+  if (info.what === "escenario") return info.item.photos.some(photo => ["view", "detail", "aerial"].includes(photo.role));
+  return Boolean(viewPhoto(info.item));
+}
+
+const savedMarks = (cut) => state.prompts?.[cut.index - 1]?.marks || [];
+
+// Fragmentos del prompt que describen cada referencia: los que marcó la IA al escribirlo y los nombres escritos tal cual.
+function promptSpans(cut, text, palette) {
+  const lower = text.toLowerCase();
+  const spans = [];
+  const find = (needle, key) => {
+    const target = plain(needle).toLowerCase();
+    if (target.length < 3) return;
+    for (let from = 0, at; (at = lower.indexOf(target, from)) >= 0; from = at + target.length) spans.push({ start: at, end: at + target.length, key });
+  };
+  const keyOf = (ref, what) => {
+    const wanted = nameKey(ref);
+    for (const [key, info] of palette) {
+      if (key.endsWith(":look")) continue;
+      if (key.toLowerCase() === plain(ref).toLowerCase() || nameKey(info.item.name) === wanted) return what === "vestuario" ? key + ":look" : key;
+    }
+    return "";
+  };
+  for (const mark of savedMarks(cut)) {
+    const key = keyOf(mark.ref, mark.what);
+    if (key) find(mark.text, key);
+  }
+  const word = (name) => new RegExp("(?<![\\p{L}\\p{N}])" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\p{L}\\p{N}])", "giu");
+  for (const [key, info] of palette) {
+    const name = key.endsWith(":look") ? (info.look && info.item.looks.length > 1 ? info.look.name : "") : info.item.name;
+    if (!name || name.length < 3) continue;
+    for (const match of text.matchAll(word(name))) spans.push({ start: match.index, end: match.index + match[0].length, key });
+  }
+  // Sin solaparse: gana el que empieza antes y, si empiezan igual, el más largo.
+  spans.sort((a, b) => a.start - b.start || b.end - a.end);
+  const out = [];
+  for (const span of spans) if (!out.length || span.start >= out[out.length - 1].end) out.push(span);
+  return out;
+}
+
+// Prompt con las marcas de color. sent: claves que llevan foto en esta generación (las demás se marcan punteadas).
+function markedPrompt(text, spans, palette, sent) {
+  const node = el("p", "prompt-text marked-prompt");
+  let pos = 0;
+  for (const span of spans) {
+    const info = palette.get(span.key);
+    if (span.start > pos) node.append(text.slice(pos, span.start));
+    const mark = el("mark", "ref-mark", text.slice(span.start, span.end), el("span", "ref-tag", info.tag));
+    mark.style.setProperty("--ref", info.color);
+    const withPhoto = sent.has(span.key);
+    mark.dataset.photo = withPhoto ? "yes" : "no";
+    mark.title = withPhoto ? "Debe verse igual que la foto de " + info.label : info.label + " no tiene foto: sale solo de este texto";
+    node.append(mark);
+    pos = span.end;
+  }
+  node.append(text.slice(pos));
+  return node;
+}
+
+// Lo que va con foto y el prompt ya no describe (solo se sabe si la IA dejó marcas al escribirlo).
+function promptGaps(cut, spans, palette, sent) {
+  if (!savedMarks(cut).length) return null;
+  const found = new Set(spans.map(span => span.key));
+  return [...sent].filter(key => palette.has(key) && !found.has(key)).map(key => palette.get(key));
+}
+
+function gapWarning(gaps) {
+  const names = gaps.map(info => info.label);
+  const list = names.length > 1 ? names.slice(0, -1).join(", ") + " y " + names[names.length - 1] : names[0];
+  return "El prompt no describe " + list + ". La foto va igual como referencia, pero si el texto no la menciona, la herramienta puede ignorarla o mezclarla. Ajusta el prompt o vuelve a escribirlo con IA.";
+}
+
+// Etiqueta de color para una foto del armado o un nombre en la lista de referencias.
+function refTag(info) {
+  const tag = el("span", "ref-tag", info.tag);
+  tag.style.setProperty("--ref", info.color);
+  return tag;
+}
+
+// Resumen del video en palabras sencillas: el que escribió la IA con el prompt o, si no hay, el del guion del corte.
+function videoSummary(cut, seconds = cut.duration) {
+  const saved = state.prompts?.[cut.index - 1]?.summary;
+  const place = cut.location && !nameKey(cut.shot).includes(nameKey(cut.location)) ? " · " + cut.location : "";
+  const rows = saved ? [["Empieza", saved.start], ["Qué pasa", saved.action], ["Cámara", saved.camera], ["Termina", saved.end]] :
+    [["Empieza", cut.shot + place], ["Qué pasa", cut.action], ["Cámara", cut.camera || "Fija, no se mueve"]];
+  const speed = cut.speed && !/normal|real/i.test(cut.speed) ? " · " + cut.speed : "";
+  rows.push(["Dura", sec(seconds) + (Math.abs(seconds - cut.duration) > 0.4 ? " (el corte dura " + sec(cut.duration) + ")" : "") + speed]);
+  if (cut.lipsync) rows.push([state.plan?.music ? "Canta" : "Dice", cut.dialogue ? "«" + cut.dialogue + "»" : "la letra de ese tramo de la canción"]);
+  return { rows: rows.filter(([, text]) => plain(text)), fromPrompt: Boolean(saved) };
+}
+
+function summaryList(rows) {
+  return el("dl", "summary-list", ...rows.flatMap(([label, text]) => [el("dt", "", label), el("dd", "", text)]));
+}
+
+// En la ventana del corte: antes de animar, qué debe pasar; con el video listo, la lista para compararlo (Sí / No).
+function videoSummaryBlock(cut, result) {
+  // En «Animar normal» el video dura lo que se pidió al modelo; con lipsync en un paso, lo que dura el audio.
+  const oneStep = cut.lipsync && media.lipMode === "onestep";
+  const { rows, fromPrompt } = videoSummary(cut, oneStep ? cut.duration : media.duration);
+  const box = el("div", "video-summary");
+  box.id = result ? "media-video-check" : "media-video-summary";
+  const stored = promptText(state, cut, "animation").trim();
+  const note = !fromPrompt ? "Resumen del guion del corte. Si escribes los prompts con IA, también dirá cómo termina." :
+    media.videoPrompt.trim() !== stored ? "Cambiaste el prompt de video: este resumen es del prompt original." : "";
+  if (!result) {
+    box.append(el("strong", "", "Qué debe pasar en el video"), summaryList(rows));
+    if (note) box.append(el("p", "help", note));
+    return box;
+  }
+  const answers = media.checks[result.url] || (media.checks[result.url] = {});
+  box.append(el("strong", "", "Compara con el video"), el("p", "help", "Mira el video y marca si cada punto se ve así."));
+  const list = el("div", "video-check");
+  rows.forEach(([label, text], index) => {
+    const row = el("div", "video-check-row");
+    row.dataset.answer = answers[label] || "";
+    const buttons = el("div", "video-check-buttons");
+    buttons.setAttribute("role", "group");
+    buttons.setAttribute("aria-label", label + ": ¿se ve así en el video?");
+    for (const [value, text2] of [["yes", "Sí"], ["no", "No"]]) {
+      const button = el("button", "button compact" + (answers[label] === value ? " is-on" : ""), text2);
+      button.type = "button";
+      button.dataset.answer = value;
+      button.setAttribute("aria-pressed", String(answers[label] === value));
+      button.addEventListener("click", () => {
+        answers[label] = answers[label] === value ? "" : value;
+        const fresh = videoSummaryBlock(cut, result);
+        box.replaceWith(fresh);
+        fresh.querySelectorAll(".video-check-row")[index]?.querySelector("[data-answer='" + value + "']")?.focus();
+      });
+      buttons.append(button);
+    }
+    row.append(el("p", "", el("b", "", label + ": "), text), buttons);
+    list.append(row);
+  });
+  box.append(list);
+  const wrong = rows.filter(([label]) => answers[label] === "no").map(([label]) => label);
+  const done = rows.filter(([label]) => answers[label]).length;
+  const verdict = el("p", "status");
+  verdict.setAttribute("role", "status");
+  if (wrong.length) {
+    verdict.textContent = "No coincide: " + wrong.join(", ") + ". Ajusta el prompt de video (arriba) y anima otra vez.";
+    verdict.dataset.tone = "warn";
+  } else if (done === rows.length) {
+    verdict.textContent = "Todo coincide con lo pedido.";
+    verdict.dataset.tone = "success";
+  } else if (done) {
+    verdict.textContent = "Faltan " + (rows.length - done) + " por revisar.";
+  }
+  if (verdict.textContent) box.append(verdict);
+  if (note) box.append(el("p", "help", note));
+  return box;
+}
+
 function refsMediaBlock(cut, model) {
   const assembled = assembleRefs(cut, model);
   const { refs, list, dropped, missing, block, loading } = assembled;
   const box = el("div", "refs-media");
   box.id = "media-refs";
+  const palette = refPalette(cut);
   const cost = refCost(model, list.length);
   const multi = refs.chars.filter(entry => entry.item.looks.length > 1);
   box.append(el("strong", "", "Referencias de este corte"),
@@ -7742,7 +8029,12 @@ function refsMediaBlock(cut, model) {
       thumb.alt = "";
       const what = entry.item ? entry.item.id + " · " + entry.item.name : entry.kind === "prev" ? "Corte " + pad2(entry.cutIndex) : "Foto extra";
       const role = entry.kind === "sheet" ? REF_ROLES[entry.photo.role].short : { face: "cara", body: "vestuario" + (entry.look ? " · " + entry.look.name : ""), location: "escenario", "location-extra": entry.photo?.role === "aerial" ? "vista aérea" : "detalle", prev: "continuidad", object: "objeto", style: "estilo", extra: "solo esta vez" }[entry.kind];
-      const figure = el("figure", "media-ref", thumb, el("figcaption", "", el("b", "", "Imagen " + (index + 1)), " " + what + " · " + role));
+      const colorInfo = palette.get(refPhotoKey(entry));
+      const figure = el("figure", "media-ref", thumb, el("figcaption", "", ...(colorInfo ? [refTag(colorInfo), " "] : []), el("b", "", "Imagen " + (index + 1)), " " + what + " · " + role));
+      if (colorInfo) {
+        figure.classList.add("has-ref");
+        figure.style.setProperty("--ref", colorInfo.color);
+      }
       if (!entry.required) {
         const remove = el("button", "media-ref-remove", icon("close"));
         remove.type = "button";
@@ -9042,14 +9334,28 @@ function hydrateRefThumbs(container) {
 // Línea de referencias en el prompt de imagen de cada corte.
 function refLine(cut) {
   const refs = cutRefs(cut);
+  const palette = refPalette(cut);
+  // Cada referencia con el color con el que se marca en el prompt.
+  const chip = (key, text) => {
+    const node = el("span", "ref-chip", text);
+    const info = palette.get(key);
+    if (info) node.style.setProperty("--ref", info.color);
+    return node;
+  };
   const parts = [
-    ...refs.chars.map(({ item, look, unknownLook }) => item.id + " " + item.name + (unknownLook ? " (falta elegir el look)" : item.looks.length > 1 && look ? " (" + look.name + ")" : "") + (facePhoto(item) ? "" : " · sin foto de cara")),
-    refs.location ? refs.location.id + " " + refs.location.name : "",
-    ...refs.objects.map(item => item.id + " " + item.name),
+    ...refs.chars.map(({ item, look, unknownLook }) => [chip(item.id, item.id + " " + item.name),
+      ...(unknownLook ? [" (falta elegir el look)"] : item.looks.length > 1 && look ? [" (", chip(item.id + ":look", look.name), ")"] : []),
+      facePhoto(item) ? "" : " · sin foto de cara"]),
+    refs.location ? [chip(refs.location.id, refs.location.id + " " + refs.location.name)] : null,
+    ...refs.objects.map(item => [chip(item.id, item.id + " " + item.name)]),
   ].filter(Boolean);
   if (!parts.length && !refs.unmatched) return null;
   const missing = refs.chars.some(({ item, unknownLook }) => unknownLook || !facePhoto(item)) || refs.unmatched;
-  const line = el("p", "prompt-refs", icon("image"), el("span", "", "Referencias: " + (parts.join(" · ") || "ninguna") + (refs.unmatched ? " · nombra personajes sin ficha" : "") + (refs.confirmed ? " · revisado" : "")));
+  const content = el("span", "", "Referencias: ");
+  parts.forEach((nodes, index) => content.append(...(index ? [" · "] : []), ...nodes.filter(Boolean)));
+  if (!parts.length) content.append("ninguna");
+  content.append((refs.unmatched ? " · nombra personajes sin ficha" : "") + (refs.confirmed ? " · revisado" : ""));
+  const line = el("p", "prompt-refs", icon("image"), content);
   if (missing) line.dataset.tone = "warn";
   const review = action("Revisar", "compact ghost", "sliders", () => openRefReview(cut.index));
   review.setAttribute("aria-label", "Revisar referencias del corte " + pad2(cut.index));
@@ -9297,6 +9603,8 @@ const media = {
   audio: null, audioFile: null, lipVideo: null, lipSearch: "", lip: null, talk: null,
   // Fotos que faltan (look nuevo, escenario nuevo) creadas antes de la imagen del corte, para revisarlas.
   pre: null, createFirst: fromStorage("contraplano:wave:create-first") !== "0",
+  // Prompt de imagen en modo edición (si no, se ve con las marcas de color) y respuestas Sí/No al comparar cada video.
+  editImagePrompt: false, checks: {},
 };
 media.imageModel = savedChoice("image", WAVE_IMAGE_MODELS, "nano-banana");
 media.imageRes = savedChoice("image-res", WAVE_IMAGE_MODELS[media.imageModel].prices, WAVE_IMAGE_MODELS[media.imageModel].resolution);
@@ -10298,7 +10606,7 @@ function openMedia(cut, focus = "image") {
     target?.scrollIntoView({ block: "start" });
     target?.querySelector("button:not([disabled]), select")?.focus({ preventScroll: true });
   } else {
-    (focus === "video" ? $("#media-video-prompt") : $("#media-image-prompt"))?.focus({ preventScroll: true });
+    (focus === "video" ? $("#media-video-prompt") : $("#media-image-edit"))?.focus({ preventScroll: true });
     if (focus === "video") $("#media-video")?.scrollIntoView({ block: "start" });
   }
   // Para el lipsync se busca solo el último video del corte en la carpeta del proyecto (si ya hay permiso de lectura).
@@ -10323,6 +10631,8 @@ function closeMediaSession() {
   media.refSkip = new Set();
   media.prevStatus = "";
   media.pre = null;
+  media.checks = {};
+  media.editImagePrompt = false;
   media.jobs = { image: 0, video: 0, lip: 0, talk: 0, audio: 0 };
 }
 
@@ -10747,6 +11057,41 @@ async function runTalk() {
   }
 }
 
+// Prompt de imagen de la ventana del corte: se lee con las marcas de color; «Ajustar el prompt» lo deja editar.
+function imagePromptBlock(cut, textarea, assembled) {
+  const box = el("div", "media-prompt-block");
+  const palette = refPalette(cut);
+  const sent = new Set(assembled.list.map(refPhotoKey).filter(key => palette.has(key)));
+  const editing = media.editImagePrompt;
+  const toggle = action(editing ? "Listo" : "Ajustar el prompt", "compact ghost", editing ? "check" : "pen", () => {
+    media.editImagePrompt = !editing;
+    renderMedia();
+    (media.editImagePrompt ? $("#media-image-prompt") : $("#media-image-edit"))?.focus();
+  });
+  toggle.id = "media-image-edit";
+  toggle.setAttribute("aria-expanded", String(editing));
+  const label = el("label", "field-label", editing ? "Prompt de imagen (puedes ajustarlo solo para esta vez)" : "Prompt de imagen");
+  label.htmlFor = "media-image-prompt";
+  box.append(el("div", "media-prompt-head", label, toggle));
+  textarea.hidden = !editing;
+  box.append(textarea);
+  if (editing) return box;
+  const text = media.imagePrompt;
+  const spans = promptSpans(cut, text, palette);
+  const view = markedPrompt(text, spans, palette, sent);
+  view.id = "media-image-marked";
+  box.append(view);
+  if (spans.length) box.append(el("p", "help", "Lo resaltado debe verse igual que la foto del mismo color en «Referencias de este corte»." + (spans.some(span => !sent.has(span.key)) ? " Lo punteado no tiene foto: sale solo del texto." : "")));
+  else if (sent.size && !savedMarks(cut).length) box.append(el("p", "help", "Para ver resaltado qué debe coincidir con cada foto, vuelve a escribir los prompts con IA en el paso de los prompts."));
+  const gaps = promptGaps(cut, spans, palette, sent);
+  if (gaps?.length) {
+    const warn = el("p", "audio-warn", gapWarning(gaps));
+    warn.id = "media-image-gaps";
+    box.append(warn);
+  }
+  return box;
+}
+
 function renderMedia() {
   const body = $("#media-body");
   const cut = planCutOf(media.cut);
@@ -10781,9 +11126,8 @@ function renderMedia() {
     }, (key, price) => RES_LABEL[key] + " · " + usd(price))));
   const imageSection = el("section", "media-step");
   imageSection.id = "media-image";
-  imageSection.append(el("h3", "", el("span", "media-num", "1"), "Imagen"),
-    labeled("media-image-prompt", "Prompt de imagen (puedes ajustarlo solo para esta vez)", imagePrompt), imageControls, el("p", "help", imageModel.note));
   const refsBlock = refsMediaBlock(cut, imageModel);
+  imageSection.append(el("h3", "", el("span", "media-num", "1"), "Imagen"), imagePromptBlock(cut, imagePrompt, refsBlock.assembled), imageControls, el("p", "help", imageModel.note));
   imageSection.append(refsBlock.box);
   const preBox = preCreateBlock(cut);
   if (preBox) imageSection.append(preBox);
@@ -10833,6 +11177,8 @@ function renderMedia() {
     const legend = el("legend", "field-label", "Este corte lleva lipsync");
     videoSection.append(el("fieldset", "media-mode", legend, modes));
   }
+  // Qué debe pasar (antes de animar); con el video listo se compara punto por punto debajo de él.
+  if (!(oneStep ? media.talk : media.video)) videoSection.append(videoSummaryBlock(cut, null));
   const start = el("div", "media-source");
   if (media.image) {
     const thumb = el("img", "");
@@ -10890,7 +11236,7 @@ function renderMedia() {
     talkStatus.setAttribute("role", "status");
     videoSection.append(el("p", "help", "El video dura lo mismo que el audio (" + secondsText(seconds) + "). Se cobra por segundo de audio" + (talkModel.minBill > 1 ? ", con un mínimo de " + talkModel.minBill + " s." : ".")),
       el("div", "button-row", talkGo), talkStatus);
-    if (media.talk) videoSection.append(resultVideo(media.talk, "Video con lipsync generado para el corte " + pad2(cut.index)));
+    if (media.talk) videoSection.append(resultVideo(media.talk, "Video con lipsync generado para el corte " + pad2(cut.index)), videoSummaryBlock(cut, media.talk));
   } else {
     const duration = el("input", "");
     duration.type = "number";
@@ -10937,7 +11283,7 @@ function renderMedia() {
     paintStatus(videoStatus, media.status.video[0], media.status.video[1]);
     videoStatus.setAttribute("role", "status");
     videoSection.append(el("div", "button-row", videoGo), videoStatus);
-    if (media.video) videoSection.append(resultVideo(media.video, "Video generado para el corte " + pad2(cut.index)));
+    if (media.video) videoSection.append(resultVideo(media.video, "Video generado para el corte " + pad2(cut.index)), videoSummaryBlock(cut, media.video));
   }
   const sections = [imageSection, videoSection];
   if (cut.lipsync && !oneStep) sections.push(lipsyncSection(cut));
