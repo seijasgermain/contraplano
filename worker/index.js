@@ -40,6 +40,17 @@ const UPSTREAMS = {
     secret: env => env.GETSONGBPM_API_KEY,
     auth: (headers, key) => headers.set("X-API-KEY", key),
   },
+  // Deezer: catálogo público con BPM por canción (sin clave). El navegador no puede llamarlo directo (sin CORS).
+  deezer: {
+    origin: "https://api.deezer.com",
+    routes: [
+      ["GET", /^\/search\/track$/],
+      ["GET", /^\/track\/\d{1,15}$/],
+      ["GET", /^\/preview\/\d{1,15}$/],
+    ],
+    secret: () => "public",
+    auth: () => {},
+  },
   // ElevenLabs: voces, narración, efectos, música y saldo de créditos.
   elevenlabs: {
     origin: "https://api.elevenlabs.io",
@@ -68,6 +79,19 @@ const UPSTREAMS = {
     auth: (headers, key) => headers.set("Authorization", "Bearer " + key),
   },
 };
+
+// Muestra de 30 s de una canción de Deezer, para medir su tempo en el navegador. La URL sale de la ficha
+// de la canción en Deezer y solo se aceptan sus servidores de audio, así que no sirve como proxy abierto.
+async function deezerPreview(path) {
+  const id = path.split("/")[2];
+  const track = await fetch("https://api.deezer.com/track/" + id).then(response => response.ok ? response.json() : null).catch(() => null);
+  let target;
+  try { target = new URL(track?.preview || ""); } catch { target = null; }
+  if (!target || target.protocol !== "https:" || !/(?:^|\.)dzcdn\.net$/.test(target.hostname)) return json({ error: { message: "Esa canción no tiene muestra de audio en Deezer." } }, 404);
+  const audio = await fetch(target);
+  if (!audio.ok) return json({ error: { message: "Deezer no entregó la muestra de audio." } }, 502);
+  return new Response(audio.body, { headers: { "Content-Type": audio.headers.get("Content-Type") || "audio/mpeg", "Cache-Control": "no-store" } });
+}
 
 // Descarga el archivo generado por WaveSpeed (imagen o video) a partir del id de la predicción:
 // la URL sale de la propia respuesta de WaveSpeed, así que esto no sirve como proxy abierto.
@@ -279,7 +303,7 @@ async function handleApi(request, env, ctx, url) {
     return json(Object.fromEntries(Object.entries(UPSTREAMS).map(([name, upstream]) => [name, Boolean(upstream.secret(env))])));
   }
 
-  const match = url.pathname.match(/^\/api\/ai\/(gemini|claude|openai|youtube|getsongbpm|elevenlabs|wavespeed)(\/.*)$/);
+  const match = url.pathname.match(/^\/api\/ai\/(gemini|claude|openai|youtube|getsongbpm|deezer|elevenlabs|wavespeed)(\/.*)$/);
   const upstream = match && UPSTREAMS[match[1]];
   const method = upstream && routeMethod(upstream, match[2]);
   if (!method) return json({ error: { message: "Ruta no permitida." } }, 404);
@@ -287,6 +311,7 @@ async function handleApi(request, env, ctx, url) {
   const key = upstream.secret(env);
   if (!key) return json({ error: { message: "No hay una clave guardada en la nube para " + match[1] + "." } }, 412);
   if (match[1] === "wavespeed" && match[2].startsWith("/media/")) return wavespeedMedia(match[2], key);
+  if (match[1] === "deezer" && match[2].startsWith("/preview/")) return deezerPreview(match[2]);
 
   const target = new URL(upstream.origin + match[2]);
   for (const [name, value] of url.searchParams) if (name !== "key") target.searchParams.append(name, value);
