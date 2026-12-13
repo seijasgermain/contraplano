@@ -329,6 +329,19 @@ const relayError = (message, status) => ({ error: { message }, contraplanoStatus
 const CLAUDE_ERRORS = { invalid_request_error: 400, authentication_error: 401, permission_error: 403, not_found_error: 404, request_too_large: 413, rate_limit_error: 429, api_error: 500, overloaded_error: 529 };
 
 // Lee los eventos SSE de la IA y devuelve la misma forma que su respuesta sin streaming.
+// Con búsqueda de Google, Gemini puede repartir las fuentes entre varios fragmentos del stream.
+function mergeGrounding(previous, next) {
+  if (!previous) return { ...next };
+  const merged = { ...previous };
+  for (const [key, value] of Object.entries(next)) {
+    if (Array.isArray(value) && Array.isArray(merged[key])) {
+      const seen = new Set(merged[key].map(item => JSON.stringify(item)));
+      merged[key] = [...merged[key], ...value.filter(item => !seen.has(JSON.stringify(item)))];
+    } else merged[key] = value;
+  }
+  return merged;
+}
+
 async function collectStream(provider, response) {
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
@@ -349,7 +362,8 @@ async function collectStream(provider, response) {
           if (typeof part.text === "string" && Object.keys(part).every(key => key === "text" || key === "thoughtSignature")) gemini.text += part.text;
           else gemini.parts.push(part);
         }
-        for (const key of ["finishReason", "groundingMetadata", "safetyRatings", "citationMetadata"]) if (candidate[key]) gemini.candidate[key] = candidate[key];
+        for (const key of ["finishReason", "safetyRatings", "citationMetadata"]) if (candidate[key]) gemini.candidate[key] = candidate[key];
+        if (candidate.groundingMetadata) gemini.candidate.groundingMetadata = mergeGrounding(gemini.candidate.groundingMetadata, candidate.groundingMetadata);
       }
       return null;
     }
