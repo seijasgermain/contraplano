@@ -925,6 +925,39 @@ select[aria-invalid="true"] { border-color: var(--amber); }
 .prompt-refs > span { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
 .prompt-refs[data-tone="warn"] { color: var(--amber); }
 .prompt-refs .icon { flex: none; }
+/* Colores de referencia: la foto y las palabras del prompt que deben coincidir con ella llevan el mismo color y código. */
+.ref-chip { white-space: nowrap; }
+.ref-chip::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 5px; border-radius: 50%; background: var(--ref, var(--faint)); vertical-align: 0; }
+.ref-mark { color: inherit; background: color-mix(in srgb, var(--ref) 20%, transparent); border-bottom: 2px solid var(--ref); border-radius: 3px; padding: 0 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.ref-mark[data-photo="no"] { border-bottom-style: dashed; background: color-mix(in srgb, var(--ref) 9%, transparent); }
+.ref-tag { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 4px; background: var(--ref); color: #15151b; font: 750 10px/1.55 var(--mono); letter-spacing: .02em; vertical-align: 1px; white-space: nowrap; }
+figcaption .ref-tag { margin: 0 2px 0 0; }
+.media-ref.has-ref img { border: 3px solid var(--ref); }
+.media-prompt-block { display: grid; gap: 8px; min-width: 0; }
+.media-prompt-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.media-prompt-head .field-label { margin: 0; }
+.media-prompt-block .marked-prompt { margin: 0; }
+/* Resumen del video en palabras sencillas y lista para compararlo con el resultado. */
+.video-summary { display: grid; gap: 8px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--input); min-width: 0; }
+.video-summary.compact { margin: 0 0 10px; padding: 9px 11px; font-size: 13px; }
+.video-summary > strong { color: var(--ink); }
+.video-summary .help, .video-summary .status { margin: 0; }
+.summary-list { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 12px; margin: 0; }
+.summary-list dt { color: var(--muted); font-weight: 700; }
+.summary-list dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.video-check { display: grid; gap: 6px; }
+.video-check-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding: 7px 9px; border-radius: 7px; border: 1px solid var(--line); }
+.video-check-row p { margin: 0; flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.video-check-row[data-answer="yes"] { border-color: #3f554c; background: #242d2a; }
+.video-check-row[data-answer="no"] { border-color: #5c4a33; background: #2e2922; }
+.video-check-buttons { display: flex; gap: 6px; flex: none; }
+.video-check-buttons .button { min-width: 52px; justify-content: center; }
+.video-check-buttons .button.is-on[data-answer="yes"] { border-color: var(--green); color: var(--green); }
+.video-check-buttons .button.is-on[data-answer="no"] { border-color: var(--amber); color: var(--amber); }
+@media (max-width: 720px) {
+  .summary-list { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .summary-list dd { margin-bottom: 6px; }
+}
 .refs-dialog { width: min(680px, calc(100% - 20px)); }
 .refs-review-list { display: grid; gap: 10px; margin-bottom: 8px; }
 .refs-review-row { display: grid; gap: 8px; padding: 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--input); }
@@ -2265,8 +2298,8 @@ const referenceSchema = shape({
 });
 const planSchema = shape({
   ...strings("title", "summary", "visual"),
-  cast: listOf(shape({ ...strings("id", "name", "look", "wardrobe"), newLooks: listOf(shape(strings("name", "wardrobe")), 4) }), 18),
-  locations: listOf(shape(strings("id", "name", "description")), 24),
+  cast: listOf(shape({ ...strings("id", "name", "look", "wardrobe", "measures"), newLooks: listOf(shape(strings("name", "wardrobe")), 4) }), 18),
+  locations: listOf(shape(strings("id", "name", "description", "measures")), 24),
   chapters: listOf(shape(strings("title", "story", "audio")), 10, 1),
   cuts: listOf(shape({
     chapter: types.integer, duration: types.number,
@@ -2411,12 +2444,12 @@ function validatePlan(raw, duration, format, revision, music = null) {
     };
   });
   const cast = codedList(list(raw.cast), "P").map(({ code, item }) => ({
-    id: code, name: required(item.name), look: plain(item.look), wardrobe: plain(item.wardrobe),
+    id: code, name: required(item.name), look: plain(item.look), wardrobe: plain(item.wardrobe), measures: plain(item.measures).slice(0, 160),
     // Vestuarios adicionales que propone la IA; se agregan como looks nuevos a la ficha, sin tocar los guardados.
     newLooks: (Array.isArray(item.newLooks) ? item.newLooks : []).map(look => ({ name: plain(look?.name).slice(0, 60), wardrobe: plain(look?.wardrobe).slice(0, 400) }))
       .filter((look, index, all) => look.name && all.findIndex(other => nameKey(other.name) === nameKey(look.name)) === index).slice(0, 4),
   }));
-  const locations = codedList(list(raw.locations), "E").map(({ code, item }) => ({ id: code, name: required(item.name), description: plain(item.description) }));
+  const locations = codedList(list(raw.locations), "E").map(({ code, item }) => ({ id: code, name: required(item.name), description: plain(item.description), measures: plain(item.measures).slice(0, 160) }));
   // Cada corte apunta a los códigos de sus personajes (P1…) y su escenario (E1…). Si la IA no los dio (propuestas
   // anteriores), se deducen por nombre a partir del texto del corte.
   inputCuts.forEach((input, index) => {
@@ -2445,13 +2478,20 @@ const ARTIST_GENRES = ["Pop", "Reguetón", "Rock", "Balada", "Salsa", "Cumbia", 
 const ARTIST_WHO = ["Solo el artista", "Banda", "Bailarines", "Actores con historia"];
 const ARTIST_TYPES = ["Interpretación", "Narrativo", "Conceptual", "Mixto"];
 const CODES_RULE = "Da a cada personaje un id P1, P2… y a cada escenario un id E1, E2… En cada corte, castIds lista los id de los personajes que se ven en cuadro (lista vacía si no se ve a nadie) y locationId es el id de su escenario (vacío si no aplica). El mismo personaje o lugar lleva siempre el mismo id, aunque cambie su vestuario o la luz. Si hay propuestaAnterior, conserva sus id.";
-const FIXED_RULE = "Hay fichasFijas: son personajes y escenarios ya definidos por la autora. Inclúyelos en cast o locations con el mismo id y el mismo nombre exacto, copia su descripción en look (personajes) o description (escenarios) sin cambiar su apariencia, y usa sus looks guardados tal como están (no cambies sus prendas). Úsalos donde la historia los necesite; los personajes o lugares nuevos llevan ids que no estén en fichasFijas.";
+const FIXED_RULE = "Hay fichasFijas: son personajes y escenarios ya definidos por la autora. Inclúyelos en cast o locations con el mismo id y el mismo nombre exacto, copia su descripción en look (personajes) o description (escenarios) sin cambiar su apariencia, copia sus medidas en measures si las traen, y usa sus looks guardados tal como están (no cambies sus prendas). Úsalos donde la historia los necesite; los personajes o lugares nuevos llevan ids que no estén en fichasFijas.";
+// Medidas: sin ellas los modelos de imagen cambian las proporciones (techos altísimos, personas enormes o diminutas).
+const MEASURES_LABEL = {
+  character: "Estatura aproximada (ej. 1,62 m). Se copia en cada prompt para que las proporciones no cambien",
+  location: "Medidas aproximadas (ej. 4 × 3 m, techo de 2,5 m). Se copian en cada prompt para que las proporciones no cambien",
+  object: "Tamaño aproximado (ej. 1 m de largo). Se copia en cada prompt para que las proporciones no cambien",
+};
+const MEASURES_RULE = "Medidas: en cast, measures es la estatura aproximada de cada personaje (por ejemplo «1,62 m»; en niños, animales o criaturas, su altura o largo). En locations, measures son las medidas aproximadas del lugar: en interiores, largo × ancho y alto del techo (por ejemplo «4 × 3 m, techo de 2,5 m»); en exteriores, el tamaño del espacio y de algo que dé escala (por ejemplo «azotea de 12 × 8 m, baranda de 1 m»). Escríbelas siempre, coherentes con la historia.";
 const LOOKS_RULE = "Vestuario: wardrobe de cada personaje en cast es su vestuario principal. Si la historia necesita otro vestuario para un personaje (también para uno de fichasFijas), agrégalo en newLooks con un nombre corto y único (por ejemplo «Gala roja») y las prendas en detalle; deja newLooks vacío si no hace falta. Cuando un personaje tenga más de un look (guardados o nuevos), empieza el wardrobe de cada corte donde aparece con el nombre exacto del look que usa. En cada corte, castLooks va en el mismo orden que castIds y dice qué look lleva cada personaje: «Principal» para su vestuario de wardrobe en cast, o el nombre exacto de uno de sus newLooks o de sus looks guardados en fichasFijas. No lo dejes vacío.";
 function fixedRefs() {
   const items = (state.refs?.items || []).filter(item => ["character", "location"].includes(item.type));
   if (!items.length) return undefined;
   return items.map(item => ({
-    id: item.id, tipo: item.type === "character" ? "personaje" : "escenario", nombre: item.name, descripcion: item.description || undefined,
+    id: item.id, tipo: item.type === "character" ? "personaje" : "escenario", nombre: item.name, descripcion: item.description || undefined, medidas: item.measures || undefined,
     looks: item.type === "character" ? item.looks.map(look => ({ nombre: look.name, vestuario: look.wardrobe || undefined })) : undefined,
   }));
 }
@@ -2673,7 +2713,10 @@ function renderArtist() {
 
 // ---------- Prompts reales escritos por la IA ----------
 const PROMPT_LANGS = { en: "inglés", es: "español" };
-const promptWriterSchema = shape({ cuts: listOf(shape({ index: types.integer, ...strings("image", "video") }), 30, 1) });
+const promptWriterSchema = shape({ cuts: listOf(shape({
+  index: types.integer, ...strings("image", "video", "inicio", "pasa", "camara", "final"),
+  marcas: listOf(shape(strings("ref", "que", "texto")), 12),
+}), 30, 1) });
 const PROMPT_BATCH = 24;
 
 function promptWriterRequest(cuts, lang) {
@@ -2684,6 +2727,10 @@ function promptWriterRequest(cuts, lang) {
     "Cada herramienta recibe un prompt por separado y no conoce el guion ni los nombres de los personajes o lugares: cada prompt debe describir por sí solo, con rasgos físicos, vestuario, lugar, luz y estilo, todo lo que tiene que aparecer. Si un personaje es abstracto o simbólico (una presencia, una idea), descríbelo de forma visual concreta (luz, partículas, silueta, textura).",
     "image: un solo párrafo de 60 a 110 palabras para generar el fotograma inicial del corte. Incluye el sujeto y su acción o pose, el tipo de plano y la composición, el escenario con detalles, la iluminación, la paleta de color, la atmósfera, la óptica o textura de cámara y la dirección visual del proyecto. Termina con la relación de aspecto (" + plan.format + ", " + (plan.format === "9:16" ? "vertical" : "horizontal") + "). Sin etiquetas, sin listas, sin comillas, sin texto ni letras dentro de la imagen.",
     "video: un solo párrafo de 40 a 90 palabras para animar ese fotograma inicial. Describe qué se mueve y cómo, el movimiento de cámara, la velocidad (normal o cámara lenta), cómo termina el corte y su duración en segundos. Mantén la misma apariencia, vestuario, luz y escenario de la imagen. Si el corte tiene lipsync, pide el rostro y la boca visibles y que la persona hable o cante la línea indicada; si no, sin diálogo.",
+    "Si un corte trae referencias, son las fotos que acompañarán al prompt: describe a cada personaje con el look y el vestuario indicados para ese corte, y el escenario y los objetos que trae.",
+    "marcas: copia tal cual, letra por letra, los fragmentos cortos del prompt de imagen (de 2 a 10 palabras) que describen a cada personaje, su vestuario, el escenario y los objetos del corte. ref es el código de la referencia (P1, E1, O1) o, si el corte no trae referencias, el nombre del personaje, escenario u objeto. que es persona, vestuario, escenario u objeto. Marca el vestuario aparte de la persona (por ejemplo «a long red silk dress»).",
+    "inicio, pasa, camara y final: resumen del prompt de video para que la autora lo compare con el video generado. Escríbelos siempre en español sencillo aunque los prompts vayan en otro idioma: una frase corta cada uno, sin palabras en inglés ni jerga (si usas un término de cine, explícalo entre paréntesis, como «plano medio (de la cintura para arriba)»). inicio: con qué plano empieza y qué se ve. pasa: qué ocurre, en orden. camara: cómo se mueve la cámara, o «Fija, no se mueve». final: cómo termina el corte, qué se ve al final. Deben decir lo mismo que el prompt de video.",
+    "Escala: usa la estatura de cada personaje y las medidas de cada lugar u objeto (en referencias, personajes o escenarios) para que las proporciones sean reales, y escríbelas en el prompt de imagen (por ejemplo «a 1.62 m tall woman», «a small 4 x 3 m living room with a 2.5 m ceiling»).",
     "Mantén la continuidad visual entre cortes: el mismo personaje se describe siempre con los mismos rasgos y vestuario.",
     "El estilo elegido por la autora manda: refléjalo en cada prompt de imagen y de video (técnica visual, tono, paleta y luz, época y lugar) y respeta lo que pide evitar. Si el artista de un videoclip aparece en el corte, descríbelo con sus rasgos y termina el prompt de imagen indicando que se use la foto de referencia de ese artista; no pongas su nombre como única descripción.",
     "Devuelve un elemento por cada corte recibido, con su index.",
@@ -2696,9 +2743,44 @@ function promptWriterRequest(cuts, lang) {
         accion: cut.action, personajes: cut.cast || undefined, vestuario: cut.wardrobe || undefined, escenario: cut.location || undefined,
         velocidad: cut.speed, lipsync: cut.lipsync || undefined, linea: cut.lipsync ? (cut.dialogue || "la letra de la canción en ese tramo") : undefined,
         anterior: plan.cuts[cut.index - 2]?.action, siguiente: plan.cuts[cut.index]?.action,
+        referencias: writerRefs(cut),
       })),
     }),
   ].join("\n\n");
+}
+
+// Referencias del corte para quien escribe los prompts: código, nombre y, en personajes, el look y su vestuario.
+function writerRefs(cut) {
+  if (!state.refs?.items?.length) return undefined;
+  const refs = cutRefs(cut);
+  const list = [
+    ...refs.chars.map(({ item, look }) => ({ codigo: item.id, tipo: "personaje", nombre: item.name, estatura: item.measures || undefined, look: look?.name, vestuario: look?.wardrobe || undefined })),
+    refs.location ? { codigo: refs.location.id, tipo: "escenario", nombre: refs.location.name, medidas: refs.location.measures || undefined } : null,
+    ...refs.objects.map(item => ({ codigo: item.id, tipo: "objeto", nombre: item.name, medidas: item.measures || undefined })),
+  ].filter(Boolean);
+  return list.length ? list : undefined;
+}
+
+// Qué describe cada marca del prompt de imagen (para pintarla con el color de su foto).
+const MARK_KINDS = ["persona", "vestuario", "escenario", "objeto"];
+
+// Marcas y resumen que devuelve la IA: solo se guardan las marcas que de verdad están en el prompt de imagen.
+function cleanMarks(raw, image) {
+  const lower = String(image || "").toLowerCase();
+  const out = [];
+  for (const mark of Array.isArray(raw) ? raw : []) {
+    const text = plain(mark?.texto ?? mark?.text).slice(0, 160);
+    const ref = plain(mark?.ref).slice(0, 60);
+    const what = MARK_KINDS.find(kind => kind === nameKey(mark?.que ?? mark?.what)) || "persona";
+    if (text.length >= 3 && ref && lower.includes(text.toLowerCase())) out.push({ ref, what, text });
+  }
+  return out.slice(0, 12);
+}
+
+function cleanSummary(raw) {
+  const fields = { start: raw?.inicio ?? raw?.start, action: raw?.pasa ?? raw?.action, camera: raw?.camara ?? raw?.camera, end: raw?.final ?? raw?.end };
+  const out = Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, plain(value).slice(0, 300)]));
+  return out.start && out.action ? out : null;
 }
 
 async function generateAiPrompts(button, statusSelector, lang = state.promptLang || "en") {
@@ -2717,13 +2799,19 @@ async function generateAiPrompts(button, statusSelector, lang = state.promptLang
       status(statusSelector, PROVIDERS[provider].name + " está escribiendo los prompts" + (total > PROMPT_BATCH ? " de los cortes " + (start + 1) + " a " + (start + cuts.length) + " de " + total : "") + ".", "busy");
       const raw = await requestAI(provider, [{ text: promptWriterRequest(cuts, lang) }], provider === "gemini" ? promptWriterSchema : looseSchema(promptWriterSchema), { purpose: "Prompts de imagen y video", override });
       for (const item of Array.isArray(raw.cuts) ? raw.cuts : []) {
-        if (Number.isInteger(item?.index) && plain(item.image) && plain(item.video)) written.set(item.index, { image: plain(item.image), video: plain(item.video) });
+        if (Number.isInteger(item?.index) && plain(item.image) && plain(item.video)) {
+          const image = plain(item.image).slice(0, 3000);
+          written.set(item.index, { image, video: plain(item.video), summary: cleanSummary(item), marks: cleanMarks(item.marcas, image) });
+        }
       }
       const missing = cuts.filter(cut => !written.has(cut.index));
       if (missing.length) throw new Error(PROVIDERS[provider].name + " no devolvió los prompts de " + (missing.length === 1 ? "un corte" : missing.length + " cortes") + ". Intenta otra vez.");
     }
     if (state.plan !== plan || state.revision !== revision) return false;
-    state.prompts = plan.cuts.map(cut => ({ index: cut.index, image: written.get(cut.index).image.slice(0, 3000), animation: written.get(cut.index).video.slice(0, 3000), ai: true }));
+    state.prompts = plan.cuts.map(cut => {
+      const item = written.get(cut.index);
+      return { index: cut.index, image: item.image, animation: item.video.slice(0, 3000), ai: true, ...(item.summary ? { summary: item.summary } : {}), ...(item.marks.length ? { marks: item.marks } : {}) };
+    });
     state.promptLang = lang;
     state.promptStyle = styleHash();
     state.promptModel = (override?.model || aiSettings[provider].model).slice(0, 80);
@@ -2745,6 +2833,13 @@ const PROMPT_KINDS = {
   animation: { label: "Video / animación", name: "video", icon: "video", help: "Usa estos prompts junto con el fotograma inicial para animar cada corte." },
 };
 
+// Estaturas y medidas del guion para un corte (personajes y escenario), para las fichas de prompt sin IA.
+function planScale(plan, cut) {
+  const people = (cut.castIds || []).map(id => plan.cast.find(person => person.id === id)).filter(person => plain(person?.measures)).map(person => person.name + ", " + person.measures);
+  const place = (plan.locations || []).find(location => location.id === cut.locationId);
+  return [...people, plain(place?.measures) ? place.name + ", " + place.measures : ""].filter(Boolean).join(" · ");
+}
+
 function promptFields(plan, cut, kind) {
   const fields = kind === "image" ? [
     ["Objetivo", "Generar el fotograma inicial como una imagen fija.", true],
@@ -2754,6 +2849,7 @@ function promptFields(plan, cut, kind) {
     ["Personajes", cut.cast],
     ["Vestuario", cut.wardrobe],
     ["Escenario", cut.location, true],
+    ["Medidas reales", planScale(plan, cut), true],
     ["Dirección visual", plan.visual, true],
     ["Estilo", styleLine(), true],
     ["Evitar", state.style?.avoid, true],
@@ -2782,7 +2878,12 @@ function promptToText(fields) {
 function restorePrompts(raw, plan) {
   if (Array.isArray(raw) && raw.length === plan.cuts.length && raw.every((item, index) => item && item.ai === true && item.index === index + 1 &&
       typeof item.image === "string" && item.image.trim() && typeof item.animation === "string" && item.animation.trim())) {
-    return raw.map(item => ({ index: item.index, image: item.image.slice(0, 3000), animation: item.animation.slice(0, 3000), ai: true }));
+    return raw.map(item => {
+      const image = item.image.slice(0, 3000);
+      const summary = item.summary ? cleanSummary(item.summary) : null;
+      const marks = cleanMarks(item.marks, image);
+      return { index: item.index, image, animation: item.animation.slice(0, 3000), ai: true, ...(summary ? { summary } : {}), ...(marks.length ? { marks } : {}) };
+    });
   }
   return createPrompts(plan);
 }
@@ -3042,6 +3143,7 @@ function planRequest(notes) {
     CODES_RULE + " Si hay artista, su id es P1, salvo que traiga fichaId o coincida con una de fichasFijas: entonces usa esa ficha con su id.",
     fixedRefs() ? FIXED_RULE : "",
     LOOKS_RULE,
+    MEASURES_RULE,
     "Si artista trae lugarNuevo, crea un escenario con esa descripción y úsalo como lugar principal del videoclip. Si trae lugaresElegidos, esos escenarios de fichasFijas son los lugares principales. Si no trae ninguno, propón tú los escenarios.",
     clipRange() ? "Este videoclip usa solo un fragmento de la canción (campo fragmento), para un video corto" + (state.format === "9:16" ? " vertical (TikTok, Shorts, Reels)" : "") + ". Las secciones de analisisMusical ya están recortadas a ese tramo y sus tiempos empiezan en cero. Engancha desde el primer segundo y no cuentes una historia que necesite más tiempo." : "",
     "Marca lipsync=true solo cuando una persona interpreta la canción en cuadro con la boca visible, y solo en una sección vocal. Deja dialogue vacío. Usa audio para indicar la función musical de cada escena. En secciones instrumentales usa planos que no requieran sincronización vocal.",
@@ -3062,6 +3164,7 @@ function planRequest(notes) {
     CODES_RULE,
     fixedRefs() ? FIXED_RULE : "",
     LOOKS_RULE,
+    MEASURES_RULE,
     STYLE_RULE,
     JSON.stringify({
       relato: state.story, estilo: styleBrief(), fichasFijas: fixedRefs(), segundos: state.duration, formato: state.format, analisisDeReferencia: reference,
@@ -3125,6 +3228,8 @@ async function generateProposal(notes = "", button = $("#propose")) {
     setBusy(false, button);
   }
   if (finished) {
+    // El aviso «distribuyendo…» ya terminó: si no se borra, sigue girando abajo en la cápsula de progreso.
+    status(feedback);
     setStage("proposal", true);
     autoExport();
   }
@@ -3494,7 +3599,22 @@ function promptBox(plan, cut, kind) {
       el("span", "", (files.length > 1 ? files.length + " archivos generados · último: " : "Generado: ") + last.file + " (" + last.model + ", " + formatWhen(last.at) + ") en " + last.where + ".")));
   }
   if (state.prompts?.[cut.index - 1]?.ai) {
-    box.append(el("p", "prompt-text", text));
+    if (kind === "image") {
+      // Lo que debe coincidir con cada foto, en su color (punteado si esa cosa aún no tiene foto).
+      const palette = refPalette(cut);
+      const sent = new Set([...palette].filter(([key, info]) => refHasPhoto(key, info)).map(([key]) => key));
+      const spans = promptSpans(cut, text, palette);
+      box.append(markedPrompt(text, spans, palette, sent));
+      const gaps = promptGaps(cut, spans, palette, sent);
+      if (gaps?.length) {
+        const warn = el("p", "prompt-refs", icon("image"), el("span", "", gapWarning(gaps)));
+        warn.dataset.tone = "warn";
+        box.append(warn);
+      }
+    } else {
+      box.append(el("p", "prompt-text", text));
+      if (state.prompts[cut.index - 1].summary) box.append(el("div", "video-summary compact", el("strong", "", "Qué debe pasar en el video"), summaryList(videoSummary(cut).rows)));
+    }
     const sheet = el("details", "prompt-sheet");
     sheet.append(el("summary", "", "Ficha del corte"), factList(fields));
     box.append(sheet);
@@ -3690,9 +3810,9 @@ function formattedScript(project) {
     "## Dirección visual\n" + plan.visual,
   ];
   if (plan.cast.length) sections.push("## Personajes y vestuario\n" +
-    plan.cast.map(person => "- " + [person.name, person.look, person.wardrobe].filter(Boolean).join(" · ")).join("\n"));
+    plan.cast.map(person => "- " + [person.name, person.look, person.measures && "Estatura " + person.measures, person.wardrobe].filter(Boolean).join(" · ")).join("\n"));
   if (plan.locations.length) sections.push("## Escenarios\n" +
-    plan.locations.map(location => "- " + [location.name, location.description].filter(Boolean).join(" · ")).join("\n"));
+    plan.locations.map(location => "- " + [location.name, location.description, location.measures && "Medidas " + location.measures].filter(Boolean).join(" · ")).join("\n"));
   for (const [index, chapter] of plan.chapters.entries()) {
     const cuts = plan.cuts.filter(cut => cut.chapter === index);
     sections.push("## Escena " + (index + 1) + " · " + chapter.title + "\n" + chapter.story + (chapter.audio ? "\nAudio · " + chapter.audio : ""));
@@ -3731,6 +3851,9 @@ function formattedPrompts(project) {
         mark + (entry?.note ? "\n\n**Nota** · " + entry.note : ""),
         kind === "animation" && cut.lipsync && "**LIPSYNC** · " + (plan.music ? "Voz aislada, tramo " + songRange(cut) + " de la canción" : cut.dialogue),
         item[kind],
+        kind === "animation" && item.summary && "**Qué debe pasar** (para compararlo con el video)\n" +
+          [["Empieza", item.summary.start], ["Qué pasa", item.summary.action], ["Cámara", item.summary.camera], ["Termina", item.summary.end]]
+            .filter(([, text]) => text).map(([label, text]) => "- " + label + ": " + text).join("\n"),
       ].filter(Boolean).join("\n\n");
     });
     return ["## " + type.label, ...cuts].join("\n\n");
@@ -7147,7 +7270,7 @@ function restoreRefs(raw) {
         if (photo.lib === true && clean.drive) clean.lib = true;
         return clean;
       });
-    const restored = { id: item.id, type: item.type, name: shortText(item.name, 80) || item.id, description: shortText(item.description, 800), looks, photos };
+    const restored = { id: item.id, type: item.type, name: shortText(item.name, 80) || item.id, description: shortText(item.description, 800), measures: shortText(item.measures, 160), looks, photos };
     if (item.lib && LIB_ID.test(item.lib.id || "") && Number.isInteger(item.lib.version)) restored.lib = { id: item.lib.id, version: item.lib.version };
     refs.items.push(restored);
   }
@@ -7220,12 +7343,18 @@ function syncRefItems() {
       const existing = state.refs.items.find(item => item.type === type && nameKey(item.name) === nameKey(entry.name));
       if (existing) {
         if (type === "character" && addProposedLooks(existing, entry)) changed = true;
+        // Las medidas que propone la IA solo llenan las que faltan; nunca reemplazan las que escribió la autora.
+        if (!plain(existing.measures) && plain(entry.measures)) {
+          existing.measures = entry.measures.slice(0, 160);
+          changed = true;
+        }
         continue;
       }
       const id = refItem(entry.id) ? nextRefCode(type) : entry.id;
+      const measures = plain(entry.measures).slice(0, 160);
       const item = type === "character" ?
-        { id, type, name: entry.name.slice(0, 80), description: entry.look.slice(0, 800), looks: [{ id: "a", name: "Look A", wardrobe: entry.wardrobe.slice(0, 400) }], photos: [] } :
-        { id, type, name: entry.name.slice(0, 80), description: entry.description.slice(0, 800), looks: [], photos: [] };
+        { id, type, name: entry.name.slice(0, 80), description: entry.look.slice(0, 800), measures, looks: [{ id: "a", name: "Look A", wardrobe: entry.wardrobe.slice(0, 400) }], photos: [] } :
+        { id, type, name: entry.name.slice(0, 80), description: entry.description.slice(0, 800), measures, looks: [], photos: [] };
       state.refs.items.push(item);
       if (type === "character") addProposedLooks(item, entry);
       changed = true;
@@ -7625,28 +7754,36 @@ function refPromptBlock(list, refs, lang = state.promptLang) {
         "La imagen " + n + " muestra el vestuario de " + item.name + look + ": mantén exactamente esta ropa.";
       case "sheet": return en ? "Image " + n + " is " + item.name + " (" + item.id + ") " + SHEET_EN[entry.photo.role] + ": the same person, use it only for the angle or expression." :
         "La imagen " + n + " es " + item.name + " (" + item.id + ") " + REF_ROLES[entry.photo.role].short + ": la misma persona; úsala solo para el ángulo o la expresión.";
-      case "location": return en ? "Image " + n + " is the setting " + item.id + ", " + item.name + ": keep its architecture, materials and atmosphere." :
-        "La imagen " + n + " es el escenario " + item.id + ", " + item.name + ": mantén su arquitectura, materiales y atmósfera.";
+      case "location": return (en ? "Image " + n + " is the setting " + item.id + ", " + item.name + ": keep its architecture, materials and atmosphere." :
+        "La imagen " + n + " es el escenario " + item.id + ", " + item.name + ": mantén su arquitectura, materiales y atmósfera.") +
+        (plain(item.measures) ? (en ? " Real size: " + plain(item.measures) + "; keep people and objects at that scale." : " Medidas reales: " + plain(item.measures) + "; mantén a las personas y objetos a esa escala.") : "");
       case "location-extra": return entry.photo?.role === "aerial" ?
         (en ? "Image " + n + " is an aerial view of the setting " + item.id + ": keep its layout and surroundings." : "La imagen " + n + " es una vista aérea del escenario " + item.id + ": mantén su distribución y su entorno.") :
         (en ? "Image " + n + " is another view or detail of the setting " + item.id + "." : "La imagen " + n + " es otra vista o un detalle del escenario " + item.id + ".");
       case "prev": return en ? "Image " + n + " is the previous shot (cut " + pad2(entry.cutIndex) + "): keep continuity of lighting, positions and wardrobe." :
         "La imagen " + n + " es el plano anterior (corte " + pad2(entry.cutIndex) + "): mantén la continuidad de luz, posiciones y vestuario.";
-      case "object": return en ? "Image " + n + " shows the object " + item.id + ", " + item.name + ": keep its shape, color and details." :
-        "La imagen " + n + " muestra el objeto " + item.id + ", " + item.name + ": mantén su forma, color y detalles.";
+      case "object": return (en ? "Image " + n + " shows the object " + item.id + ", " + item.name + ": keep its shape, color and details." :
+        "La imagen " + n + " muestra el objeto " + item.id + ", " + item.name + ": mantén su forma, color y detalles.") +
+        (plain(item.measures) ? (en ? " Real size: " + plain(item.measures) + "." : " Tamaño real: " + plain(item.measures) + ".") : "");
       case "style": return en ? "Image " + n + " is a style reference only: take only its palette, light and texture, not its content or people." :
         "La imagen " + n + " es solo una referencia de estilo: toma únicamente su paleta, luz y textura, no su contenido ni sus personas.";
       default: return en ? "Image " + n + " is an extra reference for this shot." : "La imagen " + n + " es una referencia extra para este plano.";
     }
   });
   const people = refs.chars.map(({ item, look }) => item.name + " (" + item.id + ")" + (item.description ? ": " + item.description.replace(/\s+/g, " ").replace(/[.\s]+$/, "") : "") +
+    (plain(item.measures) ? (en ? "; height: " : "; estatura: ") + plain(item.measures).replace(/[.\s]+$/, "") : "") +
     (look?.wardrobe ? (en ? "; wardrobe: " : "; vestuario: ") + look.wardrobe.replace(/\s+/g, " ").replace(/[.\s]+$/, "") : "") + ".");
+  // El escenario sin foto en esta generación igual da su escala.
+  const place = refs.location && plain(refs.location.measures) && !list.some(entry => entry.kind === "location") ?
+    (en ? "Setting " + refs.location.id + ", " + refs.location.name + " · real size: " : "Escenario " + refs.location.id + ", " + refs.location.name + " · medidas reales: ") + plain(refs.location.measures) + "." : "";
   return [
     lines.length ? (en ? "Reference images, in order:" : "Imágenes de referencia, en orden:") : "",
     ...lines,
     people.length ? (en ? "Characters (keep their appearance identical to the references):" : "Personajes (mantén su apariencia idéntica a las referencias):") : "",
     ...people,
     refs.chars.length > 1 ? (en ? "Each person appears once; never mix or swap their faces." : "Cada persona aparece una sola vez; nunca mezcles ni intercambies sus caras.") : "",
+    place,
+    people.length && (plain(refs.location?.measures) || refs.chars.some(({ item }) => plain(item.measures))) ? (en ? "Keep these real heights and sizes so the proportions between people and the place stay correct." : "Respeta estas estaturas y medidas reales para que las proporciones entre personas y lugar sean correctas.") : "",
   ].filter(Boolean).join("\n");
 }
 
@@ -7718,11 +7855,195 @@ async function choosePrevCut(index) {
 }
 
 // ---------- Ventana del corte: bloque "Referencias de este corte" ----------
+// ---------- Verificar: colores de las referencias, marcas en el prompt y resumen del video ----------
+// Cada cosa con foto de referencia (persona, su vestuario, escenario, objeto) tiene un color. El mismo color marca
+// la foto y las palabras del prompt que la describen, para comprobar que coinciden antes de generar.
+const REF_COLORS = ["#f5b942", "#5cc8ff", "#ff6fb5", "#9be15d", "#ff9a4d", "#b69cff", "#3fd6c0", "#ff7a7a"];
+
+function refPalette(cut) {
+  const refs = cutRefs(cut);
+  const palette = new Map();
+  const add = (key, info) => palette.set(key, { ...info, color: REF_COLORS[palette.size % REF_COLORS.length] });
+  for (const { item, look } of refs.chars) {
+    add(item.id, { item, look, what: "persona", tag: item.id, label: item.name + " (" + item.id + ")" });
+    add(item.id + ":look", { item, look, what: "vestuario", tag: item.id + " look", label: "el vestuario" + (look ? " «" + look.name + "»" : "") + " de " + item.name });
+  }
+  if (refs.location) add(refs.location.id, { item: refs.location, what: "escenario", tag: refs.location.id, label: "el escenario " + refs.location.name + " (" + refs.location.id + ")" });
+  for (const item of refs.objects) add(item.id, { item, what: "objeto", tag: item.id, label: "el objeto " + item.name + " (" + item.id + ")" });
+  return palette;
+}
+
+// Clave de color de una foto del armado (cara y fotos extra de un personaje → la persona; cuerpo entero → su vestuario).
+function refPhotoKey(entry) {
+  if (!entry.item) return "";
+  if (entry.kind === "body") return entry.item.id + ":look";
+  return ["face", "sheet", "location", "location-extra", "object"].includes(entry.kind) ? entry.item.id : "";
+}
+
+// Sin el armado de la ventana (lista de prompts): ¿esa cosa tiene foto en su ficha?
+function refHasPhoto(key, info) {
+  if (key.endsWith(":look")) return Boolean(info.look && bodyPhoto(info.item, info.look));
+  if (info.what === "persona") return Boolean(facePhoto(info.item));
+  if (info.what === "escenario") return info.item.photos.some(photo => ["view", "detail", "aerial"].includes(photo.role));
+  return Boolean(viewPhoto(info.item));
+}
+
+const savedMarks = (cut) => state.prompts?.[cut.index - 1]?.marks || [];
+
+// Fragmentos del prompt que describen cada referencia: los que marcó la IA al escribirlo y los nombres escritos tal cual.
+function promptSpans(cut, text, palette) {
+  const lower = text.toLowerCase();
+  const spans = [];
+  const find = (needle, key) => {
+    const target = plain(needle).toLowerCase();
+    if (target.length < 3) return;
+    for (let from = 0, at; (at = lower.indexOf(target, from)) >= 0; from = at + target.length) spans.push({ start: at, end: at + target.length, key });
+  };
+  const keyOf = (ref, what) => {
+    const wanted = nameKey(ref);
+    for (const [key, info] of palette) {
+      if (key.endsWith(":look")) continue;
+      if (key.toLowerCase() === plain(ref).toLowerCase() || nameKey(info.item.name) === wanted) return what === "vestuario" ? key + ":look" : key;
+    }
+    return "";
+  };
+  for (const mark of savedMarks(cut)) {
+    const key = keyOf(mark.ref, mark.what);
+    if (key) find(mark.text, key);
+  }
+  const word = (name) => new RegExp("(?<![\\p{L}\\p{N}])" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\p{L}\\p{N}])", "giu");
+  for (const [key, info] of palette) {
+    const name = key.endsWith(":look") ? (info.look && info.item.looks.length > 1 ? info.look.name : "") : info.item.name;
+    if (!name || name.length < 3) continue;
+    for (const match of text.matchAll(word(name))) spans.push({ start: match.index, end: match.index + match[0].length, key });
+  }
+  // Sin solaparse: gana el que empieza antes y, si empiezan igual, el más largo.
+  spans.sort((a, b) => a.start - b.start || b.end - a.end);
+  const out = [];
+  for (const span of spans) if (!out.length || span.start >= out[out.length - 1].end) out.push(span);
+  return out;
+}
+
+// Prompt con las marcas de color. sent: claves que llevan foto en esta generación (las demás se marcan punteadas).
+function markedPrompt(text, spans, palette, sent) {
+  const node = el("p", "prompt-text marked-prompt");
+  let pos = 0;
+  for (const span of spans) {
+    const info = palette.get(span.key);
+    if (span.start > pos) node.append(text.slice(pos, span.start));
+    const mark = el("mark", "ref-mark", text.slice(span.start, span.end), el("span", "ref-tag", info.tag));
+    mark.style.setProperty("--ref", info.color);
+    const withPhoto = sent.has(span.key);
+    mark.dataset.photo = withPhoto ? "yes" : "no";
+    mark.title = withPhoto ? "Debe verse igual que la foto de " + info.label : info.label + " no tiene foto: sale solo de este texto";
+    node.append(mark);
+    pos = span.end;
+  }
+  node.append(text.slice(pos));
+  return node;
+}
+
+// Lo que va con foto y el prompt ya no describe (solo se sabe si la IA dejó marcas al escribirlo).
+function promptGaps(cut, spans, palette, sent) {
+  if (!savedMarks(cut).length) return null;
+  const found = new Set(spans.map(span => span.key));
+  return [...sent].filter(key => palette.has(key) && !found.has(key)).map(key => palette.get(key));
+}
+
+function gapWarning(gaps) {
+  const names = gaps.map(info => info.label);
+  const list = names.length > 1 ? names.slice(0, -1).join(", ") + " y " + names[names.length - 1] : names[0];
+  return "El prompt no describe " + list + ". La foto va igual como referencia, pero si el texto no la menciona, la herramienta puede ignorarla o mezclarla. Ajusta el prompt o vuelve a escribirlo con IA.";
+}
+
+// Etiqueta de color para una foto del armado o un nombre en la lista de referencias.
+function refTag(info) {
+  const tag = el("span", "ref-tag", info.tag);
+  tag.style.setProperty("--ref", info.color);
+  return tag;
+}
+
+// Resumen del video en palabras sencillas: el que escribió la IA con el prompt o, si no hay, el del guion del corte.
+function videoSummary(cut, seconds = cut.duration) {
+  const saved = state.prompts?.[cut.index - 1]?.summary;
+  const place = cut.location && !nameKey(cut.shot).includes(nameKey(cut.location)) ? " · " + cut.location : "";
+  const rows = saved ? [["Empieza", saved.start], ["Qué pasa", saved.action], ["Cámara", saved.camera], ["Termina", saved.end]] :
+    [["Empieza", cut.shot + place], ["Qué pasa", cut.action], ["Cámara", cut.camera || "Fija, no se mueve"]];
+  const speed = cut.speed && !/normal|real/i.test(cut.speed) ? " · " + cut.speed : "";
+  rows.push(["Dura", sec(seconds) + (Math.abs(seconds - cut.duration) > 0.4 ? " (el corte dura " + sec(cut.duration) + ")" : "") + speed]);
+  if (cut.lipsync) rows.push([state.plan?.music ? "Canta" : "Dice", cut.dialogue ? "«" + cut.dialogue + "»" : "la letra de ese tramo de la canción"]);
+  return { rows: rows.filter(([, text]) => plain(text)), fromPrompt: Boolean(saved) };
+}
+
+function summaryList(rows) {
+  return el("dl", "summary-list", ...rows.flatMap(([label, text]) => [el("dt", "", label), el("dd", "", text)]));
+}
+
+// En la ventana del corte: antes de animar, qué debe pasar; con el video listo, la lista para compararlo (Sí / No).
+function videoSummaryBlock(cut, result) {
+  // En «Animar normal» el video dura lo que se pidió al modelo; con lipsync en un paso, lo que dura el audio.
+  const oneStep = cut.lipsync && media.lipMode === "onestep";
+  const { rows, fromPrompt } = videoSummary(cut, oneStep ? cut.duration : media.duration);
+  const box = el("div", "video-summary");
+  box.id = result ? "media-video-check" : "media-video-summary";
+  const stored = promptText(state, cut, "animation").trim();
+  const note = !fromPrompt ? "Resumen del guion del corte. Si escribes los prompts con IA, también dirá cómo termina." :
+    media.videoPrompt.trim() !== stored ? "Cambiaste el prompt de video: este resumen es del prompt original." : "";
+  if (!result) {
+    box.append(el("strong", "", "Qué debe pasar en el video"), summaryList(rows));
+    if (note) box.append(el("p", "help", note));
+    return box;
+  }
+  const answers = media.checks[result.url] || (media.checks[result.url] = {});
+  box.append(el("strong", "", "Compara con el video"), el("p", "help", "Mira el video y marca si cada punto se ve así."));
+  const list = el("div", "video-check");
+  rows.forEach(([label, text], index) => {
+    const row = el("div", "video-check-row");
+    row.dataset.answer = answers[label] || "";
+    const buttons = el("div", "video-check-buttons");
+    buttons.setAttribute("role", "group");
+    buttons.setAttribute("aria-label", label + ": ¿se ve así en el video?");
+    for (const [value, text2] of [["yes", "Sí"], ["no", "No"]]) {
+      const button = el("button", "button compact" + (answers[label] === value ? " is-on" : ""), text2);
+      button.type = "button";
+      button.dataset.answer = value;
+      button.setAttribute("aria-pressed", String(answers[label] === value));
+      button.addEventListener("click", () => {
+        answers[label] = answers[label] === value ? "" : value;
+        const fresh = videoSummaryBlock(cut, result);
+        box.replaceWith(fresh);
+        fresh.querySelectorAll(".video-check-row")[index]?.querySelector("[data-answer='" + value + "']")?.focus();
+      });
+      buttons.append(button);
+    }
+    row.append(el("p", "", el("b", "", label + ": "), text), buttons);
+    list.append(row);
+  });
+  box.append(list);
+  const wrong = rows.filter(([label]) => answers[label] === "no").map(([label]) => label);
+  const done = rows.filter(([label]) => answers[label]).length;
+  const verdict = el("p", "status");
+  verdict.setAttribute("role", "status");
+  if (wrong.length) {
+    verdict.textContent = "No coincide: " + wrong.join(", ") + ". Ajusta el prompt de video (arriba) y anima otra vez.";
+    verdict.dataset.tone = "warn";
+  } else if (done === rows.length) {
+    verdict.textContent = "Todo coincide con lo pedido.";
+    verdict.dataset.tone = "success";
+  } else if (done) {
+    verdict.textContent = "Faltan " + (rows.length - done) + " por revisar.";
+  }
+  if (verdict.textContent) box.append(verdict);
+  if (note) box.append(el("p", "help", note));
+  return box;
+}
+
 function refsMediaBlock(cut, model) {
   const assembled = assembleRefs(cut, model);
   const { refs, list, dropped, missing, block, loading } = assembled;
   const box = el("div", "refs-media");
   box.id = "media-refs";
+  const palette = refPalette(cut);
   const cost = refCost(model, list.length);
   const multi = refs.chars.filter(entry => entry.item.looks.length > 1);
   box.append(el("strong", "", "Referencias de este corte"),
@@ -7747,7 +8068,12 @@ function refsMediaBlock(cut, model) {
       thumb.alt = "";
       const what = entry.item ? entry.item.id + " · " + entry.item.name : entry.kind === "prev" ? "Corte " + pad2(entry.cutIndex) : "Foto extra";
       const role = entry.kind === "sheet" ? REF_ROLES[entry.photo.role].short : { face: "cara", body: "vestuario" + (entry.look ? " · " + entry.look.name : ""), location: "escenario", "location-extra": entry.photo?.role === "aerial" ? "vista aérea" : "detalle", prev: "continuidad", object: "objeto", style: "estilo", extra: "solo esta vez" }[entry.kind];
-      const figure = el("figure", "media-ref", thumb, el("figcaption", "", el("b", "", "Imagen " + (index + 1)), " " + what + " · " + role));
+      const colorInfo = palette.get(refPhotoKey(entry));
+      const figure = el("figure", "media-ref", thumb, el("figcaption", "", ...(colorInfo ? [refTag(colorInfo), " "] : []), el("b", "", "Imagen " + (index + 1)), " " + what + " · " + role));
+      if (colorInfo) {
+        figure.classList.add("has-ref");
+        figure.style.setProperty("--ref", colorInfo.color);
+      }
       if (!entry.required) {
         const remove = el("button", "media-ref-remove", icon("close"));
         remove.type = "button";
@@ -7872,7 +8198,7 @@ async function createMissingPhoto(entry, onChange = () => {}, onTick = () => {})
     if (!entry.fromText) {
       const base = await adapter.base();
       if (!base) throw new Error("No encuentro la foto de cara de " + entry.item.name + " en este equipo ni en Drive.");
-      baseUrl = await sheetUploadBase(adapter, gen, base);
+      baseUrl = await sheetUploadBase(adapter, gen, base, true);
     }
     await sheetCreateOne(adapter, gen, entry.target, baseUrl, opts);
   } catch (error) {
@@ -8088,7 +8414,7 @@ function cleanLibItem(raw, fileId) {
     size: Number.isSafeInteger(photo.size) && photo.size > 0 ? photo.size : 0, drive: photo.drive,
   }));
   return {
-    libId: raw.libId, fileId, type: raw.type, name: shortText(raw.name, 80) || "Sin nombre", description: shortText(raw.description, 800), looks, photos,
+    libId: raw.libId, fileId, type: raw.type, name: shortText(raw.name, 80) || "Sin nombre", description: shortText(raw.description, 800), measures: shortText(raw.measures, 160), looks, photos,
     version: Number.isInteger(raw.version) && raw.version > 0 ? raw.version : 1, updated: isDateText(raw.updated) ? raw.updated : "",
   };
 }
@@ -8134,7 +8460,7 @@ async function saveRefToLib(item) {
     photos.push({ id: photo.id, role: photo.role, look: photo.look, name: photo.name, mime: photo.mime, size: photo.size, drive });
   }
   const record = {
-    libId, type: item.type, name: item.name, description: item.description, looks: item.looks.map(look => ({ ...look })), photos,
+    libId, type: item.type, name: item.name, description: item.description, measures: item.measures || "", looks: item.looks.map(look => ({ ...look })), photos,
     version: (existing?.version || 0) + 1, updated: isoDate(),
   };
   const saved = await driveUpload({
@@ -8163,7 +8489,7 @@ function addLibToProject(entry) {
   if (same && same.photos.length) throw new Error("Este proyecto ya tiene una ficha " + same.id + " llamada " + same.name + " con fotos. Cámbiale el nombre o elimínala antes.");
   if (!same && state.refs.items.length >= MAX_REF_ITEMS) throw new Error("Llegaste al máximo de " + MAX_REF_ITEMS + " fichas.");
   const item = same || { id: nextRefCode(entry.type), type: entry.type };
-  Object.assign(item, { name: entry.name, description: entry.description, looks: libCopyLooks(entry), photos: libCopyPhotos(entry), lib: { id: entry.libId, version: entry.version } });
+  Object.assign(item, { name: entry.name, description: entry.description, measures: entry.measures || "", looks: libCopyLooks(entry), photos: libCopyPhotos(entry), lib: { id: entry.libId, version: entry.version } });
   if (!same) state.refs.items.push(item);
   refOpen.add(item.id);
   logAction("Ficha de la biblioteca añadida: " + item.id + " " + item.name);
@@ -8175,7 +8501,7 @@ function updateFromLib(item) {
   const entry = libItemOf(item);
   if (!entry) return;
   for (const photo of item.photos) if (!entry.photos.some(other => other.id === photo.id)) forgetRefPhoto(photo);
-  Object.assign(item, { name: entry.name, description: entry.description, looks: libCopyLooks(entry), photos: libCopyPhotos(entry), lib: { id: entry.libId, version: entry.version } });
+  Object.assign(item, { name: entry.name, description: entry.description, measures: entry.measures || "", looks: libCopyLooks(entry), photos: libCopyPhotos(entry), lib: { id: entry.libId, version: entry.version } });
   for (const cut of Object.values(state.refs.cuts)) for (const char of cut.chars) if (char.id === item.id && !lookOf(item, char.look)) char.look = "a";
   resetRefStore();
   for (const photo of item.photos) { refStore.blobs.delete(photo.id); refStore.urls.delete(photo.id); refStore.missing.delete(photo.id); }
@@ -8259,8 +8585,8 @@ function chooseSinger(item) {
 // El borrador vive en refLib.edit hasta guardarlo. Las fotos nuevas se suben a la carpeta de la ficha en
 // Contraplano › Biblioteca; las que se quitan solo salen de la ficha (otros proyectos pueden usarlas).
 function libDraftFrom(entry, type) {
-  const base = entry || { type, name: "", description: "", looks: type === "character" ? [{ id: "a", name: "Look A", wardrobe: "" }] : [], photos: [] };
-  return { entry: entry || null, type: base.type, name: base.name, description: base.description, looks: base.looks.map(look => ({ ...look })),
+  const base = entry || { type, name: "", description: "", measures: "", looks: type === "character" ? [{ id: "a", name: "Look A", wardrobe: "" }] : [], photos: [] };
+  return { entry: entry || null, type: base.type, name: base.name, description: base.description, measures: base.measures || "", looks: base.looks.map(look => ({ ...look })),
     photos: base.photos.map(photo => ({ ...photo })), dirty: false };
 }
 
@@ -8347,7 +8673,7 @@ async function saveLibDraft(draft) {
     refLib.thumbs.set(photo.drive, Promise.resolve(photo.url));
   }
   const record = {
-    libId, type: draft.type, name, description: draft.type === "style" ? "" : shortText(draft.description, 800),
+    libId, type: draft.type, name, description: draft.type === "style" ? "" : shortText(draft.description, 800), measures: draft.type === "style" ? "" : shortText(draft.measures || "", 160),
     looks: draft.type === "character" ? draft.looks.map(look => ({ id: look.id, name: shortText(look.name, 60) || "Look " + look.id.toUpperCase(), wardrobe: shortText(look.wardrobe, 400) })) : [],
     photos: draft.photos.map(photo => ({ id: photo.id, role: photo.role, look: photo.look, name: photo.name, mime: photo.mime, size: photo.size, drive: photo.drive })),
     version: (existing?.version || 0) + 1, updated: isoDate(),
@@ -8403,6 +8729,8 @@ function libGenAdapter(draft) {
     name: () => plain(draft.name) || REF_TYPES[draft.type].label.toLowerCase(),
     looks: () => draft.looks,
     description: () => draft.description,
+    measures: () => draft.measures || "",
+    setMeasures: (text) => { if (!plain(draft.measures)) { draft.measures = text; draft.dirty = true; const node = document.getElementById("lib-measures"); if (node) node.value = text; } },
     hasPhoto: (role, look) => draft.photos.some(photo => photo.role === role && (role !== "body" || photo.look === look)),
     baseStamp: () => draft.photos.find(photo => photo.role === SHEET_BASE[draft.type])?.id || "",
     base: async () => {
@@ -8457,6 +8785,7 @@ function renderLibEditor(dialog) {
   if (draft.type !== "style") {
     body.append(libField("lib-desc", draft.type === "character" ? "Descripción fija (edad aparente, piel, cabello, ojos, rasgos). Se copia igual en cada prompt" : "Descripción fija. Se copia igual en cada prompt",
       draft.description, 800, value => { draft.description = value; }, 3));
+    body.append(libField("lib-measures", MEASURES_LABEL[draft.type], draft.measures || "", 160, value => { draft.measures = value; }));
   }
   const photos = el("div", "ref-photos");
   if (draft.type === "character") {
@@ -8872,6 +9201,8 @@ function refGenAdapter(item) {
     name: () => item.name,
     looks: () => item.looks,
     description: () => item.description,
+    measures: () => item.measures || "",
+    setMeasures: (text) => { if (!plain(item.measures)) { item.measures = text; keepDraft(); } },
     hasPhoto: (role, look) => role === "body" ? Boolean(bodyPhoto(item, lookOf(item, look))) : item.photos.some(photo => photo.role === role),
     baseStamp: () => (item.type === "character" ? facePhoto(item) : viewPhoto(item))?.id || "",
     base: async () => { const photo = item.type === "character" ? facePhoto(item) : viewPhoto(item); return photo ? refBlob(photo) : null; },
@@ -8904,6 +9235,7 @@ function refItemBlock(item, inPlan) {
   body.append(el("p", "help", REF_TYPES[item.type].label + (item.type === "style" ? " · se usa en todos los cortes" : " · aparece en " + uses + (uses === 1 ? " corte" : " cortes")) + "."));
   body.append(refTextField("ref-name-" + item.id, "Nombre", item.name, 80, value => { item.name = value || item.name; changed(); }));
   if (item.type !== "style") body.append(refTextField("ref-desc-" + item.id, item.type === "character" ? "Descripción fija (edad aparente, piel, cabello, ojos, rasgos). Se copia igual en cada prompt" : "Descripción fija. Se copia igual en cada prompt", item.description, 800, value => { item.description = value; changed(); }, 3));
+  if (item.type !== "style") body.append(refTextField("ref-measures-" + item.id, MEASURES_LABEL[item.type], item.measures || "", 160, value => { item.measures = value; changed(); }));
   const photos = el("div", "ref-photos");
   if (item.type === "character") {
     photos.append(refPhotoSlot(item, "face"));
@@ -9047,14 +9379,28 @@ function hydrateRefThumbs(container) {
 // Línea de referencias en el prompt de imagen de cada corte.
 function refLine(cut) {
   const refs = cutRefs(cut);
+  const palette = refPalette(cut);
+  // Cada referencia con el color con el que se marca en el prompt.
+  const chip = (key, text) => {
+    const node = el("span", "ref-chip", text);
+    const info = palette.get(key);
+    if (info) node.style.setProperty("--ref", info.color);
+    return node;
+  };
   const parts = [
-    ...refs.chars.map(({ item, look, unknownLook }) => item.id + " " + item.name + (unknownLook ? " (falta elegir el look)" : item.looks.length > 1 && look ? " (" + look.name + ")" : "") + (facePhoto(item) ? "" : " · sin foto de cara")),
-    refs.location ? refs.location.id + " " + refs.location.name : "",
-    ...refs.objects.map(item => item.id + " " + item.name),
+    ...refs.chars.map(({ item, look, unknownLook }) => [chip(item.id, item.id + " " + item.name),
+      ...(unknownLook ? [" (falta elegir el look)"] : item.looks.length > 1 && look ? [" (", chip(item.id + ":look", look.name), ")"] : []),
+      facePhoto(item) ? "" : " · sin foto de cara"]),
+    refs.location ? [chip(refs.location.id, refs.location.id + " " + refs.location.name)] : null,
+    ...refs.objects.map(item => [chip(item.id, item.id + " " + item.name)]),
   ].filter(Boolean);
   if (!parts.length && !refs.unmatched) return null;
   const missing = refs.chars.some(({ item, unknownLook }) => unknownLook || !facePhoto(item)) || refs.unmatched;
-  const line = el("p", "prompt-refs", icon("image"), el("span", "", "Referencias: " + (parts.join(" · ") || "ninguna") + (refs.unmatched ? " · nombra personajes sin ficha" : "") + (refs.confirmed ? " · revisado" : "")));
+  const content = el("span", "", "Referencias: ");
+  parts.forEach((nodes, index) => content.append(...(index ? [" · "] : []), ...nodes.filter(Boolean)));
+  if (!parts.length) content.append("ninguna");
+  content.append((refs.unmatched ? " · nombra personajes sin ficha" : "") + (refs.confirmed ? " · revisado" : ""));
+  const line = el("p", "prompt-refs", icon("image"), content);
   if (missing) line.dataset.tone = "warn";
   const review = action("Revisar", "compact ghost", "sliders", () => openRefReview(cut.index));
   review.setAttribute("aria-label", "Revisar referencias del corte " + pad2(cut.index));
@@ -9302,6 +9648,8 @@ const media = {
   audio: null, audioFile: null, lipVideo: null, lipSearch: "", lip: null, talk: null,
   // Fotos que faltan (look nuevo, escenario nuevo) creadas antes de la imagen del corte, para revisarlas.
   pre: null, createFirst: fromStorage("contraplano:wave:create-first") !== "0",
+  // Prompt de imagen en modo edición (si no, se ve con las marcas de color) y respuestas Sí/No al comparar cada video.
+  editImagePrompt: false, checks: {},
 };
 media.imageModel = savedChoice("image", WAVE_IMAGE_MODELS, "nano-banana");
 media.imageRes = savedChoice("image-res", WAVE_IMAGE_MODELS[media.imageModel].prices, WAVE_IMAGE_MODELS[media.imageModel].resolution);
@@ -9703,19 +10051,19 @@ const SHEET_TEXT = {
     placeholder: "Ej. mujer de unos 28 años, piel morena clara, cabello negro rizado hasta los hombros, ojos color miel, lunar sobre el labio",
     needBase: "Sube primero la foto de la cara de frente: es la base de todo lo demás.",
     styleHint: "Con este estilo, crea primero la cara y apruébala. Después el resto sale a partir de esa cara, así todas las fotos quedan iguales.",
-    option: "Cara · opción ", variants: "Opciones de cara a la vez", create1: "Crear la cara", createN: "opciones de cara",
+    option: "Cara · opción ", variants: "Versiones de la cara para elegir una", create1: "Crear la cara", createN: "opciones de cara",
     creating1: "Creando la cara desde tu descripción…", creatingN: "opciones de la cara desde tu descripción…",
     textDone: "Si te gusta, «Usar» la pone como cara de la ficha y después creas el resto con esa misma cara.",
     replace: "reemplaza la actual en el estilo elegido",
   },
   location: {
-    noPhoto: "Todavía no hay vista general. Si tienes una foto del lugar, súbela arriba y será la base. Si no, describe el lugar aquí y crea la vista general: si te gusta, «Usar» la pone en la ficha y después creas el detalle y la vista aérea del mismo lugar.",
-    withPhoto: "Usa la vista general de la ficha como base. Gemini escribe la descripción y el modelo crea las vistas que marques del mismo lugar. Revisa cada una: solo entra a la ficha la que apruebes con «Usar».",
+    noPhoto: "Todavía no hay vista general. Se crea primero y sola: es la base del lugar. Si tienes una foto del lugar, súbela arriba. Si no, describe el lugar aquí y crea la vista general. Si te gusta, «Usar» la pone en la ficha, y después el detalle y la vista aérea se crean con ella adjunta.",
+    withPhoto: "La vista general de la ficha va adjunta en cada vista nueva, y se crean una detrás de otra. Gemini escribe la descripción si hace falta. Revisa cada una: solo entra a la ficha la que apruebes con «Usar».",
     descLabel: "Cómo es el lugar (es la descripción fija de la ficha)", descNeed: "Escribe primero cómo es el lugar: qué es, interior o exterior, época, materiales, colores y luz.",
     placeholder: "Ej. azotea de un edificio antiguo del centro de Lima, piso de cemento, tanques de agua, ropa tendida, cielo al atardecer",
     needBase: "Sube primero la vista general: es la base de las demás vistas.",
     styleHint: "Con este estilo, crea primero la vista general y apruébala. Después las otras vistas salen a partir de ella.",
-    option: "Vista general · opción ", variants: "Opciones a la vez", create1: "Crear la vista general", createN: "opciones de vista general",
+    option: "Vista general · opción ", variants: "Versiones de la vista general para elegir una", create1: "Crear la vista general", createN: "opciones de vista general",
     creating1: "Creando la vista general desde tu descripción…", creatingN: "opciones de la vista general desde tu descripción…",
     textDone: "Si te gusta, «Usar» la pone como vista general y después creas las otras vistas del mismo lugar.",
     replace: "reemplaza la actual en el estilo elegido",
@@ -9727,7 +10075,7 @@ const SHEET_TEXT = {
     placeholder: "Ej. guitarra acústica vieja de madera clara, con stickers en la caja y una cuerda rota",
     needBase: "Sube primero la foto del objeto.",
     styleHint: "",
-    option: "Objeto · opción ", variants: "Opciones a la vez", create1: "Crear la foto", createN: "opciones de foto",
+    option: "Objeto · opción ", variants: "Versiones de la foto para elegir una", create1: "Crear la foto", createN: "opciones de foto",
     creating1: "Creando la foto desde tu descripción…", creatingN: "opciones de foto desde tu descripción…",
     textDone: "Si te gusta, «Usar» la pone como foto del objeto.",
     replace: "la vuelve a crear en el estilo elegido",
@@ -9740,9 +10088,9 @@ const LOCATION_PROMPTS = {
   aerial: "Aerial drone view from above of the same place, showing its layout and surroundings.",
 };
 const DESCRIBE_PROMPTS = {
-  character: "Mira la foto y describe a la persona o personaje para una ficha que se copiará igual en cada prompt de imagen. En «description», una o dos frases en español con edad aparente, tono de piel, cabello (color, largo, textura y peinado), color de ojos, rasgos distintivos visibles (lunares, pecas, cicatrices, barba, gafas) y complexión si se ve. Sin nombre, sin juicios y sin inventar lo que no se ve. En «wardrobe», una frase con la ropa visible (vacía si no se ve).",
-  location: "Mira la foto y describe el lugar para una ficha que se copiará igual en cada prompt de imagen. En «description», una o dos frases en español: qué lugar es, interior o exterior, época o estilo, materiales, colores, luz y elementos distintivos que se ven. Sin describir personas y sin inventar lo que no se ve. Deja «wardrobe» vacío.",
-  object: "Mira la foto y describe el objeto para una ficha que se copiará igual en cada prompt de imagen. En «description», una o dos frases en español: qué es, forma, material, color, tamaño aparente y detalles distintivos (marcas, desgaste, texto visible). Sin inventar lo que no se ve. Deja «wardrobe» vacío.",
+  character: "Mira la foto y describe a la persona o personaje para una ficha que se copiará igual en cada prompt de imagen. En «description», una o dos frases en español con edad aparente, tono de piel, cabello (color, largo, textura y peinado), color de ojos, rasgos distintivos visibles (lunares, pecas, cicatrices, barba, gafas) y complexión si se ve. Sin nombre, sin juicios y sin inventar lo que no se ve. En «wardrobe», una frase con la ropa visible (vacía si no se ve). En «measures», la estatura aproximada que aparenta (por ejemplo «1,65 m»), o vacío si no se puede estimar.",
+  location: "Mira la foto y describe el lugar para una ficha que se copiará igual en cada prompt de imagen. En «description», una o dos frases en español: qué lugar es, interior o exterior, época o estilo, materiales, colores, luz y elementos distintivos que se ven. Sin describir personas y sin inventar lo que no se ve. Deja «wardrobe» vacío. En «measures», las medidas aproximadas que aparenta según puertas, muebles u otros elementos de tamaño conocido: en interiores largo × ancho y alto del techo (por ejemplo «4 × 3 m, techo de 2,5 m»), en exteriores el tamaño del espacio.",
+  object: "Mira la foto y describe el objeto para una ficha que se copiará igual en cada prompt de imagen. En «description», una o dos frases en español: qué es, forma, material, color, tamaño aparente y detalles distintivos (marcas, desgaste, texto visible). Sin inventar lo que no se ve. Deja «wardrobe» vacío. En «measures», su tamaño aproximado (por ejemplo «1 m de largo»).",
 };
 
 // Gemini mira la foto base de una ficha y escribe su descripción fija (y, en personajes, el vestuario visible).
@@ -9775,6 +10123,7 @@ async function describeLibMissing() {
         if (!plain(result.description)) throw new Error("Gemini no devolvió la descripción");
         const draft = libDraftFrom(entry, entry.type);
         draft.description = shortText(result.description, 800);
+        if (!plain(draft.measures) && plain(result.measures)) draft.measures = shortText(result.measures, 160);
         if (entry.type === "character" && draft.looks[0] && !plain(draft.looks[0].wardrobe) && plain(result.wardrobe)) draft.looks[0].wardrobe = shortText(result.wardrobe, 400);
         await saveLibDraft(draft);
         done += 1;
@@ -9817,6 +10166,7 @@ async function describeRefsMissing() {
         if (!plain(result.description)) throw new Error("Gemini no devolvió la descripción");
         if (state.id !== projectId) break;
         item.description = shortText(result.description, 800);
+        if (!plain(item.measures) && plain(result.measures)) item.measures = shortText(result.measures, 160);
         if (item.type === "character" && item.looks[0] && !plain(item.looks[0].wardrobe) && plain(result.wardrobe)) item.looks[0].wardrobe = shortText(result.wardrobe, 400);
         logAction("Descripción de " + item.id + " " + item.name + " escrita con IA desde su foto", { save: false });
         done += 1;
@@ -9841,7 +10191,7 @@ function describeMissingButton(count, busy, onClick) {
 
 const SHEET_MODELS = () => Object.keys(WAVE_IMAGE_MODELS).filter(id => WAVE_IMAGE_MODELS[id].refPath);
 const sheetGens = new Map();
-const describeSchema = shape({ ...strings("description", "wardrobe") });
+const describeSchema = shape({ ...strings("description", "wardrobe", "measures") });
 
 function sheetGenOf(key) {
   if (!sheetGens.has(key)) {
@@ -9867,7 +10217,7 @@ function dropSheetGen(key) {
 const sheetPending = (key) => [...(sheetGens.get(key)?.results.values() || [])].filter(result => result.state === "done").length;
 
 function sheetTargets(adapter) {
-  if (adapter.type === "location") return ["view", "detail", "aerial"].map(role => ({ key: role, role, look: "", label: REF_ROLES[role].label, group: "Vistas del lugar" }));
+  if (adapter.type === "location") return ["view", "detail", "aerial"].map((role, index) => ({ key: role, role, look: "", label: REF_ROLES[role].label, order: index + 1, group: "Vistas del lugar (en este orden)" }));
   if (adapter.type === "object") return [{ key: "view", role: "view", look: "", label: "Foto del objeto", group: "Foto" }];
   const targets = [{ key: "face", role: "face", look: "", label: "Cara de frente", group: "Cara" }];
   for (const look of adapter.looks()) targets.push({ key: "body-" + look.id, role: "body", look: look.id, label: "Cuerpo entero · " + look.name, group: "Cuerpo y vestuario" });
@@ -9886,15 +10236,25 @@ function sheetTextTargets(adapter, gen) {
   });
 }
 
+// Medidas reales en el prompt: sin ellas los modelos cambian las proporciones del lugar, la persona o el objeto.
+function sheetScale(adapter, target = null) {
+  const measures = plain(adapter.measures?.() || "");
+  if (!measures) return "";
+  if (adapter.type === "location") return "Real-world size: " + measures + ". Keep these exact proportions: doors about 2 m high, furniture, windows and objects at true scale.";
+  if (adapter.type === "object") return "Real size: " + measures + ". Keep its true proportions.";
+  return target && ["face", "expr-neutral", "expr-happy", "expr-sad", "expr-angry", "expr-surprise", "expr-talking"].includes(target.role) ? "" :
+    "Height: " + measures + ". Realistic body proportions for this height.";
+}
+
 function sheetTextPrompt(adapter, gen) {
   const style = "Style: " + (sheetStyleText(gen) || SHEET_STYLES.photo.prompt);
   if (adapter.type === "location") {
-    return ["Establishing shot of one original location, to be reused as the reference for every shot set there.", "Location: " + plain(adapter.description()) + ".", style,
-      LOCATION_PROMPTS.view, "Clear, well-lit view with readable architecture and details. No people, no text, no watermark."].join("\n");
+    return ["Establishing shot of one original location, to be reused as the reference for every shot set there.", "Location: " + plain(adapter.description()) + ".", sheetScale(adapter), style,
+      LOCATION_PROMPTS.view, "Clear, well-lit view with readable architecture and details. No people, no text, no watermark."].filter(Boolean).join("\n");
   }
   if (adapter.type === "object") {
-    return ["Reference photo of one original object, to be reused in every shot where it appears.", "Object: " + plain(adapter.description()) + ".", style,
-      "The whole object centered and in focus, plain light-gray seamless background, soft even light. No people, no text, no watermark."].join("\n");
+    return ["Reference photo of one original object, to be reused in every shot where it appears.", "Object: " + plain(adapter.description()) + ".", sheetScale(adapter), style,
+      "The whole object centered and in focus, plain light-gray seamless background, soft even light. No people, no text, no watermark."].filter(Boolean).join("\n");
   }
   const look = adapter.looks()[0];
   return [
@@ -9924,13 +10284,13 @@ function sheetPrompt(adapter, gen, target) {
   if (adapter.type === "location") {
     return ["The reference image shows a location. Create a new image of exactly the same place.",
       "Keep the same architecture, layout, materials, colors, furniture, landmarks, vegetation and time of day.",
-      plain(adapter.description()) ? "Location: " + plain(adapter.description()) + "." : "", style, LOCATION_PROMPTS[target.role],
+      plain(adapter.description()) ? "Location: " + plain(adapter.description()) + "." : "", sheetScale(adapter), style, LOCATION_PROMPTS[target.role],
       "No people, no text, no watermark."].filter(Boolean).join("\n");
   }
   if (adapter.type === "object") {
     return ["The reference image shows an object. Create a new image of exactly the same object.",
       "Keep the same shape, proportions, materials, colors, markings and wear.",
-      plain(adapter.description()) ? "Object: " + plain(adapter.description()) + "." : "", style,
+      plain(adapter.description()) ? "Object: " + plain(adapter.description()) + "." : "", sheetScale(adapter), style,
       "The whole object centered and in focus, plain light-gray seamless background, soft even light. No people, no text, no watermark."].filter(Boolean).join("\n");
   }
   const look = adapter.looks().find(item => item.id === target.look);
@@ -9940,6 +10300,7 @@ function sheetPrompt(adapter, gen, target) {
     realistic ? "Keep the identical face, facial structure, eyes, nose, mouth, skin tone, age, hair color, hairstyle and any distinctive marks. Do not beautify, de-age or change ethnicity." :
       "Keep the same recognizable identity in this style: face shape, eye color, skin tone, hair color and hairstyle, age and distinctive marks.",
     description ? "Character: " + description + "." : "",
+    sheetScale(adapter, target),
     "Style: " + (sheetStyleText(gen) || SHEET_STYLES.photo.prompt),
     SHEET_PROMPTS[target.role],
     target.role === "body" ? (plain(look?.wardrobe) ? "Outfit: " + plain(look.wardrobe) + "." : "Same outfit as in the reference image.") : "Same clothing as in the reference image.",
@@ -9979,10 +10340,11 @@ function sheetStatus(adapter, gen, text = "", tone = "") {
   paintStatus(document.getElementById("sheet-gen-status-" + adapter.key), text, tone);
 }
 
-async function sheetUploadBase(adapter, gen, base) {
+// quiet: desde la ventana del corte o Referencias el aviso va allí, no en el panel de la ficha (quedaría girando).
+async function sheetUploadBase(adapter, gen, base, quiet = false) {
   const stamp = base.size + ":" + base.type + ":" + (adapter.baseStamp?.() || "");
   if (gen.baseUrl && gen.baseFor === stamp) return gen.baseUrl;
-  sheetStatus(adapter, gen, "Subiendo la foto base a WaveSpeed…");
+  if (!quiet) sheetStatus(adapter, gen, "Subiendo la foto base a WaveSpeed…");
   gen.baseUrl = await uploadBlob(await shrinkImage(base), "base.jpg", "la foto base");
   gen.baseFor = stamp;
   return gen.baseUrl;
@@ -10029,7 +10391,14 @@ async function runSheetGen(adapter, only = null) {
   const fromText = !adapter.hasPhoto(sheetBase(adapter), "");
   if (fromText && !plain(adapter.description())) return sheetStatus(adapter, gen, text.descNeed, "error");
   if (gen.style === "custom" && !plain(gen.custom) && (only || fromText || gen.want.size)) return sheetStatus(adapter, gen, "Escribe el estilo que quieres.", "error");
-  const targets = only ? [only] : fromText ? sheetTextTargets(adapter, gen) : sheetTargets(adapter).filter(target => gen.want.has(target.key));
+  let targets = only ? [only] : fromText ? sheetTextTargets(adapter, gen) : sheetTargets(adapter).filter(target => gen.want.has(target.key));
+  // Si se rehace la base (cara o vista general), las demás esperan a que la apruebes: salen a partir de la nueva.
+  const baseKey = sheetBase(adapter);
+  if (!only) gen.after = null;
+  if (!only && !fromText && targets.length > 1 && targets.some(target => target.key === baseKey)) {
+    gen.after = new Set(targets.filter(target => target.key !== baseKey).map(target => target.key));
+    targets = targets.filter(target => target.key === baseKey);
+  }
   const describe = !only && !fromText && gen.describe;
   if (!targets.length && !describe) return sheetStatus(adapter, gen, "Marca al menos una foto o la descripción.", "error");
   gen.busy = true;
@@ -10042,19 +10411,25 @@ async function runSheetGen(adapter, only = null) {
       const result = await describeFromPhoto(adapter.type, base, adapter.name());
       if (plain(result.description)) adapter.setDescription(shortText(result.description, 800));
       if (adapter.type === "character" && plain(result.wardrobe)) adapter.setWardrobe(shortText(result.wardrobe, 400));
+      if (plain(result.measures)) adapter.setMeasures(shortText(result.measures, 160));
       gen.describe = false;
       adapter.rerender();
     }
     if (targets.length) {
       const baseUrl = fromText ? "" : await sheetUploadBase(adapter, gen, base);
+      // Escenarios: una vista detrás de otra, siempre con la vista general adjunta. Personajes: de a tres, con la cara adjunta.
+      const lanes = adapter.type === "location" ? 1 : 3;
+      const adjunta = adapter.type === "location" ? "con la vista general adjunta" : adapter.type === "character" ? "con la cara adjunta" : "con la foto adjunta";
       sheetStatus(adapter, gen, fromText ? (targets.length === 1 ? text.creating1 : "Creando " + targets.length + " " + text.creatingN) :
-        targets.length === 1 ? "Creando 1 foto…" : "Creando " + targets.length + " fotos, de a tres a la vez…");
+        targets.length === 1 ? "Creando " + targets[0].label.toLowerCase() + " " + adjunta + "…" :
+        "Creando " + targets.length + " fotos " + (lanes === 1 ? "una detrás de otra" : "de a tres a la vez") + ", " + adjunta + "…");
       const queue = [...targets];
       const worker = async () => { while (queue.length) await sheetCreateOne(adapter, gen, queue.shift(), baseUrl); };
-      await Promise.all([worker(), worker(), worker()]);
+      await Promise.all(Array.from({ length: lanes }, worker));
       if (!fromText && !only) gen.want = new Set();
       const failed = targets.filter(target => gen.results.get(target.key)?.state === "error").length;
-      const next = fromText ? text.textDone : "Revisa cada foto: «Usar» la pone en la ficha.";
+      const baseName = adapter.type === "location" ? "la vista general" : adapter.type === "character" ? "la cara" : "la foto";
+      const next = fromText ? text.textDone : gen.after ? "Revisa " + baseName + " nueva: al tocar «Usar», se crean solas las otras " + gen.after.size + " a partir de ella." : "Revisa cada foto: «Usar» la pone en la ficha.";
       sheetStatus(adapter, gen, (failed ? failed + (failed === 1 ? " foto falló. " : " fotos fallaron. ") : "") + next, failed ? "error" : "success");
     } else {
       sheetStatus(adapter, gen, "Descripción lista. Revísala arriba y corrígela si hace falta.", "success");
@@ -10085,6 +10460,12 @@ async function useSheetResult(adapter, result) {
     }
     result.state = "used";
     adapter.rerender();
+    // Las que esperaban a la nueva base se crean ahora, con ella adjunta.
+    if (result.target.role === sheetBase(adapter) && gen.after?.size) {
+      gen.want = gen.after;
+      gen.after = null;
+      runSheetGen(adapter);
+    }
   } catch (error) {
     sheetStatus(adapter, gen, error.message, "error");
   }
@@ -10210,11 +10591,13 @@ function sheetGenPanel(adapter) {
       box.disabled = gen.busy;
       box.addEventListener("change", () => { if (box.checked) gen.want.add(target.key); else gen.want.delete(target.key); rerender(); });
       const has = adapter.hasPhoto(target.role, target.look);
-      row.append(box, el("span", "", target.label + (target.key === base ? (has ? " · " + text.replace : "") : has ? " · ya tiene foto" : "")));
+      const label = (target.order ? target.order + " · " : "") + target.label + (target.key === base ? " (base)" : adapter.type === "location" ? " (con la vista general adjunta)" : "");
+      row.append(box, el("span", "", label + (target.key === base ? (has ? " · " + text.replace : "") : has ? " · ya tiene foto" : "")));
       set.append(row);
     }
     want.append(set);
   }
+  if (gen.want.has(base) && gen.want.size > 1) want.append(el("p", "help", "Primero se crea la nueva " + (adapter.type === "character" ? "cara" : "vista general") + ". Cuando la apruebes con «Usar», las demás se crean solas a partir de ella."));
   if (!fromText) body.append(want);
   // Total y botón
   const count = gen.want.size;
@@ -10303,7 +10686,7 @@ function openMedia(cut, focus = "image") {
     target?.scrollIntoView({ block: "start" });
     target?.querySelector("button:not([disabled]), select")?.focus({ preventScroll: true });
   } else {
-    (focus === "video" ? $("#media-video-prompt") : $("#media-image-prompt"))?.focus({ preventScroll: true });
+    (focus === "video" ? $("#media-video-prompt") : $("#media-image-edit"))?.focus({ preventScroll: true });
     if (focus === "video") $("#media-video")?.scrollIntoView({ block: "start" });
   }
   // Para el lipsync se busca solo el último video del corte en la carpeta del proyecto (si ya hay permiso de lectura).
@@ -10328,6 +10711,8 @@ function closeMediaSession() {
   media.refSkip = new Set();
   media.prevStatus = "";
   media.pre = null;
+  media.checks = {};
+  media.editImagePrompt = false;
   media.jobs = { image: 0, video: 0, lip: 0, talk: 0, audio: 0 };
 }
 
@@ -10774,6 +11159,41 @@ async function runTalk() {
   }
 }
 
+// Prompt de imagen de la ventana del corte: se lee con las marcas de color; «Ajustar el prompt» lo deja editar.
+function imagePromptBlock(cut, textarea, assembled) {
+  const box = el("div", "media-prompt-block");
+  const palette = refPalette(cut);
+  const sent = new Set(assembled.list.map(refPhotoKey).filter(key => palette.has(key)));
+  const editing = media.editImagePrompt;
+  const toggle = action(editing ? "Listo" : "Ajustar el prompt", "compact ghost", editing ? "check" : "pen", () => {
+    media.editImagePrompt = !editing;
+    renderMedia();
+    (media.editImagePrompt ? $("#media-image-prompt") : $("#media-image-edit"))?.focus();
+  });
+  toggle.id = "media-image-edit";
+  toggle.setAttribute("aria-expanded", String(editing));
+  const label = el("label", "field-label", editing ? "Prompt de imagen (puedes ajustarlo solo para esta vez)" : "Prompt de imagen");
+  label.htmlFor = "media-image-prompt";
+  box.append(el("div", "media-prompt-head", label, toggle));
+  textarea.hidden = !editing;
+  box.append(textarea);
+  if (editing) return box;
+  const text = media.imagePrompt;
+  const spans = promptSpans(cut, text, palette);
+  const view = markedPrompt(text, spans, palette, sent);
+  view.id = "media-image-marked";
+  box.append(view);
+  if (spans.length) box.append(el("p", "help", "Lo resaltado debe verse igual que la foto del mismo color en «Referencias de este corte»." + (spans.some(span => !sent.has(span.key)) ? " Lo punteado no tiene foto: sale solo del texto." : "")));
+  else if (sent.size && !savedMarks(cut).length) box.append(el("p", "help", "Para ver resaltado qué debe coincidir con cada foto, vuelve a escribir los prompts con IA en el paso de los prompts."));
+  const gaps = promptGaps(cut, spans, palette, sent);
+  if (gaps?.length) {
+    const warn = el("p", "audio-warn", gapWarning(gaps));
+    warn.id = "media-image-gaps";
+    box.append(warn);
+  }
+  return box;
+}
+
 function renderMedia() {
   const body = $("#media-body");
   const cut = planCutOf(media.cut);
@@ -10808,9 +11228,8 @@ function renderMedia() {
     }, (key, price) => RES_LABEL[key] + " · " + usd(price))));
   const imageSection = el("section", "media-step");
   imageSection.id = "media-image";
-  imageSection.append(el("h3", "", el("span", "media-num", "1"), "Imagen"),
-    labeled("media-image-prompt", "Prompt de imagen (puedes ajustarlo solo para esta vez)", imagePrompt), imageControls, el("p", "help", imageModel.note));
   const refsBlock = refsMediaBlock(cut, imageModel);
+  imageSection.append(el("h3", "", el("span", "media-num", "1"), "Imagen"), imagePromptBlock(cut, imagePrompt, refsBlock.assembled), imageControls, el("p", "help", imageModel.note));
   imageSection.append(refsBlock.box);
   const preBox = preCreateBlock(cut);
   if (preBox) imageSection.append(preBox);
@@ -10860,6 +11279,8 @@ function renderMedia() {
     const legend = el("legend", "field-label", "Este corte lleva lipsync");
     videoSection.append(el("fieldset", "media-mode", legend, modes));
   }
+  // Qué debe pasar (antes de animar); con el video listo se compara punto por punto debajo de él.
+  if (!(oneStep ? media.talk : media.video)) videoSection.append(videoSummaryBlock(cut, null));
   const start = el("div", "media-source");
   if (media.image) {
     const thumb = el("img", "");
@@ -10917,7 +11338,7 @@ function renderMedia() {
     talkStatus.setAttribute("role", "status");
     videoSection.append(el("p", "help", "El video dura lo mismo que el audio (" + secondsText(seconds) + "). Se cobra por segundo de audio" + (talkModel.minBill > 1 ? ", con un mínimo de " + talkModel.minBill + " s." : ".")),
       el("div", "button-row", talkGo), talkStatus);
-    if (media.talk) videoSection.append(resultVideo(media.talk, "Video con lipsync generado para el corte " + pad2(cut.index)));
+    if (media.talk) videoSection.append(resultVideo(media.talk, "Video con lipsync generado para el corte " + pad2(cut.index)), videoSummaryBlock(cut, media.talk));
   } else {
     const duration = el("input", "");
     duration.type = "number";
@@ -10964,7 +11385,7 @@ function renderMedia() {
     paintStatus(videoStatus, media.status.video[0], media.status.video[1]);
     videoStatus.setAttribute("role", "status");
     videoSection.append(el("div", "button-row", videoGo), videoStatus);
-    if (media.video) videoSection.append(resultVideo(media.video, "Video generado para el corte " + pad2(cut.index)));
+    if (media.video) videoSection.append(resultVideo(media.video, "Video generado para el corte " + pad2(cut.index)), videoSummaryBlock(cut, media.video));
   }
   const sections = [imageSection, videoSection];
   if (cut.lipsync && !oneStep) sections.push(lipsyncSection(cut));

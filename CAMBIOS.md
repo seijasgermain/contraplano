@@ -5,6 +5,26 @@
 - Si no se puede traer (Drive sin conectar, o la voz no alcanzó a guardarse ahí), lo dice con el motivo y aparece **Adjuntar la voz aislada** ahí mismo, sin volver al paso 01.
 - Si elegías la voz mientras la app todavía leía la canción completa, la voz se ignoraba sin avisar. Ahora espera a que termine y la carga.
 
+# Escenarios en orden y medidas reales en los prompts (13-dic-2026)
+
+- **Orden de las vistas del escenario:** sin vista general, en «Crear la ficha con IA» solo se puede crear esa (puedes pedir varias versiones para elegir una). Con la vista general en la ficha, el detalle y la vista aérea se crean **una detrás de otra**, siempre con la vista general adjunta. El panel lo dice: «1 · Vista general (base)», «2 · Detalle (con la vista general adjunta)», «3 · Vista aérea (con la vista general adjunta)».
+- Si marcas la vista general junto con las demás (para rehacerla), primero se crea solo la vista general. Cuando la apruebas con «Usar», las demás se crean solas a partir de la nueva. Lo mismo con la cara de un personaje.
+- «Opciones a la vez» ahora se llama «Versiones de la vista general para elegir una» (o de la cara, o de la foto), porque eso es: versiones de la misma vista para quedarte con una.
+- **Medidas:** cada ficha tiene un campo nuevo. Personajes: **Estatura aproximada** (ej. 1,62 m). Escenarios: **Medidas aproximadas** (ej. 4 × 3 m, techo de 2,5 m). Objetos: **Tamaño aproximado**. También está en la biblioteca.
+- La IA del guion propone la estatura de cada personaje y las medidas de cada escenario. Solo llenan las que están vacías: nunca cambian lo que escribiste. Al describir una ficha desde su foto, Gemini también estima las medidas si faltan.
+- Las medidas van en todos los prompts: al crear las fotos de la ficha («Real-world size: 4 × 3 m…», «Height: 1,62 m…»), en la imagen de cada corte (junto a cada foto de referencia, más una línea para respetar las proporciones entre personas y lugar), en los prompts que escribe la IA y en el guion exportado.
+- Arreglado: después de «Crear antes lo que falte», la ficha del personaje quedaba con «Subiendo la foto base a WaveSpeed…» girando, y al proponer el guion la cápsula de abajo seguía con «distribuyendo las escenas…» aunque ya había terminado.
+
+# Comprobar antes y después: colores de las referencias y resumen del video (13-dic-2026)
+
+- Cada cosa que va con foto de referencia tiene un color y un código: la persona (P1), su vestuario (P1 look), el escenario (E1) y los objetos (O1). En la ventana del corte, cada foto de **Referencias de este corte** lleva el borde y el código de su color.
+- El prompt de imagen se lee con las palabras resaltadas en el color de la foto con la que deben coincidir (por ejemplo «a long red silk dress» en el color del vestuario). Lo punteado no tiene foto todavía y sale solo del texto. **Ajustar el prompt** lo deja editar y **Listo** vuelve a la vista con colores.
+- Si el prompt deja de describir algo que va con foto (por ejemplo, borras la descripción de la persona), aparece el aviso «El prompt no describe Samira (P1)…».
+- En el paso de los prompts se ven los mismos colores en el prompt de imagen y en la línea de **Referencias**.
+- El video tiene un resumen en palabras sencillas: **Empieza** (desde qué plano), **Qué pasa**, **Cámara** (cómo se mueve), **Termina** y **Dura**. Se ve en la ventana del corte antes de animar, en el paso de los prompts y en prompts.md al exportar.
+- Con el video listo, debajo aparece **Compara con el video**: cada punto con **Sí** o **No**. Si algo no coincide, lo dice («No coincide: Termina…») para ajustar el prompt y animar otra vez.
+- Los colores y el resumen los escribe la IA junto con los prompts. En proyectos con prompts escritos antes, el resumen sale del guion del corte y, para ver los colores, hay que volver a escribir los prompts con IA. La IA también recibe ahora las referencias de cada corte (con el look y su vestuario) para describirlas bien.
+
 # Cada corte sabe qué look lleva, y la foto que falta se crea antes (13-dic-2026)
 
 - Al proponer el guion, la IA ahora dice en cada corte qué look lleva cada personaje («Principal» o el nombre de un look nuevo o guardado, por ejemplo «Gala roja»). Antes la app adivinaba buscando el nombre del look en el texto del corte y, si no lo encontraba, usaba el Look A sin avisar.
