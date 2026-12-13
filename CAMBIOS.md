@@ -8,6 +8,12 @@
 - Si eliges los dos archivos y el nombre no dice cuál es la voz (voz, vocal, acapella…), se pregunta cuál es. Si eliges uno solo, va a la parte que falta y avisa que falta la otra.
 - **Escuchar** el fragmento del Short se corta justo en el final elegido, muestra «0:12 / 0:30» y se detiene si cambias el tramo.
 
+# Ventanas bien centradas en el teléfono (13-dic-2026)
+
+- En el teléfono, la ventana del corte (imagen, video y lipsync) salía corrida y cortada a la izquierda. La causa era el botón «Escribir con IA las descripciones que faltan (N) · menos de US$ 0.01 c/u» en Referencias: no partía la línea y dejaba la página más ancha que la pantalla, y entonces Chrome agrandaba toda la vista, ventanas incluidas.
+- En pantallas angostas los botones con texto largo ahora parten la línea. Además, la página ya no puede quedar más ancha que la pantalla: si algo no cabe se recorta, sin correr las ventanas.
+- En «Crear la ficha con IA» dentro de un proyecto, cada casilla ocupaba toda la fila y su texto quedaba fuera de la pantalla. Ahora se ven la casilla y su texto.
+
 # Videoclip corto (Shorts, TikTok, Reels): eliges el fragmento de la canción (13-dic-2026)
 
 - En el videoclip, **Duración del videoclip** ahora tiene dos opciones: **Canción completa** o **Fragmento (Short)**. En formato 9:16 aparece un aviso para elegir el fragmento.
