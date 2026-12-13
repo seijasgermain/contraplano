@@ -1,3 +1,11 @@
+# Barra de cortes de audio: alargar o acortar un corte y fijar los que no deben moverse (13-dic-2026)
+
+- **Duración del corte:** al elegir un corte, debajo de sus tiempos está **Duración** con **−1 s**, **−0,1**, **+0,1** y **+1 s** (mantén apretado para seguir), o escribe los segundos (acepta coma). Los cortes siguientes conservan su largo y se corren; como la canción no cambia de largo, se ajusta el último corte del video o el que está justo antes del próximo corte fijo. Ningún corte baja de 1 s: si no cabe, dice hasta cuánto pudo.
+- **Fijar este corte / Soltar este corte:** un corte fijo no se mueve ni cambia de largo con nada (duración de otros cortes, mover un punto, «Arreglar los que parten una frase»). Lo que cambies en otros cortes se detiene antes de él. Fijar se guarda al momento en el proyecto, sin esperar a «Aplicar». En la barra se ve rayado.
+- **Sin otros bloqueos:** los bordes entre secciones ya no quedan fijos (se corren con sus cortes) y los cortes que ya tienen video o lipsync, o su prompt de video marcado como usado, ya no llevan candado: avisan que lo hecho dejará de calzar y sugieren fijarlos.
+- **Mover solo un punto** sigue igual (−0,1 s / +0,1 s, arrastrar, «Llevar a la pausa»): ahí solo cambia el corte vecino.
+- Volver a tiempos anteriores carga la versión entera aunque cambie un corte fijo, y lo avisa.
+
 # La ropa del prompt tiene que ser la del look (13-dic-2026)
 
 - **Antes de generar la imagen:** la ventana del corte compara el tipo de prenda que pide el prompt con el del look de la ficha (no solo el color). Si el prompt pide, por ejemplo, un vestido largo gris y el look es top y leggings grises, lo avisa junto al botón, que pasa a decir **Generar igual**.
