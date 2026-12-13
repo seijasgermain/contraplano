@@ -1,3 +1,11 @@
+# Ver fotos en grande, vestuario y escenario en color, línea de progreso y voz del lipsync sin cortes (13-dic-2026)
+
+- **Ver en grande:** toca cualquier foto (fichas de Referencias y de la biblioteca, «Crear la ficha con IA», fotos nuevas del corte, referencias del corte, imagen generada) y se abre en grande. Con **Anterior/Siguiente** (o deslizando en el teléfono) pasas por las fotos del mismo grupo; tocar la foto o **Tamaño real** la muestra a tamaño completo; tocar el fondo oscuro, la X o Escape la cierra.
+- **Vestuario y escenario en color aunque el prompt se haya escrito antes:** se resaltan con el color de su foto el color y el tipo de ropa del look (ej. «gris» → «grey satin slip dress», «tirantes» → «spaghetti straps») y el escenario («small apartment», «Barranco»), comparando con las palabras de la ficha en español o inglés. No hace falta volver a escribir los prompts.
+- **Qué debe coincidir con cada foto:** debajo del prompt de imagen (en la ventana del corte y en la lista de prompts) cada foto aparece con su color, lo que dice la ficha y lo que dice el prompt. Si no encuentra en el prompt el color del look, el tipo de ropa, el lugar o el objeto, lo avisa.
+- **Línea de progreso:** la línea que corre arriba también se ve con la ventana del corte (o la biblioteca) abierta mientras se genera.
+- **Voz del lipsync sin cortar frases:** si al inicio o al final del corte la voz sigue sonando, el tramo se alarga solo hasta la pausa más cercana (hasta 1.2 s antes y 3 s después) y lo dice. Si no hay pausa cerca, avisa. En la ventana del corte puedes ajustarlo a mano (**Empezar antes** / **Terminar después**, en segundos; negativos recortan), con **+0.5 s al final** y **Volver al ajuste automático**. El ajuste se guarda en el proyecto y se usa también en el WAV del corte (paso 05) y en «Guardar en mi carpeta».
+
 # La voz aislada se reconoce aunque recargues la página (13-dic-2026)
 
 - Antes, al abrir de nuevo un proyecto (o recargar la página), la ventana del corte decía «Sube la voz aislada en el paso 01» aunque ya la hubieras subido. La voz estaba guardada en Google Drive, pero la ventana no la iba a buscar.
