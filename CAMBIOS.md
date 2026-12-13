@@ -16,6 +16,14 @@
 - Arreglo en el intermediario de Cloudflare: Seedream 5.0 Pro **con fotos de referencia** daba "Ruta no permitida". Ya funciona.
 - En el teléfono, la ventana de la biblioteca ya no se puede arrastrar de lado (unos botones de subir fotos invisibles la ensanchaban).
 
+# Las canciones subidas en un proyecto también salen en la biblioteca (13-dic-2026)
+
+- Antes, «Subir canción» y «Subir voz aislada» dentro de un videoclip guardaban el audio solo en la carpeta de ese proyecto, y la biblioteca de canciones se veía vacía. Ahora **Mi biblioteca** (y la pestaña Canciones del botón Biblioteca) muestra también las canciones y voces de tus proyectos, con el nombre del proyecto: «Canción del proyecto «A las 8 no contesto»».
+- No se duplican en Drive. Si eliges una de ellas en otro videoclip con **Usar**, primero se guarda una copia en Contraplano › Canciones (la copia la hace Drive, sin volver a subirla desde el teléfono), así el otro proyecto puede cambiar su canción sin afectar a este.
+- **Guardar en la biblioteca** hace esa copia a mano. Las canciones de un proyecto no tienen «Quitar», porque son del proyecto.
+- La misma canción en varios proyectos, o ya guardada en la biblioteca, sale una sola vez.
+- Las canciones nuevas guardan en Drive su nombre original y su duración.
+
 # Canciones también en el botón «Biblioteca» (13-dic-2026)
 
 - El botón **Biblioteca** de arriba ahora tiene dos pestañas: **Canciones** y **Personajes y escenarios**. Desde cualquier proyecto (también uno narrativo) puedes ver tus canciones y **Subir canciones** a Drive (Contraplano › Canciones), varias a la vez.
