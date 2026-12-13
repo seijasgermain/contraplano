@@ -367,6 +367,8 @@ details[open] > summary .chevron { rotate: 180deg; }
 .music-upload-row { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 10px; }
 .music-upload-row .help { margin: 0; overflow-wrap: anywhere; }
 .music-numbers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.music-tempo .help { margin: 6px 0 0; }
+.tempo-options { flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .music-analysis, .music-references { margin-top: 15px; }
 .music-analysis summary { color: var(--text); font-weight: 750; }
 .music-analysis .facts { margin-top: 8px; }
@@ -1002,14 +1004,14 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
               <input type="file" id="vocal-file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.flac,.aac" hidden>
             </div>
             <div class="music-numbers">
-              <div><label class="field-label" for="music-bpm">Tempo (BPM)</label><input id="music-bpm" type="number" min="30" max="300" step="0.1" placeholder="Por analizar"></div>
+              <div><label class="field-label" for="music-bpm">Tempo (BPM)</label><input id="music-bpm" type="number" min="30" max="300" step="0.1" placeholder="Se mide al subir la canción" aria-describedby="music-tempo"><div class="music-tempo" id="music-tempo" role="status"></div></div>
               <div><label class="field-label" for="vocal-offset">Inicio de la voz aislada en la canción (s)</label><input id="vocal-offset" type="number" min="-900" max="900" step="0.01" value="0"><p class="help">Si la pista viene alineada, deja 0. Si empieza en el segundo 12 de la canción, pon 12.</p></div>
             </div>
             <div class="inline-actions">
               <button type="button" class="button accent-outline" id="analyze-song"><i class="icon" data-icon="spark"></i> <span>Analizar canción</span></button>
               <button type="button" class="button compact ghost" id="reanalyze-song" hidden><i class="icon" data-icon="spark"></i> <span>Volver a analizar</span></button>
             </div>
-            <p class="help">Gemini recibe una copia de análisis de la canción. La voz aislada se recorta en tu navegador. Con Drive conectado, la canción y la voz se guardan en la carpeta del proyecto y se cargan solas al reabrirlo.</p>
+            <p class="help">El tempo se mide en tu navegador, sin IA. Gemini recibe una copia de análisis de la canción para las secciones y la energía. La voz aislada se recorta en tu navegador. Con Drive conectado, la canción y la voz se guardan en la carpeta del proyecto y se cargan solas al reabrirlo.</p>
           </div>
           <details class="import-box artist-box" id="artist-box"></details>
           <p class="status" id="music-status" role="status"></p>
@@ -1389,7 +1391,7 @@ const isoDate = () => new Date().toISOString();
 const validFolderName = (name) => typeof name === "string" && name.length > 0 && name.length <= 255 &&
   name !== "." && name !== ".." && !name.includes("/") && !name.includes("\\") && !name.includes("\0");
 const newId = () => [...crypto.getRandomValues(new Uint8Array(8))].map(byte => byte.toString(16).padStart(2, "0")).join("");
-const emptyMusic = () => ({ song: null, vocal: null, bpm: 0, offset: 0, analysis: null, recommendations: [] });
+const emptyMusic = () => ({ song: null, vocal: null, bpm: 0, bpmSource: "", tempo: null, offset: 0, analysis: null, recommendations: [] });
 const emptyProject = () => ({
   version: 1, id: newId(), name: "", url: "", story: "", referenceDraft: "", duration: 60, format: "16:9",
   reference: null, plan: null, approved: false, prompts: null, demo: false, revision: 0, revisionNotes: "",
@@ -4091,6 +4093,10 @@ function restoreMusic(raw) {
   music.song = audioDescriptor(raw.song);
   music.vocal = audioDescriptor(raw.vocal);
   music.bpm = asBpm(raw.bpm);
+  music.bpmSource = music.bpm && ["audio", "manual", "gemini"].includes(raw.bpmSource) ? raw.bpmSource : "";
+  if (music.song && raw.tempo && plain(raw.tempo.signature) === songSignature(music.song)) {
+    music.tempo = { signature: plain(raw.tempo.signature), bpm: asBpm(raw.tempo.bpm), options: (Array.isArray(raw.tempo.options) ? raw.tempo.options : []).map(asBpm).filter(Boolean).slice(0, 3) };
+  }
   music.offset = Math.min(900, Math.max(-900, Number(raw.offset) || 0));
   music.analysis = music.song ? normalizeMusicAnalysis(raw.analysis, music.song.duration) : null;
   music.recommendations = Array.isArray(raw.recommendations) ? raw.recommendations.map(safeMusicReference)
@@ -4117,6 +4123,8 @@ function renderMusic() {
       (key === "song" ? "MP3, WAV, M4A u OGG" : "La misma toma vocal, alineada con la canción");
   }
   $("#music-bpm").value = state.music.bpm || "";
+  renderTempo();
+  measureSongTempo();
   $("#vocal-offset").value = state.music.offset;
   const analysis = state.music.analysis;
   $("#music-analysis").hidden = !analysis;
@@ -4171,6 +4179,8 @@ async function loadMusicAudio(file, key) {
     if (changed || !previousDrive) queueAudioUpload(state.id, key, decoded, changed && !previousLibrary ? previousDrive : "");
     if (key === "song" && changed) {
       state.music.bpm = 0;
+      state.music.bpmSource = "";
+      state.music.tempo = null;
       state.music.analysis = null;
       state.music.recommendations = [];
       status("#music-reference-status");
@@ -4180,7 +4190,7 @@ async function loadMusicAudio(file, key) {
       refreshNavigation();
     }
     renderMusic();
-    status("#music-status", key === "song" ? "Canción cargada. Ya puedes analizarla." : "Voz aislada lista para recortar.", "success");
+    status("#music-status", key === "song" ? "Canción cargada. El tempo se mide en tu navegador; ya puedes analizarla." : "Voz aislada lista para recortar.", "success");
     if (stage === "prompts" && key === "vocal") {
       renderPrompts("animation", true);
       toast("Voz aislada lista para descargar por corte.");
@@ -4240,6 +4250,262 @@ function waveBlob(buffer, start, end, options = {}) {
   return new Blob([file], { type: "audio/wav" });
 }
 
+// Mide el tempo en el navegador, sin IA: flujo espectral (golpes) + autocorrelación con preferencia suave por 120 BPM.
+const TEMPO_MIN = 50, TEMPO_MAX = 220;
+// Peso de cada banda (graves, medios, agudos) y de los múltiplos del pulso (2 = medio compás, 4 = compás, 8 = dos compases).
+const TEMPO_BANDS = [1.5, 1, 0.7];
+const TEMPO_MULTIPLES = [[1, 1], [2, 0.7], [4, 0.5], [8, 0.3]];
+// Un tempo que no es el doble ni la mitad se ofrece solo si su fuerza llega al 88 % del elegido.
+const TEMPO_RIVAL = 0.88;
+const tempoPause = () => new Promise(resolve => setTimeout(resolve, 0));
+const tempoTwiddles = new Map();
+function tempoFft(re, im) {
+  const n = re.length;
+  if (!tempoTwiddles.has(n)) {
+    const cos = new Float32Array(n / 2), sin = new Float32Array(n / 2);
+    for (let k = 0; k < n / 2; k++) { cos[k] = Math.cos(-2 * Math.PI * k / n); sin[k] = Math.sin(-2 * Math.PI * k / n); }
+    tempoTwiddles.set(n, [cos, sin]);
+  }
+  const [cosTable, sinTable] = tempoTwiddles.get(n);
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; }
+  }
+  for (let size = 2; size <= n; size <<= 1) {
+    const stride = n / size;
+    for (let start = 0; start < n; start += size) {
+      for (let k = 0; k < size / 2; k++) {
+        const cos = cosTable[k * stride], sin = sinTable[k * stride];
+        const a = start + k, b = a + size / 2;
+        const tr = re[b] * cos - im[b] * sin, ti = re[b] * sin + im[b] * cos;
+        re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+      }
+    }
+  }
+}
+
+// Envolvente de golpes (onset strength) a ~100 cuadros por segundo.
+async function tempoOnsets(channels, sampleRate, maxSeconds = 300) {
+  const factor = Math.max(1, Math.round(sampleRate / 11025));
+  const rate = sampleRate / factor;
+  const total = Math.min(channels[0].length, Math.floor(maxSeconds * sampleRate));
+  const length = Math.floor(total / factor);
+  const mono = new Float32Array(length);
+  for (const data of channels) {
+    for (let i = 0; i < length; i++) {
+      let sum = 0;
+      const base = i * factor;
+      for (let k = 0; k < factor; k++) sum += data[base + k] || 0;
+      mono[i] += sum / (factor * channels.length);
+    }
+  }
+  const size = 1024, hop = Math.round(rate / 100), fps = rate / hop;
+  const bins = size / 2;
+  const window = new Float32Array(size).map((_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / size));
+  const frames = Math.max(0, Math.floor((length - size) / hop));
+  // Tres bandas: graves (bombo, bajo), medios (caja, voz) y agudos (platillos). Cada una aporta su propia periodicidad.
+  const edges = [1, Math.round(200 / (rate / size)), Math.round(2000 / (rate / size)), Math.min(bins, Math.round(8000 / (rate / size)))];
+  const flux = [0, 1, 2].map(() => new Float32Array(frames));
+  const re = new Float32Array(size), im = new Float32Array(size);
+  let previous = new Float32Array(bins), current = new Float32Array(bins);
+  const top = Math.min(bins, Math.round(8000 / (rate / size)));
+  for (let f = 0; f < frames; f++) {
+    if (f % 500 === 499) await tempoPause();
+    const start = f * hop;
+    for (let i = 0; i < size; i++) { re[i] = mono[start + i] * window[i]; im[i] = 0; }
+    tempoFft(re, im);
+    for (let k = 1; k < top; k++) current[k] = Math.log1p(1000 * Math.hypot(re[k], im[k]));
+    if (f > 0) {
+      for (let band = 0; band < 3; band++) {
+        let sum = 0;
+        for (let k = edges[band]; k < edges[band + 1]; k++) { const rise = current[k] - previous[k]; if (rise > 0) sum += rise; }
+        flux[band][f] = sum / (edges[band + 1] - edges[band]);
+      }
+    }
+    [previous, current] = [current, previous];
+  }
+  // Quita la tendencia lenta (media móvil de ~1 s) y se queda con las subidas.
+  const span = Math.round(fps * 0.5);
+  const bands = flux.map(values => {
+    const out = new Float32Array(frames);
+    const prefix = new Float64Array(frames + 1);
+    for (let i = 0; i < frames; i++) prefix[i + 1] = prefix[i] + values[i];
+    for (let i = 0; i < frames; i++) {
+      const a = Math.max(0, i - span), b = Math.min(frames, i + span + 1);
+      out[i] = Math.max(0, values[i] - (prefix[b] - prefix[a]) / (b - a));
+    }
+    return out;
+  });
+  return { bands, fps, seconds: length / rate };
+}
+
+function tempoAutocorr(onsets, maxLag) {
+  const n = onsets.length;
+  const acf = new Float64Array(maxLag + 2);
+  for (let lag = 0; lag <= maxLag + 1; lag++) {
+    let sum = 0;
+    for (let i = 0; i + lag < n; i++) sum += onsets[i] * onsets[i + lag];
+    acf[lag] = sum / Math.max(1, n - lag);
+  }
+  return acf;
+}
+
+function tempoAt(acf, lag) {
+  const i = Math.floor(lag), t = lag - i;
+  if (i + 1 >= acf.length) return 0;
+  return acf[i] * (1 - t) + acf[i + 1] * t;
+}
+
+// Devuelve { bpm, alternatives:[…], confidence } o null si el audio no tiene pulso claro.
+async function measureTempo(channels, sampleRate) {
+  const { bands, fps, seconds } = await tempoOnsets(channels, sampleRate);
+  if (seconds < 6 || bands[0].length < fps * 6) return null;
+  const maxLag = Math.min(Math.ceil(fps * 60 / (TEMPO_MIN / 4)) + 2, bands[0].length - 1);
+  // Autocorrelación normalizada por banda (cada banda vale lo mismo, los graves un poco más).
+  const weights = TEMPO_BANDS;
+  const acf = new Float64Array(maxLag + 2);
+  for (let band = 0; band < bands.length; band++) {
+    await tempoPause();
+    const part = tempoAutocorr(bands[band], maxLag);
+    const zero = part[0] || 1;
+    for (let i = 0; i < acf.length; i++) acf[i] += weights[band] * part[i] / zero;
+  }
+  // Periodicidad de cada tempo: el pulso y sus múltiplos (compás) refuerzan; precisión de 0,1 BPM.
+  const strength = (bpm) => {
+    const lag = fps * 60 / bpm;
+    let sum = 0, weight = 0;
+    for (const [k, w] of TEMPO_MULTIPLES) {
+      if (k * lag >= acf.length - 1) break;
+      sum += tempoAt(acf, k * lag) * w; weight += w;
+    }
+    return weight ? sum / weight : 0;
+  };
+  const grid = [];
+  for (let bpm = TEMPO_MIN; bpm <= TEMPO_MAX + 1e-9; bpm += 0.1) grid.push([Math.round(bpm * 10) / 10, strength(bpm)]);
+  const prior = (bpm) => Math.exp(-0.5 * (Math.log2(bpm / 120) / 1.0) ** 2);
+  let best = grid[0];
+  for (const item of grid) if (item[1] * prior(item[0]) > best[1] * prior(best[0])) best = item;
+  const score = (bpm) => strength(bpm) * prior(bpm);
+  const bpm = Math.round(best[0]);
+  const options = [bpm / 2, bpm * 2].filter(value => value >= TEMPO_MIN && value <= TEMPO_MAX).map(value => Math.round(value));
+  // Otro tempo que compite de cerca y no es el doble ni la mitad (por ejemplo 3:4 en canciones con tresillos).
+  const family = (value) => [best[0], best[0] / 2, best[0] * 2, best[0] / 4, best[0] * 4].some(t => Math.abs(value - t) / t < 0.04);
+  let rival = null;
+  for (let i = 1; i < grid.length - 1; i++) {
+    const value = grid[i][1] * prior(grid[i][0]);
+    if (value < grid[i - 1][1] * prior(grid[i - 1][0]) || value < grid[i + 1][1] * prior(grid[i + 1][0]) || family(grid[i][0])) continue;
+    if (!rival || value > rival[1]) rival = [grid[i][0], value];
+  }
+  const rivalRatio = rival ? rival[1] / score(best[0]) : 0;
+  if (rival && rivalRatio >= TEMPO_RIVAL) options.push(Math.round(rival[0]));
+  const meanStrength = grid.reduce((sum, item) => sum + item[1], 0) / grid.length;
+  const confidence = best[1] / (meanStrength || 1);
+  if (!(confidence >= 1.8)) return null;
+  return { bpm, exact: best[0], alternatives: [...new Set(options)].filter(value => value !== bpm).slice(0, 3), confidence };
+}
+
+// ---------- Tempo de la canción medido en el navegador ----------
+const tempoJobs = new Set();
+const songSignature = (song) => song ? song.signature || song.name + ":" + song.size + ":" + song.duration : "";
+
+// De dónde viene el BPM: "audio" (medido aquí), "manual" (lo escribiste o elegiste) o "gemini" (proyectos anteriores).
+function bpmSource() {
+  const music = state.music;
+  if (music.bpmSource) return music.bpmSource;
+  if (!music.bpm) return "";
+  return music.analysis?.bpm === music.bpm ? "gemini" : "manual";
+}
+
+function setBpm(value, source) {
+  const bpm = asBpm(value);
+  const changed = bpm !== state.music.bpm;
+  state.music.bpm = bpm;
+  state.music.bpmSource = bpm ? source : "";
+  if (changed) {
+    state.music.recommendations = [];
+    status("#music-reference-status");
+    markInputsChanged();
+  } else {
+    keepDraft();
+  }
+  return changed;
+}
+
+async function measureSongTempo() {
+  const song = state?.music?.song;
+  const decoded = audioFiles.song;
+  if (state.kind !== "music" || !song || !decoded?.buffer || !sameAudio(decoded.info, song)) return;
+  const signature = songSignature(song);
+  const job = state.id + ":" + signature;
+  if (state.music.tempo?.signature === signature || tempoJobs.has(job)) return;
+  const projectId = state.id;
+  tempoJobs.add(job);
+  renderTempo();
+  let result = null;
+  try {
+    await tempoPause();
+    const buffer = decoded.buffer;
+    const channels = Array.from({ length: Math.min(2, buffer.numberOfChannels) }, (_, index) => buffer.getChannelData(index));
+    result = await measureTempo(channels, buffer.sampleRate);
+  } catch {
+    result = null;
+  } finally {
+    tempoJobs.delete(job);
+  }
+  if (state.id !== projectId || songSignature(state.music.song) !== signature) return;
+  state.music.tempo = result ? { signature, bpm: result.bpm, options: result.alternatives } : { signature, bpm: 0, options: [] };
+  if (result && bpmSource() !== "manual") {
+    const before = state.music.bpm;
+    setBpm(result.bpm, "audio");
+    logAction("Tempo medido en el audio: " + result.bpm + " BPM" + (before && before !== result.bpm ? " (antes " + before + ")" : ""), { save: false });
+  } else {
+    keepDraft({ touch: false });
+  }
+  renderMusic();
+}
+
+function renderTempo() {
+  const box = $("#music-tempo");
+  if (!box) return;
+  const music = state.music;
+  const measuring = tempoJobs.has(state.id + ":" + songSignature(music.song));
+  const tempo = music.tempo?.signature && music.tempo.signature === songSignature(music.song) ? music.tempo : null;
+  box.replaceChildren();
+  if (state.kind !== "music" || !music.song) return;
+  if (measuring) {
+    box.append(el("p", "help", "Midiendo el tempo en tu navegador con la canción completa…"));
+    return;
+  }
+  if (!tempo) {
+    if (bpmSource() === "gemini") box.append(el("p", "help", "Este BPM lo estimó Gemini y puede estar mal. Adjunta la canción para medirlo en el audio."));
+    return;
+  }
+  if (!tempo.bpm) {
+    box.append(el("p", "help", "No encontré un pulso claro en el audio. Escribe el BPM a mano."));
+    return;
+  }
+  const same = music.bpm === tempo.bpm;
+  box.append(el("p", "help", same ? "Medido en tu navegador con la canción completa." : "Medido en el audio: " + tempo.bpm + " BPM."));
+  const options = [same ? null : tempo.bpm, ...tempo.options].filter(value => value && value !== music.bpm);
+  if (!options.length) return;
+  box.append(el("p", "help", "Si cuentas el pulso más lento o más rápido, elige:"));
+  const row = el("div", "inline-actions tempo-options");
+  for (const value of options) {
+    const button = action("Usar " + value, "compact", "check", () => {
+      setBpm(value, value === tempo.bpm ? "audio" : "manual");
+      logAction("Tempo elegido: " + value + " BPM", { save: false });
+      renderMusic();
+      $("#music-bpm").focus();
+    });
+    button.disabled = busy;
+    row.append(button);
+  }
+  box.append(row);
+  drawIcons(row);
+}
+
 function base64Audio(blob) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -4265,18 +4531,22 @@ async function analyzeSong({ force = false } = {}) {
     const audio = waveBlob(audioFiles.song.buffer, 0, duration, { rate: 8000, mono: true });
     const analysis = normalizeMusicAnalysis(await requestAI("gemini", [
       { inlineData: { mimeType: "audio/wav", data: await base64Audio(audio) } },
-      { text: "Escucha la canción completa de " + duration + " segundos. Estima el tempo principal en pulsos por minuto (BPM); si no puedes estimarlo, devuelve cero. Describe el estilo y la energía. Marca el inicio en segundos de hasta diez secciones cronológicas que cubran toda la canción. Empieza en cero y separa entradas o salidas importantes de voz principal. En vocals indica si hay voz principal cantada en la sección. No transcribas la letra. Describe el tempo nominal, no el doble ni la mitad salvo que corresponda a lo que se oye." },
+      { text: "Escucha la canción completa de " + duration + " segundos. " + (state.music.bpm && bpmSource() !== "gemini" ? "El tempo ya se midió en el audio: " + state.music.bpm + " BPM; devuélvelo tal cual en bpm. " : "Estima el tempo principal en pulsos por minuto (BPM); si no puedes estimarlo, devuelve cero. ") + "Describe el estilo y la energía. Marca el inicio en segundos de hasta diez secciones cronológicas que cubran toda la canción. Empieza en cero y separa entradas o salidas importantes de voz principal. En vocals indica si hay voz principal cantada en la sección. No transcribas la letra. Describe el tempo nominal, no el doble ni la mitad salvo que corresponda a lo que se oye." },
     ], audioAnalysisSchema, { purpose: "Análisis de la canción" }), duration);
     if (!analysis) throw new Error("Gemini no devolvió una estructura musical utilizable.");
     state.music.analysis = analysis;
-    state.music.bpm = analysis.bpm || state.music.bpm;
-    logAction("Canción analizada" + (analysis.bpm ? " · " + analysis.bpm + " BPM" : ""), { save: false });
+    // El BPM de Gemini solo se usa si no se pudo medir ni lo escribiste (Gemini suele equivocarse con el tempo).
+    if (!state.music.bpm && analysis.bpm) {
+      state.music.bpm = analysis.bpm;
+      state.music.bpmSource = "gemini";
+    }
+    logAction("Canción analizada" + (state.music.bpm ? " · " + state.music.bpm + " BPM" : ""), { save: false });
     state.music.recommendations = [];
     status("#music-reference-status");
     markInputsChanged();
     renderMusic();
     $("#music-analysis").open = true;
-    status("#music-status", analysis.bpm ? "Análisis listo. Puedes ajustar el BPM antes de buscar referencias." : "Análisis listo. Introduce el BPM para buscar referencias.", "success");
+    status("#music-status", state.music.bpm ? "Análisis listo. Puedes ajustar el BPM antes de buscar referencias." : "Análisis listo. Introduce el BPM para buscar referencias.", "success");
   } catch (error) {
     status("#music-status", error.message, "error");
   } finally {
@@ -5397,6 +5667,8 @@ async function useLibraryItem(item) {
     state.music[key] = { ...decoded.info, driveId: item.id, library: true };
     if (key === "song" && changed) {
       state.music.bpm = 0;
+      state.music.bpmSource = "";
+      state.music.tempo = null;
       state.music.analysis = null;
       state.music.recommendations = [];
     }
@@ -10263,10 +10535,7 @@ $("#find-music-references").addEventListener("click", findMusicReferences);
 $("#music-bpm").addEventListener("change", event => {
   const bpm = asBpm(event.target.value);
   if (bpm === state.music.bpm) return;
-  state.music.bpm = bpm;
-  state.music.recommendations = [];
-  status("#music-reference-status");
-  markInputsChanged();
+  setBpm(bpm, state.music.tempo?.bpm === bpm ? "audio" : "manual");
   renderMusic();
 });
 $("#vocal-offset").addEventListener("change", event => {
