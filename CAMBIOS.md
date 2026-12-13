@@ -1,3 +1,9 @@
+# Búsqueda por BPM: más caminos para encontrar canciones (13-dic-2026)
+
+- Con 88 BPM la búsqueda decía que Deezer no tenía canciones. La búsqueda de Deezer filtrada solo por BPM puede venir vacía, así que ahora la app prueba también con palabras de búsqueda (el género del artista y otras comunes como pop, latin o rock) junto al mismo filtro de BPM.
+- Si aun así salen menos de 12 canciones, revisa una por una las **listas de éxitos** de Deezer (general y por género) y lee el BPM de la ficha de cada canción. Se sigue exigiendo el tempo a menos de 3 BPM y la confirmación en la muestra de audio.
+- Si no sale nada, el mensaje dice cuántas canciones revisó, cuántas traían BPM en su ficha y cuántas estaban en el rango. Así se sabe qué falló.
+
 # Búsqueda por BPM con Deezer, confirmada midiendo el audio (13-dic-2026)
 
 - GetSongBPM no entregaba la clave, así que ahora la búsqueda usa **Deezer**, que no pide clave ni registro. Pasa por el Worker de Cloudflare porque Deezer no acepta llamadas directas desde el navegador.

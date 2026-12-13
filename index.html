@@ -4264,34 +4264,91 @@ async function deezerGet(path, params = {}, kind = "json") {
   }
 }
 
+// Términos que acompañan al filtro de BPM: la búsqueda avanzada de Deezer puede no devolver nada con solo bpm_min/bpm_max.
+const DEEZER_TERMS = { Pop: ["pop"], "Reguetón": ["reggaeton", "latin"], Rock: ["rock"], Balada: ["balada", "love"], Salsa: ["salsa", "latin"], Cumbia: ["cumbia", "latin"],
+  Trap: ["trap", "rap"], "Electrónica": ["dance", "remix"], Folk: ["folk", "acoustic"] };
+const DEEZER_GENERIC_TERMS = ["pop", "love", "latin", "rock", "dance", "rap", "remix", "feat"];
+// Listas de éxitos por género de Deezer (0 = general, 132 pop, 116 rap/hip hop, 152 rock, 113 dance, 106 electro, 165 R&B, 85 alternativo, 197 latino).
+const DEEZER_CHARTS = { Pop: [132], "Reguetón": [197], Rock: [152, 85], Balada: [132, 165], Salsa: [197], Cumbia: [197], Trap: [116], "Electrónica": [106, 113], Folk: [85] };
+const DEEZER_CHART_LOOKUPS = 200;
+
 async function deezerCatalog(bpm, onStep = () => {}) {
   const low = Math.max(40, Math.floor(bpm - DEEZER_SPAN));
   const high = Math.min(220, Math.ceil(bpm + DEEZER_SPAN));
+  const filter = 'bpm_min:"' + low + '" bpm_max:"' + high + '"';
+  const stats = { low, high, listed: 0, checked: 0, withBpm: 0, inRange: 0, charts: false };
   const found = new Map();
-  for (const index of [0, 100]) {
-    const page = await deezerGet("/search/track", { q: 'bpm_min:"' + low + '" bpm_max:"' + high + '"', order: "RANKING", limit: "100", index: String(index) });
-    for (const item of Array.isArray(page.data) ? page.data : []) {
+  const collect = (page) => {
+    for (const item of Array.isArray(page?.data) ? page.data : []) {
       if (item?.id && item.readable !== false && !found.has(item.id)) found.set(item.id, item);
     }
+  };
+  for (const index of [0, 100]) {
+    const page = await deezerGet("/search/track", { q: filter, order: "RANKING", limit: "100", index: String(index) });
+    collect(page);
     if (!page.next) break;
   }
-  const pool = [...found.values()].sort((a, b) => (Number(b.rank) || 0) - (Number(a.rank) || 0)).slice(0, DEEZER_LOOKUPS);
-  const songs = [];
-  for (let start = 0; start < pool.length; start += 5) {
-    onStep("Confirmando el BPM de cada canción en Deezer · " + Math.min(start + 5, pool.length) + " de " + pool.length);
-    if (start) await pause(700);
-    const tracks = await Promise.all(pool.slice(start, start + 5).map(item => deezerGet("/track/" + item.id).catch(() => null)));
-    for (const track of tracks) {
-      const tempo = asBpm(track?.bpm);
-      const song = {
-        id: String(track?.id || ""), title: plain(track?.title), artist: plain(track?.artist?.name), genres: [],
-        year: /^\d{4}/.test(plain(track?.release_date)) ? plain(track.release_date).slice(0, 4) : "", bpm: tempo,
-        source: tempoSource(track?.link), preview: Boolean(track?.preview),
-      };
-      if (song.id && song.title && song.artist && song.source && song.preview && tempo && Math.abs(tempo - bpm) <= DEEZER_SPAN) songs.push(song);
+  if (found.size < DEEZER_LOOKUPS) {
+    const terms = [...new Set([...(DEEZER_TERMS[state.artist?.genre] || []), ...DEEZER_GENERIC_TERMS])].slice(0, 6);
+    for (const [n, term] of terms.entries()) {
+      if (found.size >= 120) break;
+      onStep("Buscando en Deezer canciones de " + Math.round(bpm) + " BPM · búsqueda " + (n + 2) + " de " + (terms.length + 1));
+      await pause(300);
+      collect(await deezerGet("/search/track", { q: term + " " + filter, order: "RANKING", limit: "100" }).catch(() => null));
     }
   }
+  stats.listed = found.size;
+  const songs = [];
+  const looked = new Set();
+  const lookUp = async (items, label) => {
+    for (let start = 0; start < items.length; start += 8) {
+      onStep(label + " · " + Math.min(start + 8, items.length) + " de " + items.length);
+      if (start) await pause(900);
+      const batch = items.slice(start, start + 8);
+      batch.forEach(item => looked.add(item.id));
+      const tracks = await Promise.all(batch.map(item => deezerGet("/track/" + item.id).catch(() => null)));
+      for (const track of tracks) {
+        if (!track?.id) continue;
+        stats.checked++;
+        const tempo = asBpm(track.bpm);
+        if (tempo) stats.withBpm++;
+        if (!tempo || Math.abs(tempo - bpm) > DEEZER_SPAN) continue;
+        stats.inRange++;
+        const song = {
+          id: String(track.id), title: plain(track.title), artist: plain(track.artist?.name), genres: [],
+          year: /^\d{4}/.test(plain(track.release_date)) ? plain(track.release_date).slice(0, 4) : "", bpm: tempo,
+          source: tempoSource(track.link), preview: Boolean(track.preview),
+        };
+        if (song.title && song.artist && song.source && song.preview && !songs.some(other => other.id === song.id)) songs.push(song);
+      }
+    }
+  };
+  const byRank = (items) => items.sort((a, b) => (Number(b.rank) || 0) - (Number(a.rank) || 0));
+  await lookUp(byRank([...found.values()]).slice(0, DEEZER_LOOKUPS), "Confirmando el BPM de cada canción en Deezer");
+  // Si el filtro de BPM de la búsqueda no trajo suficientes, se revisan una por una las listas de éxitos.
+  if (songs.length < 12) {
+    stats.charts = true;
+    const charts = [...new Set([0, ...(DEEZER_CHARTS[state.artist?.genre] || [132, 197, 116, 152, 113, 165])])];
+    const pool = new Map();
+    for (const id of charts) {
+      onStep("Revisando las listas de éxitos de Deezer");
+      const page = await deezerGet("/chart/" + id + "/tracks", { limit: "100" }).catch(() => null);
+      for (const item of Array.isArray(page?.data) ? page.data : []) if (item?.id && !looked.has(item.id) && !pool.has(item.id)) pool.set(item.id, item);
+      await pause(300);
+    }
+    await lookUp(byRank([...pool.values()]).slice(0, DEEZER_CHART_LOOKUPS), "Leyendo el BPM de los éxitos de Deezer");
+  }
+  songs.stats = stats;
   return songs;
+}
+
+// Explica por qué no salió nada, con lo que realmente se revisó.
+function deezerEmptyMessage(stats, bpm) {
+  if (!stats) return "Deezer no tiene canciones con el BPM confirmado cerca de " + Math.round(bpm) + " BPM.";
+  if (!stats.checked) return "Deezer no devolvió canciones para revisar (la búsqueda por BPM vino vacía" + (stats.charts ? " y las listas de éxitos no respondieron" : "") + "). Intenta de nuevo en un momento.";
+  return "Revisé " + stats.checked + " canciones de Deezer" + (stats.charts ? " (incluidas sus listas de éxitos)" : "") + ": " + stats.withBpm + " traen BPM en su ficha y " +
+    (stats.inRange ? stats.inRange + " están entre " + stats.low + " y " + stats.high + " BPM, pero sin muestra de audio para confirmarlo." : "ninguna está entre " + stats.low + " y " + stats.high + " BPM.") +
+    " Prueba con un BPM cercano.";
 }
 
 // Fuerza del pulso a cada tempo: envolvente de ataques (subidas de energía cada 10 ms) y su autocorrelación.
@@ -4438,6 +4495,7 @@ async function findMusicReferences() {
     let catalog = [];
     let deezerError = null;
     if (cloudKeys.deezer) catalog = await deezerCatalog(bpm, onStep).catch(error => { deezerError = error; return []; });
+    const deezerStats = catalog.stats || null;
     // GetSongBPM queda de respaldo si su clave está registrada.
     const fromDeezer = catalog.length > 0;
     if (!fromDeezer && cloudKeys.getsongbpm) {
@@ -4446,7 +4504,7 @@ async function findMusicReferences() {
     }
     if (!catalog.length) {
       if (deezerError) throw deezerError;
-      throw new Error("Deezer no tiene canciones con el BPM confirmado cerca de " + Math.round(bpm) + " BPM.");
+      throw new Error(deezerEmptyMessage(deezerStats, bpm));
     }
     onStep("Eligiendo entre " + catalog.length + " canciones las más parecidas a la tuya");
     let ranked = await rankBySimilarity(catalog);
