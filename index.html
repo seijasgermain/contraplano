@@ -902,6 +902,7 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
             </div>
             <div class="inline-actions">
               <button type="button" class="button accent-outline" id="analyze-song"><i class="icon" data-icon="spark"></i> <span>Analizar canción</span></button>
+              <button type="button" class="button compact ghost" id="reanalyze-song" hidden><i class="icon" data-icon="spark"></i> <span>Volver a analizar</span></button>
             </div>
             <p class="help">Gemini recibe una copia de análisis de la canción. La voz aislada se recorta en tu navegador. Con Drive conectado, la canción y la voz se guardan en la carpeta del proyecto y se cargan solas al reabrirlo.</p>
           </div>
@@ -1753,7 +1754,7 @@ function updateStoryCount() {
 
 function setBusy(value, button, message) {
   busy = value;
-  const controls = "#analyze, #propose, #use-reference, #import-reference, #reference-url, #reference-text, #story, #project-name, #home, #new-project, #choose-root, #open-projects, #open-settings, #analyze-song, #find-music-references, #select-song, #select-vocal, #library-song, #library-vocal, #music-bpm, #vocal-offset, [name='duration'], [name='format'], [name='project-kind']";
+  const controls = "#analyze, #propose, #use-reference, #import-reference, #reference-url, #reference-text, #story, #project-name, #home, #new-project, #choose-root, #open-projects, #open-settings, #analyze-song, #reanalyze-song, #find-music-references, #select-song, #select-vocal, #library-song, #library-vocal, #music-bpm, #vocal-offset, [name='duration'], [name='format'], [name='project-kind']";
   $$(controls).forEach(node => { node.disabled = value; });
   if (button) {
     const label = button.querySelector("span");
@@ -1761,6 +1762,27 @@ function setBusy(value, button, message) {
     label.textContent = value ? message : button.dataset.normalLabel;
   }
   refreshNavigation();
+  refreshSongButton();
+}
+
+// Una canción ya analizada no se vuelve a enviar a Gemini por error: hay que pedirlo y confirmarlo.
+let reanalyzeArmed = 0;
+function refreshSongButton() {
+  const button = $("#analyze-song");
+  const again = $("#reanalyze-song");
+  if (!button || !again || !state) return;
+  const done = Boolean(state.music?.analysis);
+  if (!busy) {
+    button.disabled = done;
+    button.querySelector("span").textContent = done ? "Canción analizada" : "Analizar canción";
+  }
+  again.hidden = !done;
+  again.disabled = busy;
+  if (!reanalyzeArmed || !done) {
+    clearTimeout(reanalyzeArmed);
+    reanalyzeArmed = 0;
+    again.querySelector("span").textContent = "Volver a analizar";
+  }
 }
 
 function timecode(seconds) {
@@ -3834,6 +3856,7 @@ function renderMusic() {
     content.append(sections);
   }
   renderMusicReferences();
+  refreshSongButton();
 }
 
 async function decodeLocalAudio(file) {
@@ -3948,8 +3971,8 @@ function base64Audio(blob) {
   });
 }
 
-async function analyzeSong() {
-  if (busy) return;
+async function analyzeSong({ force = false } = {}) {
+  if (busy || (state.music.analysis && !force)) return;
   if (!audioFiles.song) {
     $("#select-song").focus();
     status("#music-status", "Adjunta la canción completa para analizarla.", "error");
@@ -7673,7 +7696,23 @@ for (const key of ["song", "vocal"]) {
     loadMusicAudio(file, key);
   });
 }
-$("#analyze-song").addEventListener("click", analyzeSong);
+$("#analyze-song").addEventListener("click", () => analyzeSong());
+$("#reanalyze-song").addEventListener("click", () => {
+  if (busy || !state.music.analysis) return;
+  if (!reanalyzeArmed) {
+    reanalyzeArmed = setTimeout(() => {
+      reanalyzeArmed = 0;
+      refreshSongButton();
+      if ($("#music-status").textContent.startsWith("Esta canción ya está analizada")) status("#music-status");
+    }, 8000);
+    $("#reanalyze-song").querySelector("span").textContent = "Confirmar: analizar otra vez";
+    status("#music-status", "Esta canción ya está analizada. Si la analizas otra vez, Gemini vuelve a cobrar. Pulsa \"Confirmar\" para hacerlo.");
+    return;
+  }
+  clearTimeout(reanalyzeArmed);
+  reanalyzeArmed = 0;
+  analyzeSong({ force: true });
+});
 $("#library-song").addEventListener("click", () => openLibrary("song"));
 $("#library-vocal").addEventListener("click", () => openLibrary("vocal"));
 $("#library-upload").addEventListener("click", () => $("#library-files").click());

@@ -1,3 +1,9 @@
+# Canción analizada: sin gastos por error (13-dic-2026)
+
+- Cuando la canción ya está analizada, el botón queda desactivado como **Canción analizada** y no vuelve a llamar a Gemini.
+- Para analizarla otra vez está **Volver a analizar**, que pide confirmación ("Confirmar: analizar otra vez") y avisa que Gemini vuelve a cobrar. Si no confirmas en 8 segundos, se desarma solo.
+- Si cambias la canción, el análisis anterior se borra y el botón vuelve a estar activo.
+
 # Error 524 al analizar videos largos (13-dic-2026)
 
 - Cloudflare corta con **error 524** cualquier respuesta que no empieza en 100 segundos, y analizar un video con Gemini (o escribir con mucho esfuerzo) puede tardar más. Ahora el intermediario responde enseguida y mantiene viva la conexión mientras la IA trabaja, así que la espera ya no tiene ese límite.
