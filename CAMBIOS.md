@@ -1,3 +1,14 @@
+# Barra de cortes de audio: qué quedó desfasado después de mover los cortes (13-dic-2026)
+
+Tercera etapa. Solo avisa: no cambia ningún prompt ni archivo sin que lo pidas.
+
+- **Prompt de video «Cambió»:** si el prompt de video lo escribió la IA para otros tiempos y el corte se movió en la barra, en el paso 04 (Video / animación) y en la ventana del corte aparece «Cambió», con los tiempos para los que se escribió y los de ahora. **Reescribir solo este prompt con IA** rehace solo ese prompt con la duración nueva; los demás no se tocan.
+- **Video o lipsync ya generado:** si se generó para otro tramo, debajo de «Generado: …» y en la ventana del corte dice «El tramo cambió después de generarlo», con el tramo con que se hizo y el de ahora. El archivo sigue igual: lo rehaces o lo ajustas en la edición.
+- **En la lista de prompts:** los cortes con algo desfasado llevan **! TIEMPOS** junto a IMG y VID, también en la pestaña de imagen.
+- **Ajustar en la barra de cortes:** enlace en la ventana de cada corte de un videoclip; abre la barra con ese corte elegido.
+- **De ahora en adelante** cada prompt de video escrito por la IA y cada video generado guardan los tiempos con que se hicieron. Lo hecho antes se compara con los tiempos originales de la propuesta.
+- Si vuelves a tiempos anteriores en la barra, las marcas se recalculan: lo que coincide con los tiempos de ahora deja de marcarse.
+
 # Barra de cortes de audio: mover los puntos de corte en un borrador y aplicarlos (13-dic-2026)
 
 Segunda etapa. Nada cambia en el proyecto hasta que pulsas **Aplicar**.
