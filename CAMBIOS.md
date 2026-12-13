@@ -1,3 +1,18 @@
+# Cortes de audio como en un editor de video, y lipsync sí/no en cada corte (13-dic-2026)
+
+La barra de cortes se reemplaza por una línea de tiempo pensada primero para el teléfono (como el prototipo aprobado). Se abre con **Editar cortes y lipsync** en los pasos 03 y 04, o con **Ajustar en la barra de cortes** desde la ventana de un corte.
+
+- **Moverte:** desliza la línea con el dedo (en el computador, arrástrala o usa la rueda). La línea blanca del centro marca dónde estás; con ▶ suena desde ahí la voz aislada o la canción (botón **Voz / Canción**). Para acercar, la lupa o pellizcar con dos dedos (Ctrl + rueda en el computador).
+- **Filas:** regla de tiempo, secciones (el nombre queda pegado a la izquierda), la voz aislada (en ámbar bajo los cortes con lipsync) y los cortes, con su duración y los íconos de lipsync, fijo y video ya generado.
+- **Toca un corte** y aparecen dos manijas: el **borde derecho** lo alarga o acorta y los siguientes se corren hasta el próximo corte fijo (el último, o el que está antes del fijo, absorbe la diferencia); el **borde izquierdo** mueve solo el punto con el corte anterior. Mientras arrastras, una etiqueta dice la duración nueva.
+- **Imán:** al arrastrar, el borde se pega a las pausas de la voz y a la línea blanca, con una vibración. Se puede apagar.
+- **Botones del corte:** Duración (− / + de 0,1 s, mantén apretado para seguir, o escribe los segundos), **Lipsync: sí / no**, **Fijar / Soltar**, **Escuchar**, **Empieza aquí**, **Termina aquí** (escuchas, paras donde quieres y tocas), **A la pausa**, **Con los vecinos** y **Abrir el corte**.
+- **Lipsync sí/no lo decides tú** en cualquier corte y en cualquier momento, también después de aprobar y aunque el análisis no haya detectado voz ahí (lo avisa). En el paso 03, antes de aprobar, la casilla de lipsync sale en todos los cortes del videoclip. La elección queda guardada como hecha a mano: al abrir el proyecto otra vez ya no se quita.
+- **Rojo y ámbar:** en rojo, los puntos que parten una frase en un corte con lipsync; en ámbar, los que la parten en un corte sin lipsync. **Arreglar N rojos** lleva cada rojo a la pausa más cercana (solo cambia el corte vecino) y dice cuáles no pudo mover.
+- **Deshacer y rehacer** (↶ ↷, o Ctrl+Z y Ctrl+Y) para todo, también fijar y descartar. Nada cambia en el proyecto hasta **Aplicar (n cambios)**, que muestra antes un resumen; con el resumen abierto, el pie dice **Volver** y **Confirmar**. **Descartar** vuelve al momento a lo último aplicado (y se recupera con deshacer).
+- Al aplicar, el prompt de video armado por la app se rehace con el lipsync nuevo; si lo escribió la IA, avisa para que lo reescribas si hace falta. Se mantienen «Cambió», «! TIEMPOS», las 10 versiones anteriores (ahora en **Cómo se usa** o en el panel vacío) y los cortes fijos.
+- **?** explica cómo se usa. La primera vez, un aviso sobre la línea dice cómo moverse.
+
 # Barra de cortes de audio: alargar o acortar un corte y fijar los que no deben moverse (13-dic-2026)
 
 - **Duración del corte:** al elegir un corte, debajo de sus tiempos está **Duración** con **−1 s**, **−0,1**, **+0,1** y **+1 s** (mantén apretado para seguir), o escribe los segundos (acepta coma). Los cortes siguientes conservan su largo y se corren; como la canción no cambia de largo, se ajusta el último corte del video o el que está justo antes del próximo corte fijo. Ningún corte baja de 1 s: si no cabe, dice hasta cuánto pudo.

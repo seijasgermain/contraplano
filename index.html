@@ -822,78 +822,143 @@ body[data-project-kind="narrative"] .steps { grid-template-columns: repeat(5, mi
 .cut-image { margin: 0 0 10px; }
 .cutbar-entry { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 14px; }
 .cutbar-entry .help { margin: 0; }
-.cutbar-entry .help[data-tone="warn"], .cutbar-summary[data-tone="warn"] { color: var(--amber); }
-.cutbar-dialog { width: min(1100px, calc(100% - 20px)); }
-.cutbar-dialog .help { margin-bottom: 8px; }
-.cutbar-summary { margin: 4px 0 0; font-size: 14px; color: var(--text); }
-.cutbar-vocal { display: grid; gap: 6px; justify-items: start; margin: 0 0 6px; }
-.cutbar-vocal .audio-warn { margin: 0; }
-.cutbar-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 10px 0; }
-.cutbar-zoom { display: flex; align-items: center; gap: 4px; }
-.cutbar-zoom-label { font-size: 13px; color: var(--muted); min-width: 150px; text-align: center; white-space: nowrap; }
-.cutbar-listen { margin: 0; }
-.cutbar-scroll { overflow-x: auto; overflow-y: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--input); padding: 8px 0 2px; overscroll-behavior-x: contain; }
-.cutbar-track { position: relative; height: 152px; min-width: 100%; }
-.cutbar-sections { position: absolute; inset: 0 0 auto 0; height: 22px; }
-.cutbar-section { position: absolute; top: 0; height: 22px; box-sizing: border-box; padding: 0 6px; font-size: 11.5px; line-height: 22px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-left: 1px solid var(--line); }
-.cutbar-wave { position: absolute; left: 0; top: 28px; height: 56px; width: 100%; color: #8d8998; }
-.cutbar-cuts { position: absolute; left: 0; right: 0; top: 90px; height: 36px; }
-.cutbar-cut { position: absolute; top: 0; height: 36px; min-width: 0; margin: 0; padding: 0; box-sizing: border-box; border: 1px solid var(--line); border-radius: 0; background: var(--surface); color: var(--text); font: 600 12px var(--mono); overflow: hidden; cursor: pointer; }
-.cutbar-cut span { display: block; overflow: hidden; white-space: nowrap; }
-.cutbar-cut.lip { background: #362e29; border-color: #654b3b; color: var(--amber); }
-.cutbar-cut[aria-current="true"] { box-shadow: inset 0 0 0 2px var(--accent); color: var(--ink); z-index: 2; }
-.cutbar-cut:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: -4px; z-index: 3; }
-.cutbar-edge { position: absolute; top: 28px; height: 98px; width: 0; border-left: 2px solid var(--line); transform: translateX(-1px); pointer-events: none; }
-.cutbar-edge.section { top: 0; height: 126px; border-left: 3px solid #6a6774; transform: translateX(-1.5px); }
-.cutbar-edge.splits { border-left: 3px solid #ff6161; z-index: 4; }
-.cutbar-playhead { position: absolute; top: 0; height: 126px; width: 0; border-left: 2px solid var(--ink); pointer-events: none; z-index: 5; }
-.cutbar-ruler { position: absolute; left: 0; right: 0; top: 130px; height: 20px; }
-.cutbar-ruler span { position: absolute; top: 0; padding-left: 3px; border-left: 1px solid var(--line); font-size: 10.5px; line-height: 16px; color: var(--muted); white-space: nowrap; }
-.cutbar-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 0; font-size: 12.5px; }
-.cutbar-key::before { content: ""; display: inline-block; vertical-align: -2px; margin-right: 6px; width: 12px; height: 12px; border-radius: 3px; }
-.cutbar-key.lip::before { background: #362e29; border: 1px solid #654b3b; }
-.cutbar-key.splits::before { width: 0; border-radius: 0; border-left: 3px solid #ff6161; }
-.cutbar-key.section::before { width: 0; border-radius: 0; border-left: 3px solid #6a6774; }
-.cutbar-panel { display: grid; gap: 6px; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
-.cutbar-panel h3 { margin: 0; font-size: 16px; color: var(--ink); }
-.cutbar-panel p { margin: 0; }
-.cutbar-panel .audio-warn { margin: 0; }
-.cutbar-time { color: var(--text); font-size: 14px; }
-.cutbar-panel h3:focus { outline: none; }
-.cutbar-draft { display: grid; gap: 8px; margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
-.cutbar-draft[data-changed="true"] { border-color: var(--accent-line-strong); background: var(--accent-tint); }
-.cutbar-draft p { margin: 0; }
-.cutbar-draft .inline-actions { margin: 0; }
-.cutbar-notice { margin: 8px 0 0; font-size: 13.5px; color: var(--green); }
-.cutbar-notice[data-tone="warn"] { color: var(--amber); }
-.cutbar-cut.moved { border-color: var(--accent-line-strong); }
-.cutbar-cut.locked { background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(255, 255, 255, .07) 6px 9px); }
-.cutbar-ghost { position: absolute; top: 28px; height: 98px; width: 0; border-left: 2px dashed var(--faint); transform: translateX(-1px); pointer-events: none; z-index: 3; }
-.cutbar-handles { position: absolute; inset: 0; pointer-events: none; }
-.cutbar-handle { position: absolute; top: 82px; height: 52px; display: flex; justify-content: center; transform: translateX(-50%); pointer-events: auto; cursor: ew-resize; touch-action: none; z-index: 6; border-radius: 6px; }
-.cutbar-handle i { position: relative; display: block; width: 4px; height: 100%; border-radius: 2px; background: var(--accent); box-shadow: 0 0 0 1px var(--page); }
-.cutbar-handle i::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 12px; height: 12px; border-radius: 50%; transform: translateX(-50%); background: inherit; box-shadow: 0 0 0 1px var(--page); }
-.cutbar-handle.moved i, .cutbar-handle.dragging i { background: var(--accent-pale); }
+.cutbar-entry .help[data-tone="warn"] { color: var(--amber); }
+/* Línea de tiempo de cortes: ventana a pantalla completa en el teléfono; reproducción, línea, leyenda, panel y pie. */
+#cuts-dialog { width: min(1100px, calc(100% - 20px)); height: min(900px, calc(100dvh - 36px)); padding: 14px 18px 0; overflow: hidden; }
+#cuts-dialog[open] { display: flex; flex-direction: column; -webkit-tap-highlight-color: transparent; }
+#cuts-dialog .dialog-head { margin-bottom: 4px; gap: 2px; flex: none; }
+#cuts-dialog .dialog-head h2 { flex: 1; min-width: 0; font-size: 21px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#cuts-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.cutbar-head-tools { display: flex; gap: 0; }
+.cutbar-icon { width: 42px; height: 42px; flex: none; display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: 11px; background: transparent; color: var(--text); }
+.cutbar-icon:hover:not(:disabled) { background: #26262d; }
+.cutbar-icon:disabled { opacity: .3; }
+.cutbar-icon .icon svg { width: 22px; height: 22px; }
+.cutbar-vocal { display: grid; gap: 6px; justify-items: start; margin: 0 0 6px; flex: none; }
+.cutbar-vocal .audio-warn, .cutbar-vocal .help { margin: 0; }
+.cutbar-transport { display: flex; align-items: center; gap: 8px; padding: 2px 0 8px; flex: none; }
+.cutbar-play { width: 50px; height: 50px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--accent); color: var(--accent-ink); }
+.cutbar-play .icon svg { width: 24px; height: 24px; }
+.cutbar-play .icon path { fill: currentColor; }
+.cutbar-clock { flex: 1; min-width: 0; }
+.cutbar-clockline { display: block; white-space: nowrap; }
+.cutbar-now { font-size: 21px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.cutbar-total { font-size: 14px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.cutbar-now-cut { display: block; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cutbar-chip { height: 40px; flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 0 10px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); color: var(--muted); font-size: 13px; }
+.cutbar-chip .icon svg { width: 17px; height: 17px; }
+.cutbar-chip[aria-pressed="true"], #cutbar-listen-source { color: var(--ink); border-color: var(--accent-line); background: var(--accent-tint); }
+.cutbar-tl { position: relative; height: 178px; flex: none; margin-inline: -18px; background: #0d0d10; border-block: 1px solid var(--line); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.cutbar-scroller { position: absolute; inset: 0; z-index: 1; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; touch-action: pan-x; overscroll-behavior: contain; }
+.cutbar-scroller::-webkit-scrollbar { display: none; }
+.cutbar-track { position: relative; height: 100%; }
+.cutbar-sec { position: absolute; top: 24px; height: 22px; padding: 2px 8px; border-left: 3px solid var(--c); border-radius: 6px; background: color-mix(in srgb, var(--c) 30%, transparent); color: var(--ink); font-size: 12px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cutbar-sec.novoice { color: var(--muted); }
+.cutbar-sec-label { display: inline-block; will-change: transform; }
+.cutbar-cut { position: absolute; top: 106px; height: 64px; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; min-width: 0; margin: 0; padding: 5px 6px 4px 8px; border: 1px solid #3a3a44; border-radius: 9px; background: #24242c; color: var(--text); text-align: left; overflow: hidden; touch-action: pan-x; }
+.cutbar-cut .num { font-weight: 700; color: var(--ink); font-size: 14px; line-height: 16px; }
+.cutbar-cut .dur { font-size: 12px; line-height: 14px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cutbar-cut .badges { display: flex; gap: 3px; min-height: 14px; }
+.cutbar-cut .badges .icon svg { width: 14px; height: 14px; }
+.cutbar-cut.lip { background: #3a2f1f; border-color: #8a6d3d; }
+.cutbar-cut.lip .badges [data-icon="mic"] { color: var(--amber); }
+.cutbar-cut.pin { background-image: repeating-linear-gradient(135deg, transparent 0 7px, rgba(255, 255, 255, .06) 7px 13px); }
+.cutbar-cut.changed .num::after { content: " •"; color: var(--accent); }
+.cutbar-cut.sel { padding: 4px 18px 3px 20px; border: 2px solid var(--accent); box-shadow: 0 0 0 1px rgba(0, 0, 0, .6); }
+.cutbar-cut.sel.first { padding-left: 7px; }
+.cutbar-cut.narrow .dur, .cutbar-cut.narrow .badges { display: none; }
+.cutbar-cut.tiny { padding: 0; }
+.cutbar-cut.tiny .num { display: none; }
+.cutbar-cut:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: -4px; }
+.cutbar-handle { position: absolute; top: 100px; height: 76px; z-index: 3; padding: 0; border: 0; background: transparent; touch-action: none; cursor: ew-resize; }
+.cutbar-handle .grip { position: absolute; top: 6px; bottom: 6px; border-radius: 5px; background-color: var(--accent); box-shadow: 0 0 0 2px #0d0d10;
+  background-image: linear-gradient(90deg, transparent 35%, rgba(24, 19, 43, .65) 35% 45%, transparent 45% 55%, rgba(24, 19, 43, .65) 55% 65%, transparent 65%);
+  background-size: 100% 22px; background-position: center; background-repeat: no-repeat; }
+.cutbar-handle.active .grip { background-color: #fff; }
 .cutbar-handle.locked { cursor: not-allowed; }
-.cutbar-handle.locked i { background: var(--faint); }
+.cutbar-handle.locked .grip { background-color: #6c6873; }
 .cutbar-handle:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 1px; }
-.cutbar-edit { display: grid; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
-.cutbar-edit .inline-actions, .cutbar-lock .inline-actions, .cutbar-fix-row .inline-actions { margin: 0; }
-.cutbar-edit-label { font-size: 14px; color: var(--text); }
-.cutbar-edit-time { font-variant-numeric: tabular-nums; }
-.cutbar-step { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
-.cutbar-lock { display: grid; gap: 4px; }
-.cutbar-duration { border-top: 0; padding-top: 4px; }
-.cutbar-duration-row { display: grid; grid-template-columns: auto auto minmax(60px, 96px) auto auto; gap: 6px; align-items: center; justify-content: start; }
-.cutbar-dur-step { min-width: 0; padding-inline: 9px; justify-content: center; white-space: nowrap; }
-.cutbar-duration-field { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; color: var(--muted); }
-.cutbar-duration .cutbar-duration-input { width: 100%; min-width: 0; min-height: 36px; padding: 4px 8px; text-align: center; font: inherit; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); background: var(--page); border: 1px solid var(--line); border-radius: 8px; }
-.cutbar-duration-input:disabled { opacity: .55; }
-.cutbar-subhead { margin-top: 6px; }
+.cutbar-canvas { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; pointer-events: none; }
+.cutbar-playhead { position: absolute; top: 0; bottom: 0; left: 50%; z-index: 4; width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .45); pointer-events: none; }
+.cutbar-playhead::before { content: ""; position: absolute; top: 0; left: -5px; border: 6px solid transparent; border-top: 8px solid #fff; border-bottom: 0; }
+.cutbar-tip { position: absolute; top: 74px; z-index: 5; transform: translateX(-50%); padding: 3px 8px; border-radius: 8px; background: #fff; color: #121216; font-size: 13px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; box-shadow: 0 2px 8px rgba(0, 0, 0, .5); pointer-events: none; }
+.cutbar-tip.limit { background: var(--amber); }
+.cutbar-hint { position: absolute; left: 12px; right: 12px; top: 24px; z-index: 6; max-width: 420px; margin: 0 auto; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid #4a4650; border-radius: 14px; background: rgba(27, 27, 32, .97); font-size: 13.5px; box-shadow: 0 6px 20px rgba(0, 0, 0, .5); }
+.cutbar-hint p { flex: 1; margin: 0; color: var(--text); }
+.cutbar-hint button { flex: none; height: 40px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+.cutbar-legend { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; min-height: 44px; padding: 2px 0; font-size: 12px; color: var(--muted); flex: none; }
+.cutbar-keys { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; }
+.cutbar-key, .cutbar-key-ghost { display: inline-flex; align-items: center; gap: 4px; }
+.cutbar-key .icon svg { width: 14px; height: 14px; }
+.cutbar-key.lip .icon { color: var(--amber); }
+.cutbar-mark-red { width: 10px; height: 10px; background: #ff5d6c; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.cutbar-ghost-mark { width: 0; height: 12px; border-left: 2px dashed var(--faint); }
+.cutbar-fix { flex: none; height: 34px; padding: 0 12px; border: 1px solid #7a3942; border-radius: 17px; background: #3a1d22; color: #ffc4ca; font-size: 12.5px; white-space: nowrap; }
+.cutbar-zoom { display: inline-flex; margin-left: auto; }
+.cutbar-zoom .cutbar-icon { width: 40px; height: 36px; }
+.cutbar-notice { margin: 0; padding: 6px 0; border-top: 1px solid var(--line-soft); font-size: 13px; color: var(--text); flex: none; }
+.cutbar-notice[data-tone="warn"] { color: var(--amber); }
+.cutbar-notice[data-tone="ok"] { color: var(--green); }
+.cutbar-panel { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 0 8px; }
+.cutbar-panel h3 { margin: 4px 0 8px; font-size: 16px; color: var(--ink); }
+.cutbar-panel h3:focus { outline: none; }
+.cutbar-panel p { margin: 0 0 8px; }
+.cutbar-panel .inline-actions { margin: 8px 0 0; }
+.cutbar-wide { min-height: 46px; }
+.cutbar-tips { margin: 12px 0 0; padding-left: 18px; color: var(--muted); font-size: 13.5px; }
+.cutbar-tips li { margin: 6px 0; }
+.cutbar-tips b { color: var(--text); font-weight: 600; }
+.cutbar-selrow { display: flex; align-items: center; gap: 2px; }
+.cutbar-nav { min-width: 52px; height: 42px; display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; border: 0; border-radius: 11px; background: transparent; color: var(--muted); font-size: 13px; }
+.cutbar-nav:disabled { opacity: .3; }
+.cutbar-nav .icon svg { width: 20px; height: 20px; }
+.cutbar-seltitle { flex: 1; min-width: 0; text-align: center; }
+.cutbar-seltitle strong { display: block; font-size: 16px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cutbar-seltitle span { display: block; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cutbar-flags { display: grid; gap: 3px; margin: 10px 0 0; padding: 0; list-style: none; }
+.cutbar-flags li { display: flex; gap: 7px; align-items: baseline; font-size: 13px; color: var(--text); }
+.cutbar-flags li::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--faint); transform: translateY(-1px); }
+.cutbar-flags li.red::before { background: #ff5d6c; }
+.cutbar-flags li.amber::before { background: var(--amber); }
+.cutbar-flags li.ok::before { background: var(--green); }
+.cutbar-stepper { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.cutbar-step-label { flex: 1; font-size: 13px; color: var(--muted); }
+.cutbar-step { width: 52px; height: 48px; flex: none; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: #23232a; color: var(--ink); font-size: 24px; line-height: 1; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.cutbar-step[aria-disabled="true"] { opacity: .4; }
+.cutbar-valbox { display: inline-flex; align-items: baseline; gap: 4px; color: var(--muted); }
+#cuts-dialog .cutbar-dur-input { width: 84px; height: 48px; padding: 0 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--page); color: var(--ink); font: inherit; font-size: 20px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+#cuts-dialog .cutbar-dur-input:disabled { color: var(--faint); }
+.cutbar-panel .cutbar-dur-help { margin: 6px 0 0; font-size: 12.5px; }
+.cutbar-tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+.cutbar-tool { min-height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 6px 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); font-size: 12.5px; line-height: 1.15; text-align: center; }
+.cutbar-tool:hover { background: #23232a; }
+.cutbar-tool .icon svg { width: 22px; height: 22px; }
+.cutbar-tool[aria-disabled="true"] { opacity: .45; }
+#cutbar-lip[aria-pressed="true"] { background: #3a2f1f; border-color: #8a6d3d; color: var(--amber); }
+#cutbar-pin[aria-pressed="true"] { background: var(--accent-tint); border-color: var(--accent-line-strong); color: var(--accent-pale); }
+#cutbar-listen[aria-pressed="true"] { background: #23302a; border-color: #4d6e5c; color: var(--green); }
+.cutbar-more { margin-top: 8px; }
 .cutbar-fix-row { display: grid; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
-.cutbar-apply-list { margin: 0; padding-left: 18px; font-size: 13.5px; color: var(--text); }
-.cutbar-key.locked::before { background: var(--surface) repeating-linear-gradient(135deg, transparent 0 3px, rgba(255, 255, 255, .25) 3px 5px); border: 1px solid var(--line); }
-.cutbar-key.ghost::before { width: 0; border-radius: 0; border-left: 2px dashed var(--faint); }
+.cutbar-fix-row p { margin: 0; }
+.cutbar-fix-row .inline-actions { margin: 0; }
+.cutbar-apply-list { margin: 0 0 8px; padding-left: 18px; font-size: 13.5px; color: var(--text); }
+.cutbar-apply-list li { margin: 4px 0; }
+.cutbar-foot { display: flex; gap: 10px; flex: none; margin-inline: -18px; padding: 8px 18px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bar); }
+.cutbar-foot .button { flex: 1; min-width: 0; justify-content: center; min-height: 46px; padding-inline: 10px; white-space: nowrap; }
+@media (min-width: 720px) {
+  .cutbar-tools { grid-template-columns: repeat(6, 1fr); }
+}
+@media (max-width: 640px) {
+  #cuts-dialog { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; padding: 6px 10px 0; border: 0; border-radius: 0; }
+  #cuts-dialog .dialog-head h2 { font-size: 19px; }
+  .cutbar-legend.has-fix .cutbar-keys { display: none; }
+  .cutbar-tl { margin-inline: -10px; }
+  .cutbar-foot { margin-inline: -10px; padding-inline: 10px; }
+}
+@media (max-height: 640px) {
+  .cutbar-transport { padding-bottom: 4px; }
+  .cutbar-tool { min-height: 52px; }
+}
 .prompt-timing { display: grid; gap: 6px; margin: 8px 0; padding: 10px 12px; border: 1px solid #654b3b; border-radius: 8px; background: #2a231f; color: var(--text); font-size: 13.5px; }
 .prompt-timing p { margin: 0; }
 .prompt-timing .inline-actions { margin: 0; }
@@ -1559,7 +1624,7 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
   <div id="media-body"></div>
 </dialog>
 <dialog id="cuts-dialog" class="media-gen cutbar-dialog" aria-labelledby="cuts-heading">
-  <div class="dialog-head"><h2 id="cuts-heading">Cortes de audio</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
+  <div class="dialog-head"><h2 id="cuts-heading">Cortes de audio</h2><div id="cutbar-head-tools" class="cutbar-head-tools"></div><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
   <div id="cuts-body"></div>
 </dialog>
 <dialog id="photo-viewer" class="photo-viewer" aria-labelledby="photo-viewer-title">
@@ -1653,7 +1718,19 @@ const SVG_PATHS = {
   minus: "M5 12H19",
   stop: "M7 7H17V17H7Z",
   lock: "M7 11V8A5 5 0 0 1 17 8V11M5 11H19V21H5ZM12 15V17",
-  unlock: "M7 11V8A5 5 0 0 1 16.6 5.7M5 11H19V21H5ZM12 15V17",
+  unlock: "M7 11V8A5 5 0 0 1 16.6 5.7M5 11H19V21H5ZM12 15V17",  pause: "M7 5H10V19H7ZM14 5H17V19H14Z",
+  undo: "M9 14L4 9L9 4M4 9H14.5A5.5 5.5 0 0 1 14.5 20H11",
+  redo: "M15 14L20 9L15 4M20 9H9.5A5.5 5.5 0 0 0 9.5 20H13",
+  help: "M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12ZM9.6 9.4A2.5 2.5 0 1 1 13 11.8C12.4 12.1 12 12.6 12 13.3V13.9M12 17H12.01",
+  magnet: "M5 4H9V11A3 3 0 0 0 15 11V4H19V11A7 7 0 0 1 5 11ZM5 8H9M15 8H19",
+  zoomin: "M18 11A7 7 0 1 1 4 11A7 7 0 1 1 18 11ZM20 20L16.4 16.4M11 8V14M8 11H14",
+  zoomout: "M18 11A7 7 0 1 1 4 11A7 7 0 1 1 18 11ZM20 20L16.4 16.4M8 11H14",
+  ear: "M4 15V12A8 8 0 0 1 20 12V15M3 14H7V21H3ZM17 14H21V21H17Z",
+  starthere: "M10 3V21M10 7H19V17H10",
+  endhere: "M14 3V21M14 7H5V17H14",
+  topause: "M3 10V14M6 7V17M9 9V15M15 9V15M18 7V17M21 10V14M12 3V5M12 8V10M12 13V15M12 18V20",
+  left: "M15 18L9 12L15 6",
+  right: "M9 18L15 12L9 6",
 };
 const icon = (name, extra = "") => {
   const node = document.createElement("i");
@@ -2590,7 +2667,10 @@ function validatePlan(raw, duration, format, revision, music = null) {
       index: index + 1, chapter, start, end: cursor / 10, duration: units[index] / 10,
       shot: required(cut.shot), camera: required(cut.camera), action: required(cut.action),
       cast: plain(cut.cast), wardrobe: plain(cut.wardrobe), location: plain(cut.location), speed: plain(cut.speed) || "Normal",
-      dialogue: plain(cut.dialogue), lipsync: cut.lipsync === true && (music ? music.sections[chapter].vocals : Boolean(plain(cut.dialogue))),
+      dialogue: plain(cut.dialogue),
+      // Lipsync elegido a mano (paso 03 o línea de cortes): vale aunque el análisis no haya detectado voz ahí.
+      lipsync: cut.lipsync === true && (cut.lipsyncByHand === true || (music ? Boolean(music.sections[chapter]?.vocals) : Boolean(plain(cut.dialogue)))),
+      ...(cut.lipsync === true && cut.lipsyncByHand === true ? { lipsyncByHand: true } : {}),
     };
   });
   const cast = codedList(list(raw.cast), "P").map(({ code, item }) => ({
@@ -3438,7 +3518,7 @@ function makeCutDetails(cut, badge) {
     ["Diálogo", cut.dialogue, true, cut.lipsync && "lipsync-fact"],
   ]);
   const fields = el("div", "cut-meta", facts);
-  if ((cut.dialogue || musicalSection?.vocals) && isCurrentPlan() && !state.approved) {
+  if ((cut.dialogue || musicalSection) && isCurrentPlan() && !state.approved) {
     const checkbox = el("input", "");
     checkbox.type = "checkbox";
     checkbox.checked = cut.lipsync;
@@ -3448,6 +3528,7 @@ function makeCutDetails(cut, badge) {
         return;
       }
       cut.lipsync = checkbox.checked;
+      cut.lipsyncByHand = true;
       badge.hidden = !cut.lipsync;
       if (cut.dialogue) facts.lastElementChild.classList.toggle("lipsync-fact", cut.lipsync);
       renderProjectSummary(state.plan);
@@ -11519,17 +11600,42 @@ function sheetGenPanel(adapter) {
   return details;
 }
 
-// ---------- Barra de cortes de audio ----------
-// Toda la canción (o el fragmento del Short) en una sola barra: secciones, forma de onda de la voz aislada y los cortes
-// seguidos. Marca en rojo los puntos donde un corte con lipsync parte una frase (la misma detección que alarga el audio
-// en la ventana del corte) y deja escuchar cada corte. Los puntos se mueven en un borrador (ver «ajustar en borrador»).
-const CUTBAR_ZOOMS = [1, 2, 4, 8, 16];
-const cutBar = { selected: 1, zoom: 0, listen: "vocal", player: null, context: null, raf: 0, draft: null, mode: "", notice: "", noticeTone: "" };
+// ---------- Barra de cortes de audio: línea de tiempo ----------
+// Toda la canción (o el fragmento del Short) en una línea de tiempo como la de un editor de video: la línea blanca del
+// centro marca dónde estás y la línea se desliza con el dedo (o se arrastra con el ratón). Filas: regla, secciones, voz
+// aislada y cortes. Al elegir un corte aparecen sus manijas: el borde derecho cambia su largo y corre los siguientes hasta
+// el próximo corte fijo; el izquierdo mueve solo el punto con el anterior. Lipsync sí/no se elige en cada corte, aunque el
+// análisis no haya detectado voz. Todo queda en un borrador (ver «ajustar en borrador») hasta «Aplicar», con deshacer.
+// En rojo, los puntos que parten una frase en un corte con lipsync; en ámbar, los que la parten en un corte sin lipsync.
+const CUTBAR_ZOOMS = [4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 160];
+const CUTBAR_ROW = { ruler: 22, wave: 50, waveHeight: 52, cuts: 106, cutsHeight: 64 };
+const CUTBAR_HINT = "contraplano:cutbar:hint";
+const CUTBAR_COLORS = ["#7d68a8", "#b0607a", "#5d7299", "#4f8f7c", "#9a8350", "#a0694f"];
+const cutBar = {
+  selected: null, time: 0, pps: 0, project: "", listen: "vocal", magnet: true,
+  player: null, context: null, raf: 0, draft: null, mode: "", notice: "", noticeTone: "",
+  marks: [], live: null, drag: null, pan: null, pinch: null, expect: null, drawQueued: false, autoRaf: 0,
+  view: 0, pad: 0, pauses: null, suppressClick: false,
+};
 const cutBarReady = () => Boolean(state.plan?.music && state.plan.cuts?.length);
 const vocalAt = (time) => time + clipStartOf() - (state.music?.offset || 0);
 const songAt = (time) => time + clipStartOf();
 const cutBarLength = () => state.plan.cuts.at(-1).end;
 const envelopeCache = new WeakMap();
+const clampTo = (value, low, high) => Math.max(low, Math.min(high, value));
+// Tiempos de la línea en décimas: posición «m:ss,d» y duración «12,5».
+const cutClock = (units) => {
+  const value = Math.max(0, Math.round(units));
+  const minutes = Math.floor(value / 600);
+  const rest = value - minutes * 600;
+  return minutes + ":" + String(Math.floor(rest / 10)).padStart(2, "0") + "," + rest % 10;
+};
+const unitsText = (units) => (units < 0 ? "−" : "") + Math.floor(Math.abs(Math.round(units)) / 10) + "," + Math.abs(Math.round(units)) % 10;
+// Inicio, final y largo de un corte (número desde 1) según una lista de puntos de corte.
+const edgeStart = (edges, number) => number > 1 ? edges[number - 2] : 0;
+const edgeEnd = (edges, number) => number - 1 < edges.length ? edges[number - 1] : tenths(cutBarLength());
+const edgeSpan = (edges, number) => edgeEnd(edges, number) - edgeStart(edges, number);
+const cutBarBuzz = (ms = 12) => { try { navigator.vibrate?.(ms); } catch { /* Sin vibración. */ } };
 
 // Pico de la voz cada 10 ms (se calcula una vez por pista) para dibujar la forma de onda.
 function voiceEnvelope(buffer) {
@@ -11555,10 +11661,11 @@ function voiceEnvelope(buffer) {
   return result;
 }
 
-// En un corte con lipsync: ¿su inicio o su final caen sobre la voz? Igual que el alargue de la ventana del corte.
-function cutVoiceSplit(cut) {
+// ¿El inicio o el final del corte caen sobre la voz? Igual que el alargue de la ventana del corte. Por defecto solo en
+// cortes con lipsync (es lo que corta el audio); con any, en cualquier corte (para marcar en ámbar).
+function cutVoiceSplit(cut, any = false) {
   const buffer = audioFiles.vocal?.buffer;
-  if (!cut?.lipsync || !buffer) return null;
+  if (!cut || (!any && !cut.lipsync) || !buffer) return null;
   const edges = autoVoiceEdges(buffer, vocalAt(cut.start), vocalAt(cut.end));
   return { ...edges, start: edges.before > 0 || edges.openStart, end: edges.after > 0 || edges.openEnd };
 }
@@ -11599,58 +11706,87 @@ function cutMadeText(cut) {
   return parts.length ? "Ya generado: " + parts.join(", ") + "." : "Todavía sin imagen ni video generados.";
 }
 
-const cutBarPct = (time) => (time / cutBarLength() * 100) + "%";
-
-// Botón de entrada (paso 03 y paso 04), con lo que ya se sabe sin abrir la barra.
+// Botón de entrada (paso 03 y paso 04), con lo que ya se sabe sin abrir la línea.
 function cutBarEntry() {
   const { lips, splits } = cutBarCounts(state.plan.cuts);
   const note = el("p", "help", lips ? lips + (lips === 1 ? " corte con lipsync" : " cortes con lipsync") +
     (splits === null ? "" : splits ? " · " + splits + (splits === 1 ? " punto de corte parte una frase" : " puntos de corte parten una frase") : " · ninguno parte una frase") :
     "Ningún corte lleva lipsync.");
   if (splits) note.dataset.tone = "warn";
-  const open = action("Revisar cortes de audio", "compact", "wave", () => openCutBar());
-  open.setAttribute("aria-label", "Revisar cortes de audio en una sola barra");
+  const open = action("Editar cortes y lipsync", "compact", "wave", () => openCutBar());
+  open.setAttribute("aria-label", "Editar los cortes de audio y el lipsync en la línea de tiempo");
   const entry = el("div", "cutbar-entry", open, note);
   if (draftPending()) {
-    const pending = el("p", "help", "Tienes cambios de tiempos sin aplicar en la barra.");
+    const pending = el("p", "help", "Tienes cambios en los cortes sin aplicar.");
     pending.dataset.tone = "warn";
     entry.append(pending);
   }
   return entry;
 }
 
-function openCutBar(index = cutBar.selected) {
+// Abre la línea. Con un corte (desde su ventana), lo deja elegido y a la vista; sin corte, la línea queda donde estaba.
+function openCutBar(index = null) {
   if (!cutBarReady()) return;
-  cutBar.selected = planCutOf(index) ? index : 1;
-  cutBar.zoom = 0;
+  if (cutBar.project !== state.id) Object.assign(cutBar, { project: state.id, time: 0, pps: 0 });
+  cutBar.selected = index && planCutOf(index) ? index : null;
   cutBar.mode = "";
   cutBar.notice = "";
   cutBar.noticeTone = "";
+  cutBar.time = Math.min(cutBar.time, cutBarLength());
   renderCutBar();
   $("#cuts-dialog").showModal();
   layoutCutBar();
-  scrollCutIntoView(cutBar.selected);
-  $('#cutbar-track .cutbar-cut[data-cut="' + cutBar.selected + '"]')?.focus({ preventScroll: true });
+  setCutBarTime(cutBar.time);
+  afterDraftChange();
+  if (cutBar.selected) {
+    revealCut(cutBar.selected, false);
+    $('#cutbar-track .cutbar-cut[data-cut="' + cutBar.selected + '"]')?.focus({ preventScroll: true });
+  }
 }
 
-// Vuelve a dibujar la barra abierta (por ejemplo, cuando llega la voz aislada) sin perder el corte elegido.
+// Vuelve a armar la línea abierta (por ejemplo, cuando llega la voz aislada) sin perder el corte elegido ni la posición.
 function refreshCutBar() {
   if (!$("#cuts-dialog")?.open) return;
-  const scroll = $("#cutbar-scroll")?.scrollLeft || 0;
+  const time = cutBar.time;
   stopCutBar();
   renderCutBar();
   layoutCutBar();
-  if ($("#cutbar-scroll")) $("#cutbar-scroll").scrollLeft = scroll;
+  setCutBarTime(time);
+  afterDraftChange();
+}
+
+function cutBarIcon(id, label, symbol, handler, className = "cutbar-icon") {
+  const button = el("button", className, icon(symbol));
+  button.type = "button";
+  button.id = id;
+  button.setAttribute("aria-label", label);
+  button.title = label;
+  button.addEventListener("click", handler);
+  return button;
+}
+
+// Un color por tipo de sección: «Coro» y «Coro 2» comparten color.
+function sectionColor(name, chapter) {
+  const key = String(name || "").toLowerCase().replace(/[\d\s.#-]+/g, "");
+  let hash = 0;
+  for (const char of key || String(chapter)) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return CUTBAR_COLORS[hash % CUTBAR_COLORS.length];
 }
 
 function renderCutBar() {
   const body = $("#cuts-body");
   if (!body || !cutBarReady()) return;
   const plan = state.plan;
-  const cuts = barCuts();
+  if (cutBar.selected && !planCutOf(cutBar.selected)) cutBar.selected = null;
+  cutDraft();
+  const tools = $("#cutbar-head-tools");
+  if (tools) {
+    tools.replaceChildren(cutBarIcon("cutbar-undo", "Deshacer", "undo", undoCutBar), cutBarIcon("cutbar-redo", "Rehacer", "redo", redoCutBar),
+      cutBarIcon("cutbar-help", "Cómo se usa", "help", () => setCutBarMode(cutBar.mode === "help" ? "" : "help")));
+    drawIcons(tools);
+  }
+  const parts = [];
   const vocal = cutBarVocal();
-  const parts = [el("p", "help", "Toda la " + (clipStartOf() || plan.music.clip ? "parte de la canción del video" : "canción") + " en una sola barra. Toca un corte para escucharlo y moverlo: " +
-    "arrastra sus bordes o usa los botones de abajo. En rojo, los puntos donde un corte con lipsync parte una frase de la voz: el audio del lipsync quedaría cortado.")];
   if (!vocal.ready) {
     const box = el("div", "cutbar-vocal");
     box.append(el("p", vocal.loading ? "help" : "audio-warn", vocal.missing));
@@ -11661,374 +11797,1406 @@ function renderCutBar() {
     }, "audio/*,.wav,.mp3,.m4a,.aac,.ogg,.flac", "music"));
     parts.push(box);
   }
-  const summaryText = cutBarSummaryText(cuts);
-  const summary = el("p", "cutbar-summary", summaryText.text);
-  summary.id = "cutbar-summary";
-  if (summaryText.warn) summary.dataset.tone = "warn";
-  const draftBox = el("div", "cutbar-draft");
-  draftBox.id = "cutbar-draft";
+
+  // Reproducir, reloj, qué se escucha e imán.
+  const play = el("button", "cutbar-play", icon("play"));
+  play.type = "button";
+  play.id = "cutbar-play";
+  play.setAttribute("aria-label", "Reproducir desde la línea blanca");
+  play.addEventListener("click", toggleCutBarPlay);
+  const now = el("span", "cutbar-now");
+  now.id = "cutbar-now";
+  const total = Math.round(cutBarLength());
+  const nowCut = el("span", "cutbar-now-cut");
+  nowCut.id = "cutbar-now-cut";
+  const clock = el("div", "cutbar-clock", el("span", "cutbar-clockline", now, el("span", "cutbar-total", " / " + Math.floor(total / 60) + ":" + pad2(total % 60))), nowCut);
+  if (cutBar.listen === "song" && !audioFiles.song) cutBar.listen = "vocal";
+  const source = el("button", "cutbar-chip", icon(cutBar.listen === "song" ? "music" : "mic"), el("span", "", cutBar.listen === "song" ? "Canción" : "Voz"));
+  source.type = "button";
+  source.id = "cutbar-listen-source";
+  source.addEventListener("click", switchCutBarSource);
+  const magnet = el("button", "cutbar-chip", icon("magnet"), el("span", "", "Imán"));
+  magnet.type = "button";
+  magnet.id = "cutbar-magnet";
+  magnet.title = "Los bordes se pegan a las pausas de la voz y a la línea blanca";
+  magnet.setAttribute("aria-pressed", String(cutBar.magnet));
+  magnet.addEventListener("click", () => {
+    cutBar.magnet = !cutBar.magnet;
+    magnet.setAttribute("aria-pressed", String(cutBar.magnet));
+    cutBarNotice(cutBar.magnet ? "Imán activado: los bordes se pegan a las pausas de la voz y a la línea blanca." : "Imán apagado: los bordes se mueven libres, de 0,1 en 0,1 s.");
+  });
+  parts.push(el("div", "cutbar-transport", play, clock, source, magnet));
+
+  // La línea: secciones, cortes y manijas (DOM); regla, voz y marcas (lienzo encima).
+  const track = el("div", "cutbar-track");
+  track.id = "cutbar-track";
+  for (const [chapter, section] of (plan.music.sections || []).entries()) {
+    const node = el("div", "cutbar-sec" + (section.vocals ? "" : " novoice"), el("span", "cutbar-sec-label", (section.name || "Sección " + (chapter + 1)) + (section.vocals ? "" : " · sin voz")));
+    node.dataset.chapter = chapter;
+    node.style.setProperty("--c", sectionColor(section.name, chapter));
+    track.append(node);
+  }
+  for (const cut of plan.cuts) {
+    const button = el("button", "cutbar-cut", el("span", "num", pad2(cut.index)), el("span", "dur"), el("span", "badges"));
+    button.type = "button";
+    button.dataset.cut = cut.index;
+    track.append(button);
+  }
+  for (const side of ["start", "end"]) {
+    const handle = el("button", "cutbar-handle " + side, el("span", "grip"));
+    handle.type = "button";
+    handle.id = "cutbar-handle-" + side;
+    handle.hidden = true;
+    handle.addEventListener("pointerdown", event => startCutDrag(event, side));
+    handle.addEventListener("pointermove", moveCutDragEvent);
+    handle.addEventListener("pointerup", endCutDrag);
+    handle.addEventListener("pointercancel", endCutDrag);
+    handle.addEventListener("lostpointercapture", endCutDrag);
+    handle.addEventListener("click", event => event.stopPropagation());
+    handle.addEventListener("contextmenu", event => event.preventDefault());
+    handle.addEventListener("keydown", event => cutHandleKey(event, side));
+    track.append(handle);
+  }
+  const scroller = el("div", "cutbar-scroller", track);
+  scroller.id = "cutbar-scroll";
+  const canvas = el("canvas", "cutbar-canvas");
+  canvas.id = "cutbar-canvas";
+  canvas.setAttribute("aria-hidden", "true");
+  const head = el("div", "cutbar-playhead");
+  head.setAttribute("aria-hidden", "true");
+  const tip = el("div", "cutbar-tip");
+  tip.id = "cutbar-tip";
+  tip.hidden = true;
+  const timeline = el("div", "cutbar-tl", scroller, canvas, head, tip);
+  timeline.id = "cutbar-tl";
+  let hintSeen = false;
+  try { hintSeen = localStorage.getItem(CUTBAR_HINT) === "1"; } catch { /* Sin almacenamiento. */ }
+  if (!hintSeen) {
+    const ok = el("button", "", "Entendido");
+    ok.type = "button";
+    ok.addEventListener("click", hideCutBarHint);
+    const hint = el("div", "cutbar-hint", el("p", "", "Desliza la línea con el dedo. Toca un corte para editarlo."), ok);
+    hint.id = "cutbar-hint";
+    timeline.append(hint);
+  }
+  bindCutBarGestures(scroller, track);
+
+  // Leyenda, arreglar los rojos y zoom.
+  const fix = el("button", "cutbar-fix", "");
+  fix.type = "button";
+  fix.id = "cutbar-fix";
+  fix.hidden = true;
+  fix.title = "Lleva a la pausa de la voz más cercana cada punto rojo; solo cambia el corte vecino.";
+  fix.addEventListener("click", fixCutReds);
+  const ghost = el("span", "cutbar-key-ghost", el("i", "cutbar-ghost-mark"), "Antes");
+  ghost.id = "cutbar-key-ghost";
+  ghost.hidden = true;
+  // Una sola fila de alto fijo: si cambia, los botones de abajo no se corren bajo el dedo.
+  const legend = el("div", "cutbar-legend",
+    el("div", "cutbar-keys", el("span", "cutbar-key lip", icon("mic"), "Lipsync"), el("span", "cutbar-key", icon("lock"), "Fijo"),
+      el("span", "cutbar-key", el("i", "cutbar-mark-red"), "Parte una frase"), ghost), fix,
+    el("span", "cutbar-zoom", cutBarIcon("cutbar-zoom-out", "Alejar", "zoomout", () => zoomCutBar(-1)), cutBarIcon("cutbar-zoom-in", "Acercar", "zoomin", () => zoomCutBar(1))));
+  legend.id = "cutbar-legend";
   const notice = el("p", "cutbar-notice", cutBar.notice);
   notice.id = "cutbar-notice";
   notice.setAttribute("role", "status");
   notice.hidden = !cutBar.notice;
   notice.dataset.tone = cutBar.noticeTone || "";
-  parts.push(summary, draftBox, notice);
-
-  // Zoom y qué se escucha.
-  const zoomOut = action("Alejar", "compact ghost icon-button", "minus", () => zoomCutBar(-1));
-  zoomOut.id = "cutbar-zoom-out";
-  zoomOut.setAttribute("aria-label", "Alejar");
-  zoomOut.title = "Alejar";
-  zoomOut.querySelector("span")?.remove();
-  const zoomIn = action("Acercar", "compact ghost icon-button", "plus", () => zoomCutBar(1));
-  zoomIn.id = "cutbar-zoom-in";
-  zoomIn.setAttribute("aria-label", "Acercar");
-  zoomIn.title = "Acercar";
-  zoomIn.querySelector("span")?.remove();
-  const zoomLabel = el("span", "cutbar-zoom-label");
-  zoomLabel.id = "cutbar-zoom-label";
-  zoomLabel.setAttribute("aria-live", "polite");
-  const listen = el("div", "choices formats cutbar-listen");
-  listen.setAttribute("role", "radiogroup");
-  listen.setAttribute("aria-label", "Qué se escucha");
-  for (const [value, text] of [["vocal", "Voz aislada"], ["song", "Canción completa"]]) {
-    const radio = el("input", "");
-    radio.type = "radio";
-    radio.name = "cutbar-listen";
-    radio.value = value;
-    radio.checked = cutBar.listen === value;
-    radio.disabled = value === "song" ? !audioFiles.song : !audioFiles.vocal;
-    radio.addEventListener("change", () => { cutBar.listen = value; stopCutBar(); });
-    listen.append(el("label", "choice", radio, el("span", "", text)));
-  }
-  if (!audioFiles.song && cutBar.listen === "song") cutBar.listen = "vocal";
-  parts.push(el("div", "cutbar-tools", el("div", "cutbar-zoom", zoomOut, zoomLabel, zoomIn), listen));
-
-  // La barra: secciones, voz, cortes, puntos marcados y regla de tiempo.
-  const track = el("div", "cutbar-track");
-  track.id = "cutbar-track";
-  const sections = el("div", "cutbar-sections", ...(plan.music.sections || []).map(section => {
-    const node = el("span", "cutbar-section", section.name || "");
-    node.style.left = cutBarPct(section.start);
-    node.style.width = cutBarPct(section.end - section.start);
-    node.title = (section.name || "Sección") + " · " + timecode(section.start) + "–" + timecode(section.end);
-    return node;
-  }));
-  sections.setAttribute("aria-hidden", "true");
-  const wave = el("canvas", "cutbar-wave");
-  wave.id = "cutbar-wave";
-  wave.setAttribute("aria-hidden", "true");
-  const row = el("div", "cutbar-cuts", ...cuts.map(cut => cutBarButton(cut)));
-  const marks = el("div", "cutbar-edges");
-  marks.id = "cutbar-edges";
-  marks.setAttribute("aria-hidden", "true");
-  const ghosts = el("div", "cutbar-ghosts");
-  ghosts.id = "cutbar-ghosts";
-  ghosts.setAttribute("aria-hidden", "true");
-  const handles = el("div", "cutbar-handles");
-  handles.id = "cutbar-handles";
-  const head = el("i", "cutbar-playhead");
-  head.id = "cutbar-playhead";
-  head.hidden = true;
-  const ruler = el("div", "cutbar-ruler");
-  ruler.id = "cutbar-ruler";
-  ruler.setAttribute("aria-hidden", "true");
-  track.append(sections, wave, row, ghosts, marks, handles, head, ruler);
-  const scroll = el("div", "cutbar-scroll", track);
-  scroll.id = "cutbar-scroll";
-  const legend = el("p", "cutbar-legend",
-    el("span", "cutbar-key lip", "Lleva lipsync"), el("span", "cutbar-key splits", "Parte una frase"), el("span", "cutbar-key section", "Borde de sección"),
-    el("span", "cutbar-key locked", "Fijo"), el("span", "cutbar-key ghost", "Dónde estaba"));
-  legend.setAttribute("aria-hidden", "true");
-  const panel = el("div", "cutbar-panel");
+  const content = el("div", "cutbar-panel-content");
+  content.id = "cutbar-panel-content";
+  const panel = el("section", "cutbar-panel", content);
   panel.id = "cutbar-panel";
-  panel.setAttribute("aria-live", "polite");
-  parts.push(scroll, legend, panel);
-  body.replaceChildren(...parts);
-  renderCutMarks();
-  renderDraftBar();
-  renderCutHandles();
-  renderCutPanel();
+  panel.setAttribute("aria-label", "Corte elegido");
+  const discard = el("button", "button ghost", "Descartar");
+  discard.type = "button";
+  discard.id = "cutbar-discard";
+  // Con el resumen abierto, el pie confirma o vuelve (en el teléfono no hace falta bajar hasta el final del resumen).
+  discard.addEventListener("click", () => cutBar.mode === "apply" ? setCutBarMode("") : discardCutDraft());
+  const apply = el("button", "button primary", el("span", "", "Aplicar"));
+  apply.type = "button";
+  apply.id = "cutbar-apply";
+  apply.addEventListener("click", () => cutBar.mode === "apply" ? applyCutDraft() : setCutBarMode("apply"));
+  const footer = el("div", "cutbar-foot", discard, apply);
+  // El aviso va entre el panel y el pie: al aparecer achica el panel por abajo, sin mover lo que hay arriba.
+  body.replaceChildren(...parts, timeline, legend, panel, notice, footer);
   drawIcons(body);
-}
-
-function cutBarButton(cut) {
-  const split = cutVoiceSplit(cut);
-  const button = el("button", "cutbar-cut" + (cut.lipsync ? " lip" : "") + (split?.start || split?.end ? " splits" : ""), el("span", "", pad2(cut.index)));
-  button.type = "button";
-  button.dataset.cut = cut.index;
-  button.style.left = cutBarPct(cut.start);
-  button.style.width = cutBarPct(cut.duration);
-  button.setAttribute("aria-label", cutButtonLabel(cut, split));
-  if (cut.index === cutBar.selected) button.setAttribute("aria-current", "true");
-  button.addEventListener("click", () => selectCut(cut.index, true));
-  button.addEventListener("keydown", event => {
-    const last = state.plan.cuts.length;
-    const target = { ArrowLeft: cut.index - 1, ArrowRight: cut.index + 1, Home: 1, End: last }[event.key];
-    if (!target || target < 1 || target > last) return;
-    event.preventDefault();
-    selectCut(target, false);
-    $('#cutbar-track .cutbar-cut[data-cut="' + target + '"]')?.focus({ preventScroll: true });
-  });
-  return button;
-}
-
-function selectCut(index, play = false) {
-  const cut = planCutOf(index);
-  if (!cut) return;
-  cutBar.selected = index;
-  cutBar.mode = "";
-  cutBarNotice("");
-  for (const button of $$("#cutbar-track .cutbar-cut")) {
-    if (Number(button.dataset.cut) === index) button.setAttribute("aria-current", "true");
-    else button.removeAttribute("aria-current");
-  }
-  if (!play || cutBar.player) stopCutBar();
-  renderCutHandles();
   renderCutPanel();
-  scrollCutIntoView(index);
-  const view = barCut(index);
-  if (play) playCutBar(view.start, view.end);
+  updateCutBarPlayUI();
 }
 
-function scrollCutIntoView(index) {
-  const scroll = $("#cutbar-scroll");
-  const cut = barCut(index);
-  if (!scroll || !cut) return;
-  const width = $("#cutbar-track").offsetWidth;
-  const from = cut.start / cutBarLength() * width;
-  const to = cut.end / cutBarLength() * width;
-  if (from < scroll.scrollLeft || to > scroll.scrollLeft + scroll.clientWidth) scroll.scrollLeft = Math.max(0, (from + to) / 2 - scroll.clientWidth / 2);
-}
-
-function renderCutPanel() {
-  const panel = $("#cutbar-panel");
-  if (!panel || !cutBarReady() || !planCutOf(cutBar.selected)) return;
-  let lines;
-  if (cutBar.mode === "apply" && draftChanged()) lines = applyPanel();
-  else if (cutBar.mode === "discard" && draftChanged()) lines = discardPanel();
-  else if (cutBar.mode === "fix") lines = fixPanel();
-  else if (cutBar.mode === "versions" && cutVersions().length) lines = versionsPanel();
-  else {
-    cutBar.mode = "";
-    lines = cutPanelLines();
+// ---------- Línea: medidas, posiciones y dibujo ----------
+function layoutCutBar() {
+  const scroller = $("#cutbar-scroll");
+  const track = $("#cutbar-track");
+  if (!scroller || !track || !cutBarReady()) return;
+  cutBar.view = scroller.clientWidth || 384;
+  cutBar.pad = Math.round(cutBar.view / 2);
+  if (!cutBar.pps) cutBar.pps = clampTo(Math.round(cutBar.view / 16), 12, 64);
+  track.style.width = Math.round(cutBar.view + cutBarLength() * cutBar.pps) + "px";
+  const sections = state.plan.music.sections || [];
+  for (const node of track.querySelectorAll(".cutbar-sec")) {
+    const section = sections[Number(node.dataset.chapter)];
+    if (!section) continue;
+    node.style.left = (cutBar.pad + section.start * cutBar.pps + 1) + "px";
+    node.style.width = Math.max(0, (section.end - section.start) * cutBar.pps - 2) + "px";
   }
-  panel.dataset.mode = cutBar.mode;
-  // Los botones se vuelven a crear: el foco se queda en el mismo (o en el vecino si quedó desactivado).
-  const focused = panel.contains(document.activeElement) ? document.activeElement.id : "";
-  panel.replaceChildren(...lines);
-  drawIcons(panel);
-  if (focused) {
-    const again = $("#" + focused);
-    (again && !again.disabled ? again : $("#cutbar-listen") || $("#cutbar-mode-back"))?.focus({ preventScroll: true });
-  }
+  $("#cutbar-zoom-in").disabled = cutBar.pps >= 160;
+  $("#cutbar-zoom-out").disabled = cutBar.pps <= 4;
+  placeCutBar();
+  stickCutLabels();
 }
 
-function cutPanelLines() {
-  const cut = barCut(cutBar.selected);
+// Cortes y manijas según el borrador (se llama en cada paso del arrastre: solo posiciones, clases y textos cortos).
+function placeCutBar() {
+  const track = $("#cutbar-track");
+  if (!track || !cutBarReady()) return;
+  const { edges, lips } = cutDraft();
   const plan = state.plan;
-  const moved = cut !== plan.cuts[cut.index - 1];
-  const heading = el("h3", "", "Corte " + pad2(cut.index) + (cut.lipsync ? " · lleva lipsync" : ""));
-  heading.tabIndex = -1;
-  // Un corte fijo no muestra los controles de duración: solo cómo soltarlo.
-  const lines = [heading, el("p", "cutbar-time", cutTimeText(cut)), el("p", "help", cut.shot)];
-  if (!cutPinned(cut)) lines.push(durationControls(cut));
-  lines.push(cutPinBlock(cut));
-  const notes = [];
-  if (!cut.lipsync) notes.push(["help", "No lleva lipsync: el punto de corte solo cambia la imagen; la canción sigue igual."]);
-  else if (!audioFiles.vocal) notes.push(["help", "Con la voz aislada en este equipo verás si este corte parte una frase."]);
-  else {
-    const split = cutVoiceSplit(cut);
-    const seconds = (value) => secondsText(value);
-    if (split.start) notes.push(["audio-warn", split.openStart ? "El inicio parte una frase: la voz ya viene sonando y no hay pausa en los " + seconds(VOICE_EDGE.before) + " anteriores." :
-      "El inicio parte una frase: la frase empieza " + seconds(split.before) + " antes del corte."]);
-    if (split.end) notes.push(["audio-warn", split.openEnd ? "El final parte una frase: la voz sigue sonando y no hay pausa en los " + seconds(VOICE_EDGE.after) + " siguientes." :
-      "El final parte una frase: la frase termina " + seconds(split.after) + " después del corte."]);
-    if (!split.start && !split.end) notes.push(["help", "Empieza y termina en pausas de la voz: el audio del lipsync no corta ninguna frase."]);
-    const range = voiceRange(cut);
-    if (range.manual) notes.push(["help", moved ? "El ajuste a mano del tramo de voz de este corte se quitará al aplicar." : "En la ventana del corte el tramo de voz está ajustado a mano."]);
-    else if (range.before > 0 || range.after > 0) notes.push(["help", (moved ? "Con estos tiempos" : "Hoy") + ", para no cortar la frase, el audio del lipsync se alarga " +
-      [range.before > 0 && seconds(range.before) + " al inicio", range.after > 0 && seconds(range.after) + " al final"].filter(Boolean).join(" y ") +
-      ", así que el video con lipsync durará " + seconds(range.before + range.after) + " más que el corte."]);
+  const x = (units) => cutBar.pad + units / 10 * cutBar.pps;
+  for (const button of track.querySelectorAll(".cutbar-cut")) {
+    const number = Number(button.dataset.cut);
+    const planned = plan.cuts[number - 1];
+    if (!planned) continue;
+    const left = x(edgeStart(edges, number));
+    const width = x(edgeEnd(edges, number)) - left;
+    const lip = lips[number - 1];
+    const pinned = cutPinned(planned);
+    const video = generatedFiles(number, "animation").length > 0;
+    const units = edgeSpan(edges, number);
+    button.style.left = (left + 1) + "px";
+    button.style.width = Math.max(1, width - 2) + "px";
+    button.classList.toggle("lip", lip);
+    button.classList.toggle("pin", pinned);
+    button.classList.toggle("sel", cutBar.selected === number);
+    button.classList.toggle("first", number === 1);
+    button.classList.toggle("narrow", width < 52);
+    button.classList.toggle("tiny", width < 24);
+    button.classList.toggle("changed", units !== tenths(planned.duration) || edgeStart(edges, number) !== tenths(planned.start) || lip !== (planned.lipsync === true));
+    button.querySelector(".dur").textContent = unitsText(units) + " s";
+    const badges = button.querySelector(".badges");
+    const key = [lip && "mic", pinned && "lock", video && "video"].filter(Boolean).join(" ");
+    if (badges.dataset.key !== key) {
+      badges.replaceChildren(...key.split(" ").filter(Boolean).map(name => icon(name)));
+      badges.dataset.key = key;
+      drawIcons(badges);
+    }
+    button.setAttribute("aria-pressed", String(cutBar.selected === number));
+    button.setAttribute("aria-label", "Corte " + pad2(number) + ", " + sectionName(planned.chapter) + ", " + secondsText(units / 10) +
+      (lip ? ", con lipsync" : "") + (pinned ? ", fijo" : "") + (video ? ", con video" : ""));
   }
-  for (const [tone, text] of notes) lines.push(el("p", tone, text));
-  lines.push(el("p", "help", cutMadeText(cut)));
-  const video = videoTimingChange(cut);
-  if (video) lines.push(el("p", "audio-warn", (video.file.file.includes("-lipsync") ? "El lipsync" : "El video") + " ya generado se hizo para " + rangeText(video.range) + (moved ? "." : ": el corte se movió después.")));
-  const prompt = promptTimingChange(cut);
-  if (prompt) lines.push(el("p", "help", "El prompt de video se escribió para " + rangeText(prompt) + ". Se marca «Cambió» y puedes reescribirlo con IA en el paso 04 o en la ventana del corte."));
-  const ownLock = cutPinned(cut);
-  if (!ownLock) lines.push(el("p", "help cutbar-subhead", "Mover solo un punto de corte: el corte vecino se alarga o se acorta y los demás no se mueven."));
-  lines.push(edgeControls(cut, "start", ownLock), edgeControls(cut, "end", ownLock));
-  const playing = cutBar.player && cutBar.player.cut === cut.index;
-  const listen = action(playing && !cutBar.player.wide ? "Detener" : "Escuchar", "compact", playing && !cutBar.player.wide ? "stop" : "play", () => {
-    if (cutBar.player?.cut === cut.index && !cutBar.player.wide) return stopCutBar();
-    const view = barCut(cut.index);
-    playCutBar(view.start, view.end);
+  const start = $("#cutbar-handle-start");
+  const end = $("#cutbar-handle-end");
+  const number = cutBar.selected;
+  if (!start || !end) return;
+  if (!number) {
+    start.hidden = end.hidden = true;
+    return;
+  }
+  const a = x(edgeStart(edges, number));
+  const b = x(edgeEnd(edges, number));
+  const inner = clampTo((b - a) / 2, 6, 24);
+  const grip = clampTo((b - a) / 2 - 1, 4, 12);
+  start.hidden = number === 1;
+  end.hidden = number === plan.cuts.length;
+  start.style.left = (a - 18) + "px";
+  start.style.width = (18 + inner) + "px";
+  start.firstChild.style.left = "18px";
+  start.firstChild.style.width = grip + "px";
+  end.style.left = (b - inner) + "px";
+  end.style.width = (inner + 18) + "px";
+  end.firstChild.style.left = (inner - grip) + "px";
+  end.firstChild.style.width = grip + "px";
+  const startLock = cutStartBlocked(number);
+  const endLock = durationRoom(number).blocked || "";
+  start.classList.toggle("locked", Boolean(startLock));
+  end.classList.toggle("locked", Boolean(endLock));
+  start.setAttribute("aria-label", "Inicio del corte " + pad2(number) + ", " + cutClock(edgeStart(edges, number)) + ". Flechas: mover solo este punto");
+  end.setAttribute("aria-label", "Final del corte " + pad2(number) + ", " + cutClock(edgeEnd(edges, number)) + ". Flechas: alargar o acortar");
+  start.title = startLock || "Arrastra para mover solo el punto con el corte anterior";
+  end.title = endLock || "Arrastra para alargar o acortar el corte; los siguientes se corren";
+}
+
+// El nombre de cada sección se queda pegado a la izquierda mientras la sección está a la vista.
+function stickCutLabels() {
+  const scroller = $("#cutbar-scroll");
+  if (!scroller) return;
+  const sections = state.plan.music.sections || [];
+  for (const node of scroller.querySelectorAll(".cutbar-sec")) {
+    const section = sections[Number(node.dataset.chapter)];
+    const label = node.firstChild;
+    if (!section || !label) continue;
+    const left = cutBar.pad + section.start * cutBar.pps + 1;
+    const width = (section.end - section.start) * cutBar.pps - 2;
+    const offset = clampTo(scroller.scrollLeft - left, 0, Math.max(0, width - label.offsetWidth - 18));
+    label.style.transform = offset ? "translateX(" + Math.round(offset) + "px)" : "";
+  }
+}
+
+function requestCutDraw() {
+  if (cutBar.drawQueued) return;
+  cutBar.drawQueued = true;
+  requestAnimationFrame(drawCutBar);
+}
+
+// Regla de tiempo, forma de onda de la voz (ámbar bajo los cortes con lipsync), dónde estaban los puntos movidos y las marcas.
+function drawCutBar() {
+  cutBar.drawQueued = false;
+  const timeline = $("#cutbar-tl");
+  const canvas = $("#cutbar-canvas");
+  const scroller = $("#cutbar-scroll");
+  if (!timeline || !canvas || !scroller || !$("#cuts-dialog")?.open || !cutBarReady()) return;
+  const ratio = Math.min(3, window.devicePixelRatio || 1);
+  const width = timeline.clientWidth;
+  const height = timeline.clientHeight;
+  if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+  }
+  const g = canvas.getContext("2d");
+  g.setTransform(ratio, 0, 0, ratio, 0, 0);
+  g.clearRect(0, 0, width, height);
+  const length = cutBarLength();
+  const pps = cutBar.pps;
+  const scroll = scroller.scrollLeft;
+  const sx = (seconds) => cutBar.pad + seconds * pps - scroll;
+  const ts = (px) => (px + scroll - cutBar.pad) / pps;
+  const { ruler, wave, waveHeight, cuts: cutsTop, cutsHeight } = CUTBAR_ROW;
+
+  // Regla.
+  g.fillStyle = "#16161b";
+  g.fillRect(0, 0, width, ruler);
+  const major = [1, 2, 5, 10, 15, 30, 60].find(step => step * pps >= 58) || 60;
+  const minor = { 1: 0.2, 2: 0.5, 5: 1, 10: 2, 15: 5, 30: 10, 60: 15 }[major];
+  const from = Math.max(0, ts(0));
+  const to = Math.min(length, ts(width));
+  g.strokeStyle = "#4a4752";
+  g.fillStyle = "#9b97a6";
+  g.lineWidth = 1;
+  g.font = "11px system-ui, sans-serif";
+  g.textBaseline = "top";
+  g.beginPath();
+  for (let step = Math.floor(from / minor); step * minor <= to + 1e-6; step++) {
+    const time = step * minor;
+    const px = Math.round(sx(time)) + 0.5;
+    const isMajor = Math.abs(time / major - Math.round(time / major)) < 1e-6;
+    g.moveTo(px, isMajor ? ruler - 9 : ruler - 4);
+    g.lineTo(px, ruler);
+    if (isMajor) g.fillText(Math.floor(Math.round(time) / 60) + ":" + pad2(Math.round(time) % 60), px + 3, 4);
+  }
+  g.stroke();
+
+  // Voz.
+  const { edges, lips, base } = cutDraft();
+  const selected = cutBar.selected;
+  const middle = wave + waveHeight / 2;
+  const half = waveHeight / 2 - 4;
+  const left = Math.max(0, Math.floor(sx(0)));
+  const right = Math.min(width, Math.ceil(sx(length)));
+  if (selected) {
+    const a = sx(edgeStart(edges, selected) / 10);
+    const b = sx(edgeEnd(edges, selected) / 10);
+    g.fillStyle = "rgba(169, 139, 255, 0.12)";
+    g.fillRect(a, wave, b - a, waveHeight);
+  }
+  g.fillStyle = "#2c2a33";
+  g.fillRect(left, middle - 0.5, Math.max(0, right - left), 1);
+  const buffer = audioFiles.vocal?.buffer;
+  if (buffer) {
+    const { peaks, top } = voiceEnvelope(buffer);
+    let number = cutAtUnits(Math.round(ts(left) * 10));
+    for (let px = left; px < right; px += 3) {
+      const first = Math.max(0, Math.floor(vocalAt(ts(px)) * 100));
+      const last = Math.min(peaks.length, Math.max(first + 1, Math.ceil(vocalAt(ts(px + 3)) * 100)));
+      let peak = 0;
+      for (let index = first; index < last; index++) if (peaks[index] > peak) peak = peaks[index];
+      const level = Math.min(1, peak / top);
+      if (level <= 0.02) continue;
+      const units = Math.round(ts(px + 1.5) * 10);
+      while (number < edges.length + 1 && units >= edgeEnd(edges, number)) number++;
+      const bar = Math.max(1.5, level * half);
+      g.fillStyle = lips[number - 1] ? (number === selected ? "#ffdcaa" : "#d6aa6a") : (number === selected ? "#ddd8e5" : "#7d7888");
+      g.fillRect(px, middle - bar, 2, bar * 2);
+    }
+  } else {
+    g.fillStyle = "#8d8998";
+    g.font = "12px system-ui, sans-serif";
+    g.textBaseline = "middle";
+    g.fillText("Sin la voz aislada en este equipo", 12, middle - 12);
+  }
+
+  // Dónde estaban los puntos que se movieron (línea punteada).
+  g.setLineDash([3, 4]);
+  g.strokeStyle = "#8d8998";
+  g.lineWidth = 1.5;
+  g.beginPath();
+  base.forEach((units, index) => {
+    if (units === edges[index]) return;
+    const px = Math.round(sx(units / 10)) + 0.5;
+    if (px < -4 || px > width + 4) return;
+    g.moveTo(px, wave);
+    g.lineTo(px, cutsTop + cutsHeight);
   });
-  listen.id = "cutbar-listen";
-  const wide = action(playing && cutBar.player.wide ? "Detener" : "Con los vecinos", "compact ghost", playing && cutBar.player.wide ? "stop" : "play", () => {
-    if (cutBar.player?.cut === cut.index && cutBar.player.wide) return stopCutBar();
-    const view = barCut(cut.index);
-    playCutBar(Math.max(0, view.start - 1), Math.min(cutBarLength(), view.end + 1), true);
+  g.stroke();
+  g.setLineDash([]);
+
+  // Puntos que parten una frase: rojo con lipsync, ámbar sin lipsync.
+  edges.forEach((units, index) => {
+    const tone = cutBar.live?.edge === index ? cutBar.live.tone : cutBar.marks[index];
+    if (!tone) return;
+    const px = Math.round(sx(units / 10)) + 0.5;
+    if (px < -10 || px > width + 10) return;
+    const color = tone === "red" ? "#ff5d6c" : "#f2ca8d";
+    g.strokeStyle = color;
+    g.fillStyle = color;
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(px, wave + 2);
+    g.lineTo(px, cutsTop + cutsHeight);
+    g.stroke();
+    g.beginPath();
+    g.moveTo(px - 6, cutsTop - 2);
+    g.lineTo(px + 6, cutsTop - 2);
+    g.lineTo(px, cutsTop + 6);
+    g.closePath();
+    g.fill();
   });
-  wide.id = "cutbar-listen-wide";
-  wide.setAttribute("aria-label", playing && cutBar.player.wide ? "Detener" : "Escuchar con 1 s antes y 1 s después");
-  const previous = action("Anterior", "compact ghost", "back", () => selectCut(cut.index - 1, false));
-  previous.id = "cutbar-prev";
-  previous.disabled = cut.index === 1;
-  const next = action("Siguiente", "compact ghost", "arrow", () => selectCut(cut.index + 1, false));
-  next.id = "cutbar-next";
-  next.disabled = cut.index === plan.cuts.length;
-  const open = action(cut.lipsync ? "Abrir el lipsync del corte" : "Abrir el corte", "compact ghost", cut.lipsync ? "mic" : "image", () => {
-    $("#cuts-dialog").close();
-    openMedia(planCutOf(cut.index), cut.lipsync ? "lipsync" : "image");
-  });
-  open.id = "cutbar-open";
-  const canPlay = Boolean(cutBar.listen === "song" ? audioFiles.song : audioFiles.vocal);
-  listen.disabled = wide.disabled = !canPlay;
-  lines.push(el("div", "inline-actions", listen, wide, previous, next, open));
-  return lines;
+  g.lineWidth = 1;
+}
+
+// Número del corte que está en un tiempo (décimas), con el borrador.
+function cutAtUnits(units) {
+  const { edges } = cutDraft();
+  let low = 0;
+  let high = edges.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (edges[middle] <= units) low = middle + 1;
+    else high = middle;
+  }
+  return low + 1;
+}
+
+// Tono de cada punto de corte: rojo si parte una frase en un corte con lipsync, ámbar si la parte en uno sin lipsync.
+function edgeTone(cuts, index) {
+  const left = cuts[index];
+  const right = cuts[index + 1];
+  if (cutVoiceSplit(left)?.end || cutVoiceSplit(right)?.start) return "red";
+  return cutVoiceSplit(left, true)?.end || cutVoiceSplit(right, true)?.start ? "amber" : "";
+}
+
+function computeCutMarks() {
+  if (!audioFiles.vocal?.buffer || !cutBarReady()) {
+    cutBar.marks = [];
+    return;
+  }
+  const cuts = barCuts();
+  cutBar.marks = cuts.slice(0, -1).map((_, index) => edgeTone(cuts, index));
+}
+
+// Pausas de toda la voz aislada (para el imán), en décimas del video. Se calculan una vez por pista.
+const pauseCache = new WeakMap();
+function cutPausePoints() {
+  const buffer = audioFiles.vocal?.buffer;
+  if (!buffer) return [];
+  const shift = clipStartOf() - (state.music?.offset || 0);
+  const length = tenths(cutBarLength());
+  const saved = cutBar.pauses;
+  if (saved && saved.buffer === buffer && saved.shift === shift && saved.length === length) return saved.units;
+  if (!pauseCache.has(buffer)) {
+    const step = VOICE_EDGE.frame;
+    const levels = voiceLevels(buffer, 0, buffer.duration);
+    const sorted = Float32Array.from(levels).sort();
+    const limit = Math.max((sorted[Math.floor(sorted.length * 0.9)] || 0) * 0.12, 0.002);
+    const need = Math.round(VOICE_EDGE.quiet / step);
+    const points = [];
+    let begin = -1;
+    for (let frame = 0; frame <= levels.length; frame++) {
+      const quiet = frame < levels.length && levels[frame] < limit;
+      if (quiet && begin < 0) begin = frame;
+      if (!quiet && begin >= 0) {
+        if (frame - begin >= need) {
+          const start = begin * step;
+          const end = frame * step;
+          const margin = Math.min(0.2, (end - start) / 2);
+          points.push(start + margin, end - margin);
+        }
+        begin = -1;
+      }
+    }
+    pauseCache.set(buffer, points);
+  }
+  const units = [...new Set(pauseCache.get(buffer).map(time => tenths(time - shift)).filter(value => value > 0 && value < length))].sort((a, b) => a - b);
+  cutBar.pauses = { buffer, shift, length, units };
+  return units;
+}
+
+// El punto del imán más cercano (pausa de la voz o línea blanca) a menos de reach décimas.
+function cutSnap(units, reach) {
+  let best = null;
+  const consider = (value, what) => {
+    const distance = Math.abs(value - units);
+    if (distance <= reach && (!best || distance < best.distance)) best = { units: value, what, distance };
+  };
+  const points = cutPausePoints();
+  let low = 0;
+  let high = points.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (points[middle] < units) low = middle + 1;
+    else high = middle;
+  }
+  for (const index of [low - 1, low]) if (points[index] !== undefined) consider(points[index], "pausa");
+  consider(Math.round(cutBar.time * 10), "línea blanca");
+  return best;
+}
+
+// ---------- Línea: tiempo, desplazamiento y zoom ----------
+function setCutBarTime(time) {
+  const scroller = $("#cutbar-scroll");
+  cutBar.time = clampTo(time, 0, cutBarLength());
+  if (scroller) {
+    const target = cutBar.time * cutBar.pps;
+    cutBar.expect = target;
+    scroller.scrollLeft = target;
+  }
+  requestCutDraw();
+  updateCutBarClock();
+}
+
+function onCutBarScroll() {
+  const scroller = $("#cutbar-scroll");
+  if (!scroller) return;
+  // Si lo movió la app (reproducción, zoom), el tiempo ya está puesto; si lo movió la persona, la línea manda.
+  if (cutBar.expect === null || Math.abs(scroller.scrollLeft - cutBar.expect) > 1.5) {
+    if (!cutBar.player) {
+      cutBar.time = clampTo(scroller.scrollLeft / cutBar.pps, 0, cutBarLength());
+      hideCutBarHint();
+    }
+  }
+  cutBar.expect = null;
+  requestCutDraw();
+  updateCutBarClock();
+  stickCutLabels();
+}
+
+function updateCutBarClock() {
+  const now = $("#cutbar-now");
+  if (!now || !cutBarReady()) return;
+  const units = Math.round(cutBar.time * 10);
+  now.textContent = cutClock(units);
+  const number = cutAtUnits(Math.min(units, tenths(cutBarLength()) - 1));
+  const cut = planCutOf(number);
+  $("#cutbar-now-cut").textContent = "Corte " + pad2(number) + (cut ? " · " + sectionName(cut.chapter) : "");
+  const under = $("#cutbar-edit-under");
+  if (under) {
+    under.querySelector("span").textContent = "Editar el corte " + pad2(number) + " (bajo la línea blanca)";
+    under.dataset.cut = number;
+  }
+}
+
+function setCutBarZoom(pps, keep = cutBar.time) {
+  const next = clampTo(pps, 4, 160);
+  if (Math.abs(next - cutBar.pps) < 0.01) return;
+  cutBar.pps = next;
+  layoutCutBar();
+  setCutBarTime(keep);
 }
 
 function zoomCutBar(step) {
-  const next = Math.min(CUTBAR_ZOOMS.length - 1, Math.max(0, cutBar.zoom + step));
-  if (next === cutBar.zoom) return;
-  cutBar.zoom = next;
-  layoutCutBar();
-  scrollCutIntoView(cutBar.selected);
-  const cut = barCut(cutBar.selected);
-  const scroll = $("#cutbar-scroll");
-  // El corte elegido queda en el centro.
-  if (cut && scroll) scroll.scrollLeft = Math.max(0, (cut.start + cut.end) / 2 / cutBarLength() * $("#cutbar-track").offsetWidth - scroll.clientWidth / 2);
+  setCutBarZoom(step > 0 ? CUTBAR_ZOOMS.find(value => value > cutBar.pps + 0.5) || 160 : [...CUTBAR_ZOOMS].reverse().find(value => value < cutBar.pps - 0.5) || 4);
 }
 
-// Medidas que dependen del ancho visible: largo de la barra, forma de onda y regla de tiempo.
-function layoutCutBar() {
-  const scroll = $("#cutbar-scroll");
-  const track = $("#cutbar-track");
-  if (!scroll || !track || !cutBarReady()) return;
-  const length = cutBarLength();
-  const zoom = CUTBAR_ZOOMS[cutBar.zoom];
-  const width = Math.max(1, Math.round(scroll.clientWidth * zoom));
-  track.style.width = width + "px";
-  $("#cutbar-zoom-label").textContent = zoom === 1 ? "Todo el video" : "Zoom ×" + zoom + " · " + Math.round(length / zoom) + " s a la vista";
-  $("#cutbar-zoom-out").disabled = cutBar.zoom === 0;
-  $("#cutbar-zoom-in").disabled = cutBar.zoom === CUTBAR_ZOOMS.length - 1;
-  drawCutWave(width, length);
-  const perSecond = width / length;
-  const step = [1, 2, 5, 10, 15, 30, 60, 120].find(value => value * perSecond >= 64) || 120;
-  const ticks = [];
-  for (let time = 0; time <= length + 0.001; time += step) {
-    const tick = el("span", "", timecode(time));
-    tick.style.left = cutBarPct(time);
-    ticks.push(tick);
+// Lleva el corte a la vista (si ya se ve entero, no se mueve nada).
+function revealCut(number, smooth = true) {
+  const scroller = $("#cutbar-scroll");
+  if (!scroller || !planCutOf(number)) return;
+  const { edges } = cutDraft();
+  const a = edgeStart(edges, number) / 10;
+  const b = edgeEnd(edges, number) / 10;
+  const left = cutBar.pad + a * cutBar.pps - scroller.scrollLeft;
+  const right = cutBar.pad + b * cutBar.pps - scroller.scrollLeft;
+  if (left >= 8 && right <= cutBar.view - 8) return;
+  const target = (b - a) * cutBar.pps <= cutBar.view - 48 ? (a + b) / 2 : a + (cutBar.pad - 28) / cutBar.pps;
+  if (smooth) scroller.scrollTo({ left: clampTo(target, 0, cutBarLength()) * cutBar.pps, behavior: "smooth" });
+  else setCutBarTime(target);
+}
+
+function hideCutBarHint() {
+  const hint = $("#cutbar-hint");
+  if (!hint || hint.hidden) return;
+  hint.hidden = true;
+  try { localStorage.setItem(CUTBAR_HINT, "1"); } catch { /* Sin almacenamiento. */ }
+}
+
+// ---------- Línea: gestos ----------
+// Dedo: deslizar mueve la línea (desplazamiento nativo) y pellizcar acerca. Ratón: arrastrar mueve, la rueda también,
+// y Ctrl + rueda acerca. Tocar la línea detiene lo que suena.
+function bindCutBarGestures(scroller, track) {
+  scroller.addEventListener("scroll", onCutBarScroll, { passive: true });
+  track.addEventListener("pointerdown", event => {
+    if (cutBar.player) stopCutBar();
+    if (event.pointerType !== "mouse" || event.button !== 0 || event.target.closest(".cutbar-handle")) return;
+    cutBar.pan = { x: event.clientX, scroll: scroller.scrollLeft, moved: false };
+  });
+  track.addEventListener("click", event => {
+    if (cutBar.suppressClick) return;
+    const cut = event.target.closest(".cutbar-cut");
+    if (cut) selectCut(Number(cut.dataset.cut));
+    else if (!event.target.closest(".cutbar-handle")) selectCut(null);
+    hideCutBarHint();
+  });
+  track.addEventListener("keydown", event => {
+    const cut = event.target.closest(".cutbar-cut");
+    if (!cut) return;
+    const number = Number(cut.dataset.cut);
+    const target = { ArrowLeft: number - 1, ArrowRight: number + 1, Home: 1, End: state.plan.cuts.length }[event.key];
+    if (!target || !planCutOf(target)) return;
+    event.preventDefault();
+    selectCut(target);
+    revealCut(target, false);
+    $('#cutbar-track .cutbar-cut[data-cut="' + target + '"]')?.focus({ preventScroll: true });
+  });
+  const distance = (touches) => Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
+  scroller.addEventListener("touchstart", event => {
+    if (cutBar.player) stopCutBar();
+    if (event.touches.length === 2) cutBar.pinch = { distance: distance(event.touches) || 1, pps: cutBar.pps, time: cutBar.time };
+  }, { passive: true });
+  scroller.addEventListener("touchmove", event => {
+    if (!cutBar.pinch || event.touches.length !== 2) return;
+    if (event.cancelable) event.preventDefault();
+    setCutBarZoom(cutBar.pinch.pps * distance(event.touches) / cutBar.pinch.distance, cutBar.pinch.time);
+  }, { passive: false });
+  scroller.addEventListener("touchend", event => { if (event.touches.length < 2) cutBar.pinch = null; });
+  scroller.addEventListener("wheel", event => {
+    if (cutBar.player) stopCutBar();
+    if (event.ctrlKey || event.metaKey) {
+      event.preventDefault();
+      setCutBarZoom(cutBar.pps * Math.exp(-event.deltaY * 0.0025));
+    } else if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+      event.preventDefault();
+      scroller.scrollLeft += event.deltaY;
+    }
+  }, { passive: false });
+}
+
+addEventListener("pointermove", event => {
+  const pan = cutBar.pan;
+  const scroller = $("#cutbar-scroll");
+  if (!pan || !scroller) return;
+  const dx = event.clientX - pan.x;
+  if (Math.abs(dx) > 4) pan.moved = true;
+  if (pan.moved) scroller.scrollLeft = pan.scroll - dx;
+});
+addEventListener("pointerup", () => {
+  if (cutBar.pan?.moved) {
+    cutBar.suppressClick = true;
+    setTimeout(() => { cutBar.suppressClick = false; }, 0);
   }
-  $("#cutbar-ruler").replaceChildren(...ticks);
-  placeCutBar();
+  cutBar.pan = null;
+});
+
+// ¿Se puede mover el inicio del corte? No en el primero ni junto a un corte fijo.
+function cutStartBlocked(number) {
+  if (number <= 1) return "Es el primer corte: empieza con la canción.";
+  return edgeLock(number - 2)?.text || "";
 }
 
-function drawCutWave(width, length) {
-  const canvas = $("#cutbar-wave");
-  if (!canvas) return;
-  const height = canvas.clientHeight || 56;
-  const ratio = Math.min(window.devicePixelRatio || 1, 16000 / width);
-  canvas.width = Math.max(1, Math.round(width * ratio));
-  canvas.height = Math.max(1, Math.round(height * ratio));
-  canvas.style.width = width + "px";
-  const context = canvas.getContext("2d");
-  context.setTransform(ratio, 0, 0, ratio, 0, 0);
-  context.clearRect(0, 0, width, height);
-  context.fillStyle = getComputedStyle(canvas).color;
-  const buffer = audioFiles.vocal?.buffer;
-  if (!buffer) {
-    context.fillRect(0, height / 2, width, 1);
+// Arrastrar una manija: el borde derecho corre los siguientes (como cambiar la duración); el izquierdo mueve solo ese punto.
+function startCutDrag(event, side) {
+  const number = cutBar.selected;
+  if (!number || (event.pointerType === "mouse" && event.button !== 0)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  hideCutBarHint();
+  const blocked = side === "end" ? durationRoom(number).blocked : cutStartBlocked(number);
+  if (blocked) {
+    cutBarNotice(blocked, "warn");
+    cutBarBuzz(30);
     return;
   }
-  const { peaks, top } = voiceEnvelope(buffer);
-  for (let x = 0; x < width; x++) {
-    const first = Math.floor(vocalAt(x / width * length) * 100);
-    const last = Math.max(first + 1, Math.ceil(vocalAt((x + 1) / width * length) * 100));
-    let peak = 0;
-    for (let index = Math.max(0, first); index < Math.min(peaks.length, last); index++) if (peaks[index] > peak) peak = peaks[index];
-    const bar = Math.max(1, Math.min(1, peak / top) * (height - 4));
-    context.fillRect(x, (height - bar) / 2, 1, bar);
+  stopCutBar();
+  try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Sin captura. */ }
+  const scroller = $("#cutbar-scroll");
+  cutBar.drag = { side, number, id: event.pointerId, x0: event.clientX, x: event.clientX, scroll: scroller.scrollLeft,
+    edges: cutDraft().edges.slice(), before: cutSnapshot(), snap: null, node: event.currentTarget };
+  cutBar.drag.node.classList.add("active");
+  cutPausePoints();
+  moveCutDrag();
+}
+
+function moveCutDragEvent(event) {
+  const drag = cutBar.drag;
+  if (!drag || event.pointerId !== drag.id) return;
+  drag.x = event.clientX;
+  moveCutDrag();
+  autoScrollCutDrag();
+}
+
+function moveCutDrag() {
+  const drag = cutBar.drag;
+  const scroller = $("#cutbar-scroll");
+  if (!drag || !scroller) return;
+  const draft = cutDraft();
+  const edge = drag.side === "end" ? drag.number - 1 : drag.number - 2;
+  const from = drag.edges[edge];
+  let delta = Math.round((drag.x - drag.x0 + scroller.scrollLeft - drag.scroll) / cutBar.pps * 10);
+  let snap = cutBar.magnet ? cutSnap(from + delta, Math.max(1, Math.round(12 / cutBar.pps * 10))) : null;
+  if (snap) delta = snap.units - from;
+  draft.edges = drag.edges.slice();
+  let applied;
+  if (drag.side === "end") applied = changeDuration(drag.number, delta);
+  else {
+    setEdge(edge, from + delta);
+    applied = draft.edges[edge] - from;
+  }
+  draft.loaded = applied ? "" : draft.loaded;
+  const limited = applied !== delta;
+  if (limited) snap = null;
+  if (snap && drag.snap?.units !== snap.units) cutBarBuzz(8);
+  drag.snap = snap;
+  // Solo el punto que se arrastra recalcula si parte una frase; los demás se recalculan al soltar.
+  const cuts = barCuts();
+  cutBar.live = audioFiles.vocal?.buffer ? { edge, tone: edgeTone(cuts, edge) } : null;
+  placeCutBar();
+  requestCutDraw();
+  refreshCutPanel();
+  updateCutBarFooter();
+  const tip = $("#cutbar-tip");
+  tip.hidden = false;
+  tip.style.left = clampTo(cutBar.pad + draft.edges[edge] / 10 * cutBar.pps - scroller.scrollLeft, 50, cutBar.view - 50) + "px";
+  tip.classList.toggle("limit", limited);
+  const extra = limited ? " · mín. 1 s" : snap ? " · " + snap.what : "";
+  if (drag.side === "end") {
+    tip.textContent = unitsText(edgeSpan(draft.edges, drag.number)) + " s (" + (applied >= 0 ? "+" : "") + unitsText(applied) + ")" + extra;
+    cutBarNotice(rippleText(drag.number, drag.edges, draft.edges));
+  } else {
+    tip.textContent = "empieza " + cutClock(draft.edges[edge]) + extra;
+    cutBarNotice(rollText(drag.number, draft.edges));
   }
 }
 
-// Suena solo el tramo pedido, con una línea que avanza sobre la barra.
-function playCutBar(from, to, wide = false) {
+// Cerca de los bordes de la línea, la vista se corre sola mientras se arrastra.
+function autoScrollCutDrag() {
+  if (cutBar.autoRaf) return;
+  const step = () => {
+    cutBar.autoRaf = 0;
+    const drag = cutBar.drag;
+    const scroller = $("#cutbar-scroll");
+    if (!drag || !scroller) return;
+    const box = scroller.getBoundingClientRect();
+    const x = drag.x - box.left;
+    const zone = 44;
+    const speed = x < zone ? -Math.ceil((zone - x) / 3) : x > box.width - zone ? Math.ceil((x - (box.width - zone)) / 3) : 0;
+    if (!speed) return;
+    const before = scroller.scrollLeft;
+    scroller.scrollLeft = before + speed;
+    if (scroller.scrollLeft !== before) {
+      cutBar.time = clampTo(scroller.scrollLeft / cutBar.pps, 0, cutBarLength());
+      moveCutDrag();
+      cutBar.autoRaf = requestAnimationFrame(step);
+    }
+  };
+  cutBar.autoRaf = requestAnimationFrame(step);
+}
+
+function endCutDrag(event) {
+  const drag = cutBar.drag;
+  if (!drag || (event?.pointerId !== undefined && event.pointerId !== drag.id)) return;
+  cutBar.drag = null;
+  cutBar.live = null;
+  cancelAnimationFrame(cutBar.autoRaf);
+  cutBar.autoRaf = 0;
+  drag.node.classList.remove("active");
+  const tip = $("#cutbar-tip");
+  if (tip) tip.hidden = true;
+  if (!commitCutChange(drag.before)) cutBarNotice("");
+  afterDraftChange();
+}
+
+function cutHandleKey(event, side) {
+  if (!cutBar.selected || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+  event.preventDefault();
+  const delta = (event.key === "ArrowLeft" ? -1 : 1) * (event.shiftKey ? 10 : 1);
+  if (side === "end") stepCutDuration(delta, true);
+  else moveCutStart(cutDraft().edges[cutBar.selected - 2] + delta, true);
+}
+
+// Qué pasó al cambiar la duración (borde derecho) o al mover solo un punto (borde izquierdo).
+function rippleText(number, before, after) {
+  const room = durationRoom(number);
+  const absorb = room.absorb || number + 1;
+  let text = "Corte " + pad2(number) + ": " + unitsText(edgeSpan(before, number)) + " → " + unitsText(edgeSpan(after, number)) + " s. ";
+  const first = number + 1;
+  const last = absorb - 1;
+  if (last === first) text += "Se corre el " + pad2(first) + "; el";
+  else if (last > first) text += "Se corren del " + pad2(first) + " al " + pad2(last) + "; el";
+  else text += "El";
+  text += " " + pad2(absorb) + " queda en " + unitsText(edgeSpan(after, absorb)) + " s";
+  return text + (absorb === state.plan.cuts.length ? "." : " (antes del fijo " + pad2(absorb + 1) + ").");
+}
+
+function rollText(number, edges) {
+  return "El " + pad2(number) + " empieza en " + cutClock(edgeStart(edges, number)) + " y dura " + unitsText(edgeSpan(edges, number)) + " s; el " +
+    pad2(number - 1) + " queda en " + unitsText(edgeSpan(edges, number - 1)) + " s.";
+}
+
+// ---------- Línea: acciones sobre el corte elegido ----------
+function selectCut(number) {
+  if (number !== null && !planCutOf(number)) return;
+  const panel = $("#cutbar-panel");
+  // Otro corte: su panel se ve desde arriba.
+  if (panel && number !== cutBar.selected) panel.scrollTop = 0;
+  cutBar.selected = number;
+  if (cutBar.player && cutBar.player.cut !== null && cutBar.player.cut !== number) stopCutBar();
+  cutBar.mode = "";
+  cutBarNotice("");
+  placeCutBar();
+  requestCutDraw();
+  renderCutPanel();
+  updateCutBarClock();
+}
+
+function stepCutDuration(delta, record = true) {
+  const number = cutBar.selected;
+  const room = durationRoom(number);
+  if (room.blocked) {
+    cutBarNotice(room.blocked, "warn");
+    return false;
+  }
+  const before = cutSnapshot();
+  const step = changeDuration(number, delta);
+  if (!step) {
+    cutBarNotice(delta < 0 ? "El " + pad2(number) + " ya está en su mínimo (1 s)." : "No cabe más: el " + pad2(room.absorb) + " no puede quedar con menos de 1 s.", "warn");
+    return false;
+  }
+  cutBarNotice(rippleText(number, before.edges, cutDraft().edges));
+  if (record) commitCutChange(before);
+  afterDraftChange(!record);
+  return true;
+}
+
+function setCutDuration(units) {
+  const number = cutBar.selected;
+  const room = durationRoom(number);
+  if (room.blocked) {
+    cutBarNotice(room.blocked, "warn");
+    refreshCutPanel();
+    return;
+  }
+  const current = edgeSpan(cutDraft().edges, number);
+  const want = units - current;
+  if (!want) return refreshCutPanel();
+  const before = cutSnapshot();
+  const step = changeDuration(number, want);
+  if (!step) {
+    cutBarNotice("No cabe: el corte puede durar entre " + unitsText(current - room.shrink) + " y " + unitsText(current + room.grow) + " s.", "warn");
+    refreshCutPanel();
+    return;
+  }
+  commitCutChange(before);
+  afterDraftChange();
+  if (step !== want) cutBarNotice("Solo cabe " + unitsText(current + step) + " s: " + (step > 0 ? "el " + pad2(room.absorb) + " no puede quedar con menos de 1 s" : "un corte no baja de 1 s") + ".", "warn");
+  else cutBarNotice(rippleText(number, before.edges, cutDraft().edges));
+}
+
+function moveCutStart(units, quiet = false) {
+  const number = cutBar.selected;
+  const blocked = cutStartBlocked(number);
+  if (blocked) {
+    cutBarNotice(blocked, "warn");
+    return;
+  }
+  const edge = number - 2;
+  const { min, max } = edgeBounds(edge);
+  let target = units;
+  if (target < min || target > max) {
+    if (!quiet) {
+      cutBarNotice("La línea blanca está en " + cutClock(target) + ": el " + pad2(number) + " solo puede empezar entre " + cutClock(min) + " y " + cutClock(max) + ".", "warn");
+      return;
+    }
+    target = clampTo(target, min, max);
+  }
+  const before = cutSnapshot();
+  if (!setEdge(edge, target)) {
+    if (!quiet) cutBarNotice("El " + pad2(number) + " ya empieza en " + cutClock(cutDraft().edges[edge]) + ".");
+    return;
+  }
+  commitCutChange(before);
+  afterDraftChange();
+  cutBarNotice(rollText(number, cutDraft().edges));
+}
+
+function moveCutEnd(units) {
+  const number = cutBar.selected;
+  const room = durationRoom(number);
+  if (room.blocked) {
+    cutBarNotice(room.blocked, "warn");
+    return;
+  }
+  const end = cutDraft().edges[number - 1];
+  const min = end - room.shrink;
+  const max = end + room.grow;
+  if (units < min || units > max) {
+    cutBarNotice("La línea blanca está en " + cutClock(units) + ": el " + pad2(number) + " solo puede terminar entre " + cutClock(min) + " y " + cutClock(max) + ".", "warn");
+    return;
+  }
+  if (units === end) {
+    cutBarNotice("El " + pad2(number) + " ya termina en " + cutClock(end) + ".");
+    return;
+  }
+  const before = cutSnapshot();
+  changeDuration(number, units - end);
+  commitCutChange(before);
+  afterDraftChange();
+  cutBarNotice(rippleText(number, before.edges, cutDraft().edges));
+}
+
+function toggleCutLip() {
+  const number = cutBar.selected;
+  const draft = cutDraft();
+  const before = cutSnapshot();
+  draft.lips[number - 1] = !draft.lips[number - 1];
+  commitCutChange(before);
+  afterDraftChange();
+  const on = draft.lips[number - 1];
+  const voice = state.plan.music.sections?.[planCutOf(number).chapter]?.vocals;
+  cutBarNotice(on ? "Corte " + pad2(number) + " con lipsync." + (voice ? "" : " En esta sección el análisis no detectó voz: igual se hará, como elegiste.") :
+    "Corte " + pad2(number) + " sin lipsync: será un video normal, sin mover la boca con la voz.", on ? "ok" : "");
+}
+
+function toggleCutPin() {
+  const number = cutBar.selected;
+  const before = cutSnapshot();
+  const pinned = !cutPinned(planCutOf(number));
+  setCutPinned(number, pinned);
+  commitCutChange(before);
+  afterDraftChange();
+  cutBarNotice(pinned ? "El " + pad2(number) + " queda fijo: no se mueve ni cambia de largo; lo que cambies en otros cortes se detiene antes de él." :
+    "El " + pad2(number) + " ya no está fijo.", pinned ? "ok" : "");
+}
+
+// Lleva a la pausa de la voz más cercana el inicio y el final del corte elegido, si parten una frase.
+function cutToPause() {
+  const number = cutBar.selected;
+  const before = cutSnapshot();
+  const done = [];
+  const skipped = [];
+  for (const [edge, where] of [[number - 2, "inicio"], [number - 1, "final"]]) {
+    if (edge < 0 || edge >= cutDraft().edges.length || !cutBar.marks[edge]) continue;
+    const lock = edgeLock(edge);
+    if (lock) {
+      skipped.push(lock.text);
+      continue;
+    }
+    const found = pauseNear(edge);
+    if (found.units !== undefined && setEdge(edge, found.units)) done.push("el " + where + " quedó en " + cutClock(found.units));
+    else if (!found.here) skipped.push("El " + where + ": " + found.none.charAt(0).toLowerCase() + found.none.slice(1));
+  }
+  if (!done.length && !skipped.length) {
+    cutBarNotice("Ninguno de sus bordes parte una frase.");
+    return;
+  }
+  if (done.length) {
+    commitCutChange(before);
+    afterDraftChange();
+  }
+  cutBarNotice([done.length ? "Listo: " + done.join(" y ") + ", en la pausa." : "", ...skipped].filter(Boolean).join(" "), skipped.length ? "warn" : "ok");
+}
+
+// «Arreglar los rojos»: cada punto rojo va a la pausa más cercana (solo cambia el corte vecino), con deshacer.
+function fixCutReds() {
+  const before = cutSnapshot();
+  let fixed = 0;
+  const skipped = [];
+  cutBar.marks.slice().forEach((tone, edge) => {
+    if (tone !== "red") return;
+    const name = pad2(edge + 1) + "|" + pad2(edge + 2);
+    if (edgeLock(edge)) return skipped.push(name);
+    const found = pauseNear(edge);
+    if (found.units !== undefined && setEdge(edge, found.units)) fixed++;
+    else if (!found.here) skipped.push(name);
+  });
+  if (fixed) {
+    commitCutChange(before);
+    afterDraftChange();
+  }
+  cutBarNotice((fixed ? "Listo: " + (fixed === 1 ? "1 punto llevado a la pausa más cercana" : fixed + " puntos llevados a la pausa más cercana") + "; solo cambió el corte vecino." : "") +
+    (skipped.length ? (fixed ? " " : "") + "No se movió " + skipped.join(", ") + " (corte fijo, o la pausa más cercana está lejos o dejaría un corte de menos de 1 s)." : ""),
+  skipped.length ? "warn" : "ok");
+}
+
+// ---------- Línea: escuchar ----------
+// Suena la voz aislada o la canción desde un tiempo; la línea avanza con el sonido.
+function playCutBar(from, to, { cut = null, wide = false } = {}) {
   stopCutBar();
-  const useSong = cutBar.listen === "song" && audioFiles.song;
-  const buffer = useSong ? audioFiles.song.buffer : audioFiles.vocal?.buffer;
-  if (!buffer || to - from < 0.05) return;
+  if (cutBar.listen === "song" && !audioFiles.song) cutBar.listen = "vocal";
+  const useSong = cutBar.listen === "song";
+  const buffer = useSong ? audioFiles.song?.buffer : audioFiles.vocal?.buffer || audioFiles.song?.buffer;
+  const songBuffer = !useSong && !audioFiles.vocal?.buffer;
+  if (!buffer) {
+    cutBarNotice("Para escuchar hace falta la voz aislada o la canción en este equipo.", "warn");
+    return;
+  }
+  if (to - from < 0.05) return;
   cutBar.context ||= new AudioContext();
   const context = cutBar.context;
   context.resume?.().catch(() => {});
   const source = context.createBufferSource();
   source.buffer = buffer;
   source.connect(context.destination);
-  const at = (useSong ? songAt : vocalAt)(from);
+  const at = (useSong || songBuffer ? songAt : vocalAt)(from);
   const wait = Math.max(0, -at);
   const begin = context.currentTime + 0.05;
   const length = to - from;
   // Si el tramo cae antes del inicio de la pista (desfase de la voz), solo suena la parte que existe.
   if (length - wait <= 0.05) return;
   source.start(begin + wait, Math.max(0, at), length - wait);
-  const player = { source, begin, from, to, cut: cutBar.selected, wide };
+  const player = { source, begin, from, to, cut, wide };
   cutBar.player = player;
-  source.onended = () => { if (cutBar.player === player) stopCutBar(); };
-  const head = $("#cutbar-playhead");
-  if (head) head.hidden = false;
+  source.onended = () => { if (cutBar.player === player) finishCutBarPlay(player); };
+  setCutBarTime(from);
   const tick = () => {
     if (cutBar.player !== player) return;
-    const now = Math.min(to, from + Math.max(0, context.currentTime - begin));
-    if (head) {
-      head.style.left = cutBarPct(now);
-      const scroll = $("#cutbar-scroll");
-      const x = now / cutBarLength() * $("#cutbar-track").offsetWidth;
-      if (scroll && (x < scroll.scrollLeft || x > scroll.scrollLeft + scroll.clientWidth - 8)) scroll.scrollLeft = Math.max(0, x - 40);
-    }
-    if (context.currentTime - begin >= length + 0.2) return stopCutBar();
+    const elapsed = context.currentTime - begin;
+    setCutBarTime(Math.min(to, from + Math.max(0, elapsed)));
+    if (elapsed >= length + 0.15) return finishCutBarPlay(player);
     cutBar.raf = requestAnimationFrame(tick);
   };
-  tick();
-  renderCutPanel();
+  cutBar.raf = requestAnimationFrame(tick);
+  updateCutBarPlayUI();
+  hideCutBarHint();
+}
+
+function finishCutBarPlay(player) {
+  stopCutBar();
+  setCutBarTime(player.to);
 }
 
 function stopCutBar() {
   const player = cutBar.player;
   cutBar.player = null;
   cancelAnimationFrame(cutBar.raf);
-  if (player) {
-    player.source.onended = null;
-    try { player.source.stop(); } catch { /* Ya terminó. */ }
-  }
-  const head = $("#cutbar-playhead");
-  if (head) head.hidden = true;
-  if (player) renderCutPanel();
+  if (!player) return;
+  player.source.onended = null;
+  try { player.source.stop(); } catch { /* Ya terminó. */ }
+  updateCutBarPlayUI();
 }
+
+function toggleCutBarPlay() {
+  if (cutBar.player) return stopCutBar();
+  const length = cutBarLength();
+  playCutBar(cutBar.time >= length - 0.05 ? 0 : cutBar.time, length);
+}
+
+function listenCut(wide = false) {
+  const number = cutBar.selected;
+  if (cutBar.player?.cut === number && cutBar.player.wide === wide) return stopCutBar();
+  const { edges } = cutDraft();
+  const from = edgeStart(edges, number) / 10;
+  const to = edgeEnd(edges, number) / 10;
+  playCutBar(wide ? Math.max(0, from - 1) : from, wide ? Math.min(cutBarLength(), to + 1) : to, { cut: number, wide });
+}
+
+function switchCutBarSource() {
+  const next = cutBar.listen === "song" ? "vocal" : "song";
+  if (next === "song" && !audioFiles.song) return cutBarNotice("La canción completa no está en este equipo: súbela en el paso 01 para escucharla aquí.", "warn");
+  if (next === "vocal" && !audioFiles.vocal) return cutBarNotice("La voz aislada no está en este equipo.", "warn");
+  stopCutBar();
+  cutBar.listen = next;
+  const button = $("#cutbar-listen-source");
+  if (button) {
+    button.replaceChildren(icon(next === "song" ? "music" : "mic"), el("span", "", next === "song" ? "Canción" : "Voz"));
+    drawIcons(button);
+  }
+  updateCutBarPlayUI();
+  cutBarNotice(next === "song" ? "Ahora suena la canción completa." : "Ahora suena la voz aislada.");
+}
+
+function updateCutBarPlayUI() {
+  const play = $("#cutbar-play");
+  if (!play) return;
+  const playing = Boolean(cutBar.player);
+  if (play.dataset.state !== String(playing)) {
+    play.replaceChildren(icon(playing ? "pause" : "play"));
+    drawIcons(play);
+    play.dataset.state = String(playing);
+  }
+  play.setAttribute("aria-label", playing ? "Pausar" : "Reproducir desde la línea blanca");
+  const source = $("#cutbar-listen-source");
+  if (source) {
+    const song = cutBar.listen === "song";
+    source.setAttribute("aria-label", "Se escucha " + (song ? "la canción completa" : "la voz aislada") + ". Toca para cambiar.");
+    source.title = source.getAttribute("aria-label");
+  }
+  const number = cutBar.selected;
+  const listen = $("#cutbar-listen");
+  if (listen && number) {
+    const on = cutBar.player?.cut === number && !cutBar.player.wide;
+    listen.setAttribute("aria-pressed", String(on));
+    setToolIcon(listen, on ? "stop" : "ear", on ? "Parar" : "Escuchar");
+  }
+  const wide = $("#cutbar-listen-wide");
+  if (wide && number) {
+    const on = cutBar.player?.cut === number && cutBar.player.wide;
+    wide.replaceChildren(icon(on ? "stop" : "play"), el("span", "", on ? "Parar" : "Con los vecinos"));
+    wide.setAttribute("aria-label", on ? "Parar" : "Escuchar con 1 s antes y 1 s después");
+    drawIcons(wide);
+  }
+}
+
+// ---------- Línea: panel del corte ----------
+function setCutBarMode(mode) {
+  cutBar.mode = mode;
+  stopCutBar();
+  if (mode) cutBarNotice("");
+  renderCutPanel();
+  const panel = $("#cutbar-panel");
+  if (panel) panel.scrollTop = 0;
+  ($("#cutbar-apply-confirm") || $("#cutbar-panel-content h3"))?.focus({ preventScroll: true });
+}
+
+function renderCutPanel() {
+  const content = $("#cutbar-panel-content");
+  if (!content || !cutBarReady()) return;
+  let lines;
+  if (cutBar.mode === "apply" && draftChanged()) lines = applyPanel();
+  else if (cutBar.mode === "versions" && cutVersions().length) lines = versionsPanel();
+  else if (cutBar.mode === "help") lines = helpPanel();
+  else {
+    cutBar.mode = "";
+    lines = cutBar.selected ? cutEditPanel() : cutEmptyPanel();
+  }
+  content.dataset.mode = cutBar.mode;
+  // Los botones se vuelven a crear: el foco se queda en el mismo.
+  const focused = content.contains(document.activeElement) ? document.activeElement.id : "";
+  content.replaceChildren(...lines);
+  drawIcons(content);
+  refreshCutPanel();
+  updateCutBarPlayUI();
+  updateCutBarFooter();
+  if (focused) $("#" + focused)?.focus({ preventScroll: true });
+}
+
+function cutEmptyPanel() {
+  const under = action("Editar el corte 01 (bajo la línea blanca)", "cutbar-wide", "pen", event => {
+    const number = Number(event.currentTarget.dataset.cut) || 1;
+    selectCut(number);
+    revealCut(number);
+  });
+  under.id = "cutbar-edit-under";
+  const tips = el("ul", "cutbar-tips", ...[
+    ["Borde derecho", " del corte: lo alarga o acorta, y los siguientes se corren."],
+    ["Borde izquierdo", ": mueve solo el punto con el corte anterior."],
+    ["Fijar", " un corte: nada lo mueve ni le cambia el largo."],
+    ["Lipsync sí/no", ": lo eliges tú en cada corte."],
+  ].map(([strong, text]) => el("li", "", el("b", "", strong), text)));
+  const lines = [el("p", "help", "Toca un corte en la línea para editarlo."), under, tips];
+  if (cutVersions().length) {
+    const back = action("Volver a tiempos anteriores", "compact ghost", "clock", () => setCutBarMode("versions"));
+    back.id = "cutbar-versions";
+    lines.push(el("div", "inline-actions", back));
+  }
+  return lines;
+}
+
+function cutBarTool(id, symbol, label, handler) {
+  const button = el("button", "cutbar-tool", icon(symbol), el("span", "", label));
+  button.type = "button";
+  button.id = id;
+  button.addEventListener("click", () => {
+    if (button.getAttribute("aria-disabled") === "true") {
+      cutBarNotice(button.title, "warn");
+      cutBarBuzz(30);
+      return;
+    }
+    handler();
+  });
+  return button;
+}
+
+function setToolIcon(button, symbol, label) {
+  const current = button.querySelector("[data-icon]");
+  if (current?.dataset.icon !== symbol) {
+    const next = icon(symbol);
+    if (current) current.replaceWith(next);
+    else button.prepend(next);
+    drawIcons(button);
+  }
+  const span = button.querySelector("span");
+  if (span) span.textContent = label;
+}
+
+// Desactivado sin perder el foco: el botón dice por qué al tocarlo.
+function setCutBlocked(button, reason) {
+  if (!button) return;
+  button.setAttribute("aria-disabled", reason ? "true" : "false");
+  button.title = reason || "";
+}
+
+function cutEditPanel() {
+  const number = cutBar.selected;
+  const last = state.plan.cuts.length;
+  const prev = el("button", "cutbar-nav", icon("left"), el("span", "", number > 1 ? pad2(number - 1) : ""));
+  prev.type = "button";
+  prev.id = "cutbar-prev";
+  prev.setAttribute("aria-label", "Corte anterior");
+  prev.disabled = number === 1;
+  prev.addEventListener("click", () => { selectCut(number - 1); revealCut(number - 1); });
+  const next = el("button", "cutbar-nav", el("span", "", number < last ? pad2(number + 1) : ""), icon("right"));
+  next.type = "button";
+  next.id = "cutbar-next";
+  next.setAttribute("aria-label", "Corte siguiente");
+  next.disabled = number === last;
+  next.addEventListener("click", () => { selectCut(number + 1); revealCut(number + 1); });
+  const title = el("div", "cutbar-seltitle", el("strong", "", "Corte " + pad2(number) + " · " + sectionName(planCutOf(number).chapter)), el("span", ""));
+  title.id = "cutbar-seltitle";
+  const close = cutBarIcon("cutbar-deselect", "Dejar de editar este corte", "close", () => selectCut(null));
+  const flags = el("ul", "cutbar-flags");
+  flags.id = "cutbar-flags";
+
+  const minus = el("button", "cutbar-step", "−");
+  minus.type = "button";
+  minus.id = "cutbar-dur-minus";
+  minus.setAttribute("aria-label", "Acortar 0,1 segundos");
+  const plus = el("button", "cutbar-step", "+");
+  plus.type = "button";
+  plus.id = "cutbar-dur-plus";
+  plus.setAttribute("aria-label", "Alargar 0,1 segundos");
+  holdCutButton(minus, (times, record) => stepCutDuration(-times, record));
+  holdCutButton(plus, (times, record) => stepCutDuration(times, record));
+  const input = el("input", "cutbar-dur-input");
+  input.id = "cutbar-duration";
+  input.type = "text";
+  input.inputMode = "decimal";
+  input.autocomplete = "off";
+  input.setAttribute("aria-label", "Duración en segundos");
+  input.addEventListener("focus", () => { stopCutBar(); input.select(); });
+  input.addEventListener("keydown", event => { if (event.key === "Enter") input.blur(); });
+  input.addEventListener("change", () => {
+    const value = Number(input.value.replace(",", ".").replace(/[^\d.]/g, ""));
+    if (!input.value.trim() || !Number.isFinite(value)) {
+      cutBarNotice("Escribe la duración en segundos, por ejemplo 12,5.", "warn");
+      refreshCutPanel();
+      return;
+    }
+    setCutDuration(Math.round(value * 10));
+  });
+  const stepper = el("div", "cutbar-stepper", el("span", "cutbar-step-label", "Duración"), minus, el("span", "cutbar-valbox", input, el("span", "", "s")), plus);
+  const help = el("p", "help cutbar-dur-help");
+  help.id = "cutbar-dur-help";
+
+  const tools = el("div", "cutbar-tools",
+    cutBarTool("cutbar-lip", "mic", "Lipsync: no", toggleCutLip),
+    cutBarTool("cutbar-pin", "unlock", "Fijar", toggleCutPin),
+    cutBarTool("cutbar-listen", "ear", "Escuchar", () => listenCut(false)),
+    cutBarTool("cutbar-start-here", "starthere", "Empieza aquí", () => { stopCutBar(); moveCutStart(Math.round(cutBar.time * 10)); }),
+    cutBarTool("cutbar-end-here", "endhere", "Termina aquí", () => { stopCutBar(); moveCutEnd(Math.round(cutBar.time * 10)); }),
+    cutBarTool("cutbar-to-pause", "topause", "A la pausa", cutToPause));
+  const wide = action("Con los vecinos", "compact ghost", "play", () => listenCut(true));
+  wide.id = "cutbar-listen-wide";
+  const open = action("Abrir el corte", "compact ghost", "image", () => {
+    const cut = planCutOf(number);
+    $("#cuts-dialog").close();
+    openMedia(cut, cut.lipsync ? "lipsync" : "image");
+  });
+  open.id = "cutbar-open";
+  // Las notas van debajo de los botones: cuando cambian, los botones no se corren bajo el dedo.
+  return [el("div", "cutbar-selrow", prev, title, next, close), stepper, help, tools, flags, el("div", "inline-actions cutbar-more", wide, open)];
+}
+
+// Pone al día el panel del corte elegido sin rehacerlo (se llama en cada paso del arrastre).
+function refreshCutPanel() {
+  const number = cutBar.selected;
+  if (!number || cutBar.mode || !$("#cutbar-seltitle")) return;
+  const { edges } = cutDraft();
+  const cut = barCuts()[number - 1];
+  const planned = planCutOf(number);
+  $("#cutbar-seltitle span").textContent = cutClock(edgeStart(edges, number)) + " → " + cutClock(edgeEnd(edges, number));
+  $("#cutbar-flags").replaceChildren(...cutFlags(cut).map(([tone, text]) => el("li", tone, text)));
+  const room = durationRoom(number);
+  const units = edgeSpan(edges, number);
+  const input = $("#cutbar-duration");
+  if (document.activeElement !== input) input.value = unitsText(units);
+  input.disabled = Boolean(room.blocked);
+  setCutBlocked($("#cutbar-dur-minus"), room.blocked || (room.shrink <= 0 ? "Ya está en su mínimo (1 s)." : ""));
+  setCutBlocked($("#cutbar-dur-plus"), room.blocked || (room.grow <= 0 ? "No cabe más: el " + pad2(room.absorb) + " ya está en su mínimo (1 s)." : ""));
+  $("#cutbar-dur-help").textContent = room.blocked || ("Al cambiarla, los siguientes se corren sin cambiar de largo y se ajusta el " + pad2(room.absorb) +
+    (room.absorb === state.plan.cuts.length ? ", el último." : ", justo antes del fijo " + pad2(room.absorb + 1) + "."));
+  const lip = $("#cutbar-lip");
+  lip.setAttribute("aria-pressed", String(cut.lipsync));
+  setToolIcon(lip, "mic", cut.lipsync ? "Lipsync: sí" : "Lipsync: no");
+  lip.setAttribute("aria-label", "Lipsync en este corte: " + (cut.lipsync ? "sí" : "no") + ". Toca para cambiar.");
+  const pinned = cutPinned(planned);
+  const pin = $("#cutbar-pin");
+  pin.setAttribute("aria-pressed", String(pinned));
+  setToolIcon(pin, pinned ? "lock" : "unlock", pinned ? "Soltar" : "Fijar");
+  const audio = Boolean(audioFiles.vocal || audioFiles.song);
+  setCutBlocked($("#cutbar-listen"), audio ? "" : "Para escuchar hace falta la voz aislada o la canción en este equipo.");
+  $("#cutbar-listen-wide").disabled = !audio;
+  setCutBlocked($("#cutbar-start-here"), cutStartBlocked(number));
+  setCutBlocked($("#cutbar-end-here"), room.blocked || "");
+  const splits = [number - 2, number - 1].some(edge => edge >= 0 && edge < edges.length && cutBar.marks[edge]);
+  setCutBlocked($("#cutbar-to-pause"), !audioFiles.vocal ? "Hace falta la voz aislada en este equipo para buscar la pausa." : splits ? "" : "Ninguno de sus bordes parte una frase.");
+  const open = $("#cutbar-open");
+  if (open) open.querySelector("span").textContent = planned.lipsync ? "Abrir el lipsync del corte" : "Abrir el corte";
+}
+
+// Lo que conviene saber del corte elegido, con el borrador: fijo, cambios sin aplicar, frases partidas y lo ya hecho.
+function cutFlags(cut) {
+  const flags = [];
+  const secondsText = (value) => unitsText(tenths(value)) + " s";
+  const planned = planCutOf(cut.index);
+  const moved = cutMoved(cut);
+  if (cutPinned(planned)) flags.push(["ok", "Fijo: no se mueve ni cambia de largo."]);
+  if (moved) flags.push(["", "Sin aplicar · antes " + cutClock(tenths(planned.start)) + " → " + cutClock(tenths(planned.end)) + " (" + unitsText(tenths(planned.duration)) + " s)."]);
+  if (cutLipChanged(cut)) flags.push(["", "Sin aplicar · antes " + (planned.lipsync ? "con" : "sin") + " lipsync."]);
+  if (cut.lipsync && !state.plan.music.sections?.[cut.chapter]?.vocals) flags.push(["amber", "Lipsync elegido aunque el análisis no detectó voz en esta sección."]);
+  if (!audioFiles.vocal) {
+    if (cut.lipsync) flags.push(["", "Con la voz aislada en este equipo verás si este corte parte una frase."]);
+  } else if (cut.lipsync) {
+    const split = cutVoiceSplit(cut);
+    if (split.start) flags.push(["red", split.openStart ? "El inicio parte una frase: la voz ya viene sonando y no hay pausa en los " + secondsText(VOICE_EDGE.before) + " anteriores." :
+      "El inicio parte una frase: la frase empieza " + secondsText(split.before) + " antes del corte."]);
+    if (split.end) flags.push(["red", split.openEnd ? "El final parte una frase: la voz sigue sonando y no hay pausa en los " + secondsText(VOICE_EDGE.after) + " siguientes." :
+      "El final parte una frase: la frase termina " + secondsText(split.after) + " después del corte."]);
+    if (!split.start && !split.end) flags.push(["ok", "Empieza y termina en pausas de la voz: el audio del lipsync no corta ninguna frase."]);
+    const range = voiceRange(cut);
+    if (range.manual) flags.push(["", moved ? "El ajuste a mano del tramo de voz de este corte se quitará al aplicar." : "En la ventana del corte el tramo de voz está ajustado a mano."]);
+    else if (range.before > 0 || range.after > 0) flags.push(["", (moved ? "Con estos tiempos" : "Hoy") + ", para no cortar la frase, el audio del lipsync se alarga " +
+      [range.before > 0 && secondsText(range.before) + " al inicio", range.after > 0 && secondsText(range.after) + " al final"].filter(Boolean).join(" y ") +
+      ", así que el video con lipsync durará " + secondsText(range.before + range.after) + " más que el corte."]);
+  } else {
+    const split = cutVoiceSplit(cut, true);
+    const parts = [split?.start && "el inicio", split?.end && "el final"].filter(Boolean);
+    if (parts.length) flags.push(["amber", (parts.length === 2 ? "El inicio y el final parten" : parts[0].charAt(0).toUpperCase() + parts[0].slice(1) + " parte") +
+      " una frase cantada. Sin lipsync no afecta al audio."]);
+  }
+  flags.push(["", cutMadeText(cut)]);
+  const video = videoTimingChange(cut);
+  if (video) flags.push(["amber", (video.file.file.includes("-lipsync") ? "El lipsync" : "El video") + " ya generado se hizo para " + rangeText(video.range) + (moved ? "." : ": el corte se movió después.")]);
+  const prompt = promptTimingChange(cut);
+  if (prompt) flags.push(["", "El prompt de video se escribió para " + rangeText(prompt) + ". Se marca «Cambió» y puedes reescribirlo con IA en el paso 04 o en la ventana del corte."]);
+  return flags;
+}
+
+// Botones − y +: un toque cambia 0,1 s; si se mantienen presionados, repiten (más rápido después de un rato).
+function holdCutButton(button, run) {
+  let timer = 0;
+  let count = 0;
+  let before = null;
+  let active = false;
+  const stop = () => {
+    if (!active) return;
+    active = false;
+    clearTimeout(timer);
+    if (before) commitCutChange(before);
+    before = null;
+    afterDraftChange();
+  };
+  button.addEventListener("pointerdown", event => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    event.preventDefault();
+    if (button.getAttribute("aria-disabled") === "true") {
+      cutBarNotice(button.title, "warn");
+      cutBarBuzz(30);
+      return;
+    }
+    stopCutBar();
+    try { button.setPointerCapture(event.pointerId); } catch { /* Sin captura. */ }
+    active = true;
+    before = cutSnapshot();
+    count = 0;
+    const step = () => {
+      if (!active) return;
+      const ok = run(count < 12 ? 1 : 5, false);
+      count++;
+      if (!ok) return stop();
+      timer = setTimeout(step, count === 1 ? 450 : 75);
+    };
+    step();
+  });
+  for (const type of ["pointerup", "pointerleave", "pointercancel"]) button.addEventListener(type, stop);
+  button.addEventListener("contextmenu", event => event.preventDefault());
+  // Con el teclado (Enter o espacio) el clic llega sin pointerdown.
+  button.addEventListener("click", event => {
+    if (event.detail !== 0) return;
+    if (button.getAttribute("aria-disabled") === "true") cutBarNotice(button.title, "warn");
+    else run(1, true);
+  });
+}
+
+function helpPanel() {
+  const heading = el("h3", "", "Cómo se usa");
+  heading.tabIndex = -1;
+  const items = [
+    ["Moverte", ": desliza la línea con el dedo (o arrástrala con el ratón). La línea blanca del centro marca dónde estás; con ▶ suena desde ahí."],
+    ["Elegir un corte", ": tócalo. Aparecen dos manijas en sus bordes."],
+    ["Borde derecho", ": alarga o acorta el corte. Los siguientes se corren sin cambiar de largo, hasta el próximo corte fijo; el último (o el que está antes del fijo) absorbe la diferencia."],
+    ["Borde izquierdo", ": mueve solo el punto con el corte anterior; nada más se mueve."],
+    ["Imán", ": al arrastrar, el borde se pega a las pausas de la voz y a la línea blanca, y el teléfono vibra."],
+    ["Escuchar → Termina aquí", ": escucha el corte, páralo donde quieras que termine y toca «Termina aquí» (o «Empieza aquí»)."],
+    ["Lipsync sí/no", ": lo decides tú en cualquier corte, aunque el análisis no haya detectado voz."],
+    ["Fijar", ": ese corte no se mueve ni cambia de largo. Se guarda al momento."],
+    ["Rojo", ": el punto parte una frase en un corte con lipsync. Ámbar: la parte en un corte sin lipsync."],
+    ["Acercar", ": con la lupa + o pellizcando la línea con dos dedos (en el computador, Ctrl + rueda)."],
+    ["Deshacer", ": con ↶ y ↷ (o Ctrl+Z y Ctrl+Y). Nada cambia en el proyecto hasta «Aplicar»."],
+  ];
+  const back = action("Listo", "compact primary", "check", () => setCutBarMode(""));
+  back.id = "cutbar-mode-back";
+  const lines = [heading, el("ul", "cutbar-tips", ...items.map(([strong, text]) => el("li", "", el("b", "", strong), text)))];
+  if (cutVersions().length) {
+    const versions = action("Volver a tiempos anteriores", "compact ghost", "clock", () => setCutBarMode("versions"));
+    versions.id = "cutbar-versions";
+    lines.push(el("div", "inline-actions", back, versions));
+  } else lines.push(el("div", "inline-actions", back));
+  return lines;
+}
+
+// Atajos mientras la línea está abierta (en document: un botón que se desactiva deja el foco fuera de la ventana).
+document.addEventListener("keydown", event => {
+  if (!$("#cuts-dialog")?.open || event.defaultPrevented) return;
+  const tag = (event.target.tagName || "").toLowerCase();
+  if (tag === "input" || tag === "textarea") return;
+  const key = event.key.toLowerCase();
+  if ((event.ctrlKey || event.metaKey) && (key === "z" || key === "y")) {
+    event.preventDefault();
+    if (key === "y" || event.shiftKey) redoCutBar();
+    else undoCutBar();
+  } else if (event.key === " " && tag !== "button") {
+    event.preventDefault();
+    toggleCutBarPlay();
+  }
+});
 
 $("#cuts-dialog").addEventListener("close", () => {
   stopCutBar();
+  if (cutBar.drag) endCutDrag();
+  cutBar.pan = null;
   cutBar.context?.close().catch(() => {});
   cutBar.context = null;
   // El borrador sigue en este equipo: la entrada del paso 03 o 04 avisa que hay cambios sin aplicar.
   if (state.plan?.music) for (const entry of $$(".cutbar-entry")) entry.replaceWith(cutBarEntry());
   drawIcons();
 });
-addEventListener("resize", () => { if ($("#cuts-dialog")?.open) layoutCutBar(); });
+addEventListener("resize", () => {
+  if (!$("#cuts-dialog")?.open) return;
+  const time = cutBar.time;
+  layoutCutBar();
+  setCutBarTime(time);
+});
 
 // ---------- Barra de cortes: ajustar en borrador ----------
-// Los puntos de corte se mueven en un borrador, en décimas de segundo. El proyecto no cambia hasta «Aplicar», y antes se
-// ve un resumen. Cambiar la duración de un corte corre los siguientes hasta el próximo corte fijo; mover solo un punto
-// alarga un corte y acorta su vecino. El inicio y el final del video no se mueven nunca. Solo los cortes que la persona
-// fija quedan quietos; los que ya tienen video o lipsync solo avisan.
+// Los puntos de corte y el lipsync de cada corte se cambian en un borrador (tiempos en décimas de segundo). El proyecto no
+// cambia hasta «Aplicar», y antes se ve un resumen. Cambiar la duración de un corte corre los siguientes hasta el próximo
+// corte fijo; mover solo un punto alarga un corte y acorta su vecino. El inicio y el final del video no se mueven nunca.
+// Solo los cortes que la persona fija quedan quietos (fijar se guarda al momento); los que ya tienen video o lipsync solo avisan.
 const CUT_MIN_UNITS = 10;
 const PAUSE_REACH = 1.5;
 const MAX_CUT_VERSIONS = 10;
+const MAX_CUT_UNDO = 100;
 const tenths = (seconds) => Math.round(seconds * 10);
 const planEdgeUnits = (plan = state.plan) => plan.cuts.slice(0, -1).map(cut => tenths(cut.end));
+const planLips = (plan = state.plan) => plan.cuts.map(cut => cut.lipsync === true);
 const sameUnits = (a, b) => a.length === b.length && a.every((value, index) => value === b[index]);
 
 // Huella de la propuesta (escenas, planos y largo). Las versiones de tiempos solo valen para la misma propuesta.
@@ -12075,32 +13243,104 @@ function rememberCutTimes(edges, at) {
 }
 
 // El borrador vive solo en este equipo mientras la página está abierta. Si la propuesta o sus tiempos cambian, se olvida.
+// Si solo cambia el lipsync del plan (por ejemplo, en el paso 03), el borrador sigue y toma el valor nuevo donde no se tocó.
 function cutDraft() {
   const base = planEdgeUnits();
+  const lipBase = planLips();
   const key = planKey();
   const draft = cutBar.draft;
-  if (draft && draft.project === state.id && draft.key === key && sameUnits(draft.base, base)) return draft;
-  cutBar.draft = { project: state.id, key, base, edges: base.slice(), loaded: "" };
+  if (draft && draft.project === state.id && draft.key === key && sameUnits(draft.base, base)) {
+    if (!sameUnits(draft.lipBase, lipBase)) {
+      draft.lips = draft.lips.map((value, index) => value === draft.lipBase[index] ? lipBase[index] : value);
+      draft.lipBase = lipBase;
+    }
+    return draft;
+  }
+  cutBar.draft = { project: state.id, key, base, edges: base.slice(), lipBase, lips: lipBase.slice(), loaded: "", undo: [], redo: [] };
   cutBar.mode = "";
   return cutBar.draft;
 }
 
-const draftChanged = () => Boolean(state.plan) && !sameUnits(cutDraft().edges, cutDraft().base);
-const draftPending = () => Boolean(cutBar.draft && state.plan && cutBar.draft.project === state.id && cutBar.draft.key === planKey() &&
-  sameUnits(cutBar.draft.base, planEdgeUnits()) && !sameUnits(cutBar.draft.edges, cutBar.draft.base));
+const draftChanged = () => {
+  if (!state.plan) return false;
+  const draft = cutDraft();
+  return !sameUnits(draft.edges, draft.base) || !sameUnits(draft.lips, draft.lipBase);
+};
+// Sin crear un borrador nuevo: ¿hay cambios sin aplicar para esta propuesta?
+const draftPending = () => Boolean(cutBar.draft && state.plan?.music && cutBar.draft.project === state.id && cutBar.draft.key === planKey() &&
+  sameUnits(cutBar.draft.base, planEdgeUnits()) && draftChanged());
 
 // Los cortes tal como quedan con el borrador (los que no cambian son los mismos objetos del plan).
 function barCuts() {
   const cuts = state.plan.cuts;
-  const { edges } = cutDraft();
+  const { edges, lips } = cutDraft();
   const total = tenths(cutBarLength());
   return cuts.map((cut, index) => {
     const start = index ? edges[index - 1] : tenths(cut.start);
     const end = index < edges.length ? edges[index] : total;
-    return start === tenths(cut.start) && end === tenths(cut.end) ? cut : { ...cut, start: start / 10, end: end / 10, duration: (end - start) / 10 };
+    const lipsync = lips[index];
+    if (start === tenths(cut.start) && end === tenths(cut.end) && lipsync === (cut.lipsync === true)) return cut;
+    return { ...cut, start: start / 10, end: end / 10, duration: (end - start) / 10, lipsync };
   });
 }
 const barCut = (index) => barCuts()[index - 1] || null;
+const cutMoved = (cut) => {
+  const planned = planCutOf(cut.index);
+  return tenths(cut.start) !== tenths(planned.start) || tenths(cut.end) !== tenths(planned.end);
+};
+const cutLipChanged = (cut) => cut.lipsync !== (planCutOf(cut.index).lipsync === true);
+
+// Deshacer y rehacer: cada cambio guarda cómo estaban el borrador y los cortes fijos.
+const cutSnapshot = () => {
+  const draft = cutDraft();
+  return { edges: draft.edges.slice(), lips: draft.lips.slice(), pins: pinnedCuts().slice(), loaded: draft.loaded };
+};
+const sameSnapshot = (a, b) => sameUnits(a.edges, b.edges) && sameUnits(a.lips, b.lips) && sameUnits(a.pins, b.pins);
+
+function commitCutChange(before) {
+  const draft = cutDraft();
+  if (sameSnapshot(before, cutSnapshot())) return false;
+  draft.undo.push(before);
+  if (draft.undo.length > MAX_CUT_UNDO) draft.undo.shift();
+  draft.redo = [];
+  return true;
+}
+
+function restoreCutSnapshot(snapshot) {
+  const draft = cutDraft();
+  draft.edges = snapshot.edges.slice();
+  draft.lips = snapshot.lips.slice();
+  draft.loaded = snapshot.loaded;
+  if (!sameUnits(snapshot.pins, pinnedCuts())) {
+    state.cutPins = snapshot.pins.length ? { key: planKey(), cuts: snapshot.pins.slice() } : null;
+    keepDraft();
+    autoExport();
+  }
+}
+
+function undoCutBar() {
+  const draft = cutDraft();
+  if (!draft.undo.length) return;
+  stopCutBar();
+  draft.redo.push(cutSnapshot());
+  restoreCutSnapshot(draft.undo.pop());
+  cutBar.mode = "";
+  renderCutPanel();
+  afterDraftChange();
+  cutBarNotice("Deshecho.");
+}
+
+function redoCutBar() {
+  const draft = cutDraft();
+  if (!draft.redo.length) return;
+  stopCutBar();
+  draft.undo.push(cutSnapshot());
+  restoreCutSnapshot(draft.redo.pop());
+  cutBar.mode = "";
+  renderCutPanel();
+  afterDraftChange();
+  cutBarNotice("Rehecho.");
+}
 
 // Un corte ya hecho (video, lipsync o prompt de video marcado como usado): si se mueve, lo hecho deja de calzar. Solo avisa.
 function cutLockReason(cut) {
@@ -12110,6 +13350,7 @@ function cutLockReason(cut) {
   if (state.promptLog?.[cut.index + ":animation"]?.status === "used") return "tiene su prompt de video marcado como usado";
   return "";
 }
+
 const sectionName = (chapter) => state.plan.music?.sections?.[chapter]?.name || state.plan.chapters?.[chapter]?.title || "Sección " + (chapter + 1);
 
 // Cortes fijos: la persona los fija y no se mueven ni cambian de largo (ni con la duración de otro corte, ni al mover un
@@ -12124,6 +13365,7 @@ function pinnedCuts() {
   const saved = state.cutPins;
   return state.plan && saved && saved.key === planKey() && Array.isArray(saved.cuts) ? saved.cuts : [];
 }
+
 const cutPinned = (cut) => pinnedCuts().includes(cut.index);
 
 function setCutPinned(index, pinned) {
@@ -12270,29 +13512,27 @@ function pauseNear(index) {
     "No encuentro una pausa de la voz a menos de " + secondsText(PAUSE_REACH) + " de este punto: no muevo nada. Escúchalo y muévelo a mano si hace falta." };
 }
 
-// Todos los puntos en rojo, con la pausa propuesta para cada uno (o por qué no se puede).
-function fixProposals() {
-  const rank = (item) => item.units !== undefined ? 0 : item.lock ? 2 : 1;
-  return cutBarEdges().map((edge, index) => ({ ...edge, index })).filter(edge => edge.splits).map(edge => {
-    const lock = edgeLock(edge.index);
-    return lock ? { ...edge, lock } : { ...edge, ...pauseNear(edge.index) };
-  }).sort((a, b) => rank(a) - rank(b) || a.index - b.index);
-}
-
 // Qué cambia al aplicar el borrador.
 function draftSummary() {
   const plan = state.plan;
   const view = barCuts();
-  const moved = view.filter((cut, index) => cut !== plan.cuts[index]);
+  const changed = view.filter((cut, index) => cut !== plan.cuts[index]);
+  const moved = changed.filter(cutMoved);
+  const lips = changed.filter(cutLipChanged);
   const prompt = (cut) => state.prompts?.[cut.index - 1];
   const borders = cutDraft().edges.map((units, index) => ({ units, index, before: cutDraft().base[index] }))
     .filter(edge => edge.units !== edge.before && plan.cuts[edge.index].chapter !== plan.cuts[edge.index + 1].chapter);
   return {
+    changed,
     moved,
+    lips,
     made: moved.filter(cut => cutLockReason(cut)),
+    madeLips: lips.filter(cut => generatedFiles(cut.index, "animation").length && !moved.includes(cut)),
+    noVoice: lips.filter(cut => cut.lipsync && !plan.music.sections?.[cut.chapter]?.vocals),
     trims: moved.filter(cut => state.music.voiceTrim?.[voiceTrimKey(plan.cuts[cut.index - 1])]),
-    templates: moved.filter(cut => prompt(cut) && !prompt(cut).ai),
+    templates: changed.filter(cut => prompt(cut) && !prompt(cut).ai),
     written: moved.filter(cut => prompt(cut)?.ai && rangeChanged(cut, promptRange(cut))),
+    writtenLips: lips.filter(cut => prompt(cut)?.ai),
     borders,
     splits: [cutBarCounts(plan.cuts).splits, cutBarCounts(view).splits],
   };
@@ -12303,29 +13543,39 @@ const cutList = (cuts) => {
   return names.length > 1 ? names.slice(0, -1).join(", ") + " y " + names.at(-1) : names[0] || "";
 };
 
-// Aplica el borrador al proyecto: solo cambian el inicio, el final y la duración de los cortes movidos (y los bordes de
-// sección que se corrieron con ellos, para que cada sección siga sumando lo que duran sus cortes). La revisión de la propuesta no cambia: la aprobación, los prompts y las fotos siguen.
+// Aplica el borrador al proyecto: cambian el inicio, el final y la duración de los cortes movidos (y los bordes de sección
+// que se corrieron con ellos, para que cada sección siga sumando lo que duran sus cortes) y el lipsync elegido en cada
+// corte (queda marcado como elegido a mano). La revisión de la propuesta no cambia: la aprobación, los prompts y las fotos siguen.
 function applyCutDraft() {
   if (busy || !draftChanged()) return;
   const plan = state.plan;
   const draft = cutDraft();
   const summary = draftSummary();
   const at = isoDate();
-  rememberCutTimes(draft.base, at);
+  if (!sameUnits(draft.edges, draft.base)) rememberCutTimes(draft.base, at);
   for (const cut of summary.trims) delete state.music.voiceTrim[voiceTrimKey(plan.cuts[cut.index - 1])];
-  const view = barCuts();
-  view.forEach((cut, index) => {
+  barCuts().forEach((cut, index) => {
     const target = plan.cuts[index];
-    if (cut !== target) Object.assign(target, { start: cut.start, end: cut.end, duration: cut.duration });
+    if (cut === target) return;
+    const lipChange = cut.lipsync !== (target.lipsync === true);
+    Object.assign(target, { start: cut.start, end: cut.end, duration: cut.duration });
+    if (lipChange) Object.assign(target, { lipsync: cut.lipsync, lipsyncByHand: true });
   });
   for (const { units, index } of summary.borders) {
     const chapter = plan.cuts[index + 1].chapter;
     plan.music.sections[chapter].start = units / 10;
     plan.music.sections[chapter - 1].end = units / 10;
   }
-  // Los prompts de video armados por la app se rehacen con la duración y el tramo nuevos; los de la IA no se tocan.
+  // Los prompts de video armados por la app se rehacen con la duración, el tramo y el lipsync nuevos; los de la IA no se tocan.
   for (const cut of summary.templates) state.prompts[cut.index - 1].animation = promptToText(promptFields(plan, plan.cuts[cut.index - 1], "animation"));
-  logAction("Tiempos ajustados en la barra de cortes: " + (summary.moved.length === 1 ? "corte " : "cortes ") + cutList(summary.moved), { save: false });
+  const turnedOn = summary.lips.filter(cut => cut.lipsync);
+  const turnedOff = summary.lips.filter(cut => !cut.lipsync);
+  const done = [
+    summary.moved.length && "tiempos de " + (summary.moved.length === 1 ? "el corte " : "los cortes ") + cutList(summary.moved),
+    turnedOn.length && "lipsync sí en " + cutList(turnedOn),
+    turnedOff.length && "lipsync no en " + cutList(turnedOff),
+  ].filter(Boolean);
+  logAction("Cortes ajustados en la línea de tiempo: " + done.join("; "), { save: false });
   cutBar.draft = null;
   cutBar.mode = "";
   keepDraft();
@@ -12333,449 +13583,95 @@ function applyCutDraft() {
   if (stage === "proposal") renderProposal();
   if (stage === "prompts") renderPrompts("image", true);
   if (stage === "audio") renderAudio(true);
+  renderProjectSummary(plan);
   refreshCutBar();
-  cutBarNotice("Listo: " + (summary.moved.length === 1 ? "el corte " : "los cortes ") + cutList(summary.moved) + " tienen sus tiempos nuevos. Puedes volver a los de antes con «Volver a tiempos anteriores».");
+  cutBarNotice("Listo: " + done.join("; ") + "." + (summary.moved.length ? " Puedes volver a los tiempos de antes con «Volver a tiempos anteriores» (en «Cómo se usa»)." : ""), "ok");
 }
 
-// Pone una versión anterior en el borrador: no cambia nada hasta «Aplicar».
+// Pone una versión anterior de los tiempos en el borrador (con deshacer): no cambia nada hasta «Aplicar».
 function loadCutVersion(version) {
   const draft = cutDraft();
+  const before = cutSnapshot();
+  const was = barCuts();
   // Volver a una versión es explícito: se carga entera, aunque cambie un corte fijo (se avisa).
-  const before = barCuts();
   draft.edges = version.edges.slice();
-  const pinnedMoved = barCuts().filter((cut, index) => cutPinned(cut) && cut !== before[index] &&
-    (cut.start !== before[index].start || cut.end !== before[index].end));
+  const pinnedMoved = barCuts().filter((cut, index) => cutPinned(cut) && (cut.start !== was[index].start || cut.end !== was[index].end));
   draft.loaded = version.original ? "Original de la propuesta" : "Tiempos que tenías hasta el " + formatWhen(version.at);
+  commitCutChange(before);
   cutBar.mode = "";
+  renderCutPanel();
   afterDraftChange();
   cutBarNotice("Cargué «" + draft.loaded + "» en el borrador. Revisa y pulsa «Aplicar» para volver a esos tiempos." +
     (pinnedMoved.length ? " Ojo: cambia " + (pinnedMoved.length === 1 ? "el corte fijo " : "los cortes fijos ") + cutList(pinnedMoved) + "." : ""), pinnedMoved.length ? "warn" : "");
 }
 
+// Descartar vuelve a lo último aplicado al momento; se recupera con «Deshacer». Los cortes fijos no cambian.
 function discardCutDraft() {
+  if (!draftChanged()) return;
   const draft = cutDraft();
+  const before = cutSnapshot();
   draft.edges = draft.base.slice();
+  draft.lips = draft.lipBase.slice();
   draft.loaded = "";
+  commitCutChange(before);
+  stopCutBar();
   cutBar.mode = "";
+  renderCutPanel();
   afterDraftChange();
-  cutBarNotice("Borrador descartado: el proyecto quedó como estaba.");
+  cutBarNotice("Descartado: volviste a lo último aplicado. Con «Deshacer» lo recuperas.");
 }
 
-// Aviso bajo el borrador: verde cuando algo se hizo, ámbar cuando no se pudo (corte fijo, sin pausa, menos de 1 s).
+// Aviso bajo la línea: verde cuando algo se hizo, ámbar cuando no se pudo (corte fijo, sin pausa, menos de 1 s).
 function cutBarNotice(text, tone = "") {
   cutBar.notice = text;
   cutBar.noticeTone = tone;
   const node = $("#cutbar-notice");
-  if (node) { node.textContent = text; node.hidden = !text; node.dataset.tone = tone; }
+  if (node) {
+    node.textContent = text;
+    node.hidden = !text;
+    node.dataset.tone = tone;
+  }
 }
 
-// Tras un cambio del borrador: posiciones, rojos, resumen de arriba y panel (sin rehacer la barra, para no perder el foco).
-function afterDraftChange() {
-  if (!$("#cuts-dialog")?.open) return;
+// Tras un cambio del borrador: marcas, posiciones, panel, leyenda y pie. Con light (mientras se mantiene un botón) no
+// recalcula las marcas.
+function afterDraftChange(light = false) {
+  if (!$("#cuts-dialog")?.open || !cutBarReady()) return;
+  if (!light) computeCutMarks();
   placeCutBar();
-  renderCutMarks();
-  renderDraftBar();
-  renderCutPanel();
+  requestCutDraw();
+  refreshCutPanel();
+  updateCutBarClock();
+  updateCutBarFooter();
+  if (!light) updateCutBarLegend();
 }
 
-// Mueve en pantalla los cortes, los asideros y la marca de dónde estaba cada punto movido.
-function placeCutBar() {
-  const cuts = barCuts();
+function updateCutBarFooter() {
+  const apply = $("#cutbar-apply");
+  if (!apply) return;
+  const plan = state.plan;
+  const changed = barCuts().filter((cut, index) => cut !== plan.cuts[index]).length;
+  const confirm = cutBar.mode === "apply" && changed;
+  apply.disabled = !changed;
+  $("#cutbar-discard").disabled = !changed;
+  $("#cutbar-discard").textContent = confirm ? "Volver" : "Descartar";
+  apply.querySelector("span").textContent = !changed ? "Aplicar" : confirm ? "Confirmar (" + changed + ")" : "Aplicar (" + changed + (changed === 1 ? " cambio)" : " cambios)");
+  const draft = cutDraft();
+  const undo = $("#cutbar-undo");
+  const redo = $("#cutbar-redo");
+  if (undo) undo.disabled = !draft.undo.length;
+  if (redo) redo.disabled = !draft.redo.length;
+}
+
+function updateCutBarLegend() {
+  const fix = $("#cutbar-fix");
+  if (!fix) return;
+  const reds = cutBar.marks.filter(tone => tone === "red").length;
+  fix.hidden = !reds;
+  fix.textContent = "Arreglar " + reds + (reds === 1 ? " rojo" : " rojos");
+  $("#cutbar-legend").classList.toggle("has-fix", Boolean(reds));
   const { edges, base } = cutDraft();
-  for (const button of $$("#cutbar-track .cutbar-cut")) {
-    const cut = cuts[Number(button.dataset.cut) - 1];
-    if (!cut) continue;
-    button.style.left = cutBarPct(cut.start);
-    button.style.width = cutBarPct(cut.duration);
-    button.classList.toggle("moved", cut !== state.plan.cuts[cut.index - 1]);
-  }
-  const ghosts = $("#cutbar-ghosts");
-  if (ghosts) ghosts.replaceChildren(...base.map((units, index) => {
-    if (units === edges[index]) return null;
-    const ghost = el("i", "cutbar-ghost");
-    ghost.style.left = cutBarPct(units / 10);
-    return ghost;
-  }).filter(Boolean));
-  const width = $("#cutbar-track")?.offsetWidth || 1;
-  const pxPerUnit = width / tenths(cutBarLength());
-  for (const handle of $$("#cutbar-track .cutbar-handle")) {
-    const index = Number(handle.dataset.edge);
-    const units = edges[index];
-    handle.style.left = cutBarPct(units / 10);
-    // El asidero no tapa el centro de los cortes vecinos cuando son angostos (ahí se tocan para elegirlos).
-    const room = Math.min(units - (index ? edges[index - 1] : 0), (index < edges.length - 1 ? edges[index + 1] : tenths(cutBarLength())) - units) * pxPerUnit;
-    handle.style.width = Math.max(6, Math.min(handle.dataset.coarse ? 28 : 16, room / 2)) + "px";
-    handle.setAttribute("aria-valuenow", String(units / 10));
-    handle.setAttribute("aria-valuetext", timecode(units / 10) + (units !== base[index] ? ", antes " + timecode(base[index] / 10) : ""));
-    const { min, max } = edgeBounds(index);
-    handle.setAttribute("aria-valuemin", String(min / 10));
-    handle.setAttribute("aria-valuemax", String(max / 10));
-    handle.classList.toggle("moved", units !== base[index]);
-    const lock = edgeLock(index);
-    handle.classList.toggle("locked", Boolean(lock));
-    if (lock) handle.setAttribute("aria-disabled", "true");
-    else handle.removeAttribute("aria-disabled");
-    handle.title = lock ? lock.text : "Arrastra para mover este punto de corte";
-  }
-  for (const [side, offset] of [["start", 2], ["end", 1]]) {
-    const node = $("#cutbar-" + side + "-time");
-    const index = cutBar.selected - offset;
-    if (node && index >= 0 && index < edges.length) node.textContent = timecode(edges[index] / 10) + (edges[index] !== base[index] ? " (antes " + timecode(base[index] / 10) + ")" : "");
-  }
-  const cut = cuts[cutBar.selected - 1];
-  const time = $("#cutbar-panel .cutbar-time");
-  if (cut && time) time.textContent = cutTimeText(cut);
-  const field = $("#cutbar-duration");
-  if (cut && field && document.activeElement !== field) field.value = String(cut.duration);
-}
-
-function cutTimeText(cut) {
-  const section = sectionName(cut.chapter);
-  return timecode(cut.start) + " – " + timecode(cut.end) + " · " + secondsText(cut.duration) + (section ? " · " + section : "") +
-    (clipStartOf() ? " · en la canción " + songRange(cut) : "");
-}
-
-// Rojos y marcas de sección según el borrador.
-function renderCutMarks() {
-  const marks = $("#cutbar-edges");
-  if (!marks) return;
-  const edges = cutBarEdges();
-  marks.replaceChildren(...edges.filter(edge => edge.splits || edge.section).map(edge => {
-    const mark = el("i", "cutbar-edge" + (edge.splits ? " splits" : "") + (edge.section ? " section" : ""));
-    mark.style.left = cutBarPct(edge.time);
-    return mark;
-  }));
-  const cuts = barCuts();
-  for (const button of $$("#cutbar-track .cutbar-cut")) {
-    const cut = cuts[Number(button.dataset.cut) - 1];
-    const split = cut && cutVoiceSplit(cut);
-    button.classList.toggle("splits", Boolean(split?.start || split?.end));
-    button.classList.toggle("locked", Boolean(cut && cutPinned(cut)));
-    if (cut) button.setAttribute("aria-label", cutButtonLabel(cut, split));
-  }
-  const summary = $("#cutbar-summary");
-  if (summary) {
-    const text = cutBarSummaryText(cuts);
-    summary.textContent = text.text;
-    summary.dataset.tone = text.warn ? "warn" : "";
-  }
-}
-
-function cutButtonLabel(cut, split = cutVoiceSplit(cut)) {
-  return "Corte " + pad2(cut.index) + ", de " + timecode(cut.start) + " a " + timecode(cut.end) + ", " + secondsText(cut.duration) +
-    (cut.lipsync ? ", lleva lipsync" : "") + (split?.start || split?.end ? ", parte una frase" : "") + (cutPinned(cut) ? ", fijo" : "");
-}
-
-function cutBarSummaryText(cuts) {
-  const { lips, splits } = cutBarCounts(cuts);
-  return {
-    text: cuts.length + " cortes · " + (lips ? lips + " con lipsync" : "ninguno con lipsync") +
-      (splits === null ? "" : lips ? " · " + (splits ? splits + (splits === 1 ? " punto parte una frase" : " puntos parten una frase") : "ninguno parte una frase") : ""),
-    warn: Boolean(splits),
-  };
-}
-
-// Barra del borrador (arriba): qué se movió, Aplicar y Descartar, arreglar los rojos y volver a tiempos anteriores.
-function renderDraftBar() {
-  const box = $("#cutbar-draft");
-  if (!box) return;
-  const changed = draftChanged();
-  const parts = [];
-  if (changed) {
-    const { moved } = draftSummary();
-    const loaded = cutDraft().loaded;
-    const text = el("p", "cutbar-draft-text", el("strong", "", "Borrador sin aplicar. "),
-      loaded ? "Tiene «" + loaded + "» (" + (moved.length === 1 ? "cambia el corte " : "cambian los cortes ") + cutList(moved) + "). " :
-        (moved.length === 1 ? "Cambia el corte " : "Cambian los cortes ") + cutList(moved) + ". ", "El proyecto no cambia hasta que apliques.");
-    const apply = action("Aplicar…", "compact primary", "check", () => { cutBar.mode = "apply"; renderCutPanel(); $("#cutbar-apply-confirm")?.focus(); });
-    apply.id = "cutbar-apply";
-    const discard = action("Descartar", "compact ghost", "close", () => { cutBar.mode = "discard"; renderCutPanel(); $("#cutbar-discard-confirm")?.focus(); });
-    discard.id = "cutbar-discard";
-    parts.push(text, el("div", "inline-actions", apply, discard));
-  }
-  const tools = [];
-  const splits = cutBarCounts(barCuts()).splits;
-  if (splits) {
-    const fix = action("Arreglar los que parten una frase (" + splits + ")", "compact", "wave", () => { cutBar.mode = "fix"; renderCutPanel(); $("#cutbar-panel h3")?.focus(); });
-    fix.id = "cutbar-fix";
-    tools.push(fix);
-  }
-  if (cutVersions().length) {
-    const back = action("Volver a tiempos anteriores", "compact ghost", "clock", () => { cutBar.mode = "versions"; renderCutPanel(); $("#cutbar-panel h3")?.focus(); });
-    back.id = "cutbar-versions";
-    tools.push(back);
-  }
-  if (tools.length) parts.push(el("div", "inline-actions", ...tools));
-  box.replaceChildren(...parts);
-  box.hidden = !parts.length;
-  box.dataset.changed = String(changed);
-  drawIcons(box);
-}
-
-// Asideros del corte elegido: se arrastran (ratón, lápiz o dedo) y con las flechas del teclado se mueven 0,1 s.
-function renderCutHandles() {
-  const layer = $("#cutbar-handles");
-  if (!layer) return;
-  const { edges } = cutDraft();
-  const coarse = matchMedia("(pointer: coarse)").matches;
-  const handles = [["start", cutBar.selected - 2], ["end", cutBar.selected - 1]].filter(([, index]) => index >= 0 && index < edges.length).map(([side, index]) => {
-    const handle = el("div", "cutbar-handle", el("i", ""));
-    handle.id = "cutbar-handle-" + side;
-    handle.dataset.edge = index;
-    if (coarse) handle.dataset.coarse = "1";
-    handle.tabIndex = 0;
-    handle.setAttribute("role", "slider");
-    handle.setAttribute("aria-label", (side === "start" ? "Inicio" : "Final") + " del corte " + pad2(cutBar.selected));
-    handle.setAttribute("aria-orientation", "horizontal");
-    handle.addEventListener("keydown", event => {
-      const step = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -10, PageUp: 10 }[event.key];
-      if (!step) return;
-      event.preventDefault();
-      if (edgeLock(index)) return cutBarNotice(edgeLock(index).text, "warn");
-      if (setEdge(index, cutDraft().edges[index] + step * (event.shiftKey ? 10 : 1))) afterDraftChange();
-    });
-    handle.addEventListener("pointerdown", event => dragCutHandle(event, handle, index));
-    return handle;
-  });
-  layer.replaceChildren(...handles);
-  placeCutBar();
-}
-
-function dragCutHandle(event, handle, index) {
-  if (event.button) return;
-  if (edgeLock(index)) { cutBarNotice(edgeLock(index).text, "warn"); return; }
-  event.preventDefault();
-  handle.focus({ preventScroll: true });
-  handle.setPointerCapture(event.pointerId);
-  handle.classList.add("dragging");
-  const track = $("#cutbar-track");
-  const total = tenths(cutBarLength());
-  const move = (moveEvent) => {
-    const rect = track.getBoundingClientRect();
-    const units = Math.round((moveEvent.clientX - rect.left) / rect.width * total);
-    if (setEdge(index, units)) placeCutBar();
-  };
-  const finish = () => {
-    handle.classList.remove("dragging");
-    handle.removeEventListener("pointermove", move);
-    handle.removeEventListener("pointerup", finish);
-    handle.removeEventListener("pointercancel", finish);
-    afterDraftChange();
-  };
-  handle.addEventListener("pointermove", move);
-  handle.addEventListener("pointerup", finish);
-  handle.addEventListener("pointercancel", finish);
-}
-
-// Botón que repite mientras se mantiene apretado (para correr un punto varias décimas sin tocar muchas veces).
-function holdButton(button, run) {
-  let timer = 0, holding = false, fromPointer = false;
-  const stop = () => {
-    if (!holding) return;
-    holding = false;
-    clearTimeout(timer);
-    clearInterval(timer);
-    timer = 0;
-    // El panel se rehace al soltar (el botón se vuelve a crear, con su estado nuevo).
-    setTimeout(afterDraftChange, 0);
-  };
-  button.addEventListener("pointerdown", event => {
-    if (event.button || button.disabled) return;
-    holding = true;
-    fromPointer = true;
-    if (run()) placeCutBar();
-    timer = setTimeout(() => { timer = setInterval(() => { if (run()) placeCutBar(); else stop(); }, 80); }, 450);
-  });
-  for (const type of ["pointerup", "pointerleave", "pointercancel"]) button.addEventListener(type, stop);
-  button.addEventListener("contextmenu", event => event.preventDefault());
-  // El clic que sigue a una pulsación ya movió el punto; con teclado (Enter o espacio) llega solo el clic.
-  button.addEventListener("click", () => {
-    if (fromPointer) { fromPointer = false; return; }
-    if (run()) afterDraftChange();
-  });
-}
-
-// Inicio o final del corte elegido en el panel: tiempo, −0,1 s / +0,1 s, «Llevar a la pausa» o por qué no se mueve.
-function edgeControls(cut, side, ownLock) {
-  const index = side === "start" ? cut.index - 2 : cut.index - 1;
-  const label = side === "start" ? "Inicio" : "Final";
-  const { edges, base } = cutDraft();
-  if (index < 0 || index >= edges.length) {
-    return el("p", "help cutbar-edit-fixed", label + " " + timecode(side === "start" ? cut.start : cut.end) + ": " + (side === "start" ? "el inicio" : "el final") + " del video no se mueve.");
-  }
-  const time = el("span", "cutbar-edit-time", timecode(edges[index] / 10) + (edges[index] !== base[index] ? " (antes " + timecode(base[index] / 10) + ")" : ""));
-  time.id = "cutbar-" + side + "-time";
-  const row = el("div", "cutbar-edit", el("p", "cutbar-edit-label", el("strong", "", label + " "), time));
-  if (ownLock) return row;
-  const lock = edgeLock(index);
-  if (lock) {
-    const neighbor = lock.cut;
-    const unpin = action("Soltar el corte " + pad2(neighbor.index), "compact ghost", "unlock", () => { setCutPinned(neighbor.index, false); afterDraftChange(); $("#cutbar-" + side + "-plus")?.focus(); });
-    unpin.id = "cutbar-" + side + "-unpin";
-    row.append(el("p", "help", lock.text), el("div", "inline-actions", unpin));
-    return row;
-  }
-  const minus = action("−0,1 s", "compact ghost cutbar-step", "minus", () => {});
-  minus.id = "cutbar-" + side + "-minus";
-  minus.setAttribute("aria-label", "Mover el " + label.toLowerCase() + " 0,1 s antes");
-  const plus = action("+0,1 s", "compact ghost cutbar-step", "plus", () => {});
-  plus.id = "cutbar-" + side + "-plus";
-  plus.setAttribute("aria-label", "Mover el " + label.toLowerCase() + " 0,1 s después");
-  const { min, max } = edgeBounds(index);
-  minus.disabled = edges[index] <= min;
-  plus.disabled = edges[index] >= max;
-  holdButton(minus, () => setEdge(index, cutDraft().edges[index] - 1));
-  holdButton(plus, () => setEdge(index, cutDraft().edges[index] + 1));
-  const buttons = [minus, plus];
-  const cuts = state.plan.cuts;
-  if ((cuts[index].lipsync || cuts[index + 1].lipsync) && audioFiles.vocal) {
-    const pause = action("Llevar a la pausa", "compact", "wave", () => {
-      const found = pauseNear(index);
-      if (found.units === undefined) return cutBarNotice(found.none, found.here ? "" : "warn");
-      const before = cutDraft().edges[index];
-      setEdge(index, found.units);
-      afterDraftChange();
-      cutBarNotice(label + " movido a la pausa: " + timecode(before / 10) + " → " + timecode(found.units / 10) + ". Escúchalo; puedes ajustarlo o descartarlo.");
-    });
-    pause.id = "cutbar-" + side + "-pause";
-    buttons.push(pause);
-  }
-  row.append(el("div", "inline-actions cutbar-edit-actions", ...buttons));
-  return row;
-}
-
-// Fijar o soltar el corte elegido. Si ya tiene video o lipsync, se avisa que moverlo lo descalza.
-function cutPinBlock(cut) {
-  const pinned = cutPinned(cut);
-  const toggle = action(pinned ? "Soltar este corte" : "Fijar este corte", pinned ? "compact" : "compact ghost", pinned ? "unlock" : "lock", () => {
-    setCutPinned(cut.index, !pinned);
-    afterDraftChange();
-    cutBarNotice(pinned ? "Corte " + pad2(cut.index) + " suelto: ya se puede mover." : "Corte " + pad2(cut.index) + " fijo: no se moverá ni cambiará de largo.");
-  });
-  toggle.id = "cutbar-pin";
-  toggle.setAttribute("aria-pressed", String(pinned));
-  const reason = cutLockReason(cut);
-  const text = pinned ? [el("strong", "", "Fijo. "), "No se mueve ni cambia de largo: lo que cambies en otros cortes se detiene antes de él."] :
-    reason ? ["Este corte " + reason + ": si se mueve o cambia de largo, lo ya hecho dejará de calzar. Fíjalo si no quieres que se mueva."] :
-      ["Fíjalo si no quieres que se mueva ni cambie de largo."];
-  return el("div", "cutbar-lock", el("p", reason && !pinned ? "audio-warn" : "help", ...text), el("div", "inline-actions", toggle));
-}
-
-// Duración del corte elegido: −1 s, −0,1, +0,1, +1 s o escribir los segundos. Los siguientes se corren (ver durationRoom).
-function durationControls(cut) {
-  const room = durationRoom(cut.index);
-  const field = el("input", "cutbar-duration-input");
-  field.id = "cutbar-duration";
-  field.type = "text";
-  field.inputMode = "decimal";
-  field.autocomplete = "off";
-  field.value = String(cut.duration);
-  field.setAttribute("aria-label", "Duración del corte " + pad2(cut.index) + ", en segundos");
-  field.disabled = Boolean(room.blocked);
-  field.addEventListener("keydown", event => { if (event.key === "Enter") { event.preventDefault(); field.blur(); } });
-  field.addEventListener("change", () => {
-    const wanted = Number(field.value.replace(",", ".").replace(/[^0-9.]/g, ""));
-    const current = barCut(cut.index);
-    if (!Number.isFinite(wanted) || wanted <= 0) { field.value = String(current.duration); return cutBarNotice("Escribe la duración en segundos, por ejemplo 12,5.", "warn"); }
-    const delta = tenths(wanted) - tenths(current.duration);
-    const step = changeDuration(cut.index, delta);
-    afterDraftChange();
-    const now = barCut(cut.index).duration;
-    if (step !== delta) cutBarNotice("Solo cabe " + secondsText(now) + ": " + (delta > 0 ? "el corte " + pad2(room.absorb) + " no puede quedar con menos de 1 s." : "un corte no puede quedar con menos de 1 s."), "warn");
-    else cutBarNotice("Corte " + pad2(cut.index) + ": " + secondsText(current.duration) + " → " + secondsText(now) + ".");
-  });
-  const unit = el("label", "cutbar-duration-field", field, el("span", "", "s"));
-  const steps = [[-10, "−1 s", "minus10"], [-1, "−0,1", "minus"], [1, "+0,1", "plus"], [10, "+1 s", "plus10"]].map(([delta, text, name]) => {
-    const button = el("button", "button compact cutbar-step cutbar-dur-step", el("span", "", text));
-    button.type = "button";
-    button.id = "cutbar-dur-" + name;
-    button.setAttribute("aria-label", (delta < 0 ? "Acortar " : "Alargar ") + "el corte " + (Math.abs(delta) === 10 ? "1 segundo" : "0,1 segundos"));
-    button.disabled = Boolean(room.blocked) || (delta < 0 ? room.shrink <= 0 : room.grow <= 0);
-    holdButton(button, () => changeDuration(cut.index, delta));
-    return button;
-  });
-  const row = el("div", "cutbar-edit cutbar-duration", el("p", "cutbar-edit-label", el("strong", "", "Duración")),
-    el("div", "cutbar-duration-row", steps[0], steps[1], unit, steps[2], steps[3]));
-  const absorb = room.absorb && (room.pinned ? "el " + pad2(room.absorb) + ", justo antes del corte fijo " + pad2(room.pinned) :
-    room.absorb === state.plan.cuts.length ? "el " + pad2(room.absorb) + ", el último del video" : "el " + pad2(room.absorb));
-  row.append(el("p", room.blocked ? "audio-warn" : "help", room.blocked ||
-    (room.absorb === cut.index + 1 ? "Al cambiarla se ajusta el corte siguiente (" + pad2(room.absorb) + ")." :
-      "Al cambiarla, los cortes siguientes se corren sin cambiar de largo y se ajusta " + absorb + ".")));
-  return row;
-}
-
-// Escucha el final del corte de la izquierda (o el inicio del de la derecha) con el punto de antes o el propuesto.
-function listenAroundEdge(item, side, units) {
-  const time = units / 10;
-  if (side === "end") playCutBar(Math.max(item.left.start, time - 3), time);
-  else playCutBar(time, Math.min(item.right.end, time + 3));
-}
-
-// Panel «Arreglar los que parten una frase»: propone, la persona escucha y acepta uno por uno o todos.
-function fixPanel() {
-  const proposals = fixProposals();
-  const heading = el("h3", "", "Arreglar los que parten una frase");
-  heading.tabIndex = -1;
-  const lines = [heading];
-  const movable = proposals.filter(item => item.units !== undefined);
-  if (!proposals.length) lines.push(el("p", "help", "Ya no queda ningún punto que parta una frase." + (draftChanged() ? " Revisa el borrador y pulsa «Aplicar»." : "")));
-  else lines.push(el("p", "help", "Para cada punto en rojo busco la pausa de la voz más cercana (a menos de " + secondsText(PAUSE_REACH) + "). Nada se mueve hasta que lo aceptas, y todo queda en el borrador."));
-  for (const item of proposals) {
-    const name = "Entre " + pad2(item.left.index) + " y " + pad2(item.right.index);
-    const current = cutDraft().edges[item.index];
-    const row = el("div", "cutbar-fix-row");
-    row.dataset.edge = item.index;
-    if (item.lock) {
-      // Para soltarlo se va al corte fijo.
-      const target = item.lock.cut;
-      const go = action("Ir al corte " + pad2(target.index), "compact ghost", "arrow", () => selectCut(target.index, false));
-      go.id = "cutbar-fix-go-" + item.index;
-      row.append(el("p", "", el("strong", "", name + " · " + timecode(current / 10))), el("p", "help", item.lock.text + " Si quieres moverlo, ve al corte y suéltalo."), el("div", "inline-actions", go));
-    } else if (item.units === undefined) {
-      row.append(el("p", "", el("strong", "", name + " · " + timecode(current / 10))), el("p", "help", item.none));
-    } else {
-      const shift = (item.units - current) / 10;
-      row.append(el("p", "", el("strong", "", name + ": "), timecode(current / 10) + " → " + timecode(item.units / 10) +
-        " (" + (shift > 0 ? "+" : "−") + secondsText(Math.abs(shift)) + ")"));
-      // Se escucha el lado donde la frase queda cortada: el final del corte con lipsync de la izquierda o el inicio del de la derecha.
-      const side = item.left.lipsync && (cutVoiceSplit(item.left)?.end || !item.right.lipsync) ? "end" : "start";
-      const before = action("Escuchar antes", "compact ghost", "play", () => listenAroundEdge(item, side, current));
-      before.id = "cutbar-fix-before-" + item.index;
-      before.setAttribute("aria-label", "Escuchar " + (side === "end" ? "el final del corte " + pad2(item.left.index) : "el inicio del corte " + pad2(item.right.index)) + " como está");
-      const after = action("Escuchar después", "compact ghost", "play", () => listenAroundEdge(item, side, item.units));
-      after.id = "cutbar-fix-after-" + item.index;
-      after.setAttribute("aria-label", "Escuchar " + (side === "end" ? "el final del corte " + pad2(item.left.index) : "el inicio del corte " + pad2(item.right.index)) + " con el punto en la pausa");
-      const accept = action("Aceptar", "compact", "check", () => {
-        setEdge(item.index, item.units);
-        afterDraftChange();
-        $("#cutbar-fix-all, .cutbar-fix-row button")?.focus();
-      });
-      accept.id = "cutbar-fix-accept-" + item.index;
-      before.disabled = after.disabled = !audioFiles.vocal && !audioFiles.song;
-      row.append(el("div", "inline-actions", before, after, accept));
-    }
-    lines.push(row);
-  }
-  const actions = [];
-  if (movable.length > 1) {
-    const all = action("Aceptar todos (" + movable.length + ")", "compact primary", "check", () => {
-      let count = 0;
-      // Uno tras otro: cada movimiento cambia los límites del siguiente.
-      for (const item of movable) {
-        const found = edgeLock(item.index) ? {} : pauseNear(item.index);
-        if (found.units !== undefined && setEdge(item.index, found.units)) count++;
-      }
-      afterDraftChange();
-      cutBarNotice(count === 1 ? "Moví 1 punto a su pausa (en el borrador)." : "Moví " + count + " puntos a su pausa (en el borrador).");
-    });
-    all.id = "cutbar-fix-all";
-    actions.push(all);
-  }
-  const back = action("Volver al corte", "compact ghost", "back", () => { cutBar.mode = ""; renderCutPanel(); });
-  back.id = "cutbar-mode-back";
-  actions.push(back);
-  lines.push(el("div", "inline-actions", ...actions));
-  return lines;
+  $("#cutbar-key-ghost").hidden = sameUnits(edges, base);
 }
 
 // Resumen antes de aplicar.
@@ -12790,47 +13686,43 @@ function applyPanel() {
     const text = made.length > 1 ? made.slice(0, -1).join(", ") + " y " + made.at(-1) : made[0];
     lines.push(el("p", "audio-warn", text[0].toUpperCase() + text.slice(1) + ". Lo ya hecho sigue en tu carpeta y en Drive, pero dejará de calzar con su corte."));
   }
-  const list = el("ul", "cutbar-apply-list", ...summary.moved.map(cut => {
+  const list = el("ul", "cutbar-apply-list", ...summary.changed.map(cut => {
     const before = plan.cuts[cut.index - 1];
-    return el("li", "", el("strong", "", pad2(cut.index) + " "), timecode(before.start) + "–" + timecode(before.end) + " (" + secondsText(before.duration) + ") → " +
-      timecode(cut.start) + "–" + timecode(cut.end) + " (" + secondsText(cut.duration) + ")");
+    const parts = [];
+    if (cutMoved(cut)) parts.push(cutClock(tenths(before.start)) + "–" + cutClock(tenths(before.end)) + " (" + unitsText(tenths(before.duration)) + " s) → " +
+      cutClock(tenths(cut.start)) + "–" + cutClock(tenths(cut.end)) + " (" + unitsText(tenths(cut.duration)) + " s)");
+    if (cutLipChanged(cut)) parts.push(cut.lipsync ? "lipsync: sí" : "lipsync: no");
+    return el("li", "", el("strong", "", "Corte " + pad2(cut.index) + ": "), parts.join(" · "));
   }));
-  lines.push(el("p", "", summary.moved.length === 1 ? "Cambia 1 corte:" : "Cambian " + summary.moved.length + " cortes:"), list);
+  lines.push(el("p", "", summary.changed.length === 1 ? "Cambia 1 corte:" : "Cambian " + summary.changed.length + " cortes:"), list);
   if (summary.borders.length > 2) lines.push(el("p", "help", "Se corren " + summary.borders.length + " bordes entre secciones, con sus cortes."));
   else for (const border of summary.borders) {
     lines.push(el("p", "help", "El borde entre «" + sectionName(plan.cuts[border.index].chapter) + "» y «" + sectionName(plan.cuts[border.index + 1].chapter) + "» pasa de " +
-      timecode(border.before / 10) + " a " + timecode(border.units / 10) + "."));
+      cutClock(border.before) + " a " + cutClock(border.units) + "."));
   }
   const [splitsBefore, splitsAfter] = summary.splits;
-  if (splitsBefore !== null && splitsBefore !== splitsAfter) lines.push(el("p", "help", "Puntos que parten una frase: " + splitsBefore + " → " + splitsAfter + "."));
+  if (splitsBefore !== null && splitsBefore !== splitsAfter) lines.push(el("p", "help", "Puntos rojos (parten una frase en un corte con lipsync): " + splitsBefore + " → " + splitsAfter + "."));
+  if (summary.noVoice.length) lines.push(el("p", "help", "Lipsync en " + cutList(summary.noVoice) + " aunque el análisis no detectó voz ahí: se hará igual, como elegiste."));
+  if (summary.madeLips.length) lines.push(el("p", "help", (summary.madeLips.length === 1 ? "El corte " : "Los cortes ") + cutList(summary.madeLips) +
+    " ya " + (summary.madeLips.length === 1 ? "tiene" : "tienen") + " video: sigue en tu carpeta y en Drive. El lipsync se genera aparte, en la ventana del corte."));
   if (summary.trims.length) lines.push(el("p", "help", "Se quita el ajuste a mano del tramo de voz en " + cutList(summary.trims) + ": ahora manda el corte."));
-  if (summary.templates.length) lines.push(el("p", "help", "El prompt de video de " + cutList(summary.templates) + " se actualiza con la duración y el tramo nuevos."));
+  if (summary.templates.length) lines.push(el("p", "help", "El prompt de video de " + cutList(summary.templates) + " se actualiza con la duración, el tramo y el lipsync nuevos."));
   if (summary.written.length) lines.push(el("p", "audio-warn", "El prompt de video de " + cutList(summary.written) + " lo escribió la IA para otra duración: quedará marcado «Cambió» y podrás reescribir solo ese con IA, en el paso 04 o en la ventana del corte."));
-  lines.push(el("p", "help", "El largo total no cambia (" + timecode(cutBarLength()) + "). Podrás volver a los tiempos de ahora con «Volver a tiempos anteriores»."));
+  if (summary.writtenLips.length) lines.push(el("p", "audio-warn", "El prompt de video de " + cutList(summary.writtenLips) + " lo escribió la IA con el lipsync de antes: si hace falta, reescríbelo con IA en el paso 04 o en la ventana del corte."));
+  if (summary.moved.length) lines.push(el("p", "help", "El largo total no cambia (" + cutClock(tenths(cutBarLength())) + "). Podrás volver a los tiempos de ahora con «Volver a tiempos anteriores»."));
   const confirm = action("Aplicar los cambios", "compact primary", "check", applyCutDraft);
   confirm.id = "cutbar-apply-confirm";
-  const back = action("Seguir ajustando", "compact ghost", "back", () => { cutBar.mode = ""; renderCutPanel(); $("#cutbar-apply")?.focus(); });
+  const back = action("Seguir ajustando", "compact ghost", "back", () => setCutBarMode(""));
   back.id = "cutbar-mode-back";
   lines.push(el("div", "inline-actions", confirm, back));
   return lines;
-}
-
-function discardPanel() {
-  const heading = el("h3", "", "¿Descartar el borrador?");
-  heading.tabIndex = -1;
-  const { moved } = draftSummary();
-  const yes = action("Sí, descartar", "compact", "close", discardCutDraft);
-  yes.id = "cutbar-discard-confirm";
-  const no = action("No, seguir ajustando", "compact ghost", "back", () => { cutBar.mode = ""; renderCutPanel(); $("#cutbar-discard")?.focus(); });
-  no.id = "cutbar-mode-back";
-  return [heading, el("p", "help", "Se olvidan los cambios en " + (moved.length === 1 ? "el corte " : "los cortes ") + cutList(moved) + ". El proyecto queda como está."), el("div", "inline-actions", yes, no)];
 }
 
 function versionsPanel() {
   const heading = el("h3", "", "Volver a tiempos anteriores");
   heading.tabIndex = -1;
   const current = planEdgeUnits();
-  const lines = [heading, el("p", "help", "Se guardan la original de la propuesta y las últimas versiones (hasta " + MAX_CUT_VERSIONS + "). Elegir una la pone en el borrador: nada cambia hasta «Aplicar»." )];
+  const lines = [heading, el("p", "help", "Se guardan la original de la propuesta y las últimas versiones (hasta " + MAX_CUT_VERSIONS + "). Elegir una la pone en el borrador: nada cambia hasta «Aplicar».")];
   const versions = cutVersions().slice().reverse();
   versions.sort((a, b) => Number(Boolean(a.original)) - Number(Boolean(b.original)));
   for (const version of versions) {
@@ -12841,7 +13733,7 @@ function versionsPanel() {
     use.disabled = !differ;
     lines.push(el("div", "cutbar-fix-row", el("p", "", el("strong", "", name)), el("p", "help", differ ? (differ === 1 ? "1 punto distinto de los tiempos actuales." : differ + " puntos distintos de los tiempos actuales.") : "Igual a los tiempos actuales."), el("div", "inline-actions", use)));
   }
-  const back = action("Volver al corte", "compact ghost", "back", () => { cutBar.mode = ""; renderCutPanel(); });
+  const back = action("Volver", "compact ghost", "back", () => setCutBarMode(""));
   back.id = "cutbar-mode-back";
   lines.push(el("div", "inline-actions", back));
   return lines;
