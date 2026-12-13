@@ -1,3 +1,11 @@
+# Buscar videoclips por BPM: más rápido y sin falsos errores (13-dic-2026)
+
+- El error "Gemini no devolvió fuentes web" salía aunque Gemini sí había buscado. Cuando responde en formato de datos, Gemini a veces no adjunta las fuentes, así que ahora basta con que haya hecho búsquedas en Google. Si no buscó nada, lo dice claro.
+- La búsqueda usa a Gemini con esfuerzo bajo. Antes razonaba en alto para algo que es sobre todo buscar, y por eso tardaba varios minutos.
+- Mientras busca, se ve qué está haciendo y cuánto lleva ("Gemini busca en Google… 1:12", luego "Comprobando 6 videos en YouTube…").
+- Gemini a veces inventa el enlace del video. Ahora, si el enlace no corresponde a la canción, la app busca el video oficial en YouTube (hasta 6 canciones por búsqueda) en vez de descartarla.
+- Si ninguna pasa los filtros, la app dice cuántas propuso Gemini y por qué se descartaron (BPM, video o vistas).
+
 # Error 524: la IA responde en streaming (13-dic-2026)
 
 - El arreglo anterior mantenía viva la conexión con la app, pero el 524 seguía apareciendo porque Cloudflare también corta la llamada del intermediario a Gemini si Gemini no empieza a responder en 100 segundos. Ahora el intermediario le pide a Gemini (y a Claude y OpenAI) la respuesta en streaming, que empieza enseguida mientras la IA piensa, y la arma de nuevo antes de entregarla a la app. La app no cambia de comportamiento.

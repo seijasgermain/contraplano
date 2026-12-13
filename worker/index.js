@@ -28,7 +28,7 @@ const UPSTREAMS = {
   youtube: {
     origin: "https://www.googleapis.com",
     method: "GET",
-    path: /^\/youtube\/v3\/videos$/,
+    path: /^\/youtube\/v3\/(?:videos|search)$/,
     secret: env => env.YOUTUBE_API_KEY || env.GEMINI_API_KEY,
     auth: (headers, key) => headers.set("x-goog-api-key", key),
   },
