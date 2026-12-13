@@ -1,3 +1,16 @@
+# La ropa del prompt tiene que ser la del look (13-dic-2026)
+
+- **Antes de generar la imagen:** la ventana del corte compara el tipo de prenda que pide el prompt con el del look de la ficha (no solo el color). Si el prompt pide, por ejemplo, un vestido largo gris y el look es top y leggings grises, lo avisa junto al botón, que pasa a decir **Generar igual**.
+- **Tú eliges cuál vale para ese corte:**
+  - **Usar la ropa de la foto:** la IA de los prompts cambia solo la ropa del prompt (imagen y video) por la del look; el resto queda igual. El prompt corregido se guarda.
+  - **Usar el look «…»:** si otro look de la ficha ya lleva esa ropa, el corte pasa a ese look.
+  - **Crear el look que pide el prompt:** crea un look nuevo (nombre y ropa propuestos, puedes cambiarlos) y lo pone en este corte y, si quieres, en los demás cortes que piden la misma ropa. Al generar, primero se crea su foto con la cara del personaje y te la muestro para que la apruebes.
+- **Guardar esta ropa como look:** debajo de una imagen ya generada, para seguir con esa ropa en otros cortes. La imagen queda como foto del vestuario del look nuevo.
+- **Leer la ropa de la foto:** si la ficha del look no dice qué prenda es (por ejemplo, solo «conjunto gris»), Gemini mira la foto del vestuario y escribe la ropa en la ficha.
+- En la lista de prompts, «Qué debe coincidir con cada foto» también avisa cuando el prompt pide otra prenda.
+- Los prompts que se escriban con IA desde ahora toman siempre la ropa del look de la referencia cuando el guion dice otra cosa.
+- Al crear un look, los demás cortes de ese personaje se quedan con el look que tenían.
+
 # Barra de cortes de audio: qué quedó desfasado después de mover los cortes (13-dic-2026)
 
 Tercera etapa. Solo avisa: no cambia ningún prompt ni archivo sin que lo pidas.
