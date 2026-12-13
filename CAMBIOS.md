@@ -1,3 +1,11 @@
+# Arreglo: «Poner la ropa del look en ese prompt» no hacía nada en algunos cortes (13-dic-2026)
+
+- **Causa:** en planos cerrados o de detalle (el celular, las manos) la IA de los prompts devolvía el prompt sin la ropa. El aviso quedaba igual y solo salía un mensaje que se iba en segundos, así que parecía que el botón no hacía nada.
+- **Ahora, si la IA no pone la ropa, la app la agrega** al final del prompt (antes de la relación de aspecto) con el texto de la ficha del look, y la marca como vestuario del personaje. Vale para el botón de la lista, para el arreglo automático al escribir los prompts y para «Agregar la ropa del look al prompt» en la ventana del corte. Si la IA sí la pone, no se agrega nada más.
+- **Queda un mensaje fijo bajo la lista** que dice en qué cortes la puso la IA y en cuáles la agregó la app con la ficha.
+- **A la IA se le pide con más claridad:** el nombre de cada prenda del look (las palabras que busca la revisión) y que la nombre también en planos de detalle, aunque solo asome en el encuadre.
+- **La revisión reconoce prendas con adjetivos compuestos:** «spaghetti-strap top», «V-neck top», «cowl-neck top» (antes el «top» no contaba).
+
 # Los prompts de video se ponen al día solos cuando cambian los tiempos (13-dic-2026)
 
 - **Al aplicar cambios en la línea de cortes** (duración, puntos, lipsync sí/no o volver a tiempos anteriores), los prompts de video escritos por la IA que quedaron de otros tiempos o de otro lipsync se reescriben solos con la IA de prompts, todos en un pedido. Cambia solo lo que depende de la duración, del tramo y del lipsync; personajes, vestuario, escenario, cámara, luz y estilo quedan igual. Los prompts armados por la app ya se rehacían solos.
