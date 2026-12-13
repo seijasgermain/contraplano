@@ -386,6 +386,14 @@ details[open] > summary .chevron { rotate: 180deg; }
 .project-fields { display: grid; gap: 17px; }
 .choices { display: grid; gap: 6px; }
 .durations { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.clip-modes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.clip-lengths { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.clip-box { display: grid; gap: 8px; margin-top: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+.clip-box fieldset { margin: 0; }
+.clip-box .help { margin: 0; }
+.clip-sections { display: flex; flex-wrap: wrap; gap: 6px; }
+.clip-sections:empty { display: none; }
+.clip-actions { flex-wrap: wrap; gap: 6px; }
 .formats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .choice { position: relative; min-width: 0; cursor: pointer; }
 .choice input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; min-height: 0 !important; margin: 0; opacity: 0; cursor: pointer; }
@@ -969,7 +977,38 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
             <label class="choice"><input type="radio" name="duration" value="600"><span>10 min</span></label>
           </div>
         </fieldset>
-        <div id="song-duration-field" hidden><p class="field-label">Duración del videoclip</p><p class="music-duration" id="song-duration">Cargar canción</p></div>
+        <div id="song-duration-field" hidden>
+          <fieldset class="clip-field">
+            <legend class="field-label">Duración del videoclip</legend>
+            <div class="choices clip-modes">
+              <label class="choice"><input type="radio" name="clip-mode" value="full" checked><span id="song-duration">Canción completa</span></label>
+              <label class="choice"><input type="radio" name="clip-mode" value="clip"><span>Fragmento (Short)</span></label>
+            </div>
+          </fieldset>
+          <p class="help" id="clip-hint" hidden>Para Shorts, TikTok o Reels elige «Fragmento» y el tramo de la canción.</p>
+          <div class="clip-box" id="clip-box" hidden>
+            <fieldset>
+              <legend class="field-label">Duración del fragmento</legend>
+              <div class="choices clip-lengths">
+                <label class="choice"><input type="radio" name="clip-length" value="15"><span>15 s</span></label>
+                <label class="choice"><input type="radio" name="clip-length" value="30"><span>30 s</span></label>
+                <label class="choice"><input type="radio" name="clip-length" value="60"><span>60 s</span></label>
+                <label class="choice"><input type="radio" name="clip-length" value="other"><span>Otra</span></label>
+              </div>
+            </fieldset>
+            <div id="clip-other" hidden><label class="field-label" for="clip-seconds">Segundos</label><input id="clip-seconds" type="number" min="5" max="180" step="1" inputmode="numeric"></div>
+            <label class="field-label" for="clip-start">Empieza en (minuto:segundo)</label>
+            <input id="clip-start" type="text" inputmode="decimal" placeholder="1:12" autocomplete="off" aria-describedby="clip-start-help">
+            <p class="help" id="clip-start-help">Pon el mismo inicio que elegiste en tu distribuidora para TikTok (en DistroKid es «Preview clip start time»). Ninguna IA puede ver qué tramo usa TikTok.</p>
+            <div class="clip-sections" id="clip-sections"></div>
+            <div class="inline-actions clip-actions">
+              <button type="button" class="button compact accent-outline" id="clip-suggest"><i class="icon" data-icon="spark"></i> <span>Sugerir con IA</span></button>
+              <button type="button" class="button compact" id="clip-listen"><i class="icon" data-icon="play"></i> <span>Escuchar</span></button>
+            </div>
+            <p class="music-duration" id="clip-summary"></p>
+            <p class="status" id="clip-status" role="status"></p>
+          </div>
+        </div>
         <fieldset>
           <legend class="field-label">Formato de video</legend>
           <div class="choices formats">
@@ -1420,7 +1459,7 @@ const isoDate = () => new Date().toISOString();
 const validFolderName = (name) => typeof name === "string" && name.length > 0 && name.length <= 255 &&
   name !== "." && name !== ".." && !name.includes("/") && !name.includes("\\") && !name.includes("\0");
 const newId = () => [...crypto.getRandomValues(new Uint8Array(8))].map(byte => byte.toString(16).padStart(2, "0")).join("");
-const emptyMusic = () => ({ song: null, vocal: null, bpm: 0, bpmSource: "", tempo: null, offset: 0, analysis: null, recommendations: [] });
+const emptyMusic = () => ({ song: null, vocal: null, bpm: 0, bpmSource: "", tempo: null, offset: 0, clip: null, analysis: null, recommendations: [] });
 const emptyProject = () => ({
   version: 1, id: newId(), name: "", url: "", story: "", referenceDraft: "", duration: 60, format: "16:9",
   reference: null, plan: null, approved: false, prompts: null, demo: false, revision: 0, revisionNotes: "",
@@ -1465,6 +1504,10 @@ function projectFrom(file) {
   if (file.plan) {
     const timing = file.plan.music && validMusicDuration(file.plan.duration) ?
       normalizeMusicAnalysis(file.plan.music, file.plan.duration) : null;
+    const savedClip = file.plan.music?.clip;
+    if (timing && savedClip && Number.isFinite(savedClip.start) && Number.isFinite(savedClip.end) && savedClip.start >= 0 && savedClip.end > savedClip.start) {
+      timing.clip = { start: Math.round(savedClip.start * 10) / 10, end: Math.round(savedClip.end * 10) / 10 };
+    }
     if ((!timing && (file.plan.music || !DURATIONS.includes(file.plan.duration))) || !FORMATS.includes(file.plan.format)) throw new Error("El proyecto contiene una duración o formato incorrectos.");
     const plan = validatePlan(file.plan, file.plan.duration, file.plan.format, file.plan.revision, timing);
     project.plan = plan;
@@ -1792,7 +1835,8 @@ function refreshNavigation() {
   $("#music-references").hidden = !musical;
   $("#narrative-duration").hidden = musical;
   $("#song-duration-field").hidden = !musical;
-  $("#song-duration").textContent = state.music.song ? timecode(state.music.song.duration) + " · Canción completa" : "Cargar canción";
+  $("#song-duration").textContent = state.music.song ? "Canción completa · " + timecode(state.music.song.duration) : "Canción completa";
+  renderClip();
   $("#story-heading").textContent = musical ? "Idea visual" : "Tu historia";
   $("#story-description").textContent = musical ? "Define una estética, una puesta en escena o una historia para la canción." : "Cuenta qué pasa y quién lo vive.";
   $('label[for="story"]').textContent = musical ? "¿Qué quieres ver en el videoclip? (Opcional)" : "¿Qué historia quieres contar?";
@@ -1918,7 +1962,7 @@ function updateStoryCount() {
 
 function setBusy(value, button, message) {
   busy = value;
-  const controls = "#analyze, #propose, #use-reference, #import-reference, #reference-url, #reference-text, #story, #project-name, #home, #new-project, #choose-root, #open-projects, #open-settings, #analyze-song, #reanalyze-song, #find-music-references, #select-song, #select-vocal, #library-song, #library-vocal, #music-bpm, #vocal-offset, [name='duration'], [name='format'], [name='project-kind']";
+  const controls = "#analyze, #propose, #use-reference, #import-reference, #reference-url, #reference-text, #story, #project-name, #home, #new-project, #choose-root, #open-projects, #open-settings, #analyze-song, #reanalyze-song, #find-music-references, #select-song, #select-vocal, #library-song, #library-vocal, #music-bpm, #vocal-offset, [name='duration'], [name='format'], [name='project-kind'], [name='clip-mode'], [name='clip-length'], #clip-seconds, #clip-start, #clip-suggest";
   $$(controls).forEach(node => { node.disabled = value; });
   if (button) {
     const label = button.querySelector("span");
@@ -1958,6 +2002,13 @@ function timecode(seconds) {
 
 function rangeOf(cut) {
   return timecode(cut.start) + "–" + timecode(cut.end);
+}
+
+// En un fragmento (Short), los cortes empiezan en cero; en la canción empiezan donde empieza el fragmento.
+const clipStartOf = (plan = state.plan) => plan?.music?.clip?.start || 0;
+function songRange(cut) {
+  const offset = clipStartOf();
+  return timecode(cut.start + offset) + "–" + timecode(cut.end + offset);
 }
 
 function sec(seconds) {
@@ -2516,7 +2567,7 @@ function promptFields(plan, cut, kind) {
     ["Estilo", styleLine(), true],
     ["Evitar", state.style?.avoid, true],
     ["LIPSYNC posterior", cut.lipsync && (plan.music ?
-      "Mantener el rostro y la boca visibles. Sincronizar la interpretación con el WAV de voz de este corte, " + rangeOf(cut) + " en la canción." :
+      "Mantener el rostro y la boca visibles. Sincronizar la interpretación con el WAV de voz de este corte, " + songRange(cut) + " en la canción." :
       "Mantener el rostro y la boca visibles para sincronizar el diálogo en otra herramienta."), true, "lipsync-fact"],
   ];
   return fields.filter(([, value]) => Boolean(value));
@@ -2791,9 +2842,11 @@ function planRequest(notes) {
     fixedRefs() ? FIXED_RULE : "",
     LOOKS_RULE,
     "Si artista trae lugarNuevo, crea un escenario con esa descripción y úsalo como lugar principal del videoclip. Si trae lugaresElegidos, esos escenarios de fichasFijas son los lugares principales. Si no trae ninguno, propón tú los escenarios.",
+    clipRange() ? "Este videoclip usa solo un fragmento de la canción (campo fragmento), para un video corto" + (state.format === "9:16" ? " vertical (TikTok, Shorts, Reels)" : "") + ". Las secciones de analisisMusical ya están recortadas a ese tramo y sus tiempos empiezan en cero. Engancha desde el primer segundo y no cuentes una historia que necesite más tiempo." : "",
     "Marca lipsync=true solo cuando una persona interpreta la canción en cuadro con la boca visible, y solo en una sección vocal. Deja dialogue vacío. Usa audio para indicar la función musical de cada escena. En secciones instrumentales usa planos que no requieran sincronización vocal.",
     JSON.stringify({
-      ideaVisual: state.story, estilo: styleBrief(), artista: artistBrief(), fichasFijas: fixedRefs(), analisisMusical: state.music.analysis, bpm: state.music.bpm || null, formato: state.format,
+      ideaVisual: state.story, estilo: styleBrief(), artista: artistBrief(), fichasFijas: fixedRefs(), analisisMusical: clipAnalysis(state.music.analysis, clipRange()), bpm: state.music.bpm || null, formato: state.format,
+      fragmento: clipRange() ? { inicioEnLaCancion: clipRange().start, finEnLaCancion: clipRange().end, segundos: clipRange().length } : undefined,
       analisisDeReferencia: reference, cambiosSolicitados: notes || undefined, propuestaAnterior: currentDraft,
     }),
   ].filter(Boolean).join("\n\n");
@@ -2853,8 +2906,9 @@ async function generateProposal(notes = "", button = $("#propose")) {
   let finished = false;
   try {
     const raw = await requestAI(provider, [{ text: planRequest(notes) }], provider === "gemini" ? planSchema : strictPlanSchema, { purpose: state.kind === "music" ? "Propuesta de videoclip" : "Propuesta de guion" });
-    const duration = musical ? state.music.song.duration : state.duration;
-    const music = musical ? { ...state.music.analysis, bpm: state.music.bpm } : null;
+    const range = musical ? clipRange() : null;
+    const duration = musical ? (range ? range.length : state.music.song.duration) : state.duration;
+    const music = musical ? { ...clipAnalysis(state.music.analysis, range), bpm: state.music.bpm, ...(range ? { clip: { start: range.start, end: range.end } } : {}) } : null;
     state.plan = validatePlan(raw, duration, state.format, state.revision, music);
     state.approved = false;
     state.prompts = null;
@@ -2880,6 +2934,7 @@ function renderProjectSummary(plan) {
   const rows = [
     ["Proyecto", titleOf(state), true],
     ["Duración", plan.music ? timecode(plan.duration) : String(plan.duration / 60) + " min"],
+    ["Fragmento", plan.music?.clip ? timecode(plan.music.clip.start) + "–" + timecode(plan.music.clip.end) + " de la canción" : ""],
     ["Tempo", plan.music?.bpm ? plan.music.bpm + " BPM" : ""],
     ["Formato", plan.format],
     ["Cortes", String(plan.cuts.length)],
@@ -3426,7 +3481,8 @@ function formattedScript(project) {
   const sections = [
     "# " + plan.title,
     "Proyecto · " + titleOf(project) + "\nDuración · " + timecode(plan.duration) + "\nFormato · " + plan.format +
-      (plan.music?.bpm ? "\nTempo · " + plan.music.bpm + " BPM" : ""),
+      (plan.music?.bpm ? "\nTempo · " + plan.music.bpm + " BPM" : "") +
+      (plan.music?.clip ? "\nFragmento · " + timecode(plan.music.clip.start) + "–" + timecode(plan.music.clip.end) + " de la canción" : ""),
     plan.revision !== project.revision ? "Estado · Propuesta anterior. Hay cambios pendientes en el proyecto." :
       "Estado · " + (project.approved ? "Aprobada" : "En revisión"),
     "## Sinopsis\n" + plan.summary,
@@ -3450,7 +3506,7 @@ function formattedScript(project) {
         cut.wardrobe && "**Vestuario** · " + cut.wardrobe,
         cut.location && "**Escenario** · " + cut.location,
         cut.dialogue && "**Diálogo** · " + cut.dialogue,
-        plan.music && cut.lipsync && "**Voz para lipsync** · " + rangeOf(cut) + " en la canción",
+        plan.music && cut.lipsync && "**Voz para lipsync** · " + songRange(cut) + " en la canción",
       ].filter(Boolean).join("\n"));
     }
   }
@@ -3472,7 +3528,7 @@ function formattedPrompts(project) {
       return [
         "### Corte " + cut.index + " · " + rangeOf(cut) + " · " + cut.shot,
         mark + (entry?.note ? "\n\n**Nota** · " + entry.note : ""),
-        kind === "animation" && cut.lipsync && "**LIPSYNC** · " + (plan.music ? "Voz aislada, tramo " + rangeOf(cut) : cut.dialogue),
+        kind === "animation" && cut.lipsync && "**LIPSYNC** · " + (plan.music ? "Voz aislada, tramo " + songRange(cut) + " de la canción" : cut.dialogue),
         item[kind],
       ].filter(Boolean).join("\n\n");
     });
@@ -4128,6 +4184,10 @@ function restoreMusic(raw) {
     music.tempo = { signature: plain(raw.tempo.signature), bpm: asBpm(raw.tempo.bpm), options: (Array.isArray(raw.tempo.options) ? raw.tempo.options : []).map(asBpm).filter(Boolean).slice(0, 3) };
   }
   music.offset = Math.min(900, Math.max(-900, Number(raw.offset) || 0));
+  const clipStart = Number(raw.clip?.start), clipLength = Number(raw.clip?.length);
+  if (raw.clip && Number.isFinite(clipStart) && clipStart >= 0 && clipStart < 900 && Number.isFinite(clipLength) && clipLength >= 5 && clipLength <= 180) {
+    music.clip = { start: Math.round(clipStart * 10) / 10, length: Math.round(clipLength) };
+  }
   music.analysis = music.song ? normalizeMusicAnalysis(raw.analysis, music.song.duration) : null;
   music.recommendations = Array.isArray(raw.recommendations) ? raw.recommendations.map(safeMusicReference)
     .filter(item => item && Math.abs(item.bpm - music.bpm) <= BPM_TOLERANCE).slice(0, 5) : [];
@@ -4434,6 +4494,166 @@ async function measureTempo(channels, sampleRate) {
   const confidence = best[1] / (meanStrength || 1);
   if (!(confidence >= 1.8)) return null;
   return { bpm, exact: best[0], alternatives: [...new Set(options)].filter(value => value !== bpm).slice(0, 3), confidence };
+}
+
+// ---------- Fragmento de la canción (Shorts, TikTok, Reels) ----------
+const CLIP_LENGTHS = [15, 30, 60];
+const CHORUS = /coro|estribillo|chorus|hook|gancho/i;
+let clipPlayer = null;
+let clipOtherOpen = false;
+
+// Tramo elegido, ajustado a la duración de la canción. null = canción completa.
+function clipRange() {
+  const clip = state.music?.clip;
+  const song = state.music?.song;
+  if (!clip || !song || state.kind !== "music") return null;
+  const start = Math.min(Math.max(0, clip.start), Math.max(0, song.duration - 5));
+  const end = Math.min(song.duration, start + clip.length);
+  return { start: Math.round(start * 10) / 10, end: Math.round(end * 10) / 10, length: Math.round((end - start) * 10) / 10 };
+}
+
+// Secciones del análisis recortadas al fragmento, con tiempos desde cero. Las que quedan de menos de 1,5 s se unen a la vecina.
+function clipAnalysis(analysis, range) {
+  if (!analysis || !range) return analysis;
+  const round = (value) => Math.round(value * 10) / 10;
+  let sections = analysis.sections.filter(section => section.end > range.start + 0.05 && section.start < range.end - 0.05)
+    .map(section => ({ ...section, start: round(Math.max(section.start, range.start) - range.start), end: round(Math.min(section.end, range.end) - range.start) }));
+  const merged = [];
+  for (const section of sections) {
+    const previous = merged[merged.length - 1];
+    if (previous && (section.end - section.start < 1.5 || previous.end - previous.start < 1.5)) {
+      if (previous.end - previous.start < 1.5) merged[merged.length - 1] = { ...section, start: previous.start, vocals: section.vocals || previous.vocals };
+      else previous.end = section.end;
+    } else merged.push({ ...section });
+  }
+  sections = merged.length ? merged : [{ start: 0, end: range.length, name: "Fragmento", energy: "", vocals: true }];
+  sections[0].start = 0;
+  sections[sections.length - 1].end = range.length;
+  return { ...analysis, sections };
+}
+
+function parseClock(text) {
+  const value = String(text || "").trim().replace(",", ".");
+  if (!value) return NaN;
+  const parts = value.split(":").map(Number);
+  if (parts.some(part => !Number.isFinite(part) || part < 0) || parts.length > 3) return NaN;
+  return parts.reduce((total, part) => total * 60 + part, 0);
+}
+
+function setClip(changes, message) {
+  const song = state.music.song;
+  const current = state.music.clip || { start: 0, length: state.format === "9:16" ? 30 : 60 };
+  const next = { ...current, ...changes };
+  next.length = Math.round(Math.min(180, Math.max(5, next.length)));
+  next.start = Math.round(Math.max(0, song ? Math.min(next.start, Math.max(0, song.duration - 5)) : next.start) * 10) / 10;
+  const before = JSON.stringify(state.music.clip);
+  state.music.clip = next;
+  if (JSON.stringify(next) !== before) {
+    if (message) logAction(message, { save: false });
+    markInputsChanged();
+  }
+  renderClip();
+}
+
+function chorusStart() {
+  const sections = state.music.analysis?.sections || [];
+  return (sections.find(section => CHORUS.test(section.name)) || sections.find(section => section.vocals) || { start: 0 }).start;
+}
+
+function renderClip() {
+  const box = $("#clip-box");
+  if (!box || !state) return;
+  const musical = state.kind === "music";
+  const clip = state.music.clip;
+  $$('[name="clip-mode"]').forEach(input => { input.checked = input.value === (clip ? "clip" : "full"); });
+  box.hidden = !musical || !clip;
+  $("#clip-hint").hidden = !musical || Boolean(clip) || state.format !== "9:16";
+  if (!musical || !clip) { stopClip(); return; }
+  const other = clipOtherOpen || !CLIP_LENGTHS.includes(clip.length);
+  $$('[name="clip-length"]').forEach(input => { input.checked = input.value === (other ? "other" : String(clip.length)); });
+  $("#clip-other").hidden = !other;
+  if (document.activeElement !== $("#clip-seconds")) $("#clip-seconds").value = clip.length;
+  if (document.activeElement !== $("#clip-start")) $("#clip-start").value = timecode(clip.start);
+  const range = clipRange();
+  $("#clip-summary").textContent = range ? "Fragmento: " + timecode(range.start) + "–" + timecode(range.end) + " de la canción · " + Math.round(range.length) + " s" +
+    (range.length < clip.length - 0.5 ? " (la canción termina antes)" : "") : "Sube la canción para ver el tramo.";
+  const sections = state.music.analysis?.sections || [];
+  $("#clip-sections").replaceChildren(...(sections.length ? [el("span", "help", "Empezar en:")] : []), ...sections.map(section => {
+    const button = action(section.name + " · " + timecode(section.start), "compact" + (Math.abs(section.start - clip.start) < 0.05 ? " accent-outline" : " ghost"), "clock", () => {
+      setClip({ start: section.start }, "Fragmento desde " + section.name + " (" + timecode(section.start) + ")");
+    });
+    button.setAttribute("aria-pressed", String(Math.abs(section.start - clip.start) < 0.05));
+    button.disabled = busy;
+    return button;
+  }));
+  $("#clip-suggest").disabled = busy || !state.music.song;
+  $("#clip-listen").disabled = !audioFiles.song;
+  $("#clip-listen").querySelector("span").textContent = clipPlayer ? "Detener" : "Escuchar";
+  drawIcons($("#clip-sections"));
+}
+
+function stopClip() {
+  if (!clipPlayer) return;
+  const player = clipPlayer;
+  clipPlayer = null;
+  try { player.source.stop(); } catch { /* Ya terminó. */ }
+  player.context.close().catch(() => {});
+  const button = $("#clip-listen span");
+  if (button) button.textContent = "Escuchar";
+}
+
+function toggleClipListen() {
+  if (clipPlayer) { stopClip(); return; }
+  const range = clipRange();
+  if (!range || !audioFiles.song) return;
+  const context = new AudioContext();
+  const source = context.createBufferSource();
+  source.buffer = audioFiles.song.buffer;
+  source.connect(context.destination);
+  source.onended = () => { if (clipPlayer?.source === source) stopClip(); };
+  source.start(0, range.start, range.length);
+  clipPlayer = { context, source };
+  $("#clip-listen span").textContent = "Detener";
+}
+
+const clipSchema = shape({ start: types.number, ...strings("reason") });
+
+async function suggestClip() {
+  if (busy || !state.music.song) return;
+  const clip = state.music.clip;
+  if (!clip) return;
+  if (!audioFiles.song && !state.music.analysis) {
+    status("#clip-status", "Adjunta la canción o analízala para que la IA pueda elegir el tramo.", "error");
+    return;
+  }
+  if (!needKey("gemini", "#clip-status")) return;
+  const button = $("#clip-suggest");
+  setBusy(true, button, "Escuchando…");
+  status("#clip-status", "Gemini está buscando el tramo más pegadizo de " + clip.length + " s.");
+  try {
+    const duration = state.music.song.duration;
+    const parts = [];
+    if (audioFiles.song) parts.push({ inlineData: { mimeType: "audio/wav", data: await base64Audio(waveBlob(audioFiles.song.buffer, 0, duration, { rate: 8000, mono: true })) } });
+    parts.push({ text: [
+      (audioFiles.song ? "Escucha esta canción de " : "Esta canción dura ") + duration + " segundos.",
+      "Elige el mejor fragmento de " + clip.length + " segundos para un video corto" + (state.format === "9:16" ? " vertical (TikTok, YouTube Shorts, Reels)" : "") + ": el tramo más pegadizo y reconocible, normalmente el coro o el gancho.",
+      "Debe empezar al inicio de una frase o de un compás, sin cortar una palabra, y caber entero antes del final de la canción.",
+      "Devuelve start con el segundo de inicio en la canción y reason con una frase corta en español que explique la elección.",
+      state.music.analysis ? "Secciones ya detectadas: " + JSON.stringify(state.music.analysis.sections.map(section => ({ inicio: section.start, fin: section.end, nombre: section.name, energia: section.energy, voz: section.vocals }))) : "",
+      state.music.bpm ? "Tempo: " + state.music.bpm + " BPM." : "",
+    ].filter(Boolean).join(" ") });
+    const answer = await requestAI("gemini", parts, clipSchema, { purpose: "Fragmento para Short" });
+    const start = Number(answer?.start);
+    if (!Number.isFinite(start) || start < 0 || start >= duration) throw new Error("Gemini no devolvió un inicio válido. Elige el tramo a mano o inténtalo de nuevo.");
+    setClip({ start }, "Fragmento sugerido por la IA desde " + timecode(start));
+    const range = clipRange();
+    status("#clip-status", "Sugerencia: " + timecode(range.start) + "–" + timecode(range.end) + ". " + plain(answer.reason) + " Puedes cambiar el inicio.", "success");
+  } catch (error) {
+    status("#clip-status", error.message, "error");
+  } finally {
+    setBusy(false, button);
+    renderClip();
+  }
 }
 
 // ---------- Tempo de la canción medido en el navegador ----------
@@ -4976,15 +5196,15 @@ function renderMusicReferences() {
 
 function vocalClipForCut(cut) {
   const wrap = el("div", "music-audio");
-  wrap.append(el("strong", "", "Voz aislada · " + rangeOf(cut) + " en la canción"));
+  wrap.append(el("strong", "", "Voz aislada · " + songRange(cut) + " en la canción"));
   if (!audioFiles.vocal) {
     wrap.append(el("p", "help", "Sube la pista vocal para descargar el WAV de este corte."));
     wrap.append(action("Subir voz aislada", "compact", "upload", () => $("#vocal-file").click()));
     return wrap;
   }
   const buffer = audioFiles.vocal.buffer;
-  const start = cut.start - state.music.offset;
-  const end = cut.end - state.music.offset;
+  const start = cut.start + clipStartOf() - state.music.offset;
+  const end = cut.end + clipStartOf() - state.music.offset;
   if (end <= 0 || start >= buffer.duration) {
     wrap.append(el("p", "help", "Este corte queda fuera de la pista vocal. Revisa su inicio en la canción."));
     return wrap;
@@ -8907,10 +9127,10 @@ function resultVideo(item, label) {
 function lipAudioInfo(cut) {
   if (media.audioFile) return { key: "file", ready: true, label: "Tu audio: " + (media.audioFile.file.name || "audio") };
   if (state.plan?.music) {
-    const label = "Voz aislada · " + rangeOf(cut) + " en la canción";
+    const label = "Voz aislada · " + songRange(cut) + " en la canción";
     if (!audioFiles.vocal) return { key: "vocal", label, missing: "Sube la voz aislada en el paso 01 para usar el tramo de este corte, o elige un audio tuyo." };
-    const startAt = cut.start - state.music.offset;
-    if (cut.end - state.music.offset <= 0 || startAt >= audioFiles.vocal.buffer.duration) return { key: "vocal", label, missing: "Este corte queda fuera de la pista vocal. Revisa su inicio en la canción o elige un audio tuyo." };
+    const startAt = cut.start + clipStartOf() - state.music.offset;
+    if (cut.end + clipStartOf() - state.music.offset <= 0 || startAt >= audioFiles.vocal.buffer.duration) return { key: "vocal", label, missing: "Este corte queda fuera de la pista vocal. Revisa su inicio en la canción o elige un audio tuyo." };
     return { key: "vocal", ready: true, label };
   }
   const langs = narrationLangs().filter(lang => state.audio.clips["narr:" + lang + ":" + cut.index]);
@@ -8936,8 +9156,8 @@ async function lipAudio(cut) {
     duration = media.audioFile.duration || (await mediaMeta(blob, "audio")).duration;
   } else if (info.key === "vocal") {
     const buffer = audioFiles.vocal.buffer;
-    const from = cut.start - state.music.offset;
-    const to = cut.end - state.music.offset;
+    const from = cut.start + clipStartOf() - state.music.offset;
+    const to = cut.end + clipStartOf() - state.music.offset;
     blob = waveBlob(buffer, from, to);
     // A WaveSpeed se envía en mono: pesa la mitad y la boca solo necesita la voz.
     upload = waveBlob(buffer, from, to, { mono: true });
@@ -10809,7 +11029,49 @@ $$('[name="duration"]').forEach(input => input.addEventListener("change", () => 
 $$('[name="format"]').forEach(input => input.addEventListener("change", () => {
   state.format = input.value;
   markInputsChanged();
+  renderClip();
 }));
+$$('[name="clip-mode"]').forEach(input => input.addEventListener("change", () => {
+  status("#clip-status");
+  if (input.value === "full") {
+    stopClip();
+    if (state.music.clip) {
+      state.music.clip = null;
+      logAction("Duración: canción completa", { save: false });
+      markInputsChanged();
+    }
+    renderClip();
+    return;
+  }
+  setClip({ start: state.music.clip?.start ?? chorusStart(), length: state.music.clip?.length || (state.format === "9:16" ? 30 : 60) }, "Duración: fragmento de la canción");
+}));
+$$('[name="clip-length"]').forEach(input => input.addEventListener("change", () => {
+  if (input.value === "other") {
+    clipOtherOpen = true;
+    renderClip();
+    $("#clip-seconds").focus();
+    return;
+  }
+  clipOtherOpen = false;
+  setClip({ length: Number(input.value) }, "Fragmento de " + input.value + " s");
+}));
+$("#clip-seconds").addEventListener("change", event => {
+  const value = Number(event.target.value);
+  if (!Number.isFinite(value) || value < 5) { renderClip(); return; }
+  setClip({ length: value }, "Fragmento de " + Math.round(Math.min(180, value)) + " s");
+});
+$("#clip-start").addEventListener("change", event => {
+  const value = parseClock(event.target.value);
+  if (!Number.isFinite(value)) {
+    status("#clip-status", "Escribe el inicio como minuto:segundo, por ejemplo 1:12.", "error");
+    return;
+  }
+  status("#clip-status");
+  setClip({ start: value }, "Fragmento desde " + timecode(value));
+  event.target.value = timecode(state.music.clip.start);
+});
+$("#clip-suggest").addEventListener("click", suggestClip);
+$("#clip-listen").addEventListener("click", toggleClipListen);
 </script>
 </body>
 </html>
