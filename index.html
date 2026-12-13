@@ -4210,7 +4210,10 @@ function safeMusicReference(reference) {
   const bpm = asBpm(reference.bpm);
   const views = Number(reference.views);
   if (!id || !source || !bpm || !Number.isSafeInteger(views) || views < MIN_VIEWS || !plain(reference.title)) return null;
-  return { title: plain(reference.title), source, bpm, views, youtube: "https://www.youtube.com/watch?v=" + id, measured: reference.measured === true };
+  const check = asBpm(reference.check);
+  const clean = { title: plain(reference.title), source, bpm, views, youtube: "https://www.youtube.com/watch?v=" + id, measured: reference.measured === true };
+  if (check && Math.abs(check - bpm) > 6) clean.check = check;
+  return clean;
 }
 
 function searchWords(value) {
@@ -4440,7 +4443,7 @@ async function previewMatches(song) {
   try {
     const blob = await deezerGet("/preview/" + song.id, {}, "blob");
     const audio = await new OfflineAudioContext(1, 1, 22050).decodeAudioData(await blob.arrayBuffer());
-    return tempoConfirmed(tempoStrength(audio), song.bpm);
+    return tempoConfirmed(tempoStrength(audio), song.check || song.bpm);
   } catch {
     return false;
   }
@@ -4476,6 +4479,50 @@ async function rankBySimilarity(songs) {
   } catch {
     return songs;
   }
+}
+
+// Búsqueda web (como haría una persona): Gemini busca en Google canciones famosas de ese tempo y su fuente.
+// Nada de esto se acepta tal cual: cada canción se encuentra en Deezer, se mide en su muestra de audio y se
+// comprueba su videoclip en YouTube. Se aceptan también canciones al doble o a la mitad (contables al mismo pulso).
+const webSongSchema = shape({ songs: listOf(shape({ ...strings("artist", "title", "source"), bpm: types.number }), 20) });
+
+function countableBpm(value, bpm) {
+  if (!value) return false;
+  return Math.abs(value - bpm) <= DEEZER_SPAN || Math.abs(value - bpm * 2) <= DEEZER_SPAN * 2 || Math.abs(value - bpm / 2) <= DEEZER_SPAN / 2 + 0.5;
+}
+
+async function webCatalog(bpm, onStep = () => {}) {
+  onStep("Buscando en la web canciones famosas de " + Math.round(bpm) + " BPM");
+  const genre = plain(state.artist?.genre);
+  const description = plain(state.music.analysis?.description);
+  const result = await requestAI("gemini", [{ text: [
+    "Busca en Google canciones famosas, con videoclip oficial en YouTube muy visto, cuyo tempo sea " + Math.round(bpm) + " BPM. También valen canciones de " + Math.round(bpm * 2) + " BPM (se cuentan al mismo pulso).",
+    "Consulta páginas de BPM como tunebat.com, songbpm.com, getsongbpm.com o musicstax.com y usa solo canciones cuyo BPM aparezca en una de ellas. No inventes canciones ni tempos.",
+    description || genre ? "Prefiere canciones parecidas a esta: " + [genre, description].filter(Boolean).join(". ") + "." : "",
+    "Devuelve hasta 20 canciones con artista, título, el BPM que indica la fuente y la URL de la página de BPM donde lo viste (vacía si no la tienes).",
+  ].filter(Boolean).join("\n") }], webSongSchema, { googleSearch: true, purpose: "Búsqueda web de canciones por BPM", override: { effort: "low" } });
+  const seen = new Set();
+  const candidates = list(result.songs).map(song => ({ artist: plain(song.artist), title: plain(song.title), bpm: asBpm(song.bpm), source: tempoSource(song.source) }))
+    .filter(song => song.artist && song.title && countableBpm(song.bpm, bpm) && !seen.has(nameKey(song.artist + " " + song.title)) && seen.add(nameKey(song.artist + " " + song.title)));
+  const songs = [];
+  for (let start = 0; start < candidates.length; start += 4) {
+    onStep("Buscando en Deezer las canciones que encontró la web · " + Math.min(start + 4, candidates.length) + " de " + candidates.length);
+    if (start) await pause(800);
+    const found = await Promise.all(candidates.slice(start, start + 4).map(async song => {
+      const page = await deezerGet("/search/track", { q: 'artist:"' + song.artist.replace(/"/g, "") + '" track:"' + song.title.replace(/"/g, "") + '"', limit: "5" }).catch(() => null);
+      const hit = (Array.isArray(page?.data) ? page.data : []).find(item => item?.id && item.readable !== false &&
+        searchWords(item.artist?.name).split(" ").some(word => word.length > 1 && searchWords(song.artist).includes(word)));
+      const track = hit && await deezerGet("/track/" + hit.id).catch(() => null);
+      if (!track?.id || !track.preview) return null;
+      return {
+        id: String(track.id), title: plain(track.title) || song.title, artist: plain(track.artist?.name) || song.artist, genres: [],
+        year: /^\d{4}/.test(plain(track.release_date)) ? plain(track.release_date).slice(0, 4) : "", bpm: song.bpm, check: bpm,
+        source: song.source || tempoSource(track.link), preview: true, web: true,
+      };
+    }));
+    songs.push(...found.filter(Boolean));
+  }
+  return songs;
 }
 
 // Para cada canción se busca su videoclip oficial en YouTube y se verifican título, artista y vistas.
@@ -4533,6 +4580,12 @@ async function findMusicReferences() {
     let deezerError = null;
     if (cloudKeys.deezer) catalog = await deezerCatalog(bpm, onStep).catch(error => { deezerError = error; return []; });
     const deezerStats = catalog.stats || null;
+    // Búsqueda web con Gemini: canciones famosas, que se comprueban igual en Deezer, en su audio y en YouTube.
+    let webError = null;
+    const web = cloudKeys.deezer && (aiSettings.gemini.key || cloudKeys.gemini) ?
+      await webCatalog(bpm, onStep).catch(error => { webError = error; return []; }) : [];
+    const known = new Set(web.map(song => song.id));
+    catalog = [...web, ...catalog.filter(song => !known.has(song.id))];
     // GetSongBPM queda de respaldo si su clave está registrada.
     const fromDeezer = catalog.length > 0;
     if (!fromDeezer && cloudKeys.getsongbpm) {
@@ -4541,10 +4594,12 @@ async function findMusicReferences() {
     }
     if (!catalog.length) {
       if (deezerError) throw deezerError;
-      throw new Error(deezerEmptyMessage(deezerStats, bpm));
+      throw new Error(deezerEmptyMessage(deezerStats, bpm) + (webError ? " La búsqueda web tampoco funcionó: " + webError.message : ""));
     }
     onStep("Eligiendo entre " + catalog.length + " canciones las más parecidas a la tuya");
-    let ranked = await rankBySimilarity(catalog);
+    // Lo encontrado en la web ya viene elegido por parecido; el resto lo ordena la IA.
+    const fromWeb = catalog.filter(song => song.web);
+    let ranked = [...fromWeb, ...await rankBySimilarity(catalog.filter(song => !song.web))];
     let measuredCount = 0;
     if (fromDeezer) {
       const audio = await confirmByAudio(ranked, onStep);
@@ -4587,7 +4642,7 @@ function renderMusicReferences() {
       $("#analyze").focus();
     });
     const row = el("article", "chapter", el("h3", "", item.title),
-      factList([["Tempo de la pista", item.bpm + " BPM" + (item.measured ? " · confirmado en su audio" : "")], ["Vistas verificadas", count.format(item.views)]]),
+      factList([["Tempo de la pista", item.bpm + " BPM" + (item.check ? " · contable a " + item.check : "") + (item.measured ? " · confirmado en su audio" : "")], ["Vistas verificadas", count.format(item.views)]]),
       el("div", "inline-actions", video, use, source));
     return row;
   }));

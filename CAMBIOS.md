@@ -3,6 +3,8 @@
 - Con 88 BPM la búsqueda decía que Deezer no tenía canciones. La búsqueda de Deezer filtrada solo por BPM puede venir vacía, así que ahora la app prueba también con palabras de búsqueda (el género del artista y otras comunes como pop, latin o rock) junto al mismo filtro de BPM.
 - Si aun así salen menos de 12 canciones, revisa una por una las **listas de éxitos** de Deezer (general y por género) y lee el BPM de la ficha de cada canción. Se sigue exigiendo el tempo a menos de 3 BPM y la confirmación en la muestra de audio.
 - Si no sale nada, el mensaje dice cuántas canciones revisó, cuántas traían BPM en su ficha y cuántas estaban en el rango. Así se sabe qué falló.
+- **Búsqueda web, como la de ChatGPT, pero comprobada**: Gemini busca en Google canciones famosas de ese tempo (o del doble, contables al mismo pulso) y la página de BPM donde aparecen. Nada se acepta tal cual: cada canción se busca en Deezer, se mide en su muestra de audio al tempo de tu canción y se comprueba su videoclip oficial con más de 10 millones de vistas en YouTube. Las inventadas o mal medidas se descartan. Estas van primero, y después las del catálogo de Deezer.
+- Las de doble tempo se muestran como "176 BPM · contable a 88".
 
 # Biblioteca de personajes y hoja completa (13-dic-2026)
 
