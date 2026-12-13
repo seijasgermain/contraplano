@@ -1,3 +1,10 @@
+# Título del proyecto siempre visible (13-dic-2026)
+
+- El nombre del proyecto aparece en la barra fija de arriba, junto a **contraplano.**, con el tipo (Narrativo o Videoclip). Se queda a la vista al bajar por la página. En el teléfono va en una línea propia bajo los botones. Si el nombre es largo se corta con "…" y al pasar el cursor se ve completo.
+- Si el proyecto aún no tiene nombre, se lee "Proyecto sin título" en gris, como recordatorio.
+- En los pasos 01 y 02, el encabezado grande muestra el nombre del proyecto en cuanto lo escribes (antes decía siempre "Guion y plan de cortes").
+- La pestaña del navegador también lleva el nombre del proyecto.
+
 # Error 524: la IA responde en streaming (13-dic-2026)
 
 - El arreglo anterior mantenía viva la conexión con la app, pero el 524 seguía apareciendo porque Cloudflare también corta la llamada del intermediario a Gemini si Gemini no empieza a responder en 100 segundos. Ahora el intermediario le pide a Gemini (y a Claude y OpenAI) la respuesta en streaming, que empieza enseguida mientras la IA piensa, y la arma de nuevo antes de entregarla a la app. La app no cambia de comportamiento.
