@@ -4,8 +4,10 @@
   "name": "contraplano",
   "main": "worker/index.js",
   "compatibility_date": "2026-12-12",
+  // La app se arma con Vite en dist/ antes de publicar (npm run build). Wrangler lo hace solo.
+  "build": { "command": "npm run build" },
   "assets": {
-    "directory": ".",
+    "directory": "./dist",
     "binding": "ASSETS",
     "run_worker_first": ["/api/*"]
   },

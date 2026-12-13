@@ -96,3 +96,10 @@ npm run test:e2e     # recorridos en teléfono y escritorio (Playwright)
 - `tests/worker/`: caracterización de `worker/index.js` (Access, claves que nunca salen, rutas permitidas, streaming contra el 524, Drive).
 - `tests/e2e/`: la app tal como está (inicio, ejemplo → propuesta → prompts → marcar usado, errores de IA) y capturas de referencia.
 - GitHub Actions (`.github/workflows/pruebas.yml`) corre todo en cada push y PR. Nada de esto se publica en la web (`.assetsignore`).
+
+## Estructura (refactor en curso, Etapa 1)
+
+- `index.html`: el HTML de la app. `src/app.js`, `src/estilos.css`, `src/fuentes.css`: el código y los estilos que antes iban dentro de `index.html`.
+- `public/`: archivos que se copian tal cual (privacidad, condiciones, manifiesto, íconos).
+- `npm run build` arma todo en `dist/index.html`, **un solo archivo como antes** (misma política de seguridad). `wrangler deploy` lo hace solo antes de publicar (`build` en `wrangler.jsonc`) y publica `dist/`.
+- `npm run dev`: la app en http://localhost:5173 para trabajar (sin el Worker). `npm run preview`: app + Worker con `wrangler dev`.

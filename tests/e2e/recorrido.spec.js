@@ -5,7 +5,7 @@ import { apisFalsas, capturasActivas, sinRedExterna } from "./apis-falsas.js";
 
 async function hastaPrompts(page) {
   await page.goto("/");
-  await page.evaluate(() => loadDemo());
+  await page.evaluate(() => app().loadDemo());
   await page.locator('label:has(input[name="style-visual"][value="Realista cinematográfico"])').click();
   await page.locator("#propose").click();
   await page.getByRole("button", { name: "Aprobar propuesta" }).click();
@@ -26,18 +26,18 @@ test.afterEach(async ({}, testInfo) => {
 test("del ejemplo a los prompts escritos por la IA", async ({ page }) => {
   const llamadas = await apisFalsas(page);
   await hastaPrompts(page);
-  const total = await page.evaluate(() => state.plan.cuts.length);
+  const total = await page.evaluate(() => app().state.plan.cuts.length);
   expect(total).toBeGreaterThan(0);
   await expect(page.locator(".filter-chip", { hasText: "Todos" })).toHaveText("Todos " + total);
   expect(llamadas.filter((llamada) => llamada.ruta.startsWith("/api/ai/")).length).toBe(1);
-  const prompts = await page.evaluate(() => state.prompts.map((prompt) => prompt.image));
+  const prompts = await page.evaluate(() => app().state.prompts.map((prompt) => prompt.image));
   expect(prompts[0]).toContain("Cinematic still for cut 1");
 });
 
 test("cada corte se puede hacer por fuera: copiar prompt de imagen y de video", async ({ page }) => {
   await apisFalsas(page);
   await hastaPrompts(page);
-  const total = await page.evaluate(() => state.plan.cuts.length);
+  const total = await page.evaluate(() => app().state.plan.cuts.length);
   // Cuenta también los cortes plegados: cada uno tiene su botón de copiar.
   await expect(page.locator('button[aria-label^="Copiar prompt de imagen del corte"]')).toHaveCount(total);
   await page.getByRole("button", { name: "Video / animación" }).click();
@@ -47,16 +47,16 @@ test("cada corte se puede hacer por fuera: copiar prompt de imagen y de video", 
 test("marcar un prompt como usado se guarda y sigue tras recargar", async ({ page }) => {
   await apisFalsas(page);
   await hastaPrompts(page);
-  const total = await page.evaluate(() => state.plan.cuts.length);
+  const total = await page.evaluate(() => app().state.plan.cuts.length);
   await page.getByRole("button", { name: "Marcar como usado el prompt de imagen del corte 01" }).click();
   await expect(page.locator(".filter-chip", { hasText: "Usados" })).toHaveText("Usados 1");
   await expect(page.locator(".progress-box").first()).toContainText("1/" + total);
-  const registro = await page.evaluate(() => state.promptLog["1:image"]);
+  const registro = await page.evaluate(() => app().state.promptLog["1:image"]);
   expect(registro.status).toBe("used");
   expect(registro.usedAt).toBeTruthy();
 
   await page.reload();
-  await page.evaluate(() => setStage("prompts", true));
+  await page.evaluate(() => app().setStage("prompts", true));
   await expect(page.locator(".filter-chip", { hasText: "Usados" })).toHaveText("Usados 1");
 });
 
@@ -64,7 +64,7 @@ test("si la IA llega a su límite, la app lo explica y no se queda cargando", as
   await apisFalsas(page);
   await page.route("**/api/ai/**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: " " + JSON.stringify({ error: { message: "" }, contraplanoStatus: 429 }) }));
   await page.goto("/");
-  await page.evaluate(() => loadDemo());
+  await page.evaluate(() => app().loadDemo());
   await page.locator('label:has(input[name="style-visual"][value="Realista cinematográfico"])').click();
   await page.locator("#propose").click();
   await page.getByRole("button", { name: "Aprobar propuesta" }).click();

@@ -13,7 +13,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: { baseURL: "http://127.0.0.1:4173", trace: "off", locale: "es-PE", timezoneId: "America/Lima" },
-  webServer: { command: "node tests/e2e/servidor.mjs", url: "http://127.0.0.1:4173/", reuseExistingServer: !process.env.CI },
+  webServer: { command: process.env.RAIZ ? "node tests/e2e/servidor.mjs" : "npm run build && node tests/e2e/servidor.mjs", url: "http://127.0.0.1:4173/", reuseExistingServer: !process.env.CI },
   projects: [
     { name: "escritorio", use: { ...devices["Desktop Chrome"], viewport: { width: 1366, height: 900 } } },
     { name: "telefono", use: { ...devices["Pixel 7"] } },

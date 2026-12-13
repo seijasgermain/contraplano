@@ -30,6 +30,11 @@ export function promptsFalsos(cuerpo) {
  * @param {{ drive?: object, ia?: (proveedor: string, cuerpo: string) => object }} opciones
  */
 export async function apisFalsas(page, opciones = {}) {
+  // app() da acceso al estado y a acciones de prueba, tanto en la versión armada (window.contraplano)
+  // como en la antigua de un solo archivo (funciones globales).
+  await page.addInitScript(() => {
+    window.app = () => window.contraplano || { get state() { return state; }, get stage() { return stage; }, loadDemo: () => loadDemo(), setStage: (...args) => setStage(...args) };
+  });
   const llamadas = [];
   await page.route("**/api/**", async (route) => {
     const request = route.request();
