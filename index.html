@@ -2298,8 +2298,8 @@ const referenceSchema = shape({
 });
 const planSchema = shape({
   ...strings("title", "summary", "visual"),
-  cast: listOf(shape({ ...strings("id", "name", "look", "wardrobe"), newLooks: listOf(shape(strings("name", "wardrobe")), 4) }), 18),
-  locations: listOf(shape(strings("id", "name", "description")), 24),
+  cast: listOf(shape({ ...strings("id", "name", "look", "wardrobe", "measures"), newLooks: listOf(shape(strings("name", "wardrobe")), 4) }), 18),
+  locations: listOf(shape(strings("id", "name", "description", "measures")), 24),
   chapters: listOf(shape(strings("title", "story", "audio")), 10, 1),
   cuts: listOf(shape({
     chapter: types.integer, duration: types.number,
@@ -2444,12 +2444,12 @@ function validatePlan(raw, duration, format, revision, music = null) {
     };
   });
   const cast = codedList(list(raw.cast), "P").map(({ code, item }) => ({
-    id: code, name: required(item.name), look: plain(item.look), wardrobe: plain(item.wardrobe),
+    id: code, name: required(item.name), look: plain(item.look), wardrobe: plain(item.wardrobe), measures: plain(item.measures).slice(0, 160),
     // Vestuarios adicionales que propone la IA; se agregan como looks nuevos a la ficha, sin tocar los guardados.
     newLooks: (Array.isArray(item.newLooks) ? item.newLooks : []).map(look => ({ name: plain(look?.name).slice(0, 60), wardrobe: plain(look?.wardrobe).slice(0, 400) }))
       .filter((look, index, all) => look.name && all.findIndex(other => nameKey(other.name) === nameKey(look.name)) === index).slice(0, 4),
   }));
-  const locations = codedList(list(raw.locations), "E").map(({ code, item }) => ({ id: code, name: required(item.name), description: plain(item.description) }));
+  const locations = codedList(list(raw.locations), "E").map(({ code, item }) => ({ id: code, name: required(item.name), description: plain(item.description), measures: plain(item.measures).slice(0, 160) }));
   // Cada corte apunta a los códigos de sus personajes (P1…) y su escenario (E1…). Si la IA no los dio (propuestas
   // anteriores), se deducen por nombre a partir del texto del corte.
   inputCuts.forEach((input, index) => {
@@ -2478,13 +2478,20 @@ const ARTIST_GENRES = ["Pop", "Reguetón", "Rock", "Balada", "Salsa", "Cumbia", 
 const ARTIST_WHO = ["Solo el artista", "Banda", "Bailarines", "Actores con historia"];
 const ARTIST_TYPES = ["Interpretación", "Narrativo", "Conceptual", "Mixto"];
 const CODES_RULE = "Da a cada personaje un id P1, P2… y a cada escenario un id E1, E2… En cada corte, castIds lista los id de los personajes que se ven en cuadro (lista vacía si no se ve a nadie) y locationId es el id de su escenario (vacío si no aplica). El mismo personaje o lugar lleva siempre el mismo id, aunque cambie su vestuario o la luz. Si hay propuestaAnterior, conserva sus id.";
-const FIXED_RULE = "Hay fichasFijas: son personajes y escenarios ya definidos por la autora. Inclúyelos en cast o locations con el mismo id y el mismo nombre exacto, copia su descripción en look (personajes) o description (escenarios) sin cambiar su apariencia, y usa sus looks guardados tal como están (no cambies sus prendas). Úsalos donde la historia los necesite; los personajes o lugares nuevos llevan ids que no estén en fichasFijas.";
+const FIXED_RULE = "Hay fichasFijas: son personajes y escenarios ya definidos por la autora. Inclúyelos en cast o locations con el mismo id y el mismo nombre exacto, copia su descripción en look (personajes) o description (escenarios) sin cambiar su apariencia, copia sus medidas en measures si las traen, y usa sus looks guardados tal como están (no cambies sus prendas). Úsalos donde la historia los necesite; los personajes o lugares nuevos llevan ids que no estén en fichasFijas.";
+// Medidas: sin ellas los modelos de imagen cambian las proporciones (techos altísimos, personas enormes o diminutas).
+const MEASURES_LABEL = {
+  character: "Estatura aproximada (ej. 1,62 m). Se copia en cada prompt para que las proporciones no cambien",
+  location: "Medidas aproximadas (ej. 4 × 3 m, techo de 2,5 m). Se copian en cada prompt para que las proporciones no cambien",
+  object: "Tamaño aproximado (ej. 1 m de largo). Se copia en cada prompt para que las proporciones no cambien",
+};
+const MEASURES_RULE = "Medidas: en cast, measures es la estatura aproximada de cada personaje (por ejemplo «1,62 m»; en niños, animales o criaturas, su altura o largo). En locations, measures son las medidas aproximadas del lugar: en interiores, largo × ancho y alto del techo (por ejemplo «4 × 3 m, techo de 2,5 m»); en exteriores, el tamaño del espacio y de algo que dé escala (por ejemplo «azotea de 12 × 8 m, baranda de 1 m»). Escríbelas siempre, coherentes con la historia.";
 const LOOKS_RULE = "Vestuario: wardrobe de cada personaje en cast es su vestuario principal. Si la historia necesita otro vestuario para un personaje (también para uno de fichasFijas), agrégalo en newLooks con un nombre corto y único (por ejemplo «Gala roja») y las prendas en detalle; deja newLooks vacío si no hace falta. Cuando un personaje tenga más de un look (guardados o nuevos), empieza el wardrobe de cada corte donde aparece con el nombre exacto del look que usa. En cada corte, castLooks va en el mismo orden que castIds y dice qué look lleva cada personaje: «Principal» para su vestuario de wardrobe en cast, o el nombre exacto de uno de sus newLooks o de sus looks guardados en fichasFijas. No lo dejes vacío.";
 function fixedRefs() {
   const items = (state.refs?.items || []).filter(item => ["character", "location"].includes(item.type));
   if (!items.length) return undefined;
   return items.map(item => ({
-    id: item.id, tipo: item.type === "character" ? "personaje" : "escenario", nombre: item.name, descripcion: item.description || undefined,
+    id: item.id, tipo: item.type === "character" ? "personaje" : "escenario", nombre: item.name, descripcion: item.description || undefined, medidas: item.measures || undefined,
     looks: item.type === "character" ? item.looks.map(look => ({ nombre: look.name, vestuario: look.wardrobe || undefined })) : undefined,
   }));
 }
@@ -2723,6 +2730,7 @@ function promptWriterRequest(cuts, lang) {
     "Si un corte trae referencias, son las fotos que acompañarán al prompt: describe a cada personaje con el look y el vestuario indicados para ese corte, y el escenario y los objetos que trae.",
     "marcas: copia tal cual, letra por letra, los fragmentos cortos del prompt de imagen (de 2 a 10 palabras) que describen a cada personaje, su vestuario, el escenario y los objetos del corte. ref es el código de la referencia (P1, E1, O1) o, si el corte no trae referencias, el nombre del personaje, escenario u objeto. que es persona, vestuario, escenario u objeto. Marca el vestuario aparte de la persona (por ejemplo «a long red silk dress»).",
     "inicio, pasa, camara y final: resumen del prompt de video para que la autora lo compare con el video generado. Escríbelos siempre en español sencillo aunque los prompts vayan en otro idioma: una frase corta cada uno, sin palabras en inglés ni jerga (si usas un término de cine, explícalo entre paréntesis, como «plano medio (de la cintura para arriba)»). inicio: con qué plano empieza y qué se ve. pasa: qué ocurre, en orden. camara: cómo se mueve la cámara, o «Fija, no se mueve». final: cómo termina el corte, qué se ve al final. Deben decir lo mismo que el prompt de video.",
+    "Escala: usa la estatura de cada personaje y las medidas de cada lugar u objeto (en referencias, personajes o escenarios) para que las proporciones sean reales, y escríbelas en el prompt de imagen (por ejemplo «a 1.62 m tall woman», «a small 4 x 3 m living room with a 2.5 m ceiling»).",
     "Mantén la continuidad visual entre cortes: el mismo personaje se describe siempre con los mismos rasgos y vestuario.",
     "El estilo elegido por la autora manda: refléjalo en cada prompt de imagen y de video (técnica visual, tono, paleta y luz, época y lugar) y respeta lo que pide evitar. Si el artista de un videoclip aparece en el corte, descríbelo con sus rasgos y termina el prompt de imagen indicando que se use la foto de referencia de ese artista; no pongas su nombre como única descripción.",
     "Devuelve un elemento por cada corte recibido, con su index.",
@@ -2746,9 +2754,9 @@ function writerRefs(cut) {
   if (!state.refs?.items?.length) return undefined;
   const refs = cutRefs(cut);
   const list = [
-    ...refs.chars.map(({ item, look }) => ({ codigo: item.id, tipo: "personaje", nombre: item.name, look: look?.name, vestuario: look?.wardrobe || undefined })),
-    refs.location ? { codigo: refs.location.id, tipo: "escenario", nombre: refs.location.name } : null,
-    ...refs.objects.map(item => ({ codigo: item.id, tipo: "objeto", nombre: item.name })),
+    ...refs.chars.map(({ item, look }) => ({ codigo: item.id, tipo: "personaje", nombre: item.name, estatura: item.measures || undefined, look: look?.name, vestuario: look?.wardrobe || undefined })),
+    refs.location ? { codigo: refs.location.id, tipo: "escenario", nombre: refs.location.name, medidas: refs.location.measures || undefined } : null,
+    ...refs.objects.map(item => ({ codigo: item.id, tipo: "objeto", nombre: item.name, medidas: item.measures || undefined })),
   ].filter(Boolean);
   return list.length ? list : undefined;
 }
@@ -2825,6 +2833,13 @@ const PROMPT_KINDS = {
   animation: { label: "Video / animación", name: "video", icon: "video", help: "Usa estos prompts junto con el fotograma inicial para animar cada corte." },
 };
 
+// Estaturas y medidas del guion para un corte (personajes y escenario), para las fichas de prompt sin IA.
+function planScale(plan, cut) {
+  const people = (cut.castIds || []).map(id => plan.cast.find(person => person.id === id)).filter(person => plain(person?.measures)).map(person => person.name + ", " + person.measures);
+  const place = (plan.locations || []).find(location => location.id === cut.locationId);
+  return [...people, plain(place?.measures) ? place.name + ", " + place.measures : ""].filter(Boolean).join(" · ");
+}
+
 function promptFields(plan, cut, kind) {
   const fields = kind === "image" ? [
     ["Objetivo", "Generar el fotograma inicial como una imagen fija.", true],
@@ -2834,6 +2849,7 @@ function promptFields(plan, cut, kind) {
     ["Personajes", cut.cast],
     ["Vestuario", cut.wardrobe],
     ["Escenario", cut.location, true],
+    ["Medidas reales", planScale(plan, cut), true],
     ["Dirección visual", plan.visual, true],
     ["Estilo", styleLine(), true],
     ["Evitar", state.style?.avoid, true],
@@ -3127,6 +3143,7 @@ function planRequest(notes) {
     CODES_RULE + " Si hay artista, su id es P1, salvo que traiga fichaId o coincida con una de fichasFijas: entonces usa esa ficha con su id.",
     fixedRefs() ? FIXED_RULE : "",
     LOOKS_RULE,
+    MEASURES_RULE,
     "Si artista trae lugarNuevo, crea un escenario con esa descripción y úsalo como lugar principal del videoclip. Si trae lugaresElegidos, esos escenarios de fichasFijas son los lugares principales. Si no trae ninguno, propón tú los escenarios.",
     clipRange() ? "Este videoclip usa solo un fragmento de la canción (campo fragmento), para un video corto" + (state.format === "9:16" ? " vertical (TikTok, Shorts, Reels)" : "") + ". Las secciones de analisisMusical ya están recortadas a ese tramo y sus tiempos empiezan en cero. Engancha desde el primer segundo y no cuentes una historia que necesite más tiempo." : "",
     "Marca lipsync=true solo cuando una persona interpreta la canción en cuadro con la boca visible, y solo en una sección vocal. Deja dialogue vacío. Usa audio para indicar la función musical de cada escena. En secciones instrumentales usa planos que no requieran sincronización vocal.",
@@ -3147,6 +3164,7 @@ function planRequest(notes) {
     CODES_RULE,
     fixedRefs() ? FIXED_RULE : "",
     LOOKS_RULE,
+    MEASURES_RULE,
     STYLE_RULE,
     JSON.stringify({
       relato: state.story, estilo: styleBrief(), fichasFijas: fixedRefs(), segundos: state.duration, formato: state.format, analisisDeReferencia: reference,
@@ -3210,6 +3228,8 @@ async function generateProposal(notes = "", button = $("#propose")) {
     setBusy(false, button);
   }
   if (finished) {
+    // El aviso «distribuyendo…» ya terminó: si no se borra, sigue girando abajo en la cápsula de progreso.
+    status(feedback);
     setStage("proposal", true);
     autoExport();
   }
@@ -3790,9 +3810,9 @@ function formattedScript(project) {
     "## Dirección visual\n" + plan.visual,
   ];
   if (plan.cast.length) sections.push("## Personajes y vestuario\n" +
-    plan.cast.map(person => "- " + [person.name, person.look, person.wardrobe].filter(Boolean).join(" · ")).join("\n"));
+    plan.cast.map(person => "- " + [person.name, person.look, person.measures && "Estatura " + person.measures, person.wardrobe].filter(Boolean).join(" · ")).join("\n"));
   if (plan.locations.length) sections.push("## Escenarios\n" +
-    plan.locations.map(location => "- " + [location.name, location.description].filter(Boolean).join(" · ")).join("\n"));
+    plan.locations.map(location => "- " + [location.name, location.description, location.measures && "Medidas " + location.measures].filter(Boolean).join(" · ")).join("\n"));
   for (const [index, chapter] of plan.chapters.entries()) {
     const cuts = plan.cuts.filter(cut => cut.chapter === index);
     sections.push("## Escena " + (index + 1) + " · " + chapter.title + "\n" + chapter.story + (chapter.audio ? "\nAudio · " + chapter.audio : ""));
@@ -7245,7 +7265,7 @@ function restoreRefs(raw) {
         if (photo.lib === true && clean.drive) clean.lib = true;
         return clean;
       });
-    const restored = { id: item.id, type: item.type, name: shortText(item.name, 80) || item.id, description: shortText(item.description, 800), looks, photos };
+    const restored = { id: item.id, type: item.type, name: shortText(item.name, 80) || item.id, description: shortText(item.description, 800), measures: shortText(item.measures, 160), looks, photos };
     if (item.lib && LIB_ID.test(item.lib.id || "") && Number.isInteger(item.lib.version)) restored.lib = { id: item.lib.id, version: item.lib.version };
     refs.items.push(restored);
   }
@@ -7318,12 +7338,18 @@ function syncRefItems() {
       const existing = state.refs.items.find(item => item.type === type && nameKey(item.name) === nameKey(entry.name));
       if (existing) {
         if (type === "character" && addProposedLooks(existing, entry)) changed = true;
+        // Las medidas que propone la IA solo llenan las que faltan; nunca reemplazan las que escribió la autora.
+        if (!plain(existing.measures) && plain(entry.measures)) {
+          existing.measures = entry.measures.slice(0, 160);
+          changed = true;
+        }
         continue;
       }
       const id = refItem(entry.id) ? nextRefCode(type) : entry.id;
+      const measures = plain(entry.measures).slice(0, 160);
       const item = type === "character" ?
-        { id, type, name: entry.name.slice(0, 80), description: entry.look.slice(0, 800), looks: [{ id: "a", name: "Look A", wardrobe: entry.wardrobe.slice(0, 400) }], photos: [] } :
-        { id, type, name: entry.name.slice(0, 80), description: entry.description.slice(0, 800), looks: [], photos: [] };
+        { id, type, name: entry.name.slice(0, 80), description: entry.look.slice(0, 800), measures, looks: [{ id: "a", name: "Look A", wardrobe: entry.wardrobe.slice(0, 400) }], photos: [] } :
+        { id, type, name: entry.name.slice(0, 80), description: entry.description.slice(0, 800), measures, looks: [], photos: [] };
       state.refs.items.push(item);
       if (type === "character") addProposedLooks(item, entry);
       changed = true;
@@ -7723,28 +7749,36 @@ function refPromptBlock(list, refs, lang = state.promptLang) {
         "La imagen " + n + " muestra el vestuario de " + item.name + look + ": mantén exactamente esta ropa.";
       case "sheet": return en ? "Image " + n + " is " + item.name + " (" + item.id + ") " + SHEET_EN[entry.photo.role] + ": the same person, use it only for the angle or expression." :
         "La imagen " + n + " es " + item.name + " (" + item.id + ") " + REF_ROLES[entry.photo.role].short + ": la misma persona; úsala solo para el ángulo o la expresión.";
-      case "location": return en ? "Image " + n + " is the setting " + item.id + ", " + item.name + ": keep its architecture, materials and atmosphere." :
-        "La imagen " + n + " es el escenario " + item.id + ", " + item.name + ": mantén su arquitectura, materiales y atmósfera.";
+      case "location": return (en ? "Image " + n + " is the setting " + item.id + ", " + item.name + ": keep its architecture, materials and atmosphere." :
+        "La imagen " + n + " es el escenario " + item.id + ", " + item.name + ": mantén su arquitectura, materiales y atmósfera.") +
+        (plain(item.measures) ? (en ? " Real size: " + plain(item.measures) + "; keep people and objects at that scale." : " Medidas reales: " + plain(item.measures) + "; mantén a las personas y objetos a esa escala.") : "");
       case "location-extra": return entry.photo?.role === "aerial" ?
         (en ? "Image " + n + " is an aerial view of the setting " + item.id + ": keep its layout and surroundings." : "La imagen " + n + " es una vista aérea del escenario " + item.id + ": mantén su distribución y su entorno.") :
         (en ? "Image " + n + " is another view or detail of the setting " + item.id + "." : "La imagen " + n + " es otra vista o un detalle del escenario " + item.id + ".");
       case "prev": return en ? "Image " + n + " is the previous shot (cut " + pad2(entry.cutIndex) + "): keep continuity of lighting, positions and wardrobe." :
         "La imagen " + n + " es el plano anterior (corte " + pad2(entry.cutIndex) + "): mantén la continuidad de luz, posiciones y vestuario.";
-      case "object": return en ? "Image " + n + " shows the object " + item.id + ", " + item.name + ": keep its shape, color and details." :
-        "La imagen " + n + " muestra el objeto " + item.id + ", " + item.name + ": mantén su forma, color y detalles.";
+      case "object": return (en ? "Image " + n + " shows the object " + item.id + ", " + item.name + ": keep its shape, color and details." :
+        "La imagen " + n + " muestra el objeto " + item.id + ", " + item.name + ": mantén su forma, color y detalles.") +
+        (plain(item.measures) ? (en ? " Real size: " + plain(item.measures) + "." : " Tamaño real: " + plain(item.measures) + ".") : "");
       case "style": return en ? "Image " + n + " is a style reference only: take only its palette, light and texture, not its content or people." :
         "La imagen " + n + " es solo una referencia de estilo: toma únicamente su paleta, luz y textura, no su contenido ni sus personas.";
       default: return en ? "Image " + n + " is an extra reference for this shot." : "La imagen " + n + " es una referencia extra para este plano.";
     }
   });
   const people = refs.chars.map(({ item, look }) => item.name + " (" + item.id + ")" + (item.description ? ": " + item.description.replace(/\s+/g, " ").replace(/[.\s]+$/, "") : "") +
+    (plain(item.measures) ? (en ? "; height: " : "; estatura: ") + plain(item.measures).replace(/[.\s]+$/, "") : "") +
     (look?.wardrobe ? (en ? "; wardrobe: " : "; vestuario: ") + look.wardrobe.replace(/\s+/g, " ").replace(/[.\s]+$/, "") : "") + ".");
+  // El escenario sin foto en esta generación igual da su escala.
+  const place = refs.location && plain(refs.location.measures) && !list.some(entry => entry.kind === "location") ?
+    (en ? "Setting " + refs.location.id + ", " + refs.location.name + " · real size: " : "Escenario " + refs.location.id + ", " + refs.location.name + " · medidas reales: ") + plain(refs.location.measures) + "." : "";
   return [
     lines.length ? (en ? "Reference images, in order:" : "Imágenes de referencia, en orden:") : "",
     ...lines,
     people.length ? (en ? "Characters (keep their appearance identical to the references):" : "Personajes (mantén su apariencia idéntica a las referencias):") : "",
     ...people,
     refs.chars.length > 1 ? (en ? "Each person appears once; never mix or swap their faces." : "Cada persona aparece una sola vez; nunca mezcles ni intercambies sus caras.") : "",
+    place,
+    people.length && (plain(refs.location?.measures) || refs.chars.some(({ item }) => plain(item.measures))) ? (en ? "Keep these real heights and sizes so the proportions between people and the place stay correct." : "Respeta estas estaturas y medidas reales para que las proporciones entre personas y lugar sean correctas.") : "",
   ].filter(Boolean).join("\n");
 }
 
@@ -8159,7 +8193,7 @@ async function createMissingPhoto(entry, onChange = () => {}, onTick = () => {})
     if (!entry.fromText) {
       const base = await adapter.base();
       if (!base) throw new Error("No encuentro la foto de cara de " + entry.item.name + " en este equipo ni en Drive.");
-      baseUrl = await sheetUploadBase(adapter, gen, base);
+      baseUrl = await sheetUploadBase(adapter, gen, base, true);
     }
     await sheetCreateOne(adapter, gen, entry.target, baseUrl, opts);
   } catch (error) {
@@ -8375,7 +8409,7 @@ function cleanLibItem(raw, fileId) {
     size: Number.isSafeInteger(photo.size) && photo.size > 0 ? photo.size : 0, drive: photo.drive,
   }));
   return {
-    libId: raw.libId, fileId, type: raw.type, name: shortText(raw.name, 80) || "Sin nombre", description: shortText(raw.description, 800), looks, photos,
+    libId: raw.libId, fileId, type: raw.type, name: shortText(raw.name, 80) || "Sin nombre", description: shortText(raw.description, 800), measures: shortText(raw.measures, 160), looks, photos,
     version: Number.isInteger(raw.version) && raw.version > 0 ? raw.version : 1, updated: isDateText(raw.updated) ? raw.updated : "",
   };
 }
@@ -8421,7 +8455,7 @@ async function saveRefToLib(item) {
     photos.push({ id: photo.id, role: photo.role, look: photo.look, name: photo.name, mime: photo.mime, size: photo.size, drive });
   }
   const record = {
-    libId, type: item.type, name: item.name, description: item.description, looks: item.looks.map(look => ({ ...look })), photos,
+    libId, type: item.type, name: item.name, description: item.description, measures: item.measures || "", looks: item.looks.map(look => ({ ...look })), photos,
     version: (existing?.version || 0) + 1, updated: isoDate(),
   };
   const saved = await driveUpload({
@@ -8450,7 +8484,7 @@ function addLibToProject(entry) {
   if (same && same.photos.length) throw new Error("Este proyecto ya tiene una ficha " + same.id + " llamada " + same.name + " con fotos. Cámbiale el nombre o elimínala antes.");
   if (!same && state.refs.items.length >= MAX_REF_ITEMS) throw new Error("Llegaste al máximo de " + MAX_REF_ITEMS + " fichas.");
   const item = same || { id: nextRefCode(entry.type), type: entry.type };
-  Object.assign(item, { name: entry.name, description: entry.description, looks: libCopyLooks(entry), photos: libCopyPhotos(entry), lib: { id: entry.libId, version: entry.version } });
+  Object.assign(item, { name: entry.name, description: entry.description, measures: entry.measures || "", looks: libCopyLooks(entry), photos: libCopyPhotos(entry), lib: { id: entry.libId, version: entry.version } });
   if (!same) state.refs.items.push(item);
   refOpen.add(item.id);
   logAction("Ficha de la biblioteca añadida: " + item.id + " " + item.name);
@@ -8462,7 +8496,7 @@ function updateFromLib(item) {
   const entry = libItemOf(item);
   if (!entry) return;
   for (const photo of item.photos) if (!entry.photos.some(other => other.id === photo.id)) forgetRefPhoto(photo);
-  Object.assign(item, { name: entry.name, description: entry.description, looks: libCopyLooks(entry), photos: libCopyPhotos(entry), lib: { id: entry.libId, version: entry.version } });
+  Object.assign(item, { name: entry.name, description: entry.description, measures: entry.measures || "", looks: libCopyLooks(entry), photos: libCopyPhotos(entry), lib: { id: entry.libId, version: entry.version } });
   for (const cut of Object.values(state.refs.cuts)) for (const char of cut.chars) if (char.id === item.id && !lookOf(item, char.look)) char.look = "a";
   resetRefStore();
   for (const photo of item.photos) { refStore.blobs.delete(photo.id); refStore.urls.delete(photo.id); refStore.missing.delete(photo.id); }
@@ -8546,8 +8580,8 @@ function chooseSinger(item) {
 // El borrador vive en refLib.edit hasta guardarlo. Las fotos nuevas se suben a la carpeta de la ficha en
 // Contraplano › Biblioteca; las que se quitan solo salen de la ficha (otros proyectos pueden usarlas).
 function libDraftFrom(entry, type) {
-  const base = entry || { type, name: "", description: "", looks: type === "character" ? [{ id: "a", name: "Look A", wardrobe: "" }] : [], photos: [] };
-  return { entry: entry || null, type: base.type, name: base.name, description: base.description, looks: base.looks.map(look => ({ ...look })),
+  const base = entry || { type, name: "", description: "", measures: "", looks: type === "character" ? [{ id: "a", name: "Look A", wardrobe: "" }] : [], photos: [] };
+  return { entry: entry || null, type: base.type, name: base.name, description: base.description, measures: base.measures || "", looks: base.looks.map(look => ({ ...look })),
     photos: base.photos.map(photo => ({ ...photo })), dirty: false };
 }
 
@@ -8634,7 +8668,7 @@ async function saveLibDraft(draft) {
     refLib.thumbs.set(photo.drive, Promise.resolve(photo.url));
   }
   const record = {
-    libId, type: draft.type, name, description: draft.type === "style" ? "" : shortText(draft.description, 800),
+    libId, type: draft.type, name, description: draft.type === "style" ? "" : shortText(draft.description, 800), measures: draft.type === "style" ? "" : shortText(draft.measures || "", 160),
     looks: draft.type === "character" ? draft.looks.map(look => ({ id: look.id, name: shortText(look.name, 60) || "Look " + look.id.toUpperCase(), wardrobe: shortText(look.wardrobe, 400) })) : [],
     photos: draft.photos.map(photo => ({ id: photo.id, role: photo.role, look: photo.look, name: photo.name, mime: photo.mime, size: photo.size, drive: photo.drive })),
     version: (existing?.version || 0) + 1, updated: isoDate(),
@@ -8690,6 +8724,8 @@ function libGenAdapter(draft) {
     name: () => plain(draft.name) || REF_TYPES[draft.type].label.toLowerCase(),
     looks: () => draft.looks,
     description: () => draft.description,
+    measures: () => draft.measures || "",
+    setMeasures: (text) => { if (!plain(draft.measures)) { draft.measures = text; draft.dirty = true; const node = document.getElementById("lib-measures"); if (node) node.value = text; } },
     hasPhoto: (role, look) => draft.photos.some(photo => photo.role === role && (role !== "body" || photo.look === look)),
     baseStamp: () => draft.photos.find(photo => photo.role === SHEET_BASE[draft.type])?.id || "",
     base: async () => {
@@ -8744,6 +8780,7 @@ function renderLibEditor(dialog) {
   if (draft.type !== "style") {
     body.append(libField("lib-desc", draft.type === "character" ? "Descripción fija (edad aparente, piel, cabello, ojos, rasgos). Se copia igual en cada prompt" : "Descripción fija. Se copia igual en cada prompt",
       draft.description, 800, value => { draft.description = value; }, 3));
+    body.append(libField("lib-measures", MEASURES_LABEL[draft.type], draft.measures || "", 160, value => { draft.measures = value; }));
   }
   const photos = el("div", "ref-photos");
   if (draft.type === "character") {
@@ -9159,6 +9196,8 @@ function refGenAdapter(item) {
     name: () => item.name,
     looks: () => item.looks,
     description: () => item.description,
+    measures: () => item.measures || "",
+    setMeasures: (text) => { if (!plain(item.measures)) { item.measures = text; keepDraft(); } },
     hasPhoto: (role, look) => role === "body" ? Boolean(bodyPhoto(item, lookOf(item, look))) : item.photos.some(photo => photo.role === role),
     baseStamp: () => (item.type === "character" ? facePhoto(item) : viewPhoto(item))?.id || "",
     base: async () => { const photo = item.type === "character" ? facePhoto(item) : viewPhoto(item); return photo ? refBlob(photo) : null; },
@@ -9191,6 +9230,7 @@ function refItemBlock(item, inPlan) {
   body.append(el("p", "help", REF_TYPES[item.type].label + (item.type === "style" ? " · se usa en todos los cortes" : " · aparece en " + uses + (uses === 1 ? " corte" : " cortes")) + "."));
   body.append(refTextField("ref-name-" + item.id, "Nombre", item.name, 80, value => { item.name = value || item.name; changed(); }));
   if (item.type !== "style") body.append(refTextField("ref-desc-" + item.id, item.type === "character" ? "Descripción fija (edad aparente, piel, cabello, ojos, rasgos). Se copia igual en cada prompt" : "Descripción fija. Se copia igual en cada prompt", item.description, 800, value => { item.description = value; changed(); }, 3));
+  if (item.type !== "style") body.append(refTextField("ref-measures-" + item.id, MEASURES_LABEL[item.type], item.measures || "", 160, value => { item.measures = value; changed(); }));
   const photos = el("div", "ref-photos");
   if (item.type === "character") {
     photos.append(refPhotoSlot(item, "face"));
@@ -10006,19 +10046,19 @@ const SHEET_TEXT = {
     placeholder: "Ej. mujer de unos 28 años, piel morena clara, cabello negro rizado hasta los hombros, ojos color miel, lunar sobre el labio",
     needBase: "Sube primero la foto de la cara de frente: es la base de todo lo demás.",
     styleHint: "Con este estilo, crea primero la cara y apruébala. Después el resto sale a partir de esa cara, así todas las fotos quedan iguales.",
-    option: "Cara · opción ", variants: "Opciones de cara a la vez", create1: "Crear la cara", createN: "opciones de cara",
+    option: "Cara · opción ", variants: "Versiones de la cara para elegir una", create1: "Crear la cara", createN: "opciones de cara",
     creating1: "Creando la cara desde tu descripción…", creatingN: "opciones de la cara desde tu descripción…",
     textDone: "Si te gusta, «Usar» la pone como cara de la ficha y después creas el resto con esa misma cara.",
     replace: "reemplaza la actual en el estilo elegido",
   },
   location: {
-    noPhoto: "Todavía no hay vista general. Si tienes una foto del lugar, súbela arriba y será la base. Si no, describe el lugar aquí y crea la vista general: si te gusta, «Usar» la pone en la ficha y después creas el detalle y la vista aérea del mismo lugar.",
-    withPhoto: "Usa la vista general de la ficha como base. Gemini escribe la descripción y el modelo crea las vistas que marques del mismo lugar. Revisa cada una: solo entra a la ficha la que apruebes con «Usar».",
+    noPhoto: "Todavía no hay vista general. Se crea primero y sola: es la base del lugar. Si tienes una foto del lugar, súbela arriba. Si no, describe el lugar aquí y crea la vista general. Si te gusta, «Usar» la pone en la ficha, y después el detalle y la vista aérea se crean con ella adjunta.",
+    withPhoto: "La vista general de la ficha va adjunta en cada vista nueva, y se crean una detrás de otra. Gemini escribe la descripción si hace falta. Revisa cada una: solo entra a la ficha la que apruebes con «Usar».",
     descLabel: "Cómo es el lugar (es la descripción fija de la ficha)", descNeed: "Escribe primero cómo es el lugar: qué es, interior o exterior, época, materiales, colores y luz.",
     placeholder: "Ej. azotea de un edificio antiguo del centro de Lima, piso de cemento, tanques de agua, ropa tendida, cielo al atardecer",
     needBase: "Sube primero la vista general: es la base de las demás vistas.",
     styleHint: "Con este estilo, crea primero la vista general y apruébala. Después las otras vistas salen a partir de ella.",
-    option: "Vista general · opción ", variants: "Opciones a la vez", create1: "Crear la vista general", createN: "opciones de vista general",
+    option: "Vista general · opción ", variants: "Versiones de la vista general para elegir una", create1: "Crear la vista general", createN: "opciones de vista general",
     creating1: "Creando la vista general desde tu descripción…", creatingN: "opciones de la vista general desde tu descripción…",
     textDone: "Si te gusta, «Usar» la pone como vista general y después creas las otras vistas del mismo lugar.",
     replace: "reemplaza la actual en el estilo elegido",
@@ -10030,7 +10070,7 @@ const SHEET_TEXT = {
     placeholder: "Ej. guitarra acústica vieja de madera clara, con stickers en la caja y una cuerda rota",
     needBase: "Sube primero la foto del objeto.",
     styleHint: "",
-    option: "Objeto · opción ", variants: "Opciones a la vez", create1: "Crear la foto", createN: "opciones de foto",
+    option: "Objeto · opción ", variants: "Versiones de la foto para elegir una", create1: "Crear la foto", createN: "opciones de foto",
     creating1: "Creando la foto desde tu descripción…", creatingN: "opciones de foto desde tu descripción…",
     textDone: "Si te gusta, «Usar» la pone como foto del objeto.",
     replace: "la vuelve a crear en el estilo elegido",
@@ -10043,9 +10083,9 @@ const LOCATION_PROMPTS = {
   aerial: "Aerial drone view from above of the same place, showing its layout and surroundings.",
 };
 const DESCRIBE_PROMPTS = {
-  character: "Mira la foto y describe a la persona o personaje para una ficha que se copiará igual en cada prompt de imagen. En «description», una o dos frases en español con edad aparente, tono de piel, cabello (color, largo, textura y peinado), color de ojos, rasgos distintivos visibles (lunares, pecas, cicatrices, barba, gafas) y complexión si se ve. Sin nombre, sin juicios y sin inventar lo que no se ve. En «wardrobe», una frase con la ropa visible (vacía si no se ve).",
-  location: "Mira la foto y describe el lugar para una ficha que se copiará igual en cada prompt de imagen. En «description», una o dos frases en español: qué lugar es, interior o exterior, época o estilo, materiales, colores, luz y elementos distintivos que se ven. Sin describir personas y sin inventar lo que no se ve. Deja «wardrobe» vacío.",
-  object: "Mira la foto y describe el objeto para una ficha que se copiará igual en cada prompt de imagen. En «description», una o dos frases en español: qué es, forma, material, color, tamaño aparente y detalles distintivos (marcas, desgaste, texto visible). Sin inventar lo que no se ve. Deja «wardrobe» vacío.",
+  character: "Mira la foto y describe a la persona o personaje para una ficha que se copiará igual en cada prompt de imagen. En «description», una o dos frases en español con edad aparente, tono de piel, cabello (color, largo, textura y peinado), color de ojos, rasgos distintivos visibles (lunares, pecas, cicatrices, barba, gafas) y complexión si se ve. Sin nombre, sin juicios y sin inventar lo que no se ve. En «wardrobe», una frase con la ropa visible (vacía si no se ve). En «measures», la estatura aproximada que aparenta (por ejemplo «1,65 m»), o vacío si no se puede estimar.",
+  location: "Mira la foto y describe el lugar para una ficha que se copiará igual en cada prompt de imagen. En «description», una o dos frases en español: qué lugar es, interior o exterior, época o estilo, materiales, colores, luz y elementos distintivos que se ven. Sin describir personas y sin inventar lo que no se ve. Deja «wardrobe» vacío. En «measures», las medidas aproximadas que aparenta según puertas, muebles u otros elementos de tamaño conocido: en interiores largo × ancho y alto del techo (por ejemplo «4 × 3 m, techo de 2,5 m»), en exteriores el tamaño del espacio.",
+  object: "Mira la foto y describe el objeto para una ficha que se copiará igual en cada prompt de imagen. En «description», una o dos frases en español: qué es, forma, material, color, tamaño aparente y detalles distintivos (marcas, desgaste, texto visible). Sin inventar lo que no se ve. Deja «wardrobe» vacío. En «measures», su tamaño aproximado (por ejemplo «1 m de largo»).",
 };
 
 // Gemini mira la foto base de una ficha y escribe su descripción fija (y, en personajes, el vestuario visible).
@@ -10078,6 +10118,7 @@ async function describeLibMissing() {
         if (!plain(result.description)) throw new Error("Gemini no devolvió la descripción");
         const draft = libDraftFrom(entry, entry.type);
         draft.description = shortText(result.description, 800);
+        if (!plain(draft.measures) && plain(result.measures)) draft.measures = shortText(result.measures, 160);
         if (entry.type === "character" && draft.looks[0] && !plain(draft.looks[0].wardrobe) && plain(result.wardrobe)) draft.looks[0].wardrobe = shortText(result.wardrobe, 400);
         await saveLibDraft(draft);
         done += 1;
@@ -10120,6 +10161,7 @@ async function describeRefsMissing() {
         if (!plain(result.description)) throw new Error("Gemini no devolvió la descripción");
         if (state.id !== projectId) break;
         item.description = shortText(result.description, 800);
+        if (!plain(item.measures) && plain(result.measures)) item.measures = shortText(result.measures, 160);
         if (item.type === "character" && item.looks[0] && !plain(item.looks[0].wardrobe) && plain(result.wardrobe)) item.looks[0].wardrobe = shortText(result.wardrobe, 400);
         logAction("Descripción de " + item.id + " " + item.name + " escrita con IA desde su foto", { save: false });
         done += 1;
@@ -10144,7 +10186,7 @@ function describeMissingButton(count, busy, onClick) {
 
 const SHEET_MODELS = () => Object.keys(WAVE_IMAGE_MODELS).filter(id => WAVE_IMAGE_MODELS[id].refPath);
 const sheetGens = new Map();
-const describeSchema = shape({ ...strings("description", "wardrobe") });
+const describeSchema = shape({ ...strings("description", "wardrobe", "measures") });
 
 function sheetGenOf(key) {
   if (!sheetGens.has(key)) {
@@ -10170,7 +10212,7 @@ function dropSheetGen(key) {
 const sheetPending = (key) => [...(sheetGens.get(key)?.results.values() || [])].filter(result => result.state === "done").length;
 
 function sheetTargets(adapter) {
-  if (adapter.type === "location") return ["view", "detail", "aerial"].map(role => ({ key: role, role, look: "", label: REF_ROLES[role].label, group: "Vistas del lugar" }));
+  if (adapter.type === "location") return ["view", "detail", "aerial"].map((role, index) => ({ key: role, role, look: "", label: REF_ROLES[role].label, order: index + 1, group: "Vistas del lugar (en este orden)" }));
   if (adapter.type === "object") return [{ key: "view", role: "view", look: "", label: "Foto del objeto", group: "Foto" }];
   const targets = [{ key: "face", role: "face", look: "", label: "Cara de frente", group: "Cara" }];
   for (const look of adapter.looks()) targets.push({ key: "body-" + look.id, role: "body", look: look.id, label: "Cuerpo entero · " + look.name, group: "Cuerpo y vestuario" });
@@ -10189,15 +10231,25 @@ function sheetTextTargets(adapter, gen) {
   });
 }
 
+// Medidas reales en el prompt: sin ellas los modelos cambian las proporciones del lugar, la persona o el objeto.
+function sheetScale(adapter, target = null) {
+  const measures = plain(adapter.measures?.() || "");
+  if (!measures) return "";
+  if (adapter.type === "location") return "Real-world size: " + measures + ". Keep these exact proportions: doors about 2 m high, furniture, windows and objects at true scale.";
+  if (adapter.type === "object") return "Real size: " + measures + ". Keep its true proportions.";
+  return target && ["face", "expr-neutral", "expr-happy", "expr-sad", "expr-angry", "expr-surprise", "expr-talking"].includes(target.role) ? "" :
+    "Height: " + measures + ". Realistic body proportions for this height.";
+}
+
 function sheetTextPrompt(adapter, gen) {
   const style = "Style: " + (sheetStyleText(gen) || SHEET_STYLES.photo.prompt);
   if (adapter.type === "location") {
-    return ["Establishing shot of one original location, to be reused as the reference for every shot set there.", "Location: " + plain(adapter.description()) + ".", style,
-      LOCATION_PROMPTS.view, "Clear, well-lit view with readable architecture and details. No people, no text, no watermark."].join("\n");
+    return ["Establishing shot of one original location, to be reused as the reference for every shot set there.", "Location: " + plain(adapter.description()) + ".", sheetScale(adapter), style,
+      LOCATION_PROMPTS.view, "Clear, well-lit view with readable architecture and details. No people, no text, no watermark."].filter(Boolean).join("\n");
   }
   if (adapter.type === "object") {
-    return ["Reference photo of one original object, to be reused in every shot where it appears.", "Object: " + plain(adapter.description()) + ".", style,
-      "The whole object centered and in focus, plain light-gray seamless background, soft even light. No people, no text, no watermark."].join("\n");
+    return ["Reference photo of one original object, to be reused in every shot where it appears.", "Object: " + plain(adapter.description()) + ".", sheetScale(adapter), style,
+      "The whole object centered and in focus, plain light-gray seamless background, soft even light. No people, no text, no watermark."].filter(Boolean).join("\n");
   }
   const look = adapter.looks()[0];
   return [
@@ -10227,13 +10279,13 @@ function sheetPrompt(adapter, gen, target) {
   if (adapter.type === "location") {
     return ["The reference image shows a location. Create a new image of exactly the same place.",
       "Keep the same architecture, layout, materials, colors, furniture, landmarks, vegetation and time of day.",
-      plain(adapter.description()) ? "Location: " + plain(adapter.description()) + "." : "", style, LOCATION_PROMPTS[target.role],
+      plain(adapter.description()) ? "Location: " + plain(adapter.description()) + "." : "", sheetScale(adapter), style, LOCATION_PROMPTS[target.role],
       "No people, no text, no watermark."].filter(Boolean).join("\n");
   }
   if (adapter.type === "object") {
     return ["The reference image shows an object. Create a new image of exactly the same object.",
       "Keep the same shape, proportions, materials, colors, markings and wear.",
-      plain(adapter.description()) ? "Object: " + plain(adapter.description()) + "." : "", style,
+      plain(adapter.description()) ? "Object: " + plain(adapter.description()) + "." : "", sheetScale(adapter), style,
       "The whole object centered and in focus, plain light-gray seamless background, soft even light. No people, no text, no watermark."].filter(Boolean).join("\n");
   }
   const look = adapter.looks().find(item => item.id === target.look);
@@ -10243,6 +10295,7 @@ function sheetPrompt(adapter, gen, target) {
     realistic ? "Keep the identical face, facial structure, eyes, nose, mouth, skin tone, age, hair color, hairstyle and any distinctive marks. Do not beautify, de-age or change ethnicity." :
       "Keep the same recognizable identity in this style: face shape, eye color, skin tone, hair color and hairstyle, age and distinctive marks.",
     description ? "Character: " + description + "." : "",
+    sheetScale(adapter, target),
     "Style: " + (sheetStyleText(gen) || SHEET_STYLES.photo.prompt),
     SHEET_PROMPTS[target.role],
     target.role === "body" ? (plain(look?.wardrobe) ? "Outfit: " + plain(look.wardrobe) + "." : "Same outfit as in the reference image.") : "Same clothing as in the reference image.",
@@ -10282,10 +10335,11 @@ function sheetStatus(adapter, gen, text = "", tone = "") {
   paintStatus(document.getElementById("sheet-gen-status-" + adapter.key), text, tone);
 }
 
-async function sheetUploadBase(adapter, gen, base) {
+// quiet: desde la ventana del corte o Referencias el aviso va allí, no en el panel de la ficha (quedaría girando).
+async function sheetUploadBase(adapter, gen, base, quiet = false) {
   const stamp = base.size + ":" + base.type + ":" + (adapter.baseStamp?.() || "");
   if (gen.baseUrl && gen.baseFor === stamp) return gen.baseUrl;
-  sheetStatus(adapter, gen, "Subiendo la foto base a WaveSpeed…");
+  if (!quiet) sheetStatus(adapter, gen, "Subiendo la foto base a WaveSpeed…");
   gen.baseUrl = await uploadBlob(await shrinkImage(base), "base.jpg", "la foto base");
   gen.baseFor = stamp;
   return gen.baseUrl;
@@ -10332,7 +10386,14 @@ async function runSheetGen(adapter, only = null) {
   const fromText = !adapter.hasPhoto(sheetBase(adapter), "");
   if (fromText && !plain(adapter.description())) return sheetStatus(adapter, gen, text.descNeed, "error");
   if (gen.style === "custom" && !plain(gen.custom) && (only || fromText || gen.want.size)) return sheetStatus(adapter, gen, "Escribe el estilo que quieres.", "error");
-  const targets = only ? [only] : fromText ? sheetTextTargets(adapter, gen) : sheetTargets(adapter).filter(target => gen.want.has(target.key));
+  let targets = only ? [only] : fromText ? sheetTextTargets(adapter, gen) : sheetTargets(adapter).filter(target => gen.want.has(target.key));
+  // Si se rehace la base (cara o vista general), las demás esperan a que la apruebes: salen a partir de la nueva.
+  const baseKey = sheetBase(adapter);
+  if (!only) gen.after = null;
+  if (!only && !fromText && targets.length > 1 && targets.some(target => target.key === baseKey)) {
+    gen.after = new Set(targets.filter(target => target.key !== baseKey).map(target => target.key));
+    targets = targets.filter(target => target.key === baseKey);
+  }
   const describe = !only && !fromText && gen.describe;
   if (!targets.length && !describe) return sheetStatus(adapter, gen, "Marca al menos una foto o la descripción.", "error");
   gen.busy = true;
@@ -10345,19 +10406,25 @@ async function runSheetGen(adapter, only = null) {
       const result = await describeFromPhoto(adapter.type, base, adapter.name());
       if (plain(result.description)) adapter.setDescription(shortText(result.description, 800));
       if (adapter.type === "character" && plain(result.wardrobe)) adapter.setWardrobe(shortText(result.wardrobe, 400));
+      if (plain(result.measures)) adapter.setMeasures(shortText(result.measures, 160));
       gen.describe = false;
       adapter.rerender();
     }
     if (targets.length) {
       const baseUrl = fromText ? "" : await sheetUploadBase(adapter, gen, base);
+      // Escenarios: una vista detrás de otra, siempre con la vista general adjunta. Personajes: de a tres, con la cara adjunta.
+      const lanes = adapter.type === "location" ? 1 : 3;
+      const adjunta = adapter.type === "location" ? "con la vista general adjunta" : adapter.type === "character" ? "con la cara adjunta" : "con la foto adjunta";
       sheetStatus(adapter, gen, fromText ? (targets.length === 1 ? text.creating1 : "Creando " + targets.length + " " + text.creatingN) :
-        targets.length === 1 ? "Creando 1 foto…" : "Creando " + targets.length + " fotos, de a tres a la vez…");
+        targets.length === 1 ? "Creando " + targets[0].label.toLowerCase() + " " + adjunta + "…" :
+        "Creando " + targets.length + " fotos " + (lanes === 1 ? "una detrás de otra" : "de a tres a la vez") + ", " + adjunta + "…");
       const queue = [...targets];
       const worker = async () => { while (queue.length) await sheetCreateOne(adapter, gen, queue.shift(), baseUrl); };
-      await Promise.all([worker(), worker(), worker()]);
+      await Promise.all(Array.from({ length: lanes }, worker));
       if (!fromText && !only) gen.want = new Set();
       const failed = targets.filter(target => gen.results.get(target.key)?.state === "error").length;
-      const next = fromText ? text.textDone : "Revisa cada foto: «Usar» la pone en la ficha.";
+      const baseName = adapter.type === "location" ? "la vista general" : adapter.type === "character" ? "la cara" : "la foto";
+      const next = fromText ? text.textDone : gen.after ? "Revisa " + baseName + " nueva: al tocar «Usar», se crean solas las otras " + gen.after.size + " a partir de ella." : "Revisa cada foto: «Usar» la pone en la ficha.";
       sheetStatus(adapter, gen, (failed ? failed + (failed === 1 ? " foto falló. " : " fotos fallaron. ") : "") + next, failed ? "error" : "success");
     } else {
       sheetStatus(adapter, gen, "Descripción lista. Revísala arriba y corrígela si hace falta.", "success");
@@ -10388,6 +10455,12 @@ async function useSheetResult(adapter, result) {
     }
     result.state = "used";
     adapter.rerender();
+    // Las que esperaban a la nueva base se crean ahora, con ella adjunta.
+    if (result.target.role === sheetBase(adapter) && gen.after?.size) {
+      gen.want = gen.after;
+      gen.after = null;
+      runSheetGen(adapter);
+    }
   } catch (error) {
     sheetStatus(adapter, gen, error.message, "error");
   }
@@ -10513,11 +10586,13 @@ function sheetGenPanel(adapter) {
       box.disabled = gen.busy;
       box.addEventListener("change", () => { if (box.checked) gen.want.add(target.key); else gen.want.delete(target.key); rerender(); });
       const has = adapter.hasPhoto(target.role, target.look);
-      row.append(box, el("span", "", target.label + (target.key === base ? (has ? " · " + text.replace : "") : has ? " · ya tiene foto" : "")));
+      const label = (target.order ? target.order + " · " : "") + target.label + (target.key === base ? " (base)" : adapter.type === "location" ? " (con la vista general adjunta)" : "");
+      row.append(box, el("span", "", label + (target.key === base ? (has ? " · " + text.replace : "") : has ? " · ya tiene foto" : "")));
       set.append(row);
     }
     want.append(set);
   }
+  if (gen.want.has(base) && gen.want.size > 1) want.append(el("p", "help", "Primero se crea la nueva " + (adapter.type === "character" ? "cara" : "vista general") + ". Cuando la apruebes con «Usar», las demás se crean solas a partir de ella."));
   if (!fromText) body.append(want);
   // Total y botón
   const count = gen.want.size;
