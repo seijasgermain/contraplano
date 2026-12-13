@@ -4628,7 +4628,10 @@ function hidePairChooser() {
 }
 
 async function loadMusicAudio(file, key) {
-  if (!file || busy) return;
+  if (!file) return;
+  // Si todavía se está leyendo la otra pista (por ejemplo, la canción recién subida), espera en vez de ignorar este archivo.
+  for (let waited = 0; busy && waited < 120; waited++) await new Promise(resolve => setTimeout(resolve, 500));
+  if (busy) return status("#music-status", "Sigue ocupado con otra tarea. Vuelve a elegir " + (key === "song" ? "la canción" : "la voz aislada") + " en un momento.", "error");
   setBusy(true);
   status("#music-status", key === "song" ? "Leyendo canción…" : "Leyendo voz aislada…");
   try {
@@ -6588,6 +6591,7 @@ async function driveDownloadAudio(key) {
     if (state.id + ":" + key !== id || !sameAudio(state.music[key], decoded.info)) return;
     audioFiles[key] = decoded;
     if (stage === "prompts" && key === "vocal") renderPrompts("animation", true);
+    if (key === "vocal" && $("#media-dialog")?.open) renderMedia();
   } catch (error) {
     if (error instanceof DriveAuthError) drive.state = "auth";
     else if (error.message?.includes("error 404") || /not found/i.test(error.message || "")) {
@@ -6598,6 +6602,7 @@ async function driveDownloadAudio(key) {
   } finally {
     drive.audioLoading.delete(id);
     renderMusic();
+    if (key === "vocal" && !audioFiles.vocal && $("#media-dialog")?.open) renderMedia();
   }
 }
 
@@ -10794,12 +10799,28 @@ function resultVideo(item, label) {
 }
 
 // ---------- Lipsync: audio y video del corte ----------
+const vocalFetchTried = new Set();
 // De dónde sale el audio: un archivo elegido, la voz aislada recortada (videoclip) o la narración del corte (narrativo).
 function lipAudioInfo(cut) {
   if (media.audioFile) return { key: "file", ready: true, label: "Tu audio: " + (media.audioFile.file.name || "audio") };
   if (state.plan?.music) {
     const label = "Voz aislada · " + songRange(cut) + " en la canción";
-    if (!audioFiles.vocal) return { key: "vocal", label, missing: "Sube la voz aislada en el paso 01 para usar el tramo de este corte, o elige un audio tuyo." };
+    if (!audioFiles.vocal) {
+      const saved = state.music.vocal;
+      if (!saved) return { key: "vocal", label, missing: "Sube la voz aislada en el paso 01 para usar el tramo de este corte, o elige un audio tuyo." };
+      // Ya se subió, pero este equipo todavía no la tiene en memoria (se abrió el proyecto o se recargó la página): se trae de Drive.
+      const id = state.id + ":vocal";
+      const attempt = id + ":" + (saved.driveId || "");
+      // Un intento por archivo: si Drive falla, no se reintenta en cada redibujo.
+      if (saved.driveId && driveLinked() && !drive.audioLoading.has(id) && !vocalFetchTried.has(attempt)) {
+        vocalFetchTried.add(attempt);
+        driveDownloadAudio("vocal");
+      }
+      if (drive.audioLoading.has(id)) return { key: "vocal", label, loading: true, missing: "Trayendo la voz aislada «" + saved.name + "» desde Google Drive… En unos segundos queda lista." };
+      return { key: "vocal", label, reattach: true, missing: "La voz aislada «" + saved.name + "» está en el proyecto, pero no en este equipo" +
+        (!saved.driveId ? " ni en Google Drive (no alcanzó a guardarse ahí). Adjúntala otra vez aquí o en el paso 01." :
+          driveLinked() ? ": no se pudo traer de Google Drive. Adjúntala otra vez aquí o en el paso 01." : ": conecta Google Drive (ícono de la nube) para traerla, o adjúntala otra vez aquí.") };
+    }
     const startAt = cut.start + clipStartOf() - state.music.offset;
     if (cut.end + clipStartOf() - state.music.offset <= 0 || startAt >= audioFiles.vocal.buffer.duration) return { key: "vocal", label, missing: "Este corte queda fuera de la pista vocal. Revisa su inicio en la canción o elige un audio tuyo." };
     return { key: "vocal", ready: true, label };
@@ -10890,7 +10911,13 @@ async function findCutVideo(index, ask) {
 function lipAudioBlock(cut, info, seconds) {
   const box = el("div", "media-audio");
   box.append(el("strong", "", "Audio del corte"), el("p", "", info.label + (info.ready ? " · " + secondsText(seconds) : "")));
-  if (!info.ready) box.append(el("p", "audio-warn", info.missing));
+  if (!info.ready) box.append(el("p", info.loading ? "help" : "audio-warn", info.missing));
+  if (info.reattach) box.append(filePicker("media-vocal-reattach", "Adjuntar la voz aislada", false, async files => {
+    const file = files.find(item => /^audio\//.test(item.type) || /\.(?:wav|mp3|m4a|aac|ogg|flac)$/i.test(item.name));
+    if (!file) return;
+    await loadMusicAudio(file, "vocal");
+    if ($("#media-dialog")?.open) renderMedia();
+  }, "audio/*,.wav,.mp3,.m4a,.aac,.ogg,.flac", "music"));
   if (info.langs?.length > 1) {
     const langs = Object.fromEntries(info.langs.map(lang => [lang, AUDIO_LANGS[lang]]));
     box.append(labeled("media-lip-lang", "Idioma", choiceSelect("media-lip-lang", langs, info.lang, value => {
