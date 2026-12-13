@@ -15251,7 +15251,8 @@ async function runVideo() {
   }
 }
 
-$("#media-dialog").addEventListener("close", closeMediaSession);
+// El aviso «close» llega después: si la ventana ya se abrió otra vez (otro corte), no se borra la sesión nueva.
+$("#media-dialog").addEventListener("close", () => { if (!$("#media-dialog").open) closeMediaSession(); });
 
 // ---------- ElevenLabs ----------
 const eleven = { voices: null, voicesError: "", voicesLoading: false, subscription: null, working: "", cancel: false, preview: null };
