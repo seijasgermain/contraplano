@@ -4,6 +4,18 @@
 - Si aun así salen menos de 12 canciones, revisa una por una las **listas de éxitos** de Deezer (general y por género) y lee el BPM de la ficha de cada canción. Se sigue exigiendo el tempo a menos de 3 BPM y la confirmación en la muestra de audio.
 - Si no sale nada, el mensaje dice cuántas canciones revisó, cuántas traían BPM en su ficha y cuántas estaban en el rango. Así se sabe qué falló.
 
+# Biblioteca de personajes y hoja completa (13-dic-2026)
+
+- **Biblioteca de referencias** en Google Drive (Contraplano › Biblioteca). Creas un personaje, escenario, objeto o estilo una vez y lo reutilizas en cualquier proyecto, con sus fotos.
+  - En cada ficha del paso 04: **Guardar en la biblioteca**. Si ya está, el botón dice **Guardar cambios en la biblioteca** y sube la versión.
+  - **Añadir de la biblioteca** en la tarjeta de referencias del paso 04, y **Personajes y escenarios fijos** en el paso 02. Ahí eliges los que ya tienes antes de proponer el guion.
+  - Si la biblioteca tiene una versión más nueva de una ficha que usa el proyecto, aparece **Actualizar**. No cambia nada hasta que lo pulses.
+  - Quitar una ficha de un proyecto, o de la biblioteca, nunca borra sus fotos de Drive: los otros proyectos que la usan siguen funcionando. Quitar de la biblioteca pide confirmar.
+- **El guion respeta las fichas fijas**: la IA recibe sus códigos, nombres, descripción y looks, y debe usarlos sin cambiar la apariencia. Si un personaje tiene varios looks, escribe en cada corte cuál usa y la app manda la foto de ese vestuario.
+- **Hoja completa del personaje** (opcional), plegada dentro de la ficha: de frente, tres cuartos, perfil, espalda y expresiones (neutral, alegre, triste, enojo, sorpresa, hablando o cantando).
+  - **Importar varias fotos** o **Importar carpeta** (en computadora): reparte las fotos según su nombre (retrato, cuerpo-completo, perfil, expresion-Alegre…). Avisa cuáles no reconoció.
+  - Se guarda entera, pero a cada corte se le envía como máximo **una** foto de la hoja por personaje, además de la cara y el vestuario. Es la que pide el plano: de espaldas, de perfil, triste, cantando (cortes con lipsync)… En primeros planos manda la expresión y en planos abiertos el ángulo. Si el corte no pide nada, no se agrega. Se ve en la ventana del corte y se puede quitar.
+
 # Búsqueda por BPM con Deezer, confirmada midiendo el audio (13-dic-2026)
 
 - GetSongBPM no entregaba la clave, así que ahora la búsqueda usa **Deezer**, que no pide clave ni registro. Pasa por el Worker de Cloudflare porque Deezer no acepta llamadas directas desde el navegador.
