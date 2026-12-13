@@ -352,6 +352,42 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent-line-stro
 .status:empty { display: none; }
 .status[data-tone="error"] { color: #ffb7c4; border-color: #6b4651; background: #30232c; }
 .status[data-tone="success"] { color: var(--green); border-color: #3f554c; background: #242d2a; }
+.status[data-tone="warn"] { color: var(--amber); border-color: #5c4a33; background: #2e2922; }
+/* Lo que está en curso: borde y fondo de color, giro y tiempo transcurrido. */
+.status[data-tone="busy"] { display: flex; align-items: center; gap: 10px; color: var(--ink); font-size: 14px; font-weight: 650; line-height: 1.4; border-color: var(--accent-line-strong); background: var(--accent-dim); box-shadow: inset 3px 0 0 var(--accent); }
+.status[data-tone="busy"]::before, .spinner { content: ""; flex: none; width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%; border: 2px solid var(--accent-line); border-top-color: var(--accent); animation: spin .8s linear infinite; }
+.status-text { flex: 1; min-width: 0; }
+.status-elapsed { flex: none; margin-left: auto; font: 650 12px/1 var(--mono); color: var(--accent-pale); background: #00000040; padding: 4px 7px; border-radius: 5px; white-space: nowrap; }
+.button.is-busy, .button.is-busy:disabled { opacity: 1; cursor: progress; }
+.button.is-busy > .icon:first-child svg { display: none; }
+.button.is-busy > .icon:first-child::before { content: ""; display: block; width: 100%; height: 100%; box-sizing: border-box; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent; animation: spin .8s linear infinite; }
+.activity-bar { position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; overflow: hidden; background: var(--accent-dim); pointer-events: none; }
+.activity-bar::after { content: ""; position: absolute; top: 0; bottom: 0; left: -40%; width: 40%; background: var(--accent); animation: activity-slide 1.3s ease-in-out infinite; }
+.activity-pill { position: fixed; left: 50%; translate: -50% 0; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 7; display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100% - 24px); padding: 9px 12px; border: 1px solid var(--accent-line-strong); border-radius: 999px; background: #2a2230; color: var(--ink); font: 650 13.5px/1.35 var(--body); text-align: left; box-shadow: 0 8px 24px #0008; cursor: pointer; }
+.activity-pill .activity-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.activity-pill.above-toast { bottom: calc(72px + env(safe-area-inset-bottom)); }
+.status.flash { outline: 2px solid var(--accent); outline-offset: 2px; }
+.progress-steps { list-style: none; margin: 10px 0 0; padding: 10px 12px; display: grid; gap: 9px; border: 1px solid var(--line); border-radius: 8px; background: #1d1d23; }
+.progress-steps li { display: grid; grid-template-columns: 18px minmax(0, 1fr); column-gap: 10px; align-items: center; font-size: 13.5px; line-height: 1.4; color: var(--muted); }
+.progress-steps li[data-state="active"] { color: var(--ink); font-weight: 650; }
+.progress-steps li[data-state="done"] { color: var(--green); }
+.progress-steps li[data-state="skipped"] { opacity: .6; }
+.progress-steps li[data-state="failed"] { color: #ffb7c4; }
+.progress-mark { width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%; border: 2px solid #4a4855; display: grid; place-items: center; font: 800 10px/1 var(--mono); }
+.progress-steps li[data-state="active"] .progress-mark { border-color: var(--accent-line); border-top-color: var(--accent); animation: spin .8s linear infinite; }
+.progress-steps li[data-state="done"] .progress-mark { border-color: var(--green); }
+.progress-steps li[data-state="done"] .progress-mark::after { content: "✓"; }
+.progress-steps li[data-state="skipped"] .progress-mark::after { content: "–"; }
+.progress-steps li[data-state="failed"] .progress-mark { border-color: #ffb7c4; }
+.progress-steps li[data-state="failed"] .progress-mark::after { content: "✕"; }
+.progress-detail { grid-column: 2; font: 600 12px/1.3 var(--mono); color: var(--accent-soft); }
+.progress-steps .progress-note { grid-column: 2; font-size: 12px; color: var(--muted); font-weight: 400; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes activity-slide { from { left: -40%; } to { left: 100%; } }
+@media (prefers-reduced-motion: reduce) {
+  .status[data-tone="busy"]::before, .spinner, .button.is-busy > .icon:first-child::before, .progress-steps li[data-state="active"] .progress-mark { animation-duration: 2.4s; }
+  .activity-bar::after { animation-duration: 3s; }
+}
 .import-box { margin-top: 17px; border-top: 1px solid var(--line-soft); padding-top: 13px; }
 summary { list-style: none; }
 summary::-webkit-details-marker { display: none; }
@@ -375,6 +411,16 @@ details[open] > summary .chevron { rotate: 180deg; }
 .music-controls, .music-suggestions { display: grid; gap: 10px; }
 .music-upload-row { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 10px; }
 .music-upload-row .help { margin: 0; overflow-wrap: anywhere; }
+.song-pair { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: #1d1d23; }
+.song-pair > .help { margin: 0; }
+.song-part { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: center; padding: 8px 10px; border-radius: 6px; background: #24242b; }
+.song-part-label { font-weight: 700; font-size: 13.5px; }
+.song-part .help { grid-column: 1; margin: 0; overflow-wrap: anywhere; }
+.song-part .button { grid-column: 2; grid-row: 1 / span 2; }
+.song-part.missing { box-shadow: inset 3px 0 0 var(--amber); }
+.song-part.missing .help { color: var(--amber); }
+.pair-chooser { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--accent-line-strong); border-radius: 8px; background: var(--accent-dim); }
+.pair-chooser .field-label { margin: 0; }
 .music-numbers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .music-tempo .help { margin: 6px 0 0; }
 .tempo-options { flex-wrap: wrap; gap: 6px; margin-top: 6px; }
@@ -861,6 +907,18 @@ body[data-project-kind="narrative"] .steps { grid-template-columns: repeat(5, mi
 .refs-media figcaption { font-size: 11px; line-height: 1.3; color: var(--text); margin-top: 4px; overflow-wrap: anywhere; }
 .refs-media .button-row { margin: 0; align-items: flex-end; }
 .refs-media select { max-width: 100%; }
+.media-pre { display: grid; gap: 8px; padding: 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--input); min-width: 0; }
+.media-pre[data-tone="warn"] { border-inline-start: 4px solid var(--amber); }
+.media-pre > p { margin: 0; }
+.media-pre-grid { display: flex; flex-wrap: wrap; gap: 12px; }
+.media-pre-item { margin: 0; width: 150px; display: grid; gap: 6px; align-content: start; }
+.media-pre-item img { width: 150px; height: 200px; object-fit: contain; background: #000; border-radius: 8px; border: 1px solid var(--line); display: block; }
+.media-pre-item[data-state="done"] img { border-color: var(--amber); }
+.media-pre-item figcaption { font-size: 12px; line-height: 1.35; color: var(--text); overflow-wrap: anywhere; }
+.media-pre-item .inline-actions { gap: 6px; }
+.media-pre-wait { width: 150px; height: 200px; border: 1px dashed var(--line); border-radius: 8px; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 8px; text-align: center; font-size: 12px; color: var(--muted); }
+.media-pre-item .audio-warn { margin: 0; font-size: 12px; }
+select[aria-invalid="true"] { border-color: var(--amber); }
 .refs-preview summary { cursor: pointer; color: var(--text); font-size: 13px; }
 .refs-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 var(--mono); color: var(--muted); margin: 6px 0 0; padding: 8px; background: var(--surface); border-radius: 7px; }
 .prompt-refs { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; margin: 0 0 8px; font-size: 13px; color: var(--text); }
@@ -956,6 +1014,7 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
       <button type="button" class="button" id="new-project"><i class="icon" data-icon="plus"></i><span>Nuevo proyecto</span></button>
     </div>
   </div>
+  <div class="activity-bar" id="activity-bar" hidden></div>
 </header>
 <main class="shell">
   <header class="hero">
@@ -1062,17 +1121,29 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
             <div><h2 id="music-heading">Canción del videoclip</h2><p>Usa la mezcla completa para analizar el ritmo y la voz aislada para los tramos de lipsync.</p></div>
           </div>
           <div class="music-controls">
-            <div class="music-upload-row">
-              <button type="button" class="button compact" id="select-song"><i class="icon" data-icon="upload"></i> Subir canción</button>
-              <button type="button" class="button compact library-button" id="library-song"><i class="icon" data-icon="music"></i> Mi biblioteca</button>
-              <span class="help" id="song-name">MP3, WAV, M4A u OGG</span>
-              <input type="file" id="song-file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.flac,.aac" hidden>
-            </div>
-            <div class="music-upload-row">
-              <button type="button" class="button compact" id="select-vocal"><i class="icon" data-icon="upload"></i> Subir voz aislada</button>
-              <button type="button" class="button compact library-button" id="library-vocal"><i class="icon" data-icon="music"></i> Mi biblioteca</button>
-              <span class="help" id="vocal-name">La misma toma vocal, alineada con la canción</span>
-              <input type="file" id="vocal-file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.flac,.aac" hidden>
+            <div class="song-pair" id="song-pair">
+              <div class="music-upload-row">
+                <button type="button" class="button accent-outline" id="select-pair"><i class="icon" data-icon="upload"></i> <span>Subir canción y voz</span></button>
+                <button type="button" class="button library-button" id="library-song"><i class="icon" data-icon="music"></i> Mi biblioteca</button>
+                <input type="file" id="pair-files" accept="audio/*,.wav,.mp3,.m4a,.ogg,.flac,.aac" multiple hidden>
+              </div>
+              <p class="help" id="pair-help">Elige los dos archivos a la vez: la canción completa y la voz aislada (la misma toma, sin música). «Mi biblioteca» trae las dos partes juntas.</p>
+              <div class="song-part" id="song-part">
+                <span class="song-part-label">Canción completa</span>
+                <span class="help" id="song-name">Falta</span>
+                <button type="button" class="button compact" id="select-song" aria-describedby="song-name">Subir</button>
+                <input type="file" id="song-file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.flac,.aac" hidden>
+              </div>
+              <div class="song-part" id="vocal-part">
+                <span class="song-part-label">Voz aislada</span>
+                <span class="help" id="vocal-name">Falta</span>
+                <button type="button" class="button compact" id="select-vocal" aria-describedby="vocal-name">Subir</button>
+                <input type="file" id="vocal-file" accept="audio/*,.wav,.mp3,.m4a,.ogg,.flac,.aac" hidden>
+              </div>
+              <div class="pair-chooser" id="pair-chooser" hidden>
+                <p class="field-label" id="pair-chooser-label">¿Cuál de los dos es la voz aislada?</p>
+                <div class="inline-actions" id="pair-chooser-options" role="group" aria-labelledby="pair-chooser-label"></div>
+              </div>
             </div>
             <div class="music-numbers">
               <div><label class="field-label" for="music-bpm">Tempo (BPM)</label><input id="music-bpm" type="number" min="30" max="300" step="0.1" placeholder="Se mide al subir la canción" aria-describedby="music-tempo"><div class="music-tempo" id="music-tempo" role="status"></div></div>
@@ -1101,8 +1172,9 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
           <p class="help" id="reference-help">Gemini analiza YouTube público o MP4/WebM directo por HTTPS (hasta 15 MB).</p>
           <p class="status" id="reference-status" role="status"></p>
           <div class="music-references" id="music-references" hidden>
-            <button type="button" class="button compact" id="find-music-references"><i class="icon" data-icon="spark"></i> <span>Buscar videoclips por BPM</span></button>
+            <button type="button" class="button accent-outline" id="find-music-references"><i class="icon" data-icon="spark"></i> <span>Buscar videoclips por BPM</span></button>
             <p class="help">Hasta cinco videoclips oficiales de YouTube con al menos 10 millones de vistas y el tempo a menos de 3 BPM del tuyo. Gemini busca en Google canciones de ese tempo en páginas de BPM (tunebat, songbpm…) y cada una trae el enlace para revisarlo; si encuentra pocas, se completan con <a href="https://www.deezer.com" target="_blank" rel="noopener">Deezer</a> (respaldo: <a href="https://getsongbpm.com" target="_blank" rel="noopener">GetSongBPM.com</a>). El tempo no se mide en el audio. Las vistas, de YouTube.</p>
+            <ol class="progress-steps" id="music-reference-steps" aria-label="Pasos de la búsqueda" hidden></ol>
             <p class="status" id="music-reference-status" role="status"></p>
             <div id="music-suggestions" class="music-suggestions"></div>
           </div>
@@ -1328,6 +1400,7 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
   <div id="media-body"></div>
 </dialog>
 <div class="toast" id="toast" role="status" hidden></div>
+<button type="button" class="activity-pill" id="activity-pill" hidden><span class="spinner" aria-hidden="true"></span><span class="activity-text"></span><span class="status-elapsed" aria-hidden="true"></span></button>
 <script>
 "use strict";
 
@@ -1452,10 +1525,103 @@ function action(label, style, symbol, handler) {
   return button;
 }
 
+// ---------- Progreso visible ----------
+// Todo lo que está en curso se ve igual: recuadro de color con giro y tiempo transcurrido, una barra bajo la cabecera
+// y, si el aviso queda fuera de la pantalla, una píldora arriba que lleva hasta él. Un mensaje que termina en «…» cuenta como en curso.
+const progressJobs = new Map();
+let progressTimer = 0;
+const CLOCK_PATTERN = /\d+:\d\d(?!\d)/;
+const isBusyTone = (message, tone) => Boolean(message) && (tone === "busy" || (!tone && /…\s*$/.test(message)));
+function clockSince(start) {
+  const seconds = Math.max(0, Math.floor((Date.now() - start) / 1000));
+  return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+}
+
+function trackProgress(key, message, tone, { keep = false } = {}) {
+  if (isBusyTone(message, tone)) {
+    const job = progressJobs.get(key);
+    progressJobs.set(key, { start: job?.start ?? Date.now(), message, keep: keep || Boolean(job?.keep) });
+  } else {
+    progressJobs.delete(key);
+  }
+  if (progressJobs.size && !progressTimer) progressTimer = setInterval(progressTick, 1000);
+  progressTick();
+}
+
+function paintStatus(node, message = "", tone = "") {
+  if (!node) return;
+  message = String(message ?? "");
+  const running = isBusyTone(message, tone);
+  const key = node.id || node;
+  node.dataset.tone = running ? "busy" : tone;
+  node.classList.remove("flash");
+  if (!running) {
+    node.removeAttribute("aria-busy");
+    node.textContent = message;
+  } else {
+    node.setAttribute("aria-busy", "true");
+    const parts = [el("span", "status-text", message)];
+    if (!CLOCK_PATTERN.test(message)) {
+      const time = el("span", "status-elapsed", clockSince(progressJobs.get(key)?.start ?? Date.now()));
+      time.setAttribute("aria-hidden", "true");
+      parts.push(time);
+    }
+    node.replaceChildren(...parts);
+  }
+  // Se registra después de pintar: el recuento revisa que el aviso siga en curso.
+  if (!node.id || !progressJobs.get(key)?.keep) trackProgress(key, message, tone);
+}
+
 function status(selector, message = "", tone = "") {
-  const node = $(selector);
-  node.textContent = message;
-  node.dataset.tone = tone;
+  paintStatus($(selector), message, tone);
+}
+
+// Texto del aviso sin el reloj (para copiarlo a otro nodo al volver a dibujar).
+function progressNote(text) {
+  const node = el("p", "status");
+  paintStatus(node, text, "busy");
+  return node;
+}
+
+const statusText = (node) => node?.querySelector(":scope > .status-text")?.textContent ?? node?.textContent ?? "";
+
+function progressNodeVisible(node) {
+  if (!node?.isConnected || !node.getClientRects().length) return false;
+  const rect = node.getBoundingClientRect();
+  const top = document.querySelector(".topbar")?.getBoundingClientRect().bottom || 0;
+  return rect.bottom > top + 4 && rect.top < innerHeight - 4;
+}
+
+function progressTick() {
+  let pick = null;
+  for (const [key, job] of progressJobs) {
+    const node = typeof key === "string" ? document.getElementById(key) : key;
+    const shown = Boolean(node?.isConnected && node.dataset.tone === "busy");
+    if (!shown && !job.keep) { progressJobs.delete(key); continue; }
+    const time = shown && node.querySelector(":scope > .status-elapsed");
+    if (time) time.textContent = clockSince(job.start);
+    if (!(shown && progressNodeVisible(node)) && (!pick || job.start > pick.job.start)) pick = { key, job, node: shown ? node : null };
+  }
+  const bar = document.getElementById("activity-bar");
+  let working = false;
+  try { working = busy; } catch { /* Todavía arrancando. */ }
+  if (bar) bar.hidden = !progressJobs.size && !working;
+  const pill = document.getElementById("activity-pill");
+  if (pill) {
+    const dialogOpen = Boolean(document.querySelector("dialog[open]"));
+    pill.hidden = !pick || dialogOpen;
+    if (pick && !dialogOpen) {
+      pill.classList.toggle("above-toast", !document.getElementById("toast")?.hidden);
+      pill.querySelector(".activity-text").textContent = pick.job.message;
+      const time = pill.querySelector(".status-elapsed");
+      time.hidden = CLOCK_PATTERN.test(pick.job.message);
+      time.textContent = clockSince(pick.job.start);
+      pill.dataset.key = typeof pick.key === "string" ? pick.key : "";
+      pill._target = pick.node;
+      pill.title = pick.node ? "Ir al aviso" : "";
+    }
+  }
+  if (!progressJobs.size && progressTimer) { clearInterval(progressTimer); progressTimer = 0; }
 }
 
 let toastTimer;
@@ -1988,15 +2154,19 @@ function updateStoryCount() {
 
 function setBusy(value, button, message) {
   busy = value;
-  const controls = "#analyze, #propose, #use-reference, #import-reference, #reference-url, #reference-text, #story, #project-name, #home, #new-project, #choose-root, #open-projects, #open-settings, #analyze-song, #reanalyze-song, #find-music-references, #select-song, #select-vocal, #library-song, #library-vocal, #music-bpm, #vocal-offset, [name='duration'], [name='format'], [name='project-kind'], [name='clip-mode'], [name='clip-length'], #clip-seconds, #clip-start, #clip-suggest";
+  const controls = "#analyze, #propose, #use-reference, #import-reference, #reference-url, #reference-text, #story, #project-name, #home, #new-project, #choose-root, #open-projects, #open-settings, #analyze-song, #reanalyze-song, #find-music-references, #select-song, #select-vocal, #library-song, #select-pair, #music-bpm, #vocal-offset, [name='duration'], [name='format'], [name='project-kind'], [name='clip-mode'], [name='clip-length'], #clip-seconds, #clip-start, #clip-suggest";
   $$(controls).forEach(node => { node.disabled = value; });
   if (button) {
     const label = button.querySelector("span");
     if (value) button.dataset.normalLabel = label.textContent;
     label.textContent = value ? message : button.dataset.normalLabel;
+    button.classList.toggle("is-busy", value);
+    if (value) button.setAttribute("aria-busy", "true");
+    else button.removeAttribute("aria-busy");
   }
   refreshNavigation();
   refreshSongButton();
+  progressTick();
 }
 
 // Una canción ya analizada no se vuelve a enviar a Gemini por error: hay que pedirlo y confirmarlo.
@@ -2102,6 +2272,7 @@ const planSchema = shape({
     chapter: types.integer, duration: types.number,
     ...strings("shot", "camera", "action", "cast", "wardrobe", "location", "locationId", "speed", "dialogue"),
     castIds: listOf(types.string, 12),
+    castLooks: listOf(types.string, 12),
     lipsync: types.bool,
   }), 180, 1),
 });
@@ -2252,6 +2423,10 @@ function validatePlan(raw, duration, format, revision, music = null) {
     const cut = cuts[index];
     const given = Array.isArray(input.castIds) ? input.castIds.map(id => plain(id).toUpperCase()) : null;
     cut.castIds = given ? [...new Set(given)].filter(id => cast.some(person => person.id === id)) : namesIn(cut.cast, cast);
+    // castLooks va en el mismo orden que castIds: el nombre del look que lleva cada personaje en este corte.
+    const looks = {};
+    if (given) given.forEach((id, i) => { if (!(id in looks)) looks[id] = plain(Array.isArray(input.castLooks) ? input.castLooks[i] : "").slice(0, 60); });
+    cut.castLooks = cut.castIds.map(id => looks[id] || "");
     const place = plain(input.locationId).toUpperCase();
     cut.locationId = locations.some(location => location.id === place) ? place : (input.locationId === undefined ? namesIn(cut.location, locations)[0] || "" : "");
   });
@@ -2271,7 +2446,7 @@ const ARTIST_WHO = ["Solo el artista", "Banda", "Bailarines", "Actores con histo
 const ARTIST_TYPES = ["Interpretación", "Narrativo", "Conceptual", "Mixto"];
 const CODES_RULE = "Da a cada personaje un id P1, P2… y a cada escenario un id E1, E2… En cada corte, castIds lista los id de los personajes que se ven en cuadro (lista vacía si no se ve a nadie) y locationId es el id de su escenario (vacío si no aplica). El mismo personaje o lugar lleva siempre el mismo id, aunque cambie su vestuario o la luz. Si hay propuestaAnterior, conserva sus id.";
 const FIXED_RULE = "Hay fichasFijas: son personajes y escenarios ya definidos por la autora. Inclúyelos en cast o locations con el mismo id y el mismo nombre exacto, copia su descripción en look (personajes) o description (escenarios) sin cambiar su apariencia, y usa sus looks guardados tal como están (no cambies sus prendas). Úsalos donde la historia los necesite; los personajes o lugares nuevos llevan ids que no estén en fichasFijas.";
-const LOOKS_RULE = "Vestuario: wardrobe de cada personaje en cast es su vestuario principal. Si la historia necesita otro vestuario para un personaje (también para uno de fichasFijas), agrégalo en newLooks con un nombre corto y único (por ejemplo «Gala roja») y las prendas en detalle; deja newLooks vacío si no hace falta. Cuando un personaje tenga más de un look (guardados o nuevos), empieza el wardrobe de cada corte donde aparece con el nombre exacto del look que usa.";
+const LOOKS_RULE = "Vestuario: wardrobe de cada personaje en cast es su vestuario principal. Si la historia necesita otro vestuario para un personaje (también para uno de fichasFijas), agrégalo en newLooks con un nombre corto y único (por ejemplo «Gala roja») y las prendas en detalle; deja newLooks vacío si no hace falta. Cuando un personaje tenga más de un look (guardados o nuevos), empieza el wardrobe de cada corte donde aparece con el nombre exacto del look que usa. En cada corte, castLooks va en el mismo orden que castIds y dice qué look lleva cada personaje: «Principal» para su vestuario de wardrobe en cast, o el nombre exacto de uno de sus newLooks o de sus looks guardados en fichasFijas. No lo dejes vacío.";
 function fixedRefs() {
   const items = (state.refs?.items || []).filter(item => ["character", "location"].includes(item.type));
   if (!items.length) return undefined;
@@ -2539,7 +2714,7 @@ async function generateAiPrompts(button, statusSelector, lang = state.promptLang
   try {
     for (let start = 0; start < total; start += PROMPT_BATCH) {
       const cuts = plan.cuts.slice(start, start + PROMPT_BATCH);
-      status(statusSelector, PROVIDERS[provider].name + " está escribiendo los prompts" + (total > PROMPT_BATCH ? " de los cortes " + (start + 1) + " a " + (start + cuts.length) + " de " + total : "") + ".");
+      status(statusSelector, PROVIDERS[provider].name + " está escribiendo los prompts" + (total > PROMPT_BATCH ? " de los cortes " + (start + 1) + " a " + (start + cuts.length) + " de " + total : "") + ".", "busy");
       const raw = await requestAI(provider, [{ text: promptWriterRequest(cuts, lang) }], provider === "gemini" ? promptWriterSchema : looseSchema(promptWriterSchema), { purpose: "Prompts de imagen y video", override });
       for (const item of Array.isArray(raw.cuts) ? raw.cuts : []) {
         if (Number.isInteger(item?.index) && plain(item.image) && plain(item.video)) written.set(item.index, { image: plain(item.image), video: plain(item.video) });
@@ -2808,7 +2983,7 @@ async function analyzeVideo() {
   if (!needKey("gemini", "#reference-status")) return;
   const button = $("#analyze");
   setBusy(true, button, "Analizando…");
-  status("#reference-status", "Gemini está observando los cortes y la puesta en escena.");
+  status("#reference-status", "Gemini está observando los cortes y la puesta en escena.", "busy");
   try {
     const data = validateReference(await requestAI("gemini", [
       { fileData, videoMetadata: { fps: 4 } },
@@ -2928,7 +3103,7 @@ async function generateProposal(notes = "", button = $("#propose")) {
   const provider = proposalProvider;
   if (!needKey(provider, feedback)) return;
   setBusy(true, button, notes ? "Aplicando cambios…" : "Preparando guion…");
-  status(feedback, PROVIDERS[provider].name + " está distribuyendo las escenas y los cortes.");
+  status(feedback, PROVIDERS[provider].name + " está distribuyendo las escenas y los cortes.", "busy");
   let finished = false;
   try {
     const raw = await requestAI(provider, [{ text: planRequest(notes) }], provider === "gemini" ? planSchema : strictPlanSchema, { purpose: state.kind === "music" ? "Propuesta de videoclip" : "Propuesta de guion" });
@@ -3476,7 +3651,7 @@ function renderPrompts(preferredKind = "image", preserveOpen = false) {
     if (refMissingFor(cut)) {
       const flag = el("span", "status-dot", "! REF");
       flag.dataset.status = "stale";
-      flag.title = "Referencias: faltan fotos de cara o hay personajes sin ficha";
+      flag.title = "Referencias: faltan fotos de cara, falta elegir un look o hay personajes sin ficha";
       dots.append(flag);
     }
     dots.setAttribute("aria-label", $$(".status-dot", dots).map(dot => dot.title).join(" · "));
@@ -3933,7 +4108,7 @@ async function listProjects() {
   if (folderForReading) {
     source.textContent = "Carpeta de solo lectura · " + folderForReading.name;
     if (folderForReading.reading) {
-      list.append(el("p", "", "Buscando proyectos…"));
+      list.append(progressNote("Buscando proyectos…"));
       showDrafts();
     } else {
       showFolderProjects(folderForReading);
@@ -3954,7 +4129,7 @@ async function listProjects() {
     showDrafts();
     return;
   }
-  list.append(el("p", "", "Buscando proyectos…"));
+  list.append(progressNote("Buscando proyectos…"));
   try {
     await checkpointInFolder();
     const discovered = await projectsInFolder(root);
@@ -4236,8 +4411,12 @@ function renderMusic() {
       (loaded ? (drive.audioUploading.has(state.id + ":" + key) ? " · Subiendo a Drive…" : file.library ? " · De tu biblioteca" : file.driveId ? " · En Drive" : "") :
         drive.audioLoading.has(state.id + ":" + key) ? " · Descargando de Drive…" :
         file.driveId && driveConfigured() && !driveLinked() ? " · En Drive (conecta Drive o vuelve a adjuntar)" : " · Volver a adjuntar") :
-      (key === "song" ? "MP3, WAV, M4A u OGG" : state.music.song ? "Falta (obligatoria): la misma toma vocal, alineada con la canción" : "Obligatoria: la misma toma vocal, alineada con la canción");
+      (key === "song" ? "Falta (obligatoria): la mezcla completa, para el tempo y el análisis" : "Falta (obligatoria): la misma toma vocal, sin música, para el lipsync");
+    $("#" + key + "-part").classList.toggle("missing", !file);
+    $("#select-" + key).textContent = file ? "Cambiar" : "Subir";
+    $("#select-" + key).setAttribute("aria-label", (file ? "Cambiar " : "Subir ") + (key === "song" ? "la canción completa" : "la voz aislada"));
   }
+  $("#select-pair span").textContent = state.music.song && state.music.vocal ? "Cambiar canción y voz" : "Subir canción y voz";
   $("#music-bpm").value = state.music.bpm || "";
   renderTempo();
   measureSongTempo();
@@ -4278,6 +4457,51 @@ async function decodeLocalAudio(file) {
   } finally {
     await context.close().catch(() => {});
   }
+}
+
+// Canción completa + voz aislada en un solo paso. Con dos archivos, la voz se reconoce por el nombre (voz, vocal, acapella…);
+// si no se puede saber, se pregunta. Con uno solo, va a la parte que falta.
+const isAudioPick = (file) => /^audio\//.test(file.type) || /\.(wav|mp3|m4a|ogg|flac|aac)$/i.test(file.name);
+
+async function loadSongPair(files) {
+  if (busy) return;
+  hidePairChooser();
+  const audio = files.filter(isAudioPick).slice(0, 2);
+  if (!audio.length) {
+    status("#music-status", files.length ? "Elige archivos de audio (MP3, WAV, M4A u OGG)." : "", files.length ? "error" : "");
+    return;
+  }
+  if (audio.length === 1) {
+    const [file] = audio;
+    const key = VOCAL_NAME.test(file.name) ? "vocal" : !state.music.song ? "song" : !state.music.vocal ? "vocal" : "song";
+    await loadMusicAudio(file, key);
+    if (!state.music.song || !state.music.vocal) status("#music-status", (state.music.song ? "Falta la voz aislada" : "Falta la canción completa") + ": súbela con «Subir» en su fila. Van siempre las dos.", "error");
+    return;
+  }
+  const marked = audio.filter(file => VOCAL_NAME.test(file.name));
+  if (marked.length === 1) return loadPairInOrder(audio.find(file => file !== marked[0]), marked[0]);
+  showPairChooser(audio);
+}
+
+async function loadPairInOrder(song, vocal) {
+  hidePairChooser();
+  await loadMusicAudio(song, "song");
+  await loadMusicAudio(vocal, "vocal");
+  if (state.music.song && state.music.vocal) status("#music-status", "Canción completa y voz aislada listas. El tempo se mide en tu navegador; ya puedes analizarla.", "success");
+}
+
+function showPairChooser(files) {
+  const box = $("#pair-chooser");
+  $("#pair-chooser-options").replaceChildren(...files.map((file, index) => action(file.name, "compact", "mic", () => loadPairInOrder(files[1 - index], file))),
+    action("Cancelar", "compact ghost", "close", hidePairChooser));
+  drawIcons(box);
+  box.hidden = false;
+  $("#pair-chooser-options button").focus();
+}
+
+function hidePairChooser() {
+  $("#pair-chooser").hidden = true;
+  $("#pair-chooser-options").replaceChildren();
 }
 
 async function loadMusicAudio(file, key) {
@@ -4578,6 +4802,7 @@ function setClip(changes, message) {
   const before = JSON.stringify(state.music.clip);
   state.music.clip = next;
   if (JSON.stringify(next) !== before) {
+    stopClip();
     if (message) logAction(message, { save: false });
     markInputsChanged();
   }
@@ -4617,7 +4842,7 @@ function renderClip() {
   }));
   $("#clip-suggest").disabled = busy || !state.music.song;
   $("#clip-listen").disabled = !audioFiles.song;
-  $("#clip-listen").querySelector("span").textContent = clipPlayer ? "Detener" : "Escuchar";
+  if (!clipPlayer) $("#clip-listen").querySelector("span").textContent = "Escuchar";
   drawIcons($("#clip-sections"));
 }
 
@@ -4625,6 +4850,7 @@ function stopClip() {
   if (!clipPlayer) return;
   const player = clipPlayer;
   clipPlayer = null;
+  clearInterval(player.timer);
   try { player.source.stop(); } catch { /* Ya terminó. */ }
   player.context.close().catch(() => {});
   const button = $("#clip-listen span");
@@ -4636,13 +4862,26 @@ function toggleClipListen() {
   const range = clipRange();
   if (!range || !audioFiles.song) return;
   const context = new AudioContext();
+  context.resume?.().catch(() => {});
   const source = context.createBufferSource();
   source.buffer = audioFiles.song.buffer;
   source.connect(context.destination);
-  source.onended = () => { if (clipPlayer?.source === source) stopClip(); };
-  source.start(0, range.start, range.length);
-  clipPlayer = { context, source };
-  $("#clip-listen span").textContent = "Detener";
+  const begin = context.currentTime + 0.05;
+  // Suena solo el tramo elegido: se corta al final del fragmento aunque el navegador ignore la duración.
+  source.start(begin, range.start, range.length);
+  source.stop(begin + range.length);
+  const player = { context, source };
+  const mss = (seconds) => Math.floor(seconds / 60) + ":" + String(Math.floor(seconds % 60)).padStart(2, "0");
+  const tick = () => {
+    const played = Math.min(range.length, Math.max(0, context.currentTime - begin));
+    if (context.currentTime - begin >= range.length + 0.3) { stopClip(); return; }
+    const label = $("#clip-listen span");
+    if (label) label.textContent = "Detener · " + mss(played) + " / " + mss(range.length);
+  };
+  source.onended = () => { if (clipPlayer === player) stopClip(); };
+  player.timer = setInterval(tick, 250);
+  clipPlayer = player;
+  tick();
 }
 
 const clipSchema = shape({ start: types.number, ...strings("reason") });
@@ -4658,7 +4897,7 @@ async function suggestClip() {
   if (!needKey("gemini", "#clip-status")) return;
   const button = $("#clip-suggest");
   setBusy(true, button, "Escuchando…");
-  status("#clip-status", "Gemini está buscando el tramo más pegadizo de " + clip.length + " s.");
+  status("#clip-status", "Gemini está buscando el tramo más pegadizo de " + clip.length + " s.", "busy");
   try {
     const duration = state.music.song.duration;
     const parts = [];
@@ -4754,7 +4993,7 @@ function renderTempo() {
   box.replaceChildren();
   if (state.kind !== "music" || !music.song) return;
   if (measuring) {
-    box.append(el("p", "help", "Midiendo el tempo en tu navegador con la canción completa…"));
+    box.append(progressNote("Midiendo el tempo en tu navegador con la canción completa…"));
     return;
   }
   if (!tempo) {
@@ -4809,7 +5048,7 @@ async function analyzeSong({ force = false } = {}) {
   if (!needKey("gemini", "#music-status")) return;
   const button = $("#analyze-song");
   setBusy(true, button, "Analizando…");
-  status("#music-status", "Gemini está revisando el tempo, las secciones y la entrada de la voz.");
+  status("#music-status", "Gemini está revisando el tempo, las secciones y la entrada de la voz.", "busy");
   try {
     const duration = state.music.song.duration;
     const audio = waveBlob(audioFiles.song.buffer, 0, duration, { rate: 8000, mono: true });
@@ -5151,6 +5390,34 @@ async function verifyYoutubeReferences(songs, onStep = () => {}) {
   return { videos: videos.slice(0, 5), checked };
 }
 
+// Pasos de la búsqueda por BPM, para ver en qué va y dónde se detuvo si falla.
+const BPM_STEPS = [
+  { id: "web", label: "Buscar en Google canciones de ese tempo (Gemini)" },
+  { id: "catalog", label: "Completar con Deezer", note: "Solo si la web trae pocas" },
+  { id: "rank", label: "Elegir las más parecidas a tu canción", note: "Solo si hubo que completar" },
+  { id: "youtube", label: "Verificar en YouTube: videoclip oficial con más de 10 millones de vistas" },
+];
+const bpmStepOf = (text) => /YouTube/.test(text) ? "youtube" : /parecidas/.test(text) ? "rank" : /Deezer|GetSongBPM|éxitos/.test(text) ? "catalog" : "web";
+
+function renderBpmSteps(progress) {
+  const list = $("#music-reference-steps");
+  if (!list) return;
+  list.hidden = !progress;
+  if (!progress) { list.replaceChildren(); return; }
+  const order = BPM_STEPS.map(step => step.id);
+  const at = progress.finished ? order.length : order.indexOf(progress.active);
+  list.replaceChildren(...BPM_STEPS.filter(step => step.id !== "web" || progress.web).map(step => {
+    const index = order.indexOf(step.id);
+    const state = progress.failed === step.id || progress.errors?.has(step.id) ? "failed" : index === at ? "active" : index < at ? (progress.visited.has(step.id) ? "done" : "skipped") : "pending";
+    const item = el("li", "", el("span", "progress-mark"), el("span", "", step.label));
+    item.dataset.state = state;
+    if (state === "active" && progress.detail) item.append(el("span", "progress-detail", progress.detail));
+    else if (state === "pending" && step.note) item.append(el("span", "progress-note", step.note));
+    else if (state === "skipped") item.append(el("span", "progress-note", "No hizo falta"));
+    return item;
+  }));
+}
+
 async function findMusicReferences() {
   if (busy) return;
   const bpm = state.music.bpm;
@@ -5165,26 +5432,28 @@ async function findMusicReferences() {
     return;
   }
   const button = $("#find-music-references");
-  setBusy(true, button, "Buscando…");
-  const started = Date.now();
-  let step = "Buscando canciones de " + Math.round(bpm) + " BPM";
-  const show = () => {
-    const seconds = Math.floor((Date.now() - started) / 1000);
-    status("#music-reference-status", step + " · " + Math.floor(seconds / 60) + ":" + pad2(seconds % 60));
-  };
-  show();
-  const timer = setInterval(show, 1000);
+  setBusy(true, button, "Buscando videoclips…");
+  const first = canWeb ? "web" : "catalog";
+  const progress = { web: canWeb, active: first, visited: new Set([first]), errors: new Set(), detail: "", failed: "", finished: false };
+  status("#music-reference-status", "Buscando videoclips de " + Math.round(bpm) + " BPM", "busy");
+  renderBpmSteps(progress);
   try {
-    const onStep = text => { step = text; show(); };
+    const onStep = text => {
+      const id = bpmStepOf(text);
+      progress.active = id;
+      progress.visited.add(id);
+      progress.detail = text.includes(" · ") ? text.split(" · ").slice(1).join(" · ") : "";
+      renderBpmSteps(progress);
+    };
     // 1. Búsqueda web con Gemini: canciones famosas con su página de BPM.
     let webError = null;
-    const web = canWeb ? await webCatalog(bpm, onStep).catch(error => { webError = error; return []; }) : [];
+    const web = canWeb ? await webCatalog(bpm, onStep).catch(error => { webError = error; progress.errors.add("web"); return []; }) : [];
     // 2. Si la web trae pocas, se completan con Deezer (BPM de su ficha) o GetSongBPM.
     let more = [];
     let deezerError = null;
     let deezerStats = null;
     if (web.length < 10 && cloudKeys.deezer) {
-      more = await deezerCatalog(bpm, onStep).catch(error => { deezerError = error; return []; });
+      more = await deezerCatalog(bpm, onStep).catch(error => { deezerError = error; progress.errors.add("catalog"); return []; });
       deezerStats = more.stats || null;
     }
     if (!web.length && !more.length && cloudKeys.getsongbpm) {
@@ -5202,7 +5471,8 @@ async function findMusicReferences() {
     // Lo de la web ya viene elegido por parecido; lo demás lo ordena la IA.
     const ranked = [...web, ...await rankBySimilarity(more)];
     const { videos, checked } = await verifyYoutubeReferences(ranked, onStep);
-    clearInterval(timer);
+    progress.finished = true;
+    renderBpmSteps(videos.length ? null : progress);
     state.music.recommendations = videos;
     keepDraft();
     renderMusicReferences();
@@ -5210,10 +5480,10 @@ async function findMusicReferences() {
       (videos.length === 1 ? "Una referencia cumple los criterios." : videos.length + " referencias cumplen los criterios.") + " Revisa el BPM en su fuente antes de usarla." :
       "Revisé " + checked + " canciones de ese tempo y ninguna tiene un videoclip oficial con más de 10 millones de vistas. Prueba con un BPM cercano.", videos.length ? "success" : "");
   } catch (error) {
-    clearInterval(timer);
+    progress.failed = progress.active;
+    renderBpmSteps(progress);
     status("#music-reference-status", error.message || "No se pudieron comprobar las referencias.", "error");
   } finally {
-    clearInterval(timer);
     setBusy(false, button);
   }
 }
@@ -6886,7 +7156,7 @@ function restoreRefs(raw) {
     for (const [key, entry] of Object.entries(raw.cuts).slice(0, 400)) {
       if (!/^\d{1,3}$/.test(key) || !entry || typeof entry !== "object") continue;
       const chars = (Array.isArray(entry.chars) ? entry.chars : []).filter(item => item && seen.has(item.id) && item.id[0] === "P").slice(0, 12)
-        .map(item => ({ id: item.id, look: LOOK_ID.test(item.look || "") ? item.look : "a" }));
+        .map(item => ({ id: item.id, look: LOOK_ID.test(item.look || "") ? item.look : "" }));
       refs.cuts[key] = {
         chars: chars.filter((item, index) => chars.findIndex(other => other.id === item.id) === index),
         location: typeof entry.location === "string" && seen.has(entry.location) && entry.location[0] === "E" ? entry.location : "",
@@ -6974,11 +7244,16 @@ function syncRefItems() {
 function cutRefs(cut) {
   const override = state.refs.rev === state.plan?.revision ? state.refs.cuts[cut.index] : null;
   const map = refMapFor(state.plan);
-  const chars = override ? override.chars : (cut.castIds || []).map(id => map[id]).filter(Boolean).map(id => ({ id, look: lookInCut(refItem(id), cut) }));
+  const chars = override ? override.chars : (cut.castIds || []).map((planId, pos) => ({ id: map[planId], named: cut.castLooks?.[pos] || "" }))
+    .filter(entry => entry.id).map(entry => ({ id: entry.id, look: lookInCut(refItem(entry.id), cut, entry.named) }));
   const seen = new Set();
   return {
+    // Con varios looks y sin uno elegido, look queda en null y unknownLook en true: no se genera hasta elegirlo.
     chars: chars.map(entry => ({ item: refItem(entry.id), look: entry.look })).filter(entry => entry.item && !seen.has(entry.item.id) && seen.add(entry.item.id))
-      .map(entry => ({ item: entry.item, look: lookOf(entry.item, entry.look) })),
+      .map(entry => {
+        const unknownLook = !entry.look && entry.item.looks.length > 1;
+        return { item: entry.item, look: unknownLook ? null : lookOf(entry.item, entry.look), unknownLook };
+      }),
     location: refItem(override ? override.location : map[cut.locationId] || ""),
     objects: (override ? override.objects : []).map(refItem).filter(Boolean),
     style: refItems("style"),
@@ -6988,18 +7263,27 @@ function cutRefs(cut) {
   };
 }
 
-// Si la ficha tiene varios looks y el corte nombra uno ("con el Look B", "vestido rojo de gala"), se usa ese.
-function lookInCut(item, cut) {
-  if (!item || item.looks.length < 2) return "a";
+// El look de un personaje en un corte: el que indica la propuesta (castLooks: «Principal» o el nombre del look) o, si no
+// lo indica, el único look que nombra el texto del corte. Con varios looks y sin forma segura de saberlo devuelve "":
+// hay que elegirlo en la ventana del corte o en Revisar referencias. Nunca se supone el primero.
+function lookInCut(item, cut, named = "") {
+  if (!item) return "";
+  if (item.looks.length < 2) return item.looks[0]?.id || "a";
+  const key = nameKey(named);
+  if (key) {
+    if (key === nameKey("Principal")) return item.looks[0].id;
+    const hit = item.looks.find(look => nameKey(look.name) === key);
+    if (hit) return hit.id;
+  }
   const text = " " + nameKey([cut.wardrobe, cut.action, cut.cast].join(" ")) + " ";
-  const hit = item.looks.find(look => nameKey(look.name).length >= 3 && text.includes(" " + nameKey(look.name) + " "));
-  return hit?.id || "a";
+  const hits = item.looks.filter(look => nameKey(look.name).length >= 3 && text.includes(" " + nameKey(look.name) + " "));
+  return hits.length === 1 ? hits[0].id : "";
 }
 
 function setCutRefs(cut, change) {
   const current = cutRefs(cut);
   const next = {
-    chars: current.chars.map(entry => ({ id: entry.item.id, look: entry.look?.id || "a" })),
+    chars: current.chars.map(entry => ({ id: entry.item.id, look: entry.look?.id || "" })),
     location: current.location?.id || "",
     objects: current.objects.map(item => item.id),
   };
@@ -7259,11 +7543,13 @@ function assembleRefs(cut, model) {
   const refs = cutRefs(cut);
   const entries = [];
   const missing = [];
-  for (const { item, look } of refs.chars) {
+  const unknownLooks = refs.chars.filter(entry => entry.unknownLook).map(entry => entry.item);
+  for (const { item, look, unknownLook } of refs.chars) {
     const face = facePhoto(item);
     if (!face || refStore.missing.has(face.id)) missing.push(item);
     else entries.push({ kind: "face", key: "face:" + face.id, item, look, photo: face, required: true });
-    const body = bodyPhoto(item, look);
+    // Sin look elegido no se manda ningún vestuario: sería adivinar.
+    const body = unknownLook ? null : bodyPhoto(item, look);
     if (body && !refStore.missing.has(body.id)) entries.push({ kind: "body", key: "body:" + body.id, item, look, photo: body, required: true });
     const extra = face && sheetExtra(cut, item);
     if (extra) entries.push({ kind: "sheet", key: "sheet:" + extra.id, item, look, photo: extra, required: false });
@@ -7301,19 +7587,21 @@ function assembleRefs(cut, model) {
   if (missing.length) {
     block = (missing.length === 1 ? "Falta la foto de cara de " + missing[0].name + " (" + missing[0].id + ")" : "Faltan las fotos de cara de " + missing.map(item => item.name + " (" + item.id + ")").join(", ")) +
       ". Sin ella no se genera, para no inventar su apariencia.";
+  } else if (unknownLooks.length) {
+    block = "Elige qué look lleva " + unknownLooks.map(item => item.name + " (" + item.id + ")").join(" y ") + " en este corte. Tiene más de uno y el guion no dice cuál: así no se usa el vestuario equivocado.";
   } else if (required.length && !model.refPath) {
     block = name + " todavía no recibe fotos de referencia en la app. Para este corte elige Nano Banana 2.1, Nano Banana Pro o Seedream 5.0 Pro.";
   } else if (required.length > max) {
     block = "Este corte necesita " + required.length + " fotos obligatorias y " + name + " acepta " + max + ". Elige un modelo que acepte más o quita personajes del corte en Revisar referencias.";
   }
-  return { refs, list, dropped, missing, loading, block, max };
+  return { refs, list, dropped, missing, unknownLooks, loading, block, max };
 }
 
 // Carga en memoria las fotos que usará el corte (de este navegador o de Drive).
 async function loadCutRefPhotos(cut) {
   const refs = cutRefs(cut);
   const photos = [
-    ...refs.chars.flatMap(({ item, look }) => [facePhoto(item), bodyPhoto(item, look), sheetExtra(cut, item)]),
+    ...refs.chars.flatMap(({ item, look, unknownLook }) => [facePhoto(item), unknownLook ? null : bodyPhoto(item, look), sheetExtra(cut, item)]),
     ...(refs.location?.photos || []), ...refs.objects.map(viewPhoto), ...refs.style.map(viewPhoto),
   ].filter(Boolean);
   await Promise.all(photos.map(photo => refBlob(photo)));
@@ -7436,10 +7724,20 @@ function refsMediaBlock(cut, model) {
   const box = el("div", "refs-media");
   box.id = "media-refs";
   const cost = refCost(model, list.length);
+  const multi = refs.chars.filter(entry => entry.item.looks.length > 1);
   box.append(el("strong", "", "Referencias de este corte"),
     el("p", "help", list.length ? list.length + " de " + model.maxRefs + " fotos" + (cost ? " · suma " + usd(cost) : "") + (loading ? " · cargando…" : "") :
       refs.chars.length || refs.location ? (loading ? "Cargando las fotos de las fichas…" : "Este corte no tiene fotos disponibles todavía.") :
       "Este corte no usa personajes ni escenarios con ficha."));
+  // Con más de un look se ve (y se puede cambiar) cuál lleva cada personaje; si el guion no lo dice, hay que elegirlo.
+  if (multi.length) {
+    const looks = el("div", "media-grid");
+    for (const { item, look } of multi) {
+      const id = "media-look-" + item.id;
+      looks.append(labeled(id, "Look de " + item.name + " en este corte", lookSelect(cut, item, look, id, () => renderMedia())));
+    }
+    box.append(looks);
+  }
   if (list.length) {
     const grid = el("div", "media-refs");
     list.forEach((entry, index) => {
@@ -7521,6 +7819,215 @@ function refsMediaBlock(cut, model) {
     box.append(preview);
   }
   return { box, assembled };
+}
+
+// ---------- Ventana del corte: crear antes lo que falta (look o escenario nuevos) ----------
+// Estilo de las fotos creadas desde un corte: el del video (paso 02); si no se reconoce, el último usado en la ficha con IA.
+function projectSheetStyle(gen) {
+  const visual = nameKey(visualName());
+  if (/3d|pixar/.test(visual)) return "3d";
+  if (/anime/.test(visual)) return "anime";
+  if (/ilustracion|2d|cartoon/.test(visual)) return "cartoon";
+  if (/stop motion|plastilina/.test(visual)) return "clay";
+  if (/comic/.test(visual)) return "comic";
+  if (/realista|cinemat/.test(visual)) return "cinema";
+  if (/documental|vhs|8 mm|blanco y negro/.test(visual)) return "photo";
+  return gen.style;
+}
+
+// «del look «Gala roja» de Samira y del escenario Sala»: une las fotos que faltan con su artículo.
+function joinWhat(entries, article) {
+  const parts = entries.map(entry => article + entry.what);
+  return parts.length > 1 ? parts.slice(0, -1).join(", ") + " y " + parts[parts.length - 1] : parts[0] || "";
+}
+
+// Fotos que le faltan a un corte y que se pueden crear con IA: el cuerpo entero con el look que lleva cada personaje
+// (a partir de su cara) y la vista general de su escenario (a partir de la descripción).
+function creatableForCut(cut) {
+  const refs = cutRefs(cut);
+  const out = [];
+  for (const { item, look, unknownLook } of refs.chars) {
+    if (unknownLook || !look || !facePhoto(item) || bodyPhoto(item, look)) continue;
+    out.push({ key: item.id + ":body-" + look.id, item, fromText: false, what: "look «" + look.name + "» de " + item.name,
+      target: { key: "body-" + look.id, role: "body", look: look.id, label: "Cuerpo entero · " + look.name, group: "Cuerpo y vestuario" } });
+  }
+  const place = refs.location;
+  if (place && !place.photos.some(photo => ["view", "detail", "aerial"].includes(photo.role)) && plain(place.description)) {
+    out.push({ key: place.id + ":view", item: place, fromText: true, what: "escenario " + place.name,
+      target: { key: "view", role: "view", look: "", label: REF_ROLES.view.label, group: "Vistas del lugar" } });
+  }
+  return out;
+}
+
+const preCost = (entry) => sheetUnitCost(sheetGenOf(refGenAdapter(entry.item).key), !entry.fromText);
+const preResult = (entry) => sheetGenOf(refGenAdapter(entry.item).key).results.get(entry.target.key) || null;
+
+// Crea una foto que falta y la deja en «Crear la ficha con IA» de su ficha para revisarla (ahí también se puede usar).
+async function createMissingPhoto(entry, onChange = () => {}, onTick = () => {}) {
+  const adapter = refGenAdapter(entry.item);
+  const gen = sheetGenOf(adapter.key);
+  const opts = { style: projectSheetStyle(gen), onChange, onTick };
+  try {
+    let baseUrl = "";
+    if (!entry.fromText) {
+      const base = await adapter.base();
+      if (!base) throw new Error("No encuentro la foto de cara de " + entry.item.name + " en este equipo ni en Drive.");
+      baseUrl = await sheetUploadBase(adapter, gen, base);
+    }
+    await sheetCreateOne(adapter, gen, entry.target, baseUrl, opts);
+  } catch (error) {
+    gen.results.set(entry.target.key, { target: entry.target, state: "error", phase: "", url: "", blob: null, error: error.message, style: "", cost: 0 });
+    refreshSheetPanel(adapter);
+    onChange();
+  }
+}
+
+const preCreateOne = (entry, session) => createMissingPhoto(entry, () => { if (session === media.session) renderMedia(); }, () => {
+  const node = document.querySelector('#media-pre [data-pre="' + CSS.escape(entry.key) + '"] .media-pre-phase');
+  const result = preResult(entry);
+  if (node && result) node.textContent = result.phase;
+});
+
+// Todas las fotos que les faltan a los cortes del guion, sin repetir (un look o lugar puede salir en muchos cortes).
+function plannedCreatables() {
+  const seen = new Map();
+  for (const cut of state.plan?.cuts || []) for (const entry of creatableForCut(cut)) if (!seen.has(entry.key)) seen.set(entry.key, entry);
+  return [...seen.values()];
+}
+
+const refCreate = { project: "", busy: false, status: "", tone: "" };
+
+// Referencias: crear de una vez todas las fotos que faltan. Cada una queda en su ficha para revisarla con «Usar».
+async function createRefsMissing() {
+  if (refCreate.busy) return;
+  const entries = plannedCreatables();
+  if (!entries.length) return;
+  const projectId = state.id;
+  Object.assign(refCreate, { project: projectId, busy: true, status: "Creando " + (entries.length === 1 ? "1 foto" : entries.length + " fotos, de a dos a la vez") + ": " + joinWhat(entries, "el ") + "…", tone: "busy" });
+  for (const entry of entries) {
+    refOpen.add(entry.item.id);
+    sheetGenOf(refGenAdapter(entry.item).key).open = true;
+  }
+  refreshRefsUi();
+  const queue = [...entries];
+  const worker = async () => { while (queue.length) await createMissingPhoto(queue.shift()); };
+  await Promise.all([worker(), worker()]);
+  const failed = entries.filter(entry => preResult(entry)?.state === "error").length;
+  Object.assign(refCreate, { busy: false, tone: failed ? "error" : "success",
+    status: (failed ? (failed === 1 ? "1 foto falló. " : failed + " fotos fallaron. ") : "") + "Revisa cada foto en su ficha, en «Crear la ficha con IA», y toca «Usar» en las que coincidan. Hasta entonces no se usan." });
+  if (state.id === projectId) refreshRefsUi();
+}
+
+// Crea lo que falta (de a dos a la vez) y lo deja para revisar. La imagen del corte se genera al usar la última.
+async function startPreCreate(cut) {
+  const entries = creatableForCut(cut);
+  if (!entries.length) return false;
+  const session = media.session;
+  media.pre = { session, cut: cut.index, entries, busy: true };
+  mediaStatus("image", session, entries.length === 1 ? "Creando la foto " + joinWhat(entries, "del ") + "…" : "Creando " + entries.length + " fotos que faltan: " + joinWhat(entries, "el ") + "…", "busy");
+  renderMedia();
+  const queue = [...entries];
+  const worker = async () => { while (queue.length) await preCreateOne(queue.shift(), session); };
+  await Promise.all([worker(), worker()]);
+  if (session !== media.session || media.pre?.session !== session) return true;
+  media.pre.busy = false;
+  const failed = entries.filter(entry => preResult(entry)?.state === "error").length;
+  mediaStatus("image", session, failed ? "No se pudo crear " + (failed === 1 ? "una foto" : failed + " fotos") + ": tócala para repetir, o desmarca «Crear antes lo que falte» para generar sin ella." :
+    "Revisa " + (entries.length === 1 ? "la foto nueva" : "las fotos nuevas") + ": «Usar» la guarda en la ficha y, cuando estén todas, se genera la imagen del corte.", failed ? "error" : "warn");
+  renderMedia();
+  return true;
+}
+
+async function usePreResult(entry) {
+  const pre = media.pre;
+  const result = preResult(entry);
+  if (!pre || !result || result.state !== "done") return;
+  await useSheetResult(refGenAdapter(entry.item), result);
+  if (media.pre !== pre) return;
+  if (pre.entries.every(other => preResult(other)?.state === "used")) {
+    media.pre = null;
+    mediaStatus("image", media.session, "");
+    renderMedia();
+    runImage();
+  } else {
+    renderMedia();
+  }
+}
+
+async function retryPre(entry) {
+  const pre = media.pre;
+  if (!pre || pre.busy) return;
+  pre.busy = true;
+  mediaStatus("image", pre.session, "Creando otra vez la foto " + joinWhat([entry], "del ") + "…", "busy");
+  await preCreateOne(entry, pre.session);
+  if (media.pre !== pre) return;
+  pre.busy = false;
+  const result = preResult(entry);
+  mediaStatus("image", pre.session, result?.state === "done" ? "Revisa la foto nueva y toca «Usar» si coincide." : result?.error || "", result?.state === "done" ? "warn" : "error");
+  renderMedia();
+}
+
+// Bloque en el paso 1: qué falta y la casilla, o las fotos recién creadas con «Usar» y «Repetir».
+function preCreateBlock(cut) {
+  const box = el("div", "media-pre");
+  box.id = "media-pre";
+  if (media.pre && media.pre.cut === cut.index) {
+    box.append(el("strong", "", "Fotos nuevas para este corte"),
+      el("p", "help", "Se crean con la cara de la ficha (o la descripción del lugar) en el estilo del video. Se guardan en la ficha y se usan en todos los cortes con ese look o lugar."));
+    const grid = el("div", "media-pre-grid");
+    for (const entry of media.pre.entries) {
+      const result = preResult(entry);
+      const card = el("figure", "media-pre-item");
+      card.dataset.pre = entry.key;
+      card.dataset.state = result?.state || "running";
+      const caption = el("figcaption", "", el("b", "", entry.item.id + " · " + entry.item.name), " " + entry.target.label);
+      if (!result || result.state === "running") {
+        card.append(el("div", "media-pre-wait", el("span", "spinner"), el("span", "media-pre-phase", result?.phase || "esperando a WaveSpeed")), caption);
+      } else if (result.state === "error") {
+        card.append(el("p", "audio-warn", result.error), caption, action("Repetir", "compact", "back", () => retryPre(entry)));
+      } else {
+        const img = el("img", "");
+        img.src = result.state === "used" ? refStore.urls.get(entry.item.photos.find(photo => photo.role === entry.target.role && (entry.target.role !== "body" || (photo.look || "a") === entry.target.look))?.id) || result.url : result.url;
+        img.alt = entry.target.label + " de " + entry.item.name;
+        card.append(img, caption);
+        if (result.state === "used") card.append(el("p", "media-caption", "✓ Guardada en la ficha"));
+        else {
+          const use = action("Usar", "compact primary", "check", () => usePreResult(entry));
+          use.setAttribute("aria-label", "Usar " + entry.target.label + " de " + entry.item.name);
+          const again = action("Repetir · " + usd(preCost(entry)), "compact ghost", "back", () => retryPre(entry));
+          again.setAttribute("aria-label", "Repetir " + entry.target.label + " de " + entry.item.name);
+          again.disabled = media.pre.busy;
+          card.append(el("div", "inline-actions", use, again));
+        }
+      }
+      grid.append(card);
+    }
+    box.append(grid, action("Cancelar y generar sin crearlas", "compact ghost", "close", () => {
+      media.pre = null;
+      mediaStatus("image", media.session, "Las fotos creadas quedan para revisar en «Crear la ficha con IA» de cada ficha.", "");
+      renderMedia();
+    }));
+    return box;
+  }
+  const entries = creatableForCut(cut);
+  if (!entries.length) return null;
+  const cost = entries.reduce((sum, entry) => sum + preCost(entry), 0);
+  const check = el("input", "");
+  check.type = "checkbox";
+  check.id = "media-create-first";
+  check.checked = media.createFirst;
+  check.addEventListener("change", () => {
+    media.createFirst = check.checked;
+    try { localStorage.setItem("contraplano:wave:create-first", check.checked ? "1" : "0"); } catch { /* Solo se recuerda si se puede. */ }
+    renderMedia();
+  });
+  const row = el("label", "check-row", check, " Crear antes lo que falte · aprox. " + usd(cost));
+  row.htmlFor = "media-create-first";
+  box.dataset.tone = "warn";
+  box.append(el("strong", "", (entries.length === 1 ? "Falta la foto " : "Faltan las fotos ") + joinWhat(entries, "del ")),
+    el("p", "help", media.createFirst ? "Antes de la imagen se crea " + (entries.length === 1 ? "esa foto" : "cada foto") + " y te la muestro para que la apruebes. Así se ve igual en todos los cortes." :
+      "Sin esa foto, " + (entries.some(entry => !entry.fromText) ? "el vestuario" : "el lugar") + " sale solo del texto del prompt y puede cambiar de un corte a otro."), row);
+  return box;
 }
 
 // Para generar por fuera: copia el prompt ya etiquetado y guarda las fotos numeradas en el mismo orden.
@@ -8429,7 +8936,7 @@ function refItemBlock(item, inPlan) {
           for (const photo of item.photos.filter(other => other.role === "body" && other.look === look.id)) forgetRefPhoto(photo);
           item.photos = item.photos.filter(other => !(other.role === "body" && other.look === look.id));
           item.looks = item.looks.filter(other => other !== look);
-          for (const cut of Object.values(state.refs.cuts)) for (const char of cut.chars) if (char.id === item.id && char.look === look.id) char.look = item.looks[0].id;
+          for (const cut of Object.values(state.refs.cuts)) for (const char of cut.chars) if (char.id === item.id && char.look === look.id) char.look = "";
           logAction("Look quitado de " + item.id + " " + item.name + ": " + look.name);
           changed();
         });
@@ -8478,12 +8985,28 @@ function refsCard() {
   const undescribed = canDescribe() ? state.refs.items.filter(refNeedsDescription).length : 0;
   const describeNote = refDescribe.project === state.id ? refDescribe.status : "";
   if (undescribed || refDescribe.busy || describeNote) {
-    const describeStatus = el("p", "status", describeNote);
+    const describeStatus = el("p", "status");
     describeStatus.id = "refs-describe-status";
-    describeStatus.dataset.tone = refDescribe.tone;
+    paintStatus(describeStatus, describeNote, refDescribe.tone);
     describeStatus.setAttribute("role", "status");
     if (undescribed || refDescribe.busy) card.append(el("div", "button-row", describeMissingButton(undescribed, refDescribe.busy, describeRefsMissing)));
     card.append(describeStatus);
+  }
+  const unknownCuts = plan.cuts.filter(cut => cutRefs(cut).chars.some(entry => entry.unknownLook)).length;
+  if (unknownCuts) card.append(el("p", "audio-warn", unknownCuts + (unknownCuts === 1 ? " corte no dice" : " cortes no dicen") + " qué look lleva un personaje que tiene varios. Elígelo en Revisar referencias o en la ventana del corte: hasta entonces ese corte no se genera."));
+  const creatable = cloudKeys.wavespeed ? plannedCreatables() : [];
+  const createNote = refCreate.project === state.id ? refCreate.status : "";
+  if (creatable.length || refCreate.busy || createNote) {
+    if (creatable.length && !refCreate.busy) {
+      const cost = creatable.reduce((sum, entry) => sum + preCost(entry), 0);
+      card.append(el("p", "help", "Los cortes usan " + joinWhat(creatable, "el ") + " y todavía no tienen foto: saldrían solo del texto y podrían cambiar entre cortes."),
+        el("div", "button-row", action("Crear las fotos que faltan (" + creatable.length + ") · aprox. " + usd(cost), "compact", "spark", createRefsMissing)));
+    }
+    const createStatus = el("p", "status");
+    createStatus.id = "refs-create-status";
+    paintStatus(createStatus, createNote, refCreate.tone);
+    createStatus.setAttribute("role", "status");
+    card.append(createStatus);
   }
   for (const type of Object.keys(REF_TYPES)) {
     const items = refItems(type);
@@ -8525,12 +9048,12 @@ function hydrateRefThumbs(container) {
 function refLine(cut) {
   const refs = cutRefs(cut);
   const parts = [
-    ...refs.chars.map(({ item, look }) => item.id + " " + item.name + (item.looks.length > 1 && look ? " (" + look.name + ")" : "") + (facePhoto(item) ? "" : " · sin foto de cara")),
+    ...refs.chars.map(({ item, look, unknownLook }) => item.id + " " + item.name + (unknownLook ? " (falta elegir el look)" : item.looks.length > 1 && look ? " (" + look.name + ")" : "") + (facePhoto(item) ? "" : " · sin foto de cara")),
     refs.location ? refs.location.id + " " + refs.location.name : "",
     ...refs.objects.map(item => item.id + " " + item.name),
   ].filter(Boolean);
   if (!parts.length && !refs.unmatched) return null;
-  const missing = refs.chars.some(({ item }) => !facePhoto(item)) || refs.unmatched;
+  const missing = refs.chars.some(({ item, unknownLook }) => unknownLook || !facePhoto(item)) || refs.unmatched;
   const line = el("p", "prompt-refs", icon("image"), el("span", "", "Referencias: " + (parts.join(" · ") || "ninguna") + (refs.unmatched ? " · nombra personajes sin ficha" : "") + (refs.confirmed ? " · revisado" : "")));
   if (missing) line.dataset.tone = "warn";
   const review = action("Revisar", "compact ghost", "sliders", () => openRefReview(cut.index));
@@ -8539,9 +9062,32 @@ function refLine(cut) {
   return line;
 }
 
+// Selector del look de un personaje en un corte. Si no hay uno elegido, empieza en «Elige el look…» y se guarda al elegir.
+function lookSelect(cut, item, look, id, after) {
+  const select = el("select", "", ...item.looks.map(option => {
+    const node = el("option", "", option.name + (option.wardrobe ? " · " + option.wardrobe.slice(0, 40) : ""));
+    node.value = option.id;
+    return node;
+  }));
+  if (!look) {
+    const placeholder = el("option", "", "Elige el look…");
+    placeholder.value = "";
+    placeholder.disabled = true;
+    select.prepend(placeholder);
+    select.setAttribute("aria-invalid", "true");
+  }
+  select.id = id;
+  select.value = look?.id || "";
+  select.addEventListener("change", () => {
+    setCutRefs(cut, next => { next.chars = next.chars.map(entry => entry.id === item.id ? { ...entry, look: select.value } : entry); });
+    after();
+  });
+  return select;
+}
+
 const refMissingFor = (cut) => {
   const refs = cutRefs(cut);
-  return refs.unmatched || refs.chars.some(({ item }) => !facePhoto(item));
+  return refs.unmatched || refs.chars.some(({ item, unknownLook }) => unknownLook || !facePhoto(item));
 };
 
 // ---------- Revisar referencias por corte ----------
@@ -8585,7 +9131,7 @@ function renderRefReview() {
     const refs = cutRefs(cut);
     const row = el("section", "refs-review-row");
     row.dataset.cut = cut.index;
-    if (refs.unmatched || refs.chars.some(({ item }) => !facePhoto(item))) row.dataset.tone = "warn";
+    if (refs.unmatched || refs.chars.some(({ item, unknownLook }) => unknownLook || !facePhoto(item))) row.dataset.tone = "warn";
     row.append(el("h3", "", "Corte " + pad2(cut.index), el("span", "help", " · " + cut.shot + (refs.confirmed ? " · revisado" : ""))),
       el("p", "help refs-review-action", cut.action + (cut.cast ? " · Personajes en el guion: " + cut.cast : "") + (cut.location ? " · Lugar: " + cut.location : "")));
     if (characters.length) {
@@ -8599,7 +9145,7 @@ function renderRefReview() {
         chip.setAttribute("aria-pressed", String(on));
         chip.addEventListener("click", () => {
           setCutRefs(cut, next => {
-            next.chars = on ? next.chars.filter(entry => entry.id !== item.id) : [...next.chars, { id: item.id, look: item.looks[0]?.id || "a" }];
+            next.chars = on ? next.chars.filter(entry => entry.id !== item.id) : [...next.chars, { id: item.id, look: item.looks.length > 1 ? "" : item.looks[0]?.id || "a" }];
           });
           renderRefReview();
         });
@@ -8608,18 +9154,7 @@ function renderRefReview() {
       row.append(el("p", "refs-review-label", "Personajes en cuadro"), chips);
       for (const { item, look } of refs.chars.filter(entry => entry.item.looks.length > 1)) {
         const id = "refs-look-" + cut.index + "-" + item.id;
-        const select = el("select", "", ...item.looks.map(option => {
-          const node = el("option", "", option.name + (option.wardrobe ? " · " + option.wardrobe.slice(0, 40) : ""));
-          node.value = option.id;
-          return node;
-        }));
-        select.id = id;
-        select.value = look?.id || "a";
-        select.addEventListener("change", () => {
-          setCutRefs(cut, next => { next.chars = next.chars.map(entry => entry.id === item.id ? { ...entry, look: select.value } : entry); });
-          renderRefReview();
-        });
-        row.append(labeled(id, "Look de " + item.name, select));
+        row.append(labeled(id, "Look de " + item.name, lookSelect(cut, item, look, id, renderRefReview)));
       }
     }
     if (locations.length) {
@@ -8765,6 +9300,8 @@ const media = {
   jobs: { image: 0, video: 0, lip: 0, talk: 0, audio: 0 }, status: { image: ["", ""], video: ["", ""], lip: ["", ""], talk: ["", ""], audio: ["", ""] },
   lipMode: "normal", lipModel: "sync3", lipRes: "orig", talkModel: "infinitetalk", talkRes: "720p", lipLang: "",
   audio: null, audioFile: null, lipVideo: null, lipSearch: "", lip: null, talk: null,
+  // Fotos que faltan (look nuevo, escenario nuevo) creadas antes de la imagen del corte, para revisarlas.
+  pre: null, createFirst: fromStorage("contraplano:wave:create-first") !== "0",
 };
 media.imageModel = savedChoice("image", WAVE_IMAGE_MODELS, "nano-banana");
 media.imageRes = savedChoice("image-res", WAVE_IMAGE_MODELS[media.imageModel].prices, WAVE_IMAGE_MODELS[media.imageModel].resolution);
@@ -9439,8 +9976,7 @@ function refreshSheetPanel(adapter) {
 function sheetStatus(adapter, gen, text = "", tone = "") {
   gen.status = text;
   gen.tone = tone;
-  const node = document.getElementById("sheet-gen-status-" + adapter.key);
-  if (node) { node.textContent = text; node.dataset.tone = tone; }
+  paintStatus(document.getElementById("sheet-gen-status-" + adapter.key), text, tone);
 }
 
 async function sheetUploadBase(adapter, gen, base) {
@@ -9452,21 +9988,25 @@ async function sheetUploadBase(adapter, gen, base) {
   return gen.baseUrl;
 }
 
-async function sheetCreateOne(adapter, gen, target, baseUrl) {
+// opts.style: estilo para esta foto (las que se crean desde la ventana del corte usan el estilo del video).
+async function sheetCreateOne(adapter, gen, target, baseUrl, opts = {}) {
   const model = WAVE_IMAGE_MODELS[gen.model];
   const previous = gen.results.get(target.key);
   if (previous?.url) URL.revokeObjectURL(previous.url);
   const fromText = !baseUrl;
-  const result = { target, state: "running", phase: "", url: "", blob: null, error: "", style: gen.style + ":" + gen.custom, cost: sheetUnitCost(gen, !fromText) };
+  const look = opts.style ? { ...gen, style: opts.style } : gen;
+  const result = { target, state: "running", phase: "", url: "", blob: null, error: "", style: look.style + ":" + look.custom, cost: sheetUnitCost(gen, !fromText) };
   gen.results.set(target.key, result);
   refreshSheetPanel(adapter);
+  opts.onChange?.();
   try {
-    const body = { prompt: fromText ? sheetTextPrompt(adapter, gen) : sheetPrompt(adapter, gen, target), aspect_ratio: sheetAspect(adapter, target), resolution: gen.res, output_format: "png" };
+    const body = { prompt: fromText ? sheetTextPrompt(adapter, look) : sheetPrompt(adapter, look, target), aspect_ratio: sheetAspect(adapter, target), resolution: gen.res, output_format: "png" };
     if (!fromText) body.images = [baseUrl];
     const run = await waveRun(fromText ? model.path : model.refPath, body, { onTick: (elapsed, phase) => {
       result.phase = (WAVE_PHASES[phase] || "esperando a WaveSpeed") + " · " + Math.floor(elapsed / 60) + ":" + pad2(elapsed % 60);
       const node = document.querySelector("#sheet-gen-" + CSS.escape(adapter.key) + " [data-gen='" + target.key + "'] .sheet-gen-phase");
       if (node) node.textContent = result.phase;
+      opts.onTick?.(result);
     }, limit: 300000 });
     const blob = await waveDownload(run.id, 120000);
     if (state) recordWaveUsage({ projectId: state.id }, { model: model.name.split(" · ")[0], purpose: "Hoja de " + adapter.name() + " · " + target.label.toLowerCase() + (fromText ? " (desde la descripción)" : ""), units: 1, unit: "imágenes", cost: result.cost });
@@ -9478,6 +10018,8 @@ async function sheetCreateOne(adapter, gen, target, baseUrl) {
     result.error = error.message;
   }
   refreshSheetPanel(adapter);
+  opts.onChange?.();
+  return result;
 }
 
 async function runSheetGen(adapter, only = null) {
@@ -9627,9 +10169,9 @@ function sheetGenPanel(adapter) {
   body.append(sheetChoice("sheet-res-" + adapter.key + "-" + gen.model, "Calidad (precio por foto)", Object.keys(model.prices).map(res => [res, res.toUpperCase() + " · " + usd(model.prices[res] + (fromText ? 0 : refCost(model, 1)))]), gen.res, value => {
     gen.res = value; remember("sheet-res", value); rerender();
   }, gen.busy));
-  const statusNode = el("p", "status", gen.status);
+  const statusNode = el("p", "status");
   statusNode.id = "sheet-gen-status-" + adapter.key;
-  statusNode.dataset.tone = gen.tone;
+  paintStatus(statusNode, gen.status, gen.tone);
   statusNode.setAttribute("role", "status");
   if (fromText) {
     body.append(sheetChoice("sheet-variants-" + adapter.key, text.variants, [1, 2, 3, 4].map(n => [String(n), String(n)]), String(gen.variants), value => { gen.variants = Number(value); rerender(); }, gen.busy));
@@ -9778,19 +10320,23 @@ function openMedia(cut, focus = "image") {
 // Al cerrar se olvida lo generado en pantalla (ya quedó guardado en la carpeta).
 function closeMediaSession() {
   media.session += 1;
+  for (const key of [...progressJobs.keys()]) if (typeof key === "string" && key.startsWith("media-")) progressJobs.delete(key);
+  progressTick();
   for (const item of [media.image, media.source, media.video, media.audio, media.audioFile, media.lipVideo, media.lip, media.talk, media.prev, ...media.refs]) if (item?.url) URL.revokeObjectURL(item.url);
   media.image = media.source = media.video = media.audio = media.audioFile = media.lipVideo = media.lip = media.talk = media.prev = null;
   media.refs = [];
   media.refSkip = new Set();
   media.prevStatus = "";
+  media.pre = null;
   media.jobs = { image: 0, video: 0, lip: 0, talk: 0, audio: 0 };
 }
 
 function mediaStatus(kind, session, message, tone = "") {
   if (session !== media.session) return;
   media.status[kind] = [message, tone];
-  const node = $("#media-" + kind + "-status");
-  if (node) { node.textContent = message; node.dataset.tone = tone; }
+  // Sigue contando aunque la ventana del corte se vuelva a dibujar.
+  trackProgress("media-" + kind + "-status", message, tone, { keep: true });
+  paintStatus($("#media-" + kind + "-status"), message, tone);
 }
 
 function choiceSelect(id, options, value, onChange, label = (key, item) => item.name) {
@@ -10046,9 +10592,9 @@ function lipAudioBlock(cut, info, seconds) {
     if (media.audio?.key === "file") { URL.revokeObjectURL(media.audio.url); media.audio = null; }
     renderMedia();
   }));
-  const status = el("p", "status", media.status.audio[0]);
+  const status = el("p", "status");
   status.id = "media-audio-status";
-  status.dataset.tone = media.status.audio[1];
+  paintStatus(status, media.status.audio[0], media.status.audio[1]);
   status.setAttribute("role", "status");
   box.append(buttons, player, status);
   return box;
@@ -10114,9 +10660,9 @@ function lipsyncSection(cut) {
   const go = action((media.lip ? "Sincronizar otra vez" : "Sincronizar labios") + " · aprox. " + usd(model.prices[media.lipRes] * billed), "primary", "mic", () => runLipsync());
   go.id = "media-lip-go";
   go.disabled = Boolean(media.jobs.lip) || !cloudKeys.wavespeed || !source || !info.ready || Boolean(blocked);
-  const status = el("p", "status", media.status.lip[0]);
+  const status = el("p", "status");
   status.id = "media-lip-status";
-  status.dataset.tone = media.status.lip[1];
+  paintStatus(status, media.status.lip[0], media.status.lip[1]);
   status.setAttribute("role", "status");
   section.append(el("p", "help", "El resultado dura lo mismo que el audio (" + secondsText(seconds) + "). Se cobra por segundo de audio" + (model.minBill > 1 ? ", con un mínimo de " + model.minBill + " s." : ".")),
     el("div", "button-row", go), status);
@@ -10155,7 +10701,7 @@ async function runLipsync() {
     show(label + "…");
     const body = { video: source.remote, audio: audio.remote, ...(model.extra || {}) };
     if (Object.keys(model.prices).length > 1) body.resolution = resolution;
-    const result = await waveRun(model.path, body, { onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase) + (phase === "created" && elapsed >= 60 ? ". WaveSpeed tiene cola: el tiempo de espera depende de ellos, no de la app." : "")), limit: 900000 });
+    const result = await waveRun(model.path, body, { onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase) + (phase === "created" && elapsed >= 60 ? ". WaveSpeed tiene cola: el tiempo de espera depende de ellos, no de la app." : ""), "busy"), limit: 900000 });
     show("Guardando el video…");
     const blob = await waveDownload(result.id, 600000);
     recordWaveUsage(job, { model: name, purpose: "Lipsync del corte " + pad2(job.cutIndex), units: seconds, unit: "segundos", cost: model.prices[resolution] * seconds });
@@ -10207,7 +10753,7 @@ async function runTalk() {
     const body = { image: source.remote, audio: audio.remote };
     if (model.prompt && prompt) body.prompt = prompt;
     if (Object.keys(model.prices).length > 1) body.resolution = resolution;
-    const result = await waveRun(model.path, body, { onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase) + (phase === "created" && elapsed >= 60 ? ". WaveSpeed tiene cola: el tiempo de espera depende de ellos, no de la app." : "")), limit: 900000 });
+    const result = await waveRun(model.path, body, { onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase) + (phase === "created" && elapsed >= 60 ? ". WaveSpeed tiene cola: el tiempo de espera depende de ellos, no de la app." : ""), "busy"), limit: 900000 });
     show("Guardando el video…");
     const blob = await waveDownload(result.id, 600000);
     recordWaveUsage(job, { model: name, purpose: "Video con lipsync del corte " + pad2(job.cutIndex), units: seconds, unit: "segundos", cost: model.prices[resolution] * seconds });
@@ -10266,14 +10812,18 @@ function renderMedia() {
     labeled("media-image-prompt", "Prompt de imagen (puedes ajustarlo solo para esta vez)", imagePrompt), imageControls, el("p", "help", imageModel.note));
   const refsBlock = refsMediaBlock(cut, imageModel);
   imageSection.append(refsBlock.box);
-  const imageCost = imageModel.prices[media.imageRes] + refCost(imageModel, refsBlock.assembled.list.length);
-  const imageGo = action((media.image ? "Generar otra imagen" : "Generar imagen") + " · aprox. " + usd(imageCost), "primary", "spark", () => runImage());
+  const preBox = preCreateBlock(cut);
+  if (preBox) imageSection.append(preBox);
+  const pending = media.createFirst && !media.pre && !refsBlock.assembled.block ? creatableForCut(cut) : [];
+  const imageCost = imageModel.prices[media.imageRes] + refCost(imageModel, refsBlock.assembled.list.length + pending.length) + pending.reduce((sum, entry) => sum + preCost(entry), 0);
+  const imageGo = action((pending.length ? "Crear lo que falta y generar" : media.image ? "Generar otra imagen" : "Generar imagen") + " · aprox. " + usd(imageCost), "primary", "spark", () => runImage());
   imageGo.id = "media-image-go";
-  imageGo.disabled = Boolean(media.jobs.image) || !cloudKeys.wavespeed || Boolean(refsBlock.assembled.block);
+  // Mientras se revisan las fotos nuevas, la imagen espera a «Usar» (o a «Cancelar y generar sin crearlas»).
+  imageGo.disabled = Boolean(media.jobs.image) || !cloudKeys.wavespeed || Boolean(refsBlock.assembled.block) || Boolean(media.pre);
   if (refsBlock.assembled.block) imageGo.setAttribute("aria-describedby", "media-refs-block");
-  const imageStatus = el("p", "status", media.status.image[0]);
+  const imageStatus = el("p", "status");
   imageStatus.id = "media-image-status";
-  imageStatus.dataset.tone = media.status.image[1];
+  paintStatus(imageStatus, media.status.image[0], media.status.image[1]);
   imageStatus.setAttribute("role", "status");
   imageSection.append(el("div", "button-row", imageGo), imageStatus);
   if (media.image) {
@@ -10361,9 +10911,9 @@ function renderMedia() {
     const talkGo = action((media.talk ? "Animar con lipsync otra vez" : "Animar con lipsync") + " · aprox. " + usd(talkCost), "primary", "video", () => runTalk());
     talkGo.id = "media-talk-go";
     talkGo.disabled = Boolean(media.jobs.talk) || !cloudKeys.wavespeed || (!media.image && !media.source) || !info.ready;
-    const talkStatus = el("p", "status", media.status.talk[0]);
+    const talkStatus = el("p", "status");
     talkStatus.id = "media-talk-status";
-    talkStatus.dataset.tone = media.status.talk[1];
+    paintStatus(talkStatus, media.status.talk[0], media.status.talk[1]);
     talkStatus.setAttribute("role", "status");
     videoSection.append(el("p", "help", "El video dura lo mismo que el audio (" + secondsText(seconds) + "). Se cobra por segundo de audio" + (talkModel.minBill > 1 ? ", con un mínimo de " + talkModel.minBill + " s." : ".")),
       el("div", "button-row", talkGo), talkStatus);
@@ -10409,9 +10959,9 @@ function renderMedia() {
     const videoGo = action((media.video ? "Animar otra vez" : "Animar") + " · aprox. " + usd(videoCost), "primary", "video", () => runVideo());
     videoGo.id = "media-video-go";
     videoGo.disabled = Boolean(media.jobs.video) || !cloudKeys.wavespeed || (!media.image && !media.source);
-    const videoStatus = el("p", "status", media.status.video[0]);
+    const videoStatus = el("p", "status");
     videoStatus.id = "media-video-status";
-    videoStatus.dataset.tone = media.status.video[1];
+    paintStatus(videoStatus, media.status.video[0], media.status.video[1]);
     videoStatus.setAttribute("role", "status");
     videoSection.append(el("div", "button-row", videoGo), videoStatus);
     if (media.video) videoSection.append(resultVideo(media.video, "Video generado para el corte " + pad2(cut.index)));
@@ -10435,6 +10985,9 @@ async function runImage() {
   const prompt = media.imagePrompt.trim();
   const show = (message, tone) => mediaStatus("image", job.session, message, tone);
   if (!prompt) return show("Escribe el prompt de la imagen.", "error");
+  if (media.pre) return;
+  // Primero la foto del look o escenario que falta: se revisa y, al usarla, se vuelve aquí.
+  if (media.createFirst && !assembleRefs(cut, model).block && await startPreCreate(cut)) return;
   media.jobs.image = job.session;
   renderMedia();
   try {
@@ -10451,7 +11004,7 @@ async function runImage() {
     const labels = refPromptBlock(assembled.list, assembled.refs);
     const body = { prompt: [labels, prompt].filter(Boolean).join("\n\n"), aspect_ratio: state.plan.format, resolution, output_format: "png" };
     if (refs.length) body.images = refs;
-    const result = await waveRun(refs.length ? model.refPath : model.path, body, { onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase)), limit: 300000 });
+    const result = await waveRun(refs.length ? model.refPath : model.path, body, { onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase), "busy"), limit: 300000 });
     show("Guardando la imagen…");
     const blob = await waveDownload(result.id, 120000);
     recordWaveUsage(job, { model: model.name.split(" · ")[0], purpose: "Imagen del corte " + pad2(job.cutIndex), units: 1, unit: "imágenes", cost: model.prices[resolution] + refCost(model, refs.length) });
@@ -10501,7 +11054,7 @@ async function runVideo() {
     if (Object.keys(model.prices).length > 1) body.resolution = resolution;
     if (model.aspect) body.aspect_ratio = state.plan.format;
     if (model.audio === "option") body.generate_audio = media.videoAudio;
-    const result = await waveRun(model.path, body, { onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase) + (phase === "created" && elapsed >= 60 ? ". WaveSpeed tiene cola: el tiempo de espera depende de ellos, no de la app." : "")), limit: 900000 });
+    const result = await waveRun(model.path, body, { onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase) + (phase === "created" && elapsed >= 60 ? ". WaveSpeed tiene cola: el tiempo de espera depende de ellos, no de la app." : ""), "busy"), limit: 900000 });
     show("Guardando el video…");
     const blob = await waveDownload(result.id, 600000);
     recordWaveUsage(job, { model: model.name.split(" · ")[0], purpose: "Video del corte " + pad2(job.cutIndex), units: seconds, unit: "segundos", cost: model.prices[resolution] * seconds });
@@ -11407,7 +11960,7 @@ function renderAudio(preserve = false) {
   const statusNode = el("p", "status");
   statusNode.id = "audio-status";
   statusNode.setAttribute("role", "status");
-  if (previousStatus) { statusNode.textContent = previousStatus.textContent; if (previousStatus.dataset.tone) statusNode.dataset.tone = previousStatus.dataset.tone; }
+  if (previousStatus) paintStatus(statusNode, statusText(previousStatus), previousStatus.dataset.tone === "busy" ? "busy" : previousStatus.dataset.tone || "");
   const ready = audioPlanReady();
   if (!ready) {
     const prepare = action(state.audio.plan ? "Preparar audio otra vez" : "Preparar audio con " + PROVIDERS[proposalProvider].name, "primary", "spark", () => prepareAudioPlan(prepare));
@@ -11721,7 +12274,12 @@ $("#reanalyze-song").addEventListener("click", () => {
   analyzeSong({ force: true });
 });
 $("#library-song").addEventListener("click", () => openLibrary("song"));
-$("#library-vocal").addEventListener("click", () => openLibrary("song"));
+$("#select-pair").addEventListener("click", () => $("#pair-files").click());
+$("#pair-files").addEventListener("change", event => {
+  const files = [...event.target.files];
+  event.target.value = "";
+  loadSongPair(files);
+});
 $("#library-upload").addEventListener("click", () => {
   library.draft = { title: "", song: null, vocal: null, durations: {} };
   $("#library-new-title").value = "";
@@ -11759,6 +12317,15 @@ $("#library-part-file").addEventListener("change", event => {
 });
 $("#library-drive").addEventListener("click", connectLibraryDrive);
 $("#find-music-references").addEventListener("click", findMusicReferences);
+$("#activity-pill").addEventListener("click", event => {
+  const node = event.currentTarget._target;
+  if (!node?.isConnected) return;
+  node.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  node.classList.add("flash");
+  setTimeout(() => node.classList.remove("flash"), 1600);
+});
+addEventListener("scroll", () => { if (progressJobs.size) progressTick(); }, { passive: true });
+addEventListener("resize", () => { if (progressJobs.size) progressTick(); });
 $("#music-bpm").addEventListener("change", event => {
   const bpm = asBpm(event.target.value);
   if (bpm === state.music.bpm) return;

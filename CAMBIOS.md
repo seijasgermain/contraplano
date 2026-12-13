@@ -5,6 +5,25 @@
 - Si no se puede traer (Drive sin conectar, o la voz no alcanzó a guardarse ahí), lo dice con el motivo y aparece **Adjuntar la voz aislada** ahí mismo, sin volver al paso 01.
 - Si elegías la voz mientras la app todavía leía la canción completa, la voz se ignoraba sin avisar. Ahora espera a que termine y la carga.
 
+# Cada corte sabe qué look lleva, y la foto que falta se crea antes (13-dic-2026)
+
+- Al proponer el guion, la IA ahora dice en cada corte qué look lleva cada personaje («Principal» o el nombre de un look nuevo o guardado, por ejemplo «Gala roja»). Antes la app adivinaba buscando el nombre del look en el texto del corte y, si no lo encontraba, usaba el Look A sin avisar.
+- Si un personaje tiene más de un look y el corte no dice cuál, la app ya no supone nada: la ventana del corte muestra **Look de Samira en este corte** con «Elige el look…» y no deja generar hasta que lo elijas. En **Referencias** se avisa cuántos cortes están así, y en **Revisar referencias** también se puede elegir.
+- En la ventana del corte, si falta la foto del look que lleva el personaje (cuerpo entero con ese vestuario) o la vista general del escenario, aparece «Falta la foto del look «Gala roja» de Samira…» y la casilla **Crear antes lo que falte** (marcada; se recuerda si la desmarcas). El botón dice **Crear lo que falta y generar** con el precio total.
+- Al tocarlo, primero se crean esas fotos (el look a partir de la cara de la ficha, el escenario a partir de su descripción, en el estilo del video) y se muestran con **Usar** y **Repetir**. Al usar todas, se guardan en la ficha y se genera la imagen del corte con ellas como referencia. **Cancelar y generar sin crearlas** sigue sin ellas.
+- Las fotos creadas quedan en la ficha, así que los demás cortes con ese look o escenario ya las usan sin volver a crearlas.
+- En **Referencias** hay un botón **Crear las fotos que faltan (N)** con el precio, para crearlas todas de una vez antes de empezar. Cada una se revisa en su ficha, en «Crear la ficha con IA», con **Usar**.
+
+# Cargas más visibles y la canción en un solo bloque (13-dic-2026)
+
+- Todo lo que está en curso (analizar, buscar, subir, generar, escribir prompts) se ve igual: un recuadro de color con un círculo que gira, el texto más grande y el **tiempo que lleva** (0:12).
+- El botón que lo inició también gira mientras trabaja, y aparece una barra de color bajo la cabecera.
+- Si bajas o subes y el aviso queda fuera de la pantalla, abajo aparece una cápsula con lo que está pasando y el tiempo. Al tocarla te lleva al aviso.
+- **Buscar videoclips por BPM** se ve más: el botón es más visible y, mientras busca, se muestran los pasos (Google, Deezer si hace falta, elegir las más parecidas, verificar en YouTube) con el que está en curso, los hechos, los que no hicieron falta y, si falla, dónde se detuvo.
+- **Canción del videoclip** es un solo bloque: **Subir canción y voz** (eliges los dos archivos a la vez) o **Mi biblioteca**, que trae las dos partes. Debajo se ven «Canción completa» y «Voz aislada», con «Falta (obligatoria)» en ámbar si no está alguna y un botón para subir o cambiar cada una.
+- Si eliges los dos archivos y el nombre no dice cuál es la voz (voz, vocal, acapella…), se pregunta cuál es. Si eliges uno solo, va a la parte que falta y avisa que falta la otra.
+- **Escuchar** el fragmento del Short se corta justo en el final elegido, muestra «0:12 / 0:30» y se detiene si cambias el tramo.
+
 # Ventanas bien centradas en el teléfono (13-dic-2026)
 
 - En el teléfono, la ventana del corte (imagen, video y lipsync) salía corrida y cortada a la izquierda. La causa era el botón «Escribir con IA las descripciones que faltan (N) · menos de US$ 0.01 c/u» en Referencias: no partía la línea y dejaba la página más ancha que la pantalla, y entonces Chrome agrandaba toda la vista, ventanas incluidas.
