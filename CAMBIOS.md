@@ -1,3 +1,12 @@
+# Videoclip corto (Shorts, TikTok, Reels): eliges el fragmento de la canción (13-dic-2026)
+
+- En el videoclip, **Duración del videoclip** ahora tiene dos opciones: **Canción completa** o **Fragmento (Short)**. En formato 9:16 aparece un aviso para elegir el fragmento.
+- En **Fragmento** eliges cuánto dura (**15 s**, **30 s**, **60 s** u **Otra**, de 5 a 180 s) y desde qué minuto empieza (por ejemplo 1:12). Conviene poner el mismo inicio que elegiste en tu distribuidora para TikTok (en DistroKid, «Preview clip start time»): ninguna IA puede ver qué tramo usa TikTok.
+- Con la canción analizada, cada sección aparece como atajo («Coro · 00:48.5»). Al elegir Fragmento por primera vez empieza en el primer coro.
+- **Sugerir con IA** le pide a Gemini el tramo más pegadizo de esa duración, que empiece al inicio de una frase. Pone el inicio y explica por qué; lo puedes cambiar. **Escuchar** reproduce solo el tramo.
+- El guion, los cortes, los prompts y el lipsync usan solo el fragmento: los cortes empiezan en 00:00 y la voz de cada corte se recorta en su minuto real de la canción («Voz aislada · 00:47.9–00:52 en la canción»).
+- El resumen del proyecto y el guion exportado muestran el **Fragmento** usado. Se guarda con el proyecto.
+
 # Canciones en pareja: canción completa + voz aislada, siempre juntas (13-dic-2026)
 
 - En la biblioteca cada canción es un par: **canción completa** (para el tempo y el análisis) y **voz aislada** (para el lipsync).
