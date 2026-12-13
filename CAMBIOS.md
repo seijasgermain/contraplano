@@ -27,6 +27,24 @@
 - **Analizar canción** sigue usando Gemini para las secciones y la energía, pero ya no cambia el BPM medido o escrito.
 - En pruebas con 39 pistas (sintéticas de 70 a 176 BPM, canciones completas de 3 minutos y medio y música real), el tempo correcto estuvo entre las opciones en 38. En 31 fue la opción principal. En las demás, la principal fue el doble o la mitad.
 
+# Crear la ficha de un personaje con IA (13-dic-2026)
+
+- En cada ficha de personaje (en la biblioteca y en el paso 04 del proyecto) hay una sección nueva: **Crear la ficha con IA**.
+- **Con una foto de la cara**: la usa como base.
+  - **Gemini** mira la foto y escribe la descripción fija (edad aparente, piel, cabello, ojos, rasgos). Si el primer look no tiene vestuario escrito, también lo escribe. Cuesta menos de US$ 0.01.
+  - El modelo de imagen crea, con esa misma cara, las fotos que marques: cuerpo entero de cada look, los 4 ángulos y las 6 expresiones. Por defecto marca solo las que faltan.
+- **Sin foto**: describes a la persona y la app crea la cara (de 1 a 4 opciones a la vez). Si te gusta una, «Usar» la pone como cara de la ficha y las otras opciones se descartan. Después creas el resto de la ficha a partir de esa cara.
+- **Estilo**: ultra realista, cinematográfico, 3D animación (tipo Pixar), cartoon, anime, plastilina, cómic u otro que escribas. Con un estilo que no es foto real, primero se crea la cara en ese estilo y, cuando la apruebas, el resto sale a partir de ella para que todas las fotos queden iguales.
+- **Modelo**: Nano Banana 2.1, **Nano Banana Pro** (nuevo: el modelo de imagen más capaz de Google, el que mejor mantiene caras; US$ 0.126 por foto en 1K o 2K y US$ 0.216 en 4K) o Seedream 5.0 Pro.
+- **Calidad** 1K, 2K o 4K con el precio por foto a la vista, el total antes de crear y el saldo de WaveSpeed.
+- **Cada foto se revisa**: «Usar» la pone en la ficha, «Repetir» la vuelve a crear (con su precio) y «Descartar» la quita. Nada entra a la ficha sin aprobarlo. En la biblioteca no deja guardar mientras haya fotos creadas sin revisar o creándose.
+- Cada foto creada queda anotada en **Gastos de IA** del proyecto abierto.
+- Nano Banana Pro también aparece en la ventana de cada corte para crear imágenes con referencias.
+- **Escenarios y objetos** también tienen «Crear la ficha con IA». En un escenario, a partir de la vista general se crean el **detalle** y la **vista aérea** del mismo lugar. Sin foto, describes el lugar (o el objeto) y creas su foto principal. Gemini también escribe su descripción mirando la foto.
+- **Escribir con IA las descripciones que faltan**: un botón en la biblioteca y en Referencias (paso 04) completa de una vez la descripción fija de todas las fichas que tienen foto principal (cara o vista general) pero no descripción. En los personajes también escribe el vestuario del primer look si estaba vacío. Cuesta menos de US$ 0.01 por ficha. En la biblioteca cada ficha sube de versión, así que los proyectos que la usan ofrecen «Actualizar».
+- Arreglo en el intermediario de Cloudflare: Seedream 5.0 Pro **con fotos de referencia** daba "Ruta no permitida". Ya funciona.
+- En el teléfono, la ventana de la biblioteca ya no se puede arrastrar de lado (unos botones de subir fotos invisibles la ensanchaban).
+
 # Las canciones subidas en un proyecto también salen en la biblioteca (13-dic-2026)
 
 - Antes, «Subir canción» y «Subir voz aislada» dentro de un videoclip guardaban el audio solo en la carpeta de ese proyecto, y la biblioteca de canciones se veía vacía. Ahora **Mi biblioteca** (y la pestaña Canciones del botón Biblioteca) muestra también las canciones y voces de tus proyectos, con el nombre del proyecto: «Canción del proyecto «A las 8 no contesto»».
@@ -40,6 +58,7 @@
 - El botón **Biblioteca** de arriba ahora tiene dos pestañas: **Canciones** y **Personajes y escenarios**. Desde cualquier proyecto (también uno narrativo) puedes ver tus canciones y **Subir canciones** a Drive (Contraplano › Canciones), varias a la vez.
 - Abre la última pestaña que usaste.
 - Desde ahí solo se ven, se suben y se quitan. Para ponerle una canción al videoclip sigue siendo con «Mi biblioteca» en la tarjeta «Canción del videoclip», que tiene el botón «Usar».
+- **Buscar videoclips por BPM**: si YouTube rechaza la verificación de vistas, el mensaje ahora dice el motivo que da Google. Las claves de Gemini creadas en AI Studio solo sirven para Gemini, así que para YouTube hace falta una clave propia (Secret `YOUTUBE_API_KEY` en Cloudflare). También avisa si la API no está habilitada o si se acabó la cuota del día.
 
 # Botón «Biblioteca» y crear fichas sin abrir un proyecto (13-dic-2026)
 
