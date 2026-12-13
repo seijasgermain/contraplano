@@ -239,6 +239,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
 .visually-hidden { position: absolute !important; left: 0; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.55 var(--body); }
+/* Red de seguridad: si algo queda más ancho que la pantalla, se recorta. Sin esto Chrome en Android agranda toda la vista
+   y las ventanas (generar imagen, biblioteca…) quedan corridas y cortadas. clip en html y body no rompe la barra fija. */
+html, body { overflow-x: clip; }
 button, input, textarea, select { font: inherit; }
 button, summary { cursor: pointer; }
 button:disabled { cursor: default; }
@@ -288,6 +291,12 @@ i.icon { display: inline-flex; width: 18px; height: 18px; flex: 0 0 auto; align-
 .button.ghost:hover:not(:disabled) { color: var(--ink); background: #24242a; border-color: #27272e; }
 .button.compact { min-height: 37px; padding: 7px 11px; font-size: 12px; }
 .button.icon-button { width: 42px; padding-inline: 0; }
+/* En el teléfono un botón con texto largo («Escribir con IA las descripciones que faltan…») parte la línea en vez de ensanchar la página. */
+.button { max-width: 100%; }
+@media (max-width: 720px) {
+  .button { white-space: normal; text-align: center; }
+  .topbar .button { white-space: nowrap; }
+}
 .button.accent-outline { background: var(--accent-dim); color: var(--accent-soft); border-color: var(--accent-line); }
 .button.accent-outline:hover:not(:disabled) { background: var(--accent-tint-2); border-color: var(--accent-line-strong); }
 .hero { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding: 50px 0 32px; isolation: isolate; }
@@ -974,6 +983,8 @@ select[aria-invalid="true"] { border-color: var(--amber); }
 .cloud-keys-note[data-tone="warn"] { color: var(--amber) !important; border-color: #654b3b; background: #2d2620; }
 .check-row { display: flex; gap: 9px; align-items: flex-start; font-size: 13px; color: var(--ink); line-height: 1.45; }
 .check-row input { width: 17px; min-height: 17px; margin: 1px 0 0; accent-color: var(--accent); flex: 0 0 auto; }
+/* .ref-body input pone width: 100%: dentro de «Crear la ficha con IA» la casilla ocupaba toda la fila y el texto quedaba fuera de la pantalla. */
+.check-row input[type="checkbox"], .check-row input[type="radio"] { width: 17px; }
 .conflict-times { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px; margin: 0 0 14px; }
 .conflict-times dt { color: var(--muted); }
 .conflict-times dd { margin: 0; }
