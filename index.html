@@ -774,6 +774,27 @@ body[data-project-kind="narrative"] .steps { grid-template-columns: repeat(5, mi
 .ref-looks { display: grid; gap: 8px; }
 .ref-look { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 8px; }
 .refs-add { margin: 4px 0 0; }
+.ref-sheet { border: 1px dashed var(--line); border-radius: 8px; padding: 0 10px; }
+.ref-sheet > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; list-style: none; font-size: 14px; color: var(--text); }
+.ref-sheet > summary::-webkit-details-marker { display: none; }
+.ref-sheet > summary .chevron { margin-left: auto; transition: rotate .15s; }
+.ref-sheet[open] > summary .chevron { rotate: 180deg; }
+.ref-sheet > .help { margin: 0 0 8px; }
+.ref-sheet > .ref-photos { padding-bottom: 10px; }
+.ref-import, .ref-lib-actions { margin: 0; align-items: center; }
+.ref-lib-actions .help { font-size: 12px; }
+.lib-card { display: grid; gap: 10px; }
+.lib-card .card-heading { margin-bottom: 0; }
+.lib-card .button-row { margin: 0; }
+.lib-fixed { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.lib-fixed li { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; padding: 6px 10px; border: 1px solid var(--line-soft); border-radius: 8px; }
+.lib-fixed li .help { margin: 0; font-size: 12px; }
+.lib-fixed li .button { margin-left: auto; }
+.reflib-list { display: grid; gap: 8px; max-height: min(60vh, 560px); overflow: auto; }
+.reflib-item { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px; border: 1px solid var(--line); border-radius: 9px; background: var(--input); }
+.reflib-info { display: grid; gap: 2px; flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+.reflib-info .help { margin: 0; font-size: 12px; }
+.reflib-item .inline-actions { flex-wrap: wrap; }
 .refs-media { display: grid; gap: 8px; padding: 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--input); min-width: 0; }
 .refs-media > p { margin: 0; }
 .refs-media .media-refs { margin: 4px 0 0; gap: 12px; }
@@ -1017,6 +1038,7 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
           <textarea id="story" maxlength="12000" aria-describedby="story-help" placeholder="Ej. Una mensajera atraviesa una ciudad dormida para entregar una carta antes del amanecer. En la última escena, le dice a su destinatario: «Llegué a tiempo»." required></textarea>
           <div class="field-footer"><span id="story-help">Incluye los diálogos o detalles visuales que quieras conservar.</span><span id="story-count" class="counter">0 caracteres</span></div>
         </section>
+        <section class="card lib-card" id="lib-card" hidden></section>
         <section class="card style-card" id="style-card" aria-labelledby="style-heading"></section>
         <div class="story-actions" id="prepare-actions">
           <button type="button" class="button primary" id="propose"><i class="icon" data-icon="spark"></i> <span>Proponer guion</span><i class="icon trailing" data-icon="arrow"></i></button>
@@ -1240,6 +1262,8 @@ const FORMATS = ["16:9", "9:16"];
 const LEGACY_FORMATS = { "19:6": "16:9", "6:19": "9:16" };
 const normalizeFormat = (value) => LEGACY_FORMATS[value] || value;
 const SVG_PATHS = {
+  user: "M12 12A4 4 0 1 0 12 4A4 4 0 1 0 12 12ZM4 21Q4 15 12 15Q20 15 20 21",
+  refresh: "M20 12A8 8 0 1 1 17.7 6.3M20 3.5V9H14.5",
   splice: "M3 8L8 3H21L16 8ZM3 16L8 11H21L16 16ZM3 21H16L21 16",
   folder: "M3 7Q3 5 5 5H9L11 7H19Q21 7 21 9V17Q21 19 19 19H5Q3 19 3 17Z",
   settings: "M10 3H14L14.6 5.7L16.5 6.8L19.1 6L21.1 9.4L19.2 11.4V13.6L21.1 15.6L19.1 19L16.5 18.2L14.6 19.3L14 22H10L9.4 19.3L7.5 18.2L4.9 19L2.9 15.6L4.8 13.6V11.4L2.9 9.4L4.9 6L7.5 6.8L9.4 5.7ZM15 12.5A3 3 0 1 1 9 12.5A3 3 0 1 1 15 12.5",
@@ -2108,6 +2132,15 @@ const ARTIST_GENRES = ["Pop", "Reguetón", "Rock", "Balada", "Salsa", "Cumbia", 
 const ARTIST_WHO = ["Solo el artista", "Banda", "Bailarines", "Actores con historia"];
 const ARTIST_TYPES = ["Interpretación", "Narrativo", "Conceptual", "Mixto"];
 const CODES_RULE = "Da a cada personaje un id P1, P2… y a cada escenario un id E1, E2… En cada corte, castIds lista los id de los personajes que se ven en cuadro (lista vacía si no se ve a nadie) y locationId es el id de su escenario (vacío si no aplica). El mismo personaje o lugar lleva siempre el mismo id, aunque cambie su vestuario o la luz. Si hay propuestaAnterior, conserva sus id.";
+const FIXED_RULE = "Hay fichasFijas: son personajes y escenarios ya definidos por la autora. Inclúyelos en cast o locations con el mismo id y el mismo nombre exacto, copia su descripción en look (personajes) o description (escenarios) sin cambiar su apariencia y usa el vestuario de sus looks. Si un personaje tiene varios looks, escribe en wardrobe de cada corte el nombre exacto del look que usa. Úsalos donde la historia los necesite; los personajes o lugares nuevos llevan ids que no estén en fichasFijas.";
+function fixedRefs() {
+  const items = (state.refs?.items || []).filter(item => ["character", "location"].includes(item.type));
+  if (!items.length) return undefined;
+  return items.map(item => ({
+    id: item.id, tipo: item.type === "character" ? "personaje" : "escenario", nombre: item.name, descripcion: item.description || undefined,
+    looks: item.type === "character" ? item.looks.map(look => ({ nombre: look.name, vestuario: look.wardrobe || undefined })) : undefined,
+  }));
+}
 const STYLE_RULE = "Respeta el estilo elegido por la autora (campo estilo): define con él la dirección visual, la luz, la paleta, los personajes y los encuadres, y no incluyas nada de lo que pide evitar. Si el estilo no indica algo, propónlo tú de forma coherente.";
 
 const emptyStyle = () => ({ visual: "", other: "", tones: [], palette: "", era: "", refs: "", avoid: "" });
@@ -2238,6 +2271,7 @@ function renderStyle() {
     styleInput("style-avoid", "Evitar", style.avoid, "Ej. sin texto en pantalla, sin logos", value => { style.avoid = value; styleChanged(); })));
   card.append(more);
   drawIcons(card);
+  renderLibCard();
 }
 
 function renderArtist() {
@@ -2627,13 +2661,14 @@ function planRequest(notes) {
     "En un mismo bloque alterna interpretación, acciones visuales y planos de apoyo cuando convenga. Coordina los cambios de plano y energía con la música. Describe el encuadre, la acción visible, qué hace la cámara y los rasgos de continuidad de personaje, vestuario y escenario. Límite de 180 cortes.",
     STYLE_RULE,
     "Si hay datos del artista, la persona que canta es ese artista: inclúyela en cast con su nombre, sus rasgos y su vestuario tal como se indican, y respeta quién aparece y el tipo de videoclip.",
-    CODES_RULE + " Si hay artista, su id es P1.",
+    CODES_RULE + " Si hay artista, su id es P1, salvo que coincida con una de fichasFijas: entonces usa esa ficha.",
+    fixedRefs() ? FIXED_RULE : "",
     "Marca lipsync=true solo cuando una persona interpreta la canción en cuadro con la boca visible, y solo en una sección vocal. Deja dialogue vacío. Usa audio para indicar la función musical de cada escena. En secciones instrumentales usa planos que no requieran sincronización vocal.",
     JSON.stringify({
-      ideaVisual: state.story, estilo: styleBrief(), artista: artistBrief(), analisisMusical: state.music.analysis, bpm: state.music.bpm || null, formato: state.format,
+      ideaVisual: state.story, estilo: styleBrief(), artista: artistBrief(), fichasFijas: fixedRefs(), analisisMusical: state.music.analysis, bpm: state.music.bpm || null, formato: state.format,
       analisisDeReferencia: reference, cambiosSolicitados: notes || undefined, propuestaAnterior: currentDraft,
     }),
-  ].join("\n\n");
+  ].filter(Boolean).join("\n\n");
   return [
     "Propón un guion audiovisual y distribuye los cortes para el nuevo relato. Toma como guía la cadencia y la variedad de la referencia. Adapta planos, movimientos, ritmo, vestuario y escenarios a lo que necesita la historia.",
     "Divide la historia en escenas ordenadas, de 2 a 10 si el relato lo permite. Incluye título, sinopsis, dirección visual compacta, personajes con rasgos físicos consistentes y vestuarios, y escenarios. Usa listas vacías cuando no aplique.",
@@ -2643,12 +2678,13 @@ function planRequest(notes) {
     "Marca lipsync=true únicamente cuando alguien hable en cuadro y su boca sea visible para sincronizarla después. Copia el parlamento en dialogue e identifica al hablante; para voz en off o habla fuera de cuadro, usa lipsync=false. Respeta el relato y los diálogos proporcionados.",
     "Usa descripciones concisas. El número de cortes debe corresponder al ritmo de la referencia y a la nueva duración; límite 180.",
     CODES_RULE,
+    fixedRefs() ? FIXED_RULE : "",
     STYLE_RULE,
     JSON.stringify({
-      relato: state.story, estilo: styleBrief(), segundos: state.duration, formato: state.format, analisisDeReferencia: reference,
+      relato: state.story, estilo: styleBrief(), fichasFijas: fixedRefs(), segundos: state.duration, formato: state.format, analisisDeReferencia: reference,
       cambiosSolicitados: notes || undefined, propuestaAnterior: currentDraft,
     }),
-  ].join("\n\n");
+  ].filter(Boolean).join("\n\n");
 }
 
 async function generateProposal(notes = "", button = $("#propose")) {
@@ -3972,6 +4008,7 @@ function sameAudio(a, b) {
 
 function renderMusic() {
   for (const button of $$(".library-button")) button.hidden = !driveConfigured();
+  renderLibCard();
   for (const key of ["song", "vocal"]) {
     const file = state.music[key];
     const loaded = audioFiles[key];
@@ -5787,13 +5824,26 @@ const REF_ROLES = {
   body: { label: "Cuerpo entero con el vestuario", file: "cuerpo", types: ["character"] },
   view: { label: "Vista general", file: "vista", types: ["location", "object", "style"] },
   detail: { label: "Otra vista", file: "otra-vista", types: ["location"] },
+  // Hoja completa del personaje (opcional): se guarda entera y cada corte usa como máximo una de estas fotos.
+  "angle-front": { label: "De frente", file: "frente", types: ["character"], sheet: "angle", short: "de frente" },
+  "angle-34": { label: "Tres cuartos", file: "tres-cuartos", types: ["character"], sheet: "angle", short: "tres cuartos" },
+  "angle-profile": { label: "Perfil", file: "perfil", types: ["character"], sheet: "angle", short: "de perfil" },
+  "angle-back": { label: "Espalda", file: "espalda", types: ["character"], sheet: "angle", short: "de espaldas" },
+  "expr-neutral": { label: "Expresión neutral", file: "expresion-neutral", types: ["character"], sheet: "expression", short: "expresión neutral" },
+  "expr-happy": { label: "Alegre", file: "expresion-alegre", types: ["character"], sheet: "expression", short: "alegre" },
+  "expr-sad": { label: "Triste", file: "expresion-triste", types: ["character"], sheet: "expression", short: "triste" },
+  "expr-angry": { label: "Enojo", file: "expresion-enojo", types: ["character"], sheet: "expression", short: "con enojo" },
+  "expr-surprise": { label: "Sorpresa", file: "expresion-sorpresa", types: ["character"], sheet: "expression", short: "con sorpresa" },
+  "expr-talking": { label: "Hablando o cantando", file: "expresion-hablando", types: ["character"], sheet: "expression", short: "hablando" },
 };
+const SHEET_ROLES = Object.keys(REF_ROLES).filter(role => REF_ROLES[role].sheet);
 const MAX_REF_ITEMS = 40;
-const MAX_REF_PHOTOS = 12;
+const MAX_REF_PHOTOS = 24;
 const MAX_LOOKS = 6;
 const REF_CODE = /^[PEOS]\d{1,2}$/;
 const PHOTO_ID = /^[0-9a-f]{12}$/;
 const LOOK_ID = /^[a-f]$/;
+const LIB_ID = /^[0-9a-f]{16}$/;
 function emptyRefs() { return { items: [], cuts: {}, rev: -1 }; }
 
 function restoreRefs(raw) {
@@ -5815,9 +5865,12 @@ function restoreRefs(raw) {
           size: Number.isSafeInteger(photo.size) && photo.size > 0 ? photo.size : 0, at: isDateText(photo.at) ? photo.at : isoDate(),
         };
         if (typeof photo.drive === "string" && DRIVE_FILE_ID.test(photo.drive)) clean.drive = photo.drive;
+        if (photo.lib === true && clean.drive) clean.lib = true;
         return clean;
       });
-    refs.items.push({ id: item.id, type: item.type, name: shortText(item.name, 80) || item.id, description: shortText(item.description, 800), looks, photos });
+    const restored = { id: item.id, type: item.type, name: shortText(item.name, 80) || item.id, description: shortText(item.description, 800), looks, photos };
+    if (item.lib && LIB_ID.test(item.lib.id || "") && Number.isInteger(item.lib.version)) restored.lib = { id: item.lib.id, version: item.lib.version };
+    refs.items.push(restored);
   }
   if (Number.isInteger(raw.rev)) refs.rev = raw.rev;
   if (raw.cuts && typeof raw.cuts === "object" && !Array.isArray(raw.cuts)) {
@@ -5891,7 +5944,7 @@ function syncRefItems() {
 function cutRefs(cut) {
   const override = state.refs.rev === state.plan?.revision ? state.refs.cuts[cut.index] : null;
   const map = refMapFor(state.plan);
-  const chars = override ? override.chars : (cut.castIds || []).map(id => map[id]).filter(Boolean).map(id => ({ id, look: "a" }));
+  const chars = override ? override.chars : (cut.castIds || []).map(id => map[id]).filter(Boolean).map(id => ({ id, look: lookInCut(refItem(id), cut) }));
   const seen = new Set();
   return {
     chars: chars.map(entry => ({ item: refItem(entry.id), look: entry.look })).filter(entry => entry.item && !seen.has(entry.item.id) && seen.add(entry.item.id))
@@ -5903,6 +5956,14 @@ function cutRefs(cut) {
     // El corte nombra a alguien que no tiene ficha: hay que asignarlo a mano.
     unmatched: !override && Boolean(plain(cut.cast)) && !(cut.castIds || []).length,
   };
+}
+
+// Si la ficha tiene varios looks y el corte nombra uno ("con el Look B", "vestido rojo de gala"), se usa ese.
+function lookInCut(item, cut) {
+  if (!item || item.looks.length < 2) return "a";
+  const text = " " + nameKey([cut.wardrobe, cut.action, cut.cast].join(" ")) + " ";
+  const hit = item.looks.find(look => nameKey(look.name).length >= 3 && text.includes(" " + nameKey(look.name) + " "));
+  return hit?.id || "a";
 }
 
 function setCutRefs(cut, change) {
@@ -6010,7 +6071,41 @@ function forgetRefPhoto(photo) {
   refStore.urls.delete(photo.id);
   refStore.blobs.delete(photo.id);
   refStore.remote.delete(photo.id);
-  if (photo.drive && driveConfigured() && driveLinked()) driveTrash(photo.drive);
+  // Las fotos de la biblioteca se comparten entre proyectos: quitarlas de un proyecto no las borra de Drive.
+  if (photo.drive && !photo.lib && driveConfigured() && driveLinked()) driveTrash(photo.drive);
+}
+
+// Reparte varias fotos según su nombre de archivo (retrato, cuerpo-completo, perfil, expresion-Alegre-2…).
+function sheetRoleFor(fileName) {
+  const name = nameKey(fileName.replace(/\.[a-z0-9]{2,5}$/i, ""));
+  const rules = [
+    ["expr-neutral", /neutr/], ["expr-happy", /alegr|feliz|happy|sonri|smil|risa/], ["expr-sad", /trist|sad|llor/], ["expr-angry", /enoj|enfad|ira\b|rabia|angry/],
+    ["expr-surprise", /sorpr|asombr|surpris/], ["expr-talking", /habl|cant|talk|sing/],
+    ["face", /retrato|\bcara\b|rostro|\bface\b|headshot|portrait/], ["body", /cuerpo|full ?body|\bbody\b|vestuario|outfit/],
+    ["angle-back", /espalda|\bback\b|detras/], ["angle-profile", /perfil|profile|\bside\b|lateral/], ["angle-34", /tres cuartos|\b3 4\b|three quarter/],
+    ["angle-front", /frente|front|frontal/],
+  ];
+  return rules.find(([, pattern]) => pattern.test(name))?.[0] || "";
+}
+
+async function importSheet(item, files) {
+  const images = files.filter(file => /^image\//.test(file.type || "")).sort((a, b) => a.name.localeCompare(b.name));
+  const placed = [];
+  const unknown = [];
+  const taken = new Set();
+  for (const file of images) {
+    const role = sheetRoleFor(file.name);
+    if (!role || taken.has(role)) { unknown.push(file.name); continue; }
+    taken.add(role);
+    try {
+      await addRefPhoto(item, role, file, role === "body" ? item.looks[0]?.id || "a" : "");
+      placed.push(REF_ROLES[role].label.toLowerCase());
+    } catch (error) {
+      unknown.push(file.name + " (" + error.message + ")");
+    }
+  }
+  if (placed.length) logAction("Hoja de " + item.id + " " + item.name + " importada: " + placed.length + " fotos");
+  return { placed, unknown };
 }
 
 function removeRefPhoto(item, photo) {
@@ -6084,7 +6179,38 @@ async function syncRefPhotos() {
 // ---------- Armado de las referencias de un corte ----------
 // Orden fijo: personajes (cara y vestuario del look), escenario, corte previo, objetos, estilo y fotos extra.
 // Lo obligatorio (cara y vestuario de cada personaje, vista del escenario) nunca se recorta: si no cabe, no se genera.
-const REF_PRIORITY = { prev: 1, object: 2, style: 3, extra: 4, "location-extra": 5 };
+const REF_PRIORITY = { sheet: 0, prev: 1, object: 2, style: 3, extra: 4, "location-extra": 5 };
+
+// Foto extra de la hoja completa para un personaje en un corte: el ángulo o la expresión que pide el corte.
+// En primeros planos manda la expresión; en planos abiertos, el ángulo. Si el corte no pide nada, no se agrega.
+const SHEET_WORDS = [
+  ["angle-back", /\b(espalda|espaldas|de atras|desde atras|back view|from behind)\b/],
+  ["angle-profile", /\b(perfil|de lado|lateral|profile|side view)\b/],
+  ["angle-34", /\b(tres cuartos|3 4|three quarter|tres cuartas)\b/],
+  ["angle-front", /\b(de frente|frontal|mira a camara|mirando a camara|a camara|facing camera)\b/],
+  ["expr-sad", /\b(triste|llora|llorando|lagrimas|melancolic\w*|nostalgic\w*|dolor|sad|crying)\b/],
+  ["expr-happy", /\b(alegre|feliz|sonrie\w*|sonrisa|rie|riendo|carcajada|happy|smil\w*|laugh\w*)\b/],
+  ["expr-angry", /\b(enojad\w*|enfadad\w*|furios\w*|rabia|ira|grita\w*|angry|furious)\b/],
+  ["expr-surprise", /\b(sorprendid\w*|sorpresa|asombr\w*|impactad\w*|surpris\w*|shock\w*)\b/],
+  ["expr-talking", /\b(canta|cantando|habla|hablando|dice|interpreta|sings?|singing|talk\w*)\b/],
+];
+const CLOSE_SHOT = /\b(primer\w* plano|primerisimo|close|closeup|detalle|plano medio corto|retrato)\b/;
+
+function sheetExtra(cut, item) {
+  const sheet = item.photos.filter(photo => REF_ROLES[photo.role]?.sheet && !refStore.missing.has(photo.id));
+  if (!sheet.length) return null;
+  const text = nameKey([cut.shot, cut.camera, cut.action].join(" "));
+  const wanted = SHEET_WORDS.filter(([, pattern]) => pattern.test(text)).map(([role]) => role);
+  if (cut.lipsync && !wanted.includes("expr-talking")) wanted.push("expr-talking");
+  const close = CLOSE_SHOT.test(text);
+  const kind = (role) => REF_ROLES[role].sheet;
+  wanted.sort((a, b) => (kind(a) === kind(b) ? 0 : (kind(a) === "expression") === close ? -1 : 1));
+  for (const role of wanted) {
+    const photo = sheet.find(other => other.role === role);
+    if (photo) return photo;
+  }
+  return null;
+}
 
 function assembleRefs(cut, model) {
   const refs = cutRefs(cut);
@@ -6096,6 +6222,8 @@ function assembleRefs(cut, model) {
     else entries.push({ kind: "face", key: "face:" + face.id, item, look, photo: face, required: true });
     const body = bodyPhoto(item, look);
     if (body && !refStore.missing.has(body.id)) entries.push({ kind: "body", key: "body:" + body.id, item, look, photo: body, required: true });
+    const extra = face && sheetExtra(cut, item);
+    if (extra) entries.push({ kind: "sheet", key: "sheet:" + extra.id, item, look, photo: extra, required: false });
   }
   if (refs.location) {
     const views = refs.location.photos.filter(photo => ["view", "detail"].includes(photo.role) && !refStore.missing.has(photo.id))
@@ -6138,11 +6266,14 @@ function assembleRefs(cut, model) {
 async function loadCutRefPhotos(cut) {
   const refs = cutRefs(cut);
   const photos = [
-    ...refs.chars.flatMap(({ item, look }) => [facePhoto(item), bodyPhoto(item, look)]),
+    ...refs.chars.flatMap(({ item, look }) => [facePhoto(item), bodyPhoto(item, look), sheetExtra(cut, item)]),
     ...(refs.location?.photos || []), ...refs.objects.map(viewPhoto), ...refs.style.map(viewPhoto),
   ].filter(Boolean);
   await Promise.all(photos.map(photo => refBlob(photo)));
 }
+
+const SHEET_EN = { "angle-front": "from the front", "angle-34": "in three-quarter view", "angle-profile": "in profile", "angle-back": "from behind",
+  "expr-neutral": "with a neutral expression", "expr-happy": "happy", "expr-sad": "sad", "expr-angry": "angry", "expr-surprise": "surprised", "expr-talking": "talking or singing" };
 
 // Texto que se antepone al prompt: dice qué es cada imagen y copia la descripción fija de cada personaje. Sin IA.
 function refPromptBlock(list, refs, lang = state.promptLang) {
@@ -6157,6 +6288,8 @@ function refPromptBlock(list, refs, lang = state.promptLang) {
         "La imagen " + n + " es " + item.name + " (personaje " + item.id + "): mantén exactamente su cara, cabello, tono de piel, edad y rasgos.";
       case "body": return en ? "Image " + n + " shows the outfit of " + item.name + look + ": keep this wardrobe exactly." :
         "La imagen " + n + " muestra el vestuario de " + item.name + look + ": mantén exactamente esta ropa.";
+      case "sheet": return en ? "Image " + n + " is " + item.name + " (" + item.id + ") " + SHEET_EN[entry.photo.role] + ": the same person, use it only for the angle or expression." :
+        "La imagen " + n + " es " + item.name + " (" + item.id + ") " + REF_ROLES[entry.photo.role].short + ": la misma persona; úsala solo para el ángulo o la expresión.";
       case "location": return en ? "Image " + n + " is the setting " + item.id + ", " + item.name + ": keep its architecture, materials and atmosphere." :
         "La imagen " + n + " es el escenario " + item.id + ", " + item.name + ": mantén su arquitectura, materiales y atmósfera.";
       case "location-extra": return en ? "Image " + n + " is another view of the setting " + item.id + "." : "La imagen " + n + " es otra vista del escenario " + item.id + ".";
@@ -6266,7 +6399,7 @@ function refsMediaBlock(cut, model) {
       if (url) thumb.src = url;
       thumb.alt = "";
       const what = entry.item ? entry.item.id + " · " + entry.item.name : entry.kind === "prev" ? "Corte " + pad2(entry.cutIndex) : "Foto extra";
-      const role = { face: "cara", body: "vestuario" + (entry.look ? " · " + entry.look.name : ""), location: "escenario", "location-extra": "otra vista", prev: "continuidad", object: "objeto", style: "estilo", extra: "solo esta vez" }[entry.kind];
+      const role = entry.kind === "sheet" ? REF_ROLES[entry.photo.role].short : { face: "cara", body: "vestuario" + (entry.look ? " · " + entry.look.name : ""), location: "escenario", "location-extra": "otra vista", prev: "continuidad", object: "objeto", style: "estilo", extra: "solo esta vez" }[entry.kind];
       const figure = el("figure", "media-ref", thumb, el("figcaption", "", el("b", "", "Imagen " + (index + 1)), " " + what + " · " + role));
       if (!entry.required) {
         const remove = el("button", "media-ref-remove", icon("close"));
@@ -6368,6 +6501,348 @@ async function copyWithRefs(cut, model) {
   toast("Prompt copiado. " + (list.length ? list.length + (list.length === 1 ? " foto guardada" : " fotos guardadas") + " como corte-" + pad2(cut.index) + "-ref-1…" + (directory ? " en la carpeta del proyecto." : " en Descargas.") : ""));
 }
 
+// ---------- Biblioteca de referencias: fichas reutilizables en Google Drive (Contraplano › Biblioteca) ----------
+// Cada ficha es un JSON con sus fotos en una carpeta propia. Al usarla en un proyecto se copian los datos y se
+// reutilizan las mismas fotos de Drive (marcadas lib: true), que nunca se borran desde un proyecto.
+const refLib = { folderId: "", items: [], loaded: false, busy: false, status: "", tone: "", thumbs: new Map(), confirm: "" };
+
+async function refLibFolder() {
+  if (refLib.folderId) return refLib.folderId;
+  const root = await driveRoot();
+  const found = await driveList("mimeType=" + driveQuote(DRIVE_FOLDER_MIME) + " and " + driveQuote(root) + " in parents and appProperties has { key='contraplanoRefLibrary' and value='1' }", "files(id)");
+  refLib.folderId = found[0]?.id || (await driveCreateFolder("Biblioteca", root, { contraplanoRefLibrary: "1" })).id;
+  return refLib.folderId;
+}
+
+async function refLibItemFolder(libId, name) {
+  const parent = await refLibFolder();
+  const found = await driveList("mimeType=" + driveQuote(DRIVE_FOLDER_MIME) + " and " + driveQuote(parent) + " in parents and appProperties has { key='contraplanoLibFolder' and value=" + driveQuote(libId) + " }", "files(id)");
+  return found[0]?.id || (await driveCreateFolder(name.slice(0, 80) || libId, parent, { contraplanoLibFolder: libId })).id;
+}
+
+function cleanLibItem(raw, fileId) {
+  if (!raw || !LIB_ID.test(raw.libId || "") || !REF_TYPES[raw.type]) return null;
+  const looks = raw.type === "character" && Array.isArray(raw.looks) ? raw.looks.filter(look => look && LOOK_ID.test(look.id)).slice(0, MAX_LOOKS)
+    .map(look => ({ id: look.id, name: shortText(look.name, 60) || "Look " + look.id.toUpperCase(), wardrobe: shortText(look.wardrobe, 400) })) : [];
+  if (raw.type === "character" && !looks.length) looks.push({ id: "a", name: "Look A", wardrobe: "" });
+  const photos = (Array.isArray(raw.photos) ? raw.photos : []).filter(photo => photo && PHOTO_ID.test(photo.id) && REF_ROLES[photo.role]?.types.includes(raw.type) &&
+    typeof photo.drive === "string" && DRIVE_FILE_ID.test(photo.drive)).slice(0, MAX_REF_PHOTOS).map(photo => ({
+    id: photo.id, role: photo.role, look: photo.role === "body" && looks.some(look => look.id === photo.look) ? photo.look : "",
+    name: shortText(photo.name, 120) || photo.id + ".jpg", mime: /^image\/(?:png|jpeg|webp)$/.test(photo.mime) ? photo.mime : "image/jpeg",
+    size: Number.isSafeInteger(photo.size) && photo.size > 0 ? photo.size : 0, drive: photo.drive,
+  }));
+  return {
+    libId: raw.libId, fileId, type: raw.type, name: shortText(raw.name, 80) || "Sin nombre", description: shortText(raw.description, 800), looks, photos,
+    version: Number.isInteger(raw.version) && raw.version > 0 ? raw.version : 1, updated: isDateText(raw.updated) ? raw.updated : "",
+  };
+}
+
+async function loadRefLib() {
+  const folder = await refLibFolder();
+  const files = await driveList(driveQuote(folder) + " in parents and appProperties has { key='contraplanoLibItem' and value='1' }", "files(id,name,modifiedTime,appProperties)");
+  const items = await Promise.all(files.map(async file => {
+    try {
+      return cleanLibItem(JSON.parse(await driveFetch(DRIVE_API + "/files/" + encodeURIComponent(file.id) + "?alt=media", {}, "text")), file.id);
+    } catch (error) {
+      if (error instanceof DriveAuthError) throw error;
+      return null;
+    }
+  }));
+  const order = Object.keys(REF_TYPES);
+  refLib.items = items.filter(Boolean).sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type) || a.name.localeCompare(b.name, "es"));
+  refLib.loaded = true;
+  return refLib.items;
+}
+
+const libItemOf = (item) => item?.lib ? refLib.items.find(entry => entry.libId === item.lib.id) || null : null;
+const libNewer = (item) => { const entry = libItemOf(item); return Boolean(entry && entry.version > item.lib.version); };
+const libCopyPhotos = (entry) => entry.photos.map(photo => ({ ...photo, lib: true, at: isoDate() }));
+const libCopyLooks = (entry) => entry.looks.map(look => ({ ...look }));
+
+// Guarda (o actualiza) una ficha del proyecto en la biblioteca. Las fotos que aún no son de la biblioteca se copian a su carpeta.
+async function saveRefToLib(item) {
+  if (!driveConfigured() || !driveLinked()) throw new Error("Conecta Google Drive para guardar en tu biblioteca.");
+  if (!refLib.loaded) await loadRefLib();
+  const existing = libItemOf(item);
+  const libId = existing?.libId || newId();
+  const folder = await refLibItemFolder(libId, item.name);
+  const photos = [];
+  for (const photo of item.photos) {
+    if (photo.lib && photo.drive) {
+      photos.push({ id: photo.id, role: photo.role, look: photo.look, name: photo.name, mime: photo.mime, size: photo.size, drive: photo.drive });
+      continue;
+    }
+    const blob = await refBlob(photo);
+    if (!blob) throw new Error("No se encontró la foto " + photo.name + " en este equipo ni en Drive. Súbela otra vez antes de guardar.");
+    const drive = await driveUploadVerified({ name: photo.name, parents: [folder], mimeType: photo.mime, appProperties: { contraplanoLibPhoto: libId } }, blob);
+    photos.push({ id: photo.id, role: photo.role, look: photo.look, name: photo.name, mime: photo.mime, size: photo.size, drive });
+  }
+  const record = {
+    libId, type: item.type, name: item.name, description: item.description, looks: item.looks.map(look => ({ ...look })), photos,
+    version: (existing?.version || 0) + 1, updated: isoDate(),
+  };
+  const saved = await driveUpload({
+    folderId: await refLibFolder(), fileId: existing?.fileId, name: REF_TYPES[item.type].label + " · " + item.name + ".json",
+    content: JSON.stringify(record), mime: "application/json", appProperties: { contraplanoLibItem: "1", contraplanoLibId: libId },
+  });
+  const entry = cleanLibItem(record, existing?.fileId || saved.id);
+  refLib.items = [...refLib.items.filter(other => other.libId !== libId), entry];
+  // La ficha del proyecto pasa a usar las fotos de la biblioteca: la copia del proyecto en Drive ya no hace falta.
+  for (const photo of item.photos) {
+    const shared = photos.find(other => other.id === photo.id);
+    if (!shared || photo.lib) continue;
+    if (photo.drive && driveConfigured() && driveLinked()) driveTrash(photo.drive);
+    photo.drive = shared.drive;
+    photo.lib = true;
+  }
+  item.lib = { id: libId, version: record.version };
+  logAction((existing ? "Ficha actualizada en la biblioteca: " : "Ficha guardada en la biblioteca: ") + item.id + " " + item.name);
+  return entry;
+}
+
+// Trae una ficha de la biblioteca al proyecto con el siguiente código libre (P1, E2…).
+function addLibToProject(entry) {
+  if (state.refs.items.some(item => item.lib?.id === entry.libId)) throw new Error(entry.name + " ya está en este proyecto.");
+  const same = state.refs.items.find(item => item.type === entry.type && nameKey(item.name) === nameKey(entry.name));
+  if (same && same.photos.length) throw new Error("Este proyecto ya tiene una ficha " + same.id + " llamada " + same.name + " con fotos. Cámbiale el nombre o elimínala antes.");
+  if (!same && state.refs.items.length >= MAX_REF_ITEMS) throw new Error("Llegaste al máximo de " + MAX_REF_ITEMS + " fichas.");
+  const item = same || { id: nextRefCode(entry.type), type: entry.type };
+  Object.assign(item, { name: entry.name, description: entry.description, looks: libCopyLooks(entry), photos: libCopyPhotos(entry), lib: { id: entry.libId, version: entry.version } });
+  if (!same) state.refs.items.push(item);
+  refOpen.add(item.id);
+  logAction("Ficha de la biblioteca añadida: " + item.id + " " + item.name);
+  return item;
+}
+
+// Reemplaza la ficha del proyecto por la versión nueva de la biblioteca (solo si la autora lo pide).
+function updateFromLib(item) {
+  const entry = libItemOf(item);
+  if (!entry) return;
+  for (const photo of item.photos) if (!entry.photos.some(other => other.id === photo.id)) forgetRefPhoto(photo);
+  Object.assign(item, { name: entry.name, description: entry.description, looks: libCopyLooks(entry), photos: libCopyPhotos(entry), lib: { id: entry.libId, version: entry.version } });
+  for (const cut of Object.values(state.refs.cuts)) for (const char of cut.chars) if (char.id === item.id && !lookOf(item, char.look)) char.look = "a";
+  resetRefStore();
+  for (const photo of item.photos) { refStore.blobs.delete(photo.id); refStore.urls.delete(photo.id); refStore.missing.delete(photo.id); }
+  logAction("Ficha actualizada desde la biblioteca: " + item.id + " " + item.name + " (versión " + entry.version + ")");
+}
+
+async function removeLibEntry(entry) {
+  await driveFetch(DRIVE_API + "/files/" + encodeURIComponent(entry.fileId), {
+    method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ trashed: true }),
+  });
+  refLib.items = refLib.items.filter(other => other !== entry);
+  for (const item of state.refs.items) if (item.lib?.id === entry.libId) delete item.lib;
+  logAction("Ficha quitada de la biblioteca: " + entry.name);
+}
+
+async function libThumb(entry) {
+  const photo = entry.photos.find(other => other.role === "face") || entry.photos.find(other => other.role === "view") || entry.photos[0];
+  if (!photo) return "";
+  if (refLib.thumbs.has(photo.drive)) return refLib.thumbs.get(photo.drive);
+  const job = driveFetch(DRIVE_API + "/files/" + encodeURIComponent(photo.drive) + "?alt=media", {}, "blob").then(blob => URL.createObjectURL(blob)).catch(() => "");
+  refLib.thumbs.set(photo.drive, job);
+  return job;
+}
+
+function libStatus(text = "", tone = "") {
+  refLib.status = text;
+  refLib.tone = tone;
+  const node = $("#reflib-status");
+  if (node) status("#reflib-status", text, tone);
+}
+
+async function openRefLib(filter = "") {
+  let dialog = $("#reflib-dialog");
+  if (!dialog) {
+    dialog = el("dialog", "refs-dialog reflib-dialog");
+    dialog.id = "reflib-dialog";
+    dialog.setAttribute("aria-labelledby", "reflib-title");
+    document.body.append(dialog);
+    dialog.addEventListener("close", () => { refLib.confirm = ""; afterLibChange(false); });
+  }
+  dialog.dataset.filter = filter;
+  refLib.status = "";
+  renderRefLib();
+  if (!dialog.open) dialog.showModal();
+  if (!driveLinked()) return;
+  if (!refLib.loaded) {
+    libStatus("Cargando tu biblioteca…");
+    try {
+      await loadRefLib();
+      libStatus();
+    } catch (error) {
+      libStatus(error instanceof DriveAuthError ? "Reconecta Google Drive para ver tu biblioteca." : "No se pudo leer la biblioteca: " + error.message, "error");
+    }
+    renderRefLib();
+  }
+}
+
+function afterLibChange(save = true) {
+  if (save) keepDraft();
+  renderLibCard();
+  refreshRefsUi();
+}
+
+function renderRefLib() {
+  const dialog = $("#reflib-dialog");
+  if (!dialog) return;
+  const filter = dialog.dataset.filter || "";
+  const title = el("h2", "", "Biblioteca de referencias");
+  title.id = "reflib-title";
+  const close = action("Cerrar", "ghost compact", "close", () => dialog.close());
+  const nodes = [el("div", "dialog-head", title, close),
+    el("p", "help", "Personajes, escenarios, objetos y estilos que ya creaste, guardados en tu Google Drive (Contraplano › Biblioteca). Úsalos en cualquier proyecto con sus fotos. Para guardar uno nuevo, créalo en un proyecto y usa «Guardar en la biblioteca» en su ficha.")];
+  if (!driveLinked()) {
+    const connect = action("Conectar Drive", "compact", "cloud", async () => {
+      connect.disabled = true;
+      libStatus("Conectando con Google Drive…");
+      const ok = await connectDrive().catch(() => false);
+      if (ok) { refLib.loaded = false; return openRefLib(filter); }
+      connect.disabled = false;
+      libStatus(drive.connectError || "No se pudo conectar Google Drive.", "error");
+    });
+    nodes.push(el("div", "library-connect", el("p", "", "Conecta Google Drive para usar la biblioteca."), connect));
+  }
+  const statusNode = el("p", "status", "");
+  statusNode.id = "reflib-status";
+  statusNode.setAttribute("role", "status");
+  nodes.push(statusNode);
+  const listNode = el("div", "reflib-list");
+  const entries = refLib.items.filter(entry => !filter || entry.type === filter);
+  if (driveLinked() && refLib.loaded && !entries.length) {
+    listNode.append(el("p", "help", filter ? "Todavía no tienes " + REF_TYPES[filter].plural.toLowerCase() + " en la biblioteca." : "Tu biblioteca está vacía."));
+  }
+  for (const type of Object.keys(REF_TYPES)) {
+    const group = entries.filter(entry => entry.type === type);
+    if (!group.length) continue;
+    listNode.append(el("h3", "refs-group", REF_TYPES[type].plural));
+    for (const entry of group) {
+      const thumb = el("div", "ref-thumb");
+      const img = el("img", "");
+      img.alt = "";
+      thumb.append(img);
+      libThumb(entry).then(url => { if (url) img.src = url; else img.replaceWith(icon("image")); drawIcons(thumb); });
+      const inProject = state.refs.items.find(item => item.lib?.id === entry.libId);
+      const sheet = entry.photos.filter(photo => REF_ROLES[photo.role].sheet).length;
+      const facts = [entry.photos.length + (entry.photos.length === 1 ? " foto" : " fotos"), entry.type === "character" && !entry.photos.some(photo => photo.role === "face") ? "sin foto de cara" : "",
+        entry.looks.length > 1 ? entry.looks.length + " looks" : "", sheet ? "hoja completa " + sheet + "/" + SHEET_ROLES.length : ""].filter(Boolean).join(" · ");
+      const actions = el("div", "inline-actions");
+      if (inProject) {
+        actions.append(el("span", "badge green", "En este proyecto · " + inProject.id));
+        if (libNewer(inProject)) actions.append(action("Actualizar", "compact", "refresh", () => {
+          updateFromLib(inProject);
+          afterLibChange();
+          renderRefLib();
+          libStatus(inProject.id + " " + inProject.name + " ya tiene la versión nueva de la biblioteca.", "success");
+        }));
+      } else {
+        const add = action("Añadir al proyecto", "compact accent-outline", "plus", () => {
+          try {
+            const item = addLibToProject(entry);
+            afterLibChange();
+            renderRefLib();
+            libStatus(item.name + " se añadió como " + item.id + ".", "success");
+          } catch (error) {
+            libStatus(error.message, "error");
+          }
+        });
+        add.disabled = refLib.busy;
+        actions.append(add);
+      }
+      const sure = refLib.confirm === entry.libId;
+      const remove = action(sure ? "Sí, quitar" : "Quitar", "compact ghost", "close", async () => {
+        if (!sure) { refLib.confirm = entry.libId; return renderRefLib(); }
+        refLib.busy = true;
+        refLib.confirm = "";
+        try {
+          await removeLibEntry(entry);
+          afterLibChange();
+          libStatus(entry.name + " salió de la biblioteca. Los proyectos que ya lo usan conservan su ficha y sus fotos.", "success");
+        } catch (error) {
+          libStatus("No se pudo quitar: " + error.message, "error");
+        } finally {
+          refLib.busy = false;
+          renderRefLib();
+        }
+      });
+      remove.setAttribute("aria-label", (sure ? "Confirmar: quitar " : "Quitar ") + entry.name + " de la biblioteca");
+      remove.disabled = refLib.busy;
+      actions.append(remove);
+      const row = el("article", "reflib-item", thumb, el("div", "reflib-info", el("strong", "", entry.name), el("span", "help", REF_TYPES[entry.type].label + " · " + facts)), actions);
+      row.dataset.lib = entry.libId;
+      listNode.append(row);
+    }
+  }
+  nodes.push(listNode, el("div", "button-row dialog-actions", action("Listo", "primary", "check", () => dialog.close())));
+  dialog.replaceChildren(...nodes);
+  if (refLib.status) status("#reflib-status", refLib.status, refLib.tone);
+  drawIcons(dialog);
+}
+
+// Botones de biblioteca dentro de cada ficha del proyecto (paso 04).
+function refLibActions(item) {
+  if (!driveConfigured()) return null;
+  const row = el("div", "button-row ref-lib-actions");
+  if (item.lib && libNewer(item)) {
+    row.append(el("span", "badge amber", "Hay una versión nueva en la biblioteca"), action("Actualizar desde la biblioteca", "compact", "refresh", () => {
+      updateFromLib(item);
+      afterLibChange();
+      toast(item.id + " " + item.name + " actualizado desde la biblioteca.");
+    }));
+  }
+  const save = action(item.lib ? "Guardar cambios en la biblioteca" : "Guardar en la biblioteca", "compact ghost", "upload", async () => {
+    if (refLib.busy) return;
+    refLib.busy = true;
+    save.disabled = true;
+    toast("Guardando " + item.name + " en tu biblioteca…");
+    try {
+      await saveRefToLib(item);
+      afterLibChange();
+      toast(item.name + " quedó en tu biblioteca. Puedes usarlo en otros proyectos.");
+    } catch (error) {
+      toast(error instanceof DriveAuthError ? "Reconecta Google Drive y vuelve a intentarlo." : error.message);
+      save.disabled = false;
+    } finally {
+      refLib.busy = false;
+    }
+  });
+  row.append(save);
+  if (item.lib) row.append(el("span", "help", "En tu biblioteca (versión " + item.lib.version + ")."));
+  return row;
+}
+
+// Paso 02: personajes y escenarios fijos elegidos de la biblioteca antes de proponer el guion.
+function renderLibCard() {
+  const card = $("#lib-card");
+  if (!card || !state) return;
+  card.hidden = !driveConfigured();
+  if (card.hidden) return;
+  const fixed = state.refs.items.filter(item => ["character", "location"].includes(item.type));
+  card.replaceChildren(makeCardHeading("Personajes y escenarios fijos", "Elige de tu biblioteca los que ya tienes. El guion los usa con su nombre, apariencia y vestuario, sin cambiarlos.", "user"));
+  if (fixed.length) {
+    const listNode = el("ul", "lib-fixed");
+    for (const item of fixed) {
+      const entry = el("li", "", el("span", "ref-code", item.id), el("span", "ref-name", item.name), el("span", "help", item.lib ? "de tu biblioteca" : "del guion"));
+      if (item.lib && !(state.approved && refMapFor(state.plan) && Object.values(refMapFor(state.plan)).includes(item.id))) {
+        const remove = action("Quitar", "compact ghost", "close", () => {
+          for (const photo of item.photos) forgetRefPhoto(photo);
+          state.refs.items = state.refs.items.filter(other => other !== item);
+          logAction("Ficha quitada del proyecto: " + item.id + " " + item.name);
+          afterLibChange();
+        });
+        remove.setAttribute("aria-label", "Quitar " + item.name + " del proyecto");
+        entry.append(remove);
+      }
+      listNode.append(entry);
+    }
+    card.append(listNode);
+  } else {
+    card.append(el("p", "help", "Opcional. Si no eliges ninguno, la IA propone los personajes y después les pones fotos en el paso 04."));
+  }
+  card.append(el("div", "button-row", action("Elegir de la biblioteca", "compact", "plus", () => openRefLib())));
+  drawIcons(card);
+}
+
 // ---------- Paso 04: fichas de referencia ----------
 const refOpen = new Set();
 
@@ -6454,11 +6929,40 @@ function refItemBlock(item, inPlan) {
   if (item.type === "character") {
     photos.append(refPhotoSlot(item, "face"));
     for (const look of item.looks) photos.append(refPhotoSlot(item, "body", look));
+    const filled = item.photos.filter(photo => REF_ROLES[photo.role].sheet).length;
+    const sheet = el("details", "ref-sheet");
+    sheet.open = refOpen.has(item.id + ":sheet");
+    sheet.addEventListener("toggle", () => { if (sheet.open) refOpen.add(item.id + ":sheet"); else refOpen.delete(item.id + ":sheet"); });
+    const grid = el("div", "ref-photos");
+    for (const role of SHEET_ROLES) grid.append(refPhotoSlot(item, role));
+    sheet.append(el("summary", "", "Hoja completa (opcional): ángulos y expresiones · " + filled + " de " + SHEET_ROLES.length, icon("chevron", "chevron")),
+      el("p", "help", "Se guarda entera. A cada corte se le envía como máximo una de estas fotos, la que pide el plano (perfil, espaldas, triste, cantando…), además de la cara y el vestuario."), grid);
+    body.append(photos, sheet);
+    const importRow = el("div", "button-row ref-import");
+    const onImport = async files => {
+      if (!files.length) return;
+      toast("Importando " + files.length + (files.length === 1 ? " foto…" : " fotos…"));
+      const { placed, unknown } = await importSheet(item, files);
+      refOpen.add(item.id);
+      if (placed.length) refOpen.add(item.id + ":sheet");
+      keepDraft();
+      refreshRefsUi();
+      toast((placed.length ? placed.length + (placed.length === 1 ? " foto ubicada" : " fotos ubicadas") + "." : "No se ubicó ninguna foto.") +
+        (unknown.length ? " Sin reconocer por su nombre: " + unknown.slice(0, 4).join(", ") + (unknown.length > 4 ? "…" : "") + ". Súbelas en su casilla." : ""));
+    };
+    importRow.append(filePicker("ref-import-" + item.id, "Importar varias fotos", true, onImport));
+    const folderPick = filePicker("ref-folder-" + item.id, "Importar carpeta", true, onImport, "image/*", "folder");
+    const folderInput = folderPick.querySelector("input");
+    if ("webkitdirectory" in folderInput && !matchMedia("(pointer: coarse)").matches) {
+      folderInput.webkitdirectory = true;
+      importRow.append(folderPick);
+    }
+    body.append(importRow, el("p", "help", "Reparte las fotos según su nombre: retrato, cuerpo-completo, frente, tres-cuartos, perfil, espalda y expresion-Alegre, Triste, Enojo, Sorpresa, Hablando o Neutral."));
   } else {
     photos.append(refPhotoSlot(item, "view"));
     if (item.type === "location") photos.append(refPhotoSlot(item, "detail"));
   }
-  body.append(photos);
+  if (item.type !== "character") body.append(photos);
   if (item.type === "character") {
     const looks = el("div", "ref-looks");
     for (const look of item.looks) {
@@ -6474,6 +6978,8 @@ function refItemBlock(item, inPlan) {
       changed();
     }));
   }
+  const libRow = refLibActions(item);
+  if (libRow) body.append(libRow);
   if (!inPlan) body.append(action("Eliminar ficha", "compact ghost", "close", () => {
     for (const photo of item.photos) forgetRefPhoto(photo);
     state.refs.items = state.refs.items.filter(other => other !== item);
@@ -6518,6 +7024,7 @@ function refsCard() {
       refreshRefsUi();
     }));
   }
+  if (driveConfigured()) add.append(action("Añadir de la biblioteca", "compact ghost", "user", () => openRefLib()));
   add.append(action("Revisar referencias por corte", "compact", "sliders", () => openRefReview()));
   card.append(add);
   hydrateRefThumbs(card);
