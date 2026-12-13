@@ -287,14 +287,61 @@ async function handleApi(request, env, ctx, url) {
   for (const name of upstream.pass || []) if (request.headers.get(name)) headers.set(name, request.headers.get(name));
   upstream.auth(headers, key);
 
-  const response = await fetch(target, {
+  const pending = fetch(target, {
     method,
     headers,
     body: method === "GET" ? undefined : request.body,
   });
+  if (LONG_CALLS.has(match[1])) return keepAlive(pending, ctx);
+  const response = await pending;
   const out = new Headers({ "Content-Type": response.headers.get("Content-Type") || "application/json", "Cache-Control": "no-store" });
   for (const name of upstream.expose || []) if (response.headers.get(name)) out.set(name, response.headers.get(name));
   return new Response(response.body, { status: response.status, headers: out });
+}
+
+// Analizar un video o escribir con mucho esfuerzo puede tardar más de 100 segundos, y Cloudflare corta
+// con un error 524 si la respuesta no empieza antes. Por eso se responde enseguida y se mandan espacios
+// cada 15 s mientras la IA trabaja (un JSON admite espacios delante). Si la IA falla, su error llega
+// en el cuerpo con "contraplanoStatus" para que la app sepa qué código devolvió.
+const LONG_CALLS = new Set(["gemini", "claude", "openai"]);
+
+function keepAlive(pending, ctx) {
+  const { readable, writable } = new TransformStream();
+  const writer = writable.getWriter();
+  const space = new TextEncoder().encode(" ");
+  const finish = async (payload) => {
+    await writer.write(new TextEncoder().encode(JSON.stringify(payload)));
+    await writer.close();
+  };
+  const run = async () => {
+    writer.write(space).catch(() => {});
+    const timer = setInterval(() => writer.write(space).catch(() => {}), 15000);
+    let response;
+    try {
+      response = await pending;
+    } catch {
+      clearInterval(timer);
+      return finish({ error: { message: "El intermediario no pudo completar la llamada." }, contraplanoStatus: 502 }).catch(() => {});
+    }
+    clearInterval(timer);
+    try {
+      if (response.ok && response.body) {
+        writer.releaseLock();
+        return await response.body.pipeTo(writable);
+      }
+      const text = await response.text();
+      let payload = null;
+      try { payload = JSON.parse(text); } catch { /* Error sin JSON. */ }
+      // Sin JSON (una página de error, por ejemplo) solo se pasa el código: la app explica qué hacer.
+      if (!payload || typeof payload !== "object" || Array.isArray(payload)) payload = { error: { message: "" } };
+      payload.contraplanoStatus = response.ok ? 502 : response.status;
+      await finish(payload);
+    } catch {
+      await writable.abort().catch(() => {});
+    }
+  };
+  ctx.waitUntil(run());
+  return new Response(readable, { status: 200, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
 }
 
 export default {
