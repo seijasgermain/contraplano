@@ -907,6 +907,18 @@ body[data-project-kind="narrative"] .steps { grid-template-columns: repeat(5, mi
 .refs-media figcaption { font-size: 11px; line-height: 1.3; color: var(--text); margin-top: 4px; overflow-wrap: anywhere; }
 .refs-media .button-row { margin: 0; align-items: flex-end; }
 .refs-media select { max-width: 100%; }
+.media-pre { display: grid; gap: 8px; padding: 11px; border: 1px solid var(--line); border-radius: 9px; background: var(--input); min-width: 0; }
+.media-pre[data-tone="warn"] { border-inline-start: 4px solid var(--amber); }
+.media-pre > p { margin: 0; }
+.media-pre-grid { display: flex; flex-wrap: wrap; gap: 12px; }
+.media-pre-item { margin: 0; width: 150px; display: grid; gap: 6px; align-content: start; }
+.media-pre-item img { width: 150px; height: 200px; object-fit: contain; background: #000; border-radius: 8px; border: 1px solid var(--line); display: block; }
+.media-pre-item[data-state="done"] img { border-color: var(--amber); }
+.media-pre-item figcaption { font-size: 12px; line-height: 1.35; color: var(--text); overflow-wrap: anywhere; }
+.media-pre-item .inline-actions { gap: 6px; }
+.media-pre-wait { width: 150px; height: 200px; border: 1px dashed var(--line); border-radius: 8px; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 8px; text-align: center; font-size: 12px; color: var(--muted); }
+.media-pre-item .audio-warn { margin: 0; font-size: 12px; }
+select[aria-invalid="true"] { border-color: var(--amber); }
 .refs-preview summary { cursor: pointer; color: var(--text); font-size: 13px; }
 .refs-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 var(--mono); color: var(--muted); margin: 6px 0 0; padding: 8px; background: var(--surface); border-radius: 7px; }
 .prompt-refs { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; margin: 0 0 8px; font-size: 13px; color: var(--text); }
@@ -2260,6 +2272,7 @@ const planSchema = shape({
     chapter: types.integer, duration: types.number,
     ...strings("shot", "camera", "action", "cast", "wardrobe", "location", "locationId", "speed", "dialogue"),
     castIds: listOf(types.string, 12),
+    castLooks: listOf(types.string, 12),
     lipsync: types.bool,
   }), 180, 1),
 });
@@ -2410,6 +2423,10 @@ function validatePlan(raw, duration, format, revision, music = null) {
     const cut = cuts[index];
     const given = Array.isArray(input.castIds) ? input.castIds.map(id => plain(id).toUpperCase()) : null;
     cut.castIds = given ? [...new Set(given)].filter(id => cast.some(person => person.id === id)) : namesIn(cut.cast, cast);
+    // castLooks va en el mismo orden que castIds: el nombre del look que lleva cada personaje en este corte.
+    const looks = {};
+    if (given) given.forEach((id, i) => { if (!(id in looks)) looks[id] = plain(Array.isArray(input.castLooks) ? input.castLooks[i] : "").slice(0, 60); });
+    cut.castLooks = cut.castIds.map(id => looks[id] || "");
     const place = plain(input.locationId).toUpperCase();
     cut.locationId = locations.some(location => location.id === place) ? place : (input.locationId === undefined ? namesIn(cut.location, locations)[0] || "" : "");
   });
@@ -2429,7 +2446,7 @@ const ARTIST_WHO = ["Solo el artista", "Banda", "Bailarines", "Actores con histo
 const ARTIST_TYPES = ["Interpretación", "Narrativo", "Conceptual", "Mixto"];
 const CODES_RULE = "Da a cada personaje un id P1, P2… y a cada escenario un id E1, E2… En cada corte, castIds lista los id de los personajes que se ven en cuadro (lista vacía si no se ve a nadie) y locationId es el id de su escenario (vacío si no aplica). El mismo personaje o lugar lleva siempre el mismo id, aunque cambie su vestuario o la luz. Si hay propuestaAnterior, conserva sus id.";
 const FIXED_RULE = "Hay fichasFijas: son personajes y escenarios ya definidos por la autora. Inclúyelos en cast o locations con el mismo id y el mismo nombre exacto, copia su descripción en look (personajes) o description (escenarios) sin cambiar su apariencia, y usa sus looks guardados tal como están (no cambies sus prendas). Úsalos donde la historia los necesite; los personajes o lugares nuevos llevan ids que no estén en fichasFijas.";
-const LOOKS_RULE = "Vestuario: wardrobe de cada personaje en cast es su vestuario principal. Si la historia necesita otro vestuario para un personaje (también para uno de fichasFijas), agrégalo en newLooks con un nombre corto y único (por ejemplo «Gala roja») y las prendas en detalle; deja newLooks vacío si no hace falta. Cuando un personaje tenga más de un look (guardados o nuevos), empieza el wardrobe de cada corte donde aparece con el nombre exacto del look que usa.";
+const LOOKS_RULE = "Vestuario: wardrobe de cada personaje en cast es su vestuario principal. Si la historia necesita otro vestuario para un personaje (también para uno de fichasFijas), agrégalo en newLooks con un nombre corto y único (por ejemplo «Gala roja») y las prendas en detalle; deja newLooks vacío si no hace falta. Cuando un personaje tenga más de un look (guardados o nuevos), empieza el wardrobe de cada corte donde aparece con el nombre exacto del look que usa. En cada corte, castLooks va en el mismo orden que castIds y dice qué look lleva cada personaje: «Principal» para su vestuario de wardrobe en cast, o el nombre exacto de uno de sus newLooks o de sus looks guardados en fichasFijas. No lo dejes vacío.";
 function fixedRefs() {
   const items = (state.refs?.items || []).filter(item => ["character", "location"].includes(item.type));
   if (!items.length) return undefined;
@@ -3634,7 +3651,7 @@ function renderPrompts(preferredKind = "image", preserveOpen = false) {
     if (refMissingFor(cut)) {
       const flag = el("span", "status-dot", "! REF");
       flag.dataset.status = "stale";
-      flag.title = "Referencias: faltan fotos de cara o hay personajes sin ficha";
+      flag.title = "Referencias: faltan fotos de cara, falta elegir un look o hay personajes sin ficha";
       dots.append(flag);
     }
     dots.setAttribute("aria-label", $$(".status-dot", dots).map(dot => dot.title).join(" · "));
@@ -7134,7 +7151,7 @@ function restoreRefs(raw) {
     for (const [key, entry] of Object.entries(raw.cuts).slice(0, 400)) {
       if (!/^\d{1,3}$/.test(key) || !entry || typeof entry !== "object") continue;
       const chars = (Array.isArray(entry.chars) ? entry.chars : []).filter(item => item && seen.has(item.id) && item.id[0] === "P").slice(0, 12)
-        .map(item => ({ id: item.id, look: LOOK_ID.test(item.look || "") ? item.look : "a" }));
+        .map(item => ({ id: item.id, look: LOOK_ID.test(item.look || "") ? item.look : "" }));
       refs.cuts[key] = {
         chars: chars.filter((item, index) => chars.findIndex(other => other.id === item.id) === index),
         location: typeof entry.location === "string" && seen.has(entry.location) && entry.location[0] === "E" ? entry.location : "",
@@ -7222,11 +7239,16 @@ function syncRefItems() {
 function cutRefs(cut) {
   const override = state.refs.rev === state.plan?.revision ? state.refs.cuts[cut.index] : null;
   const map = refMapFor(state.plan);
-  const chars = override ? override.chars : (cut.castIds || []).map(id => map[id]).filter(Boolean).map(id => ({ id, look: lookInCut(refItem(id), cut) }));
+  const chars = override ? override.chars : (cut.castIds || []).map((planId, pos) => ({ id: map[planId], named: cut.castLooks?.[pos] || "" }))
+    .filter(entry => entry.id).map(entry => ({ id: entry.id, look: lookInCut(refItem(entry.id), cut, entry.named) }));
   const seen = new Set();
   return {
+    // Con varios looks y sin uno elegido, look queda en null y unknownLook en true: no se genera hasta elegirlo.
     chars: chars.map(entry => ({ item: refItem(entry.id), look: entry.look })).filter(entry => entry.item && !seen.has(entry.item.id) && seen.add(entry.item.id))
-      .map(entry => ({ item: entry.item, look: lookOf(entry.item, entry.look) })),
+      .map(entry => {
+        const unknownLook = !entry.look && entry.item.looks.length > 1;
+        return { item: entry.item, look: unknownLook ? null : lookOf(entry.item, entry.look), unknownLook };
+      }),
     location: refItem(override ? override.location : map[cut.locationId] || ""),
     objects: (override ? override.objects : []).map(refItem).filter(Boolean),
     style: refItems("style"),
@@ -7236,18 +7258,27 @@ function cutRefs(cut) {
   };
 }
 
-// Si la ficha tiene varios looks y el corte nombra uno ("con el Look B", "vestido rojo de gala"), se usa ese.
-function lookInCut(item, cut) {
-  if (!item || item.looks.length < 2) return "a";
+// El look de un personaje en un corte: el que indica la propuesta (castLooks: «Principal» o el nombre del look) o, si no
+// lo indica, el único look que nombra el texto del corte. Con varios looks y sin forma segura de saberlo devuelve "":
+// hay que elegirlo en la ventana del corte o en Revisar referencias. Nunca se supone el primero.
+function lookInCut(item, cut, named = "") {
+  if (!item) return "";
+  if (item.looks.length < 2) return item.looks[0]?.id || "a";
+  const key = nameKey(named);
+  if (key) {
+    if (key === nameKey("Principal")) return item.looks[0].id;
+    const hit = item.looks.find(look => nameKey(look.name) === key);
+    if (hit) return hit.id;
+  }
   const text = " " + nameKey([cut.wardrobe, cut.action, cut.cast].join(" ")) + " ";
-  const hit = item.looks.find(look => nameKey(look.name).length >= 3 && text.includes(" " + nameKey(look.name) + " "));
-  return hit?.id || "a";
+  const hits = item.looks.filter(look => nameKey(look.name).length >= 3 && text.includes(" " + nameKey(look.name) + " "));
+  return hits.length === 1 ? hits[0].id : "";
 }
 
 function setCutRefs(cut, change) {
   const current = cutRefs(cut);
   const next = {
-    chars: current.chars.map(entry => ({ id: entry.item.id, look: entry.look?.id || "a" })),
+    chars: current.chars.map(entry => ({ id: entry.item.id, look: entry.look?.id || "" })),
     location: current.location?.id || "",
     objects: current.objects.map(item => item.id),
   };
@@ -7507,11 +7538,13 @@ function assembleRefs(cut, model) {
   const refs = cutRefs(cut);
   const entries = [];
   const missing = [];
-  for (const { item, look } of refs.chars) {
+  const unknownLooks = refs.chars.filter(entry => entry.unknownLook).map(entry => entry.item);
+  for (const { item, look, unknownLook } of refs.chars) {
     const face = facePhoto(item);
     if (!face || refStore.missing.has(face.id)) missing.push(item);
     else entries.push({ kind: "face", key: "face:" + face.id, item, look, photo: face, required: true });
-    const body = bodyPhoto(item, look);
+    // Sin look elegido no se manda ningún vestuario: sería adivinar.
+    const body = unknownLook ? null : bodyPhoto(item, look);
     if (body && !refStore.missing.has(body.id)) entries.push({ kind: "body", key: "body:" + body.id, item, look, photo: body, required: true });
     const extra = face && sheetExtra(cut, item);
     if (extra) entries.push({ kind: "sheet", key: "sheet:" + extra.id, item, look, photo: extra, required: false });
@@ -7549,19 +7582,21 @@ function assembleRefs(cut, model) {
   if (missing.length) {
     block = (missing.length === 1 ? "Falta la foto de cara de " + missing[0].name + " (" + missing[0].id + ")" : "Faltan las fotos de cara de " + missing.map(item => item.name + " (" + item.id + ")").join(", ")) +
       ". Sin ella no se genera, para no inventar su apariencia.";
+  } else if (unknownLooks.length) {
+    block = "Elige qué look lleva " + unknownLooks.map(item => item.name + " (" + item.id + ")").join(" y ") + " en este corte. Tiene más de uno y el guion no dice cuál: así no se usa el vestuario equivocado.";
   } else if (required.length && !model.refPath) {
     block = name + " todavía no recibe fotos de referencia en la app. Para este corte elige Nano Banana 2.1, Nano Banana Pro o Seedream 5.0 Pro.";
   } else if (required.length > max) {
     block = "Este corte necesita " + required.length + " fotos obligatorias y " + name + " acepta " + max + ". Elige un modelo que acepte más o quita personajes del corte en Revisar referencias.";
   }
-  return { refs, list, dropped, missing, loading, block, max };
+  return { refs, list, dropped, missing, unknownLooks, loading, block, max };
 }
 
 // Carga en memoria las fotos que usará el corte (de este navegador o de Drive).
 async function loadCutRefPhotos(cut) {
   const refs = cutRefs(cut);
   const photos = [
-    ...refs.chars.flatMap(({ item, look }) => [facePhoto(item), bodyPhoto(item, look), sheetExtra(cut, item)]),
+    ...refs.chars.flatMap(({ item, look, unknownLook }) => [facePhoto(item), unknownLook ? null : bodyPhoto(item, look), sheetExtra(cut, item)]),
     ...(refs.location?.photos || []), ...refs.objects.map(viewPhoto), ...refs.style.map(viewPhoto),
   ].filter(Boolean);
   await Promise.all(photos.map(photo => refBlob(photo)));
@@ -7684,10 +7719,20 @@ function refsMediaBlock(cut, model) {
   const box = el("div", "refs-media");
   box.id = "media-refs";
   const cost = refCost(model, list.length);
+  const multi = refs.chars.filter(entry => entry.item.looks.length > 1);
   box.append(el("strong", "", "Referencias de este corte"),
     el("p", "help", list.length ? list.length + " de " + model.maxRefs + " fotos" + (cost ? " · suma " + usd(cost) : "") + (loading ? " · cargando…" : "") :
       refs.chars.length || refs.location ? (loading ? "Cargando las fotos de las fichas…" : "Este corte no tiene fotos disponibles todavía.") :
       "Este corte no usa personajes ni escenarios con ficha."));
+  // Con más de un look se ve (y se puede cambiar) cuál lleva cada personaje; si el guion no lo dice, hay que elegirlo.
+  if (multi.length) {
+    const looks = el("div", "media-grid");
+    for (const { item, look } of multi) {
+      const id = "media-look-" + item.id;
+      looks.append(labeled(id, "Look de " + item.name + " en este corte", lookSelect(cut, item, look, id, () => renderMedia())));
+    }
+    box.append(looks);
+  }
   if (list.length) {
     const grid = el("div", "media-refs");
     list.forEach((entry, index) => {
@@ -7769,6 +7814,215 @@ function refsMediaBlock(cut, model) {
     box.append(preview);
   }
   return { box, assembled };
+}
+
+// ---------- Ventana del corte: crear antes lo que falta (look o escenario nuevos) ----------
+// Estilo de las fotos creadas desde un corte: el del video (paso 02); si no se reconoce, el último usado en la ficha con IA.
+function projectSheetStyle(gen) {
+  const visual = nameKey(visualName());
+  if (/3d|pixar/.test(visual)) return "3d";
+  if (/anime/.test(visual)) return "anime";
+  if (/ilustracion|2d|cartoon/.test(visual)) return "cartoon";
+  if (/stop motion|plastilina/.test(visual)) return "clay";
+  if (/comic/.test(visual)) return "comic";
+  if (/realista|cinemat/.test(visual)) return "cinema";
+  if (/documental|vhs|8 mm|blanco y negro/.test(visual)) return "photo";
+  return gen.style;
+}
+
+// «del look «Gala roja» de Samira y del escenario Sala»: une las fotos que faltan con su artículo.
+function joinWhat(entries, article) {
+  const parts = entries.map(entry => article + entry.what);
+  return parts.length > 1 ? parts.slice(0, -1).join(", ") + " y " + parts[parts.length - 1] : parts[0] || "";
+}
+
+// Fotos que le faltan a un corte y que se pueden crear con IA: el cuerpo entero con el look que lleva cada personaje
+// (a partir de su cara) y la vista general de su escenario (a partir de la descripción).
+function creatableForCut(cut) {
+  const refs = cutRefs(cut);
+  const out = [];
+  for (const { item, look, unknownLook } of refs.chars) {
+    if (unknownLook || !look || !facePhoto(item) || bodyPhoto(item, look)) continue;
+    out.push({ key: item.id + ":body-" + look.id, item, fromText: false, what: "look «" + look.name + "» de " + item.name,
+      target: { key: "body-" + look.id, role: "body", look: look.id, label: "Cuerpo entero · " + look.name, group: "Cuerpo y vestuario" } });
+  }
+  const place = refs.location;
+  if (place && !place.photos.some(photo => ["view", "detail", "aerial"].includes(photo.role)) && plain(place.description)) {
+    out.push({ key: place.id + ":view", item: place, fromText: true, what: "escenario " + place.name,
+      target: { key: "view", role: "view", look: "", label: REF_ROLES.view.label, group: "Vistas del lugar" } });
+  }
+  return out;
+}
+
+const preCost = (entry) => sheetUnitCost(sheetGenOf(refGenAdapter(entry.item).key), !entry.fromText);
+const preResult = (entry) => sheetGenOf(refGenAdapter(entry.item).key).results.get(entry.target.key) || null;
+
+// Crea una foto que falta y la deja en «Crear la ficha con IA» de su ficha para revisarla (ahí también se puede usar).
+async function createMissingPhoto(entry, onChange = () => {}, onTick = () => {}) {
+  const adapter = refGenAdapter(entry.item);
+  const gen = sheetGenOf(adapter.key);
+  const opts = { style: projectSheetStyle(gen), onChange, onTick };
+  try {
+    let baseUrl = "";
+    if (!entry.fromText) {
+      const base = await adapter.base();
+      if (!base) throw new Error("No encuentro la foto de cara de " + entry.item.name + " en este equipo ni en Drive.");
+      baseUrl = await sheetUploadBase(adapter, gen, base);
+    }
+    await sheetCreateOne(adapter, gen, entry.target, baseUrl, opts);
+  } catch (error) {
+    gen.results.set(entry.target.key, { target: entry.target, state: "error", phase: "", url: "", blob: null, error: error.message, style: "", cost: 0 });
+    refreshSheetPanel(adapter);
+    onChange();
+  }
+}
+
+const preCreateOne = (entry, session) => createMissingPhoto(entry, () => { if (session === media.session) renderMedia(); }, () => {
+  const node = document.querySelector('#media-pre [data-pre="' + CSS.escape(entry.key) + '"] .media-pre-phase');
+  const result = preResult(entry);
+  if (node && result) node.textContent = result.phase;
+});
+
+// Todas las fotos que les faltan a los cortes del guion, sin repetir (un look o lugar puede salir en muchos cortes).
+function plannedCreatables() {
+  const seen = new Map();
+  for (const cut of state.plan?.cuts || []) for (const entry of creatableForCut(cut)) if (!seen.has(entry.key)) seen.set(entry.key, entry);
+  return [...seen.values()];
+}
+
+const refCreate = { project: "", busy: false, status: "", tone: "" };
+
+// Referencias: crear de una vez todas las fotos que faltan. Cada una queda en su ficha para revisarla con «Usar».
+async function createRefsMissing() {
+  if (refCreate.busy) return;
+  const entries = plannedCreatables();
+  if (!entries.length) return;
+  const projectId = state.id;
+  Object.assign(refCreate, { project: projectId, busy: true, status: "Creando " + (entries.length === 1 ? "1 foto" : entries.length + " fotos, de a dos a la vez") + ": " + joinWhat(entries, "el ") + "…", tone: "busy" });
+  for (const entry of entries) {
+    refOpen.add(entry.item.id);
+    sheetGenOf(refGenAdapter(entry.item).key).open = true;
+  }
+  refreshRefsUi();
+  const queue = [...entries];
+  const worker = async () => { while (queue.length) await createMissingPhoto(queue.shift()); };
+  await Promise.all([worker(), worker()]);
+  const failed = entries.filter(entry => preResult(entry)?.state === "error").length;
+  Object.assign(refCreate, { busy: false, tone: failed ? "error" : "success",
+    status: (failed ? (failed === 1 ? "1 foto falló. " : failed + " fotos fallaron. ") : "") + "Revisa cada foto en su ficha, en «Crear la ficha con IA», y toca «Usar» en las que coincidan. Hasta entonces no se usan." });
+  if (state.id === projectId) refreshRefsUi();
+}
+
+// Crea lo que falta (de a dos a la vez) y lo deja para revisar. La imagen del corte se genera al usar la última.
+async function startPreCreate(cut) {
+  const entries = creatableForCut(cut);
+  if (!entries.length) return false;
+  const session = media.session;
+  media.pre = { session, cut: cut.index, entries, busy: true };
+  mediaStatus("image", session, entries.length === 1 ? "Creando la foto " + joinWhat(entries, "del ") + "…" : "Creando " + entries.length + " fotos que faltan: " + joinWhat(entries, "el ") + "…", "busy");
+  renderMedia();
+  const queue = [...entries];
+  const worker = async () => { while (queue.length) await preCreateOne(queue.shift(), session); };
+  await Promise.all([worker(), worker()]);
+  if (session !== media.session || media.pre?.session !== session) return true;
+  media.pre.busy = false;
+  const failed = entries.filter(entry => preResult(entry)?.state === "error").length;
+  mediaStatus("image", session, failed ? "No se pudo crear " + (failed === 1 ? "una foto" : failed + " fotos") + ": tócala para repetir, o desmarca «Crear antes lo que falte» para generar sin ella." :
+    "Revisa " + (entries.length === 1 ? "la foto nueva" : "las fotos nuevas") + ": «Usar» la guarda en la ficha y, cuando estén todas, se genera la imagen del corte.", failed ? "error" : "warn");
+  renderMedia();
+  return true;
+}
+
+async function usePreResult(entry) {
+  const pre = media.pre;
+  const result = preResult(entry);
+  if (!pre || !result || result.state !== "done") return;
+  await useSheetResult(refGenAdapter(entry.item), result);
+  if (media.pre !== pre) return;
+  if (pre.entries.every(other => preResult(other)?.state === "used")) {
+    media.pre = null;
+    mediaStatus("image", media.session, "");
+    renderMedia();
+    runImage();
+  } else {
+    renderMedia();
+  }
+}
+
+async function retryPre(entry) {
+  const pre = media.pre;
+  if (!pre || pre.busy) return;
+  pre.busy = true;
+  mediaStatus("image", pre.session, "Creando otra vez la foto " + joinWhat([entry], "del ") + "…", "busy");
+  await preCreateOne(entry, pre.session);
+  if (media.pre !== pre) return;
+  pre.busy = false;
+  const result = preResult(entry);
+  mediaStatus("image", pre.session, result?.state === "done" ? "Revisa la foto nueva y toca «Usar» si coincide." : result?.error || "", result?.state === "done" ? "warn" : "error");
+  renderMedia();
+}
+
+// Bloque en el paso 1: qué falta y la casilla, o las fotos recién creadas con «Usar» y «Repetir».
+function preCreateBlock(cut) {
+  const box = el("div", "media-pre");
+  box.id = "media-pre";
+  if (media.pre && media.pre.cut === cut.index) {
+    box.append(el("strong", "", "Fotos nuevas para este corte"),
+      el("p", "help", "Se crean con la cara de la ficha (o la descripción del lugar) en el estilo del video. Se guardan en la ficha y se usan en todos los cortes con ese look o lugar."));
+    const grid = el("div", "media-pre-grid");
+    for (const entry of media.pre.entries) {
+      const result = preResult(entry);
+      const card = el("figure", "media-pre-item");
+      card.dataset.pre = entry.key;
+      card.dataset.state = result?.state || "running";
+      const caption = el("figcaption", "", el("b", "", entry.item.id + " · " + entry.item.name), " " + entry.target.label);
+      if (!result || result.state === "running") {
+        card.append(el("div", "media-pre-wait", el("span", "spinner"), el("span", "media-pre-phase", result?.phase || "esperando a WaveSpeed")), caption);
+      } else if (result.state === "error") {
+        card.append(el("p", "audio-warn", result.error), caption, action("Repetir", "compact", "back", () => retryPre(entry)));
+      } else {
+        const img = el("img", "");
+        img.src = result.state === "used" ? refStore.urls.get(entry.item.photos.find(photo => photo.role === entry.target.role && (entry.target.role !== "body" || (photo.look || "a") === entry.target.look))?.id) || result.url : result.url;
+        img.alt = entry.target.label + " de " + entry.item.name;
+        card.append(img, caption);
+        if (result.state === "used") card.append(el("p", "media-caption", "✓ Guardada en la ficha"));
+        else {
+          const use = action("Usar", "compact primary", "check", () => usePreResult(entry));
+          use.setAttribute("aria-label", "Usar " + entry.target.label + " de " + entry.item.name);
+          const again = action("Repetir · " + usd(preCost(entry)), "compact ghost", "back", () => retryPre(entry));
+          again.setAttribute("aria-label", "Repetir " + entry.target.label + " de " + entry.item.name);
+          again.disabled = media.pre.busy;
+          card.append(el("div", "inline-actions", use, again));
+        }
+      }
+      grid.append(card);
+    }
+    box.append(grid, action("Cancelar y generar sin crearlas", "compact ghost", "close", () => {
+      media.pre = null;
+      mediaStatus("image", media.session, "Las fotos creadas quedan para revisar en «Crear la ficha con IA» de cada ficha.", "");
+      renderMedia();
+    }));
+    return box;
+  }
+  const entries = creatableForCut(cut);
+  if (!entries.length) return null;
+  const cost = entries.reduce((sum, entry) => sum + preCost(entry), 0);
+  const check = el("input", "");
+  check.type = "checkbox";
+  check.id = "media-create-first";
+  check.checked = media.createFirst;
+  check.addEventListener("change", () => {
+    media.createFirst = check.checked;
+    try { localStorage.setItem("contraplano:wave:create-first", check.checked ? "1" : "0"); } catch { /* Solo se recuerda si se puede. */ }
+    renderMedia();
+  });
+  const row = el("label", "check-row", check, " Crear antes lo que falte · aprox. " + usd(cost));
+  row.htmlFor = "media-create-first";
+  box.dataset.tone = "warn";
+  box.append(el("strong", "", (entries.length === 1 ? "Falta la foto " : "Faltan las fotos ") + joinWhat(entries, "del ")),
+    el("p", "help", media.createFirst ? "Antes de la imagen se crea " + (entries.length === 1 ? "esa foto" : "cada foto") + " y te la muestro para que la apruebes. Así se ve igual en todos los cortes." :
+      "Sin esa foto, " + (entries.some(entry => !entry.fromText) ? "el vestuario" : "el lugar") + " sale solo del texto del prompt y puede cambiar de un corte a otro."), row);
+  return box;
 }
 
 // Para generar por fuera: copia el prompt ya etiquetado y guarda las fotos numeradas en el mismo orden.
@@ -8677,7 +8931,7 @@ function refItemBlock(item, inPlan) {
           for (const photo of item.photos.filter(other => other.role === "body" && other.look === look.id)) forgetRefPhoto(photo);
           item.photos = item.photos.filter(other => !(other.role === "body" && other.look === look.id));
           item.looks = item.looks.filter(other => other !== look);
-          for (const cut of Object.values(state.refs.cuts)) for (const char of cut.chars) if (char.id === item.id && char.look === look.id) char.look = item.looks[0].id;
+          for (const cut of Object.values(state.refs.cuts)) for (const char of cut.chars) if (char.id === item.id && char.look === look.id) char.look = "";
           logAction("Look quitado de " + item.id + " " + item.name + ": " + look.name);
           changed();
         });
@@ -8733,6 +8987,22 @@ function refsCard() {
     if (undescribed || refDescribe.busy) card.append(el("div", "button-row", describeMissingButton(undescribed, refDescribe.busy, describeRefsMissing)));
     card.append(describeStatus);
   }
+  const unknownCuts = plan.cuts.filter(cut => cutRefs(cut).chars.some(entry => entry.unknownLook)).length;
+  if (unknownCuts) card.append(el("p", "audio-warn", unknownCuts + (unknownCuts === 1 ? " corte no dice" : " cortes no dicen") + " qué look lleva un personaje que tiene varios. Elígelo en Revisar referencias o en la ventana del corte: hasta entonces ese corte no se genera."));
+  const creatable = cloudKeys.wavespeed ? plannedCreatables() : [];
+  const createNote = refCreate.project === state.id ? refCreate.status : "";
+  if (creatable.length || refCreate.busy || createNote) {
+    if (creatable.length && !refCreate.busy) {
+      const cost = creatable.reduce((sum, entry) => sum + preCost(entry), 0);
+      card.append(el("p", "help", "Los cortes usan " + joinWhat(creatable, "el ") + " y todavía no tienen foto: saldrían solo del texto y podrían cambiar entre cortes."),
+        el("div", "button-row", action("Crear las fotos que faltan (" + creatable.length + ") · aprox. " + usd(cost), "compact", "spark", createRefsMissing)));
+    }
+    const createStatus = el("p", "status");
+    createStatus.id = "refs-create-status";
+    paintStatus(createStatus, createNote, refCreate.tone);
+    createStatus.setAttribute("role", "status");
+    card.append(createStatus);
+  }
   for (const type of Object.keys(REF_TYPES)) {
     const items = refItems(type);
     if (!items.length) continue;
@@ -8773,12 +9043,12 @@ function hydrateRefThumbs(container) {
 function refLine(cut) {
   const refs = cutRefs(cut);
   const parts = [
-    ...refs.chars.map(({ item, look }) => item.id + " " + item.name + (item.looks.length > 1 && look ? " (" + look.name + ")" : "") + (facePhoto(item) ? "" : " · sin foto de cara")),
+    ...refs.chars.map(({ item, look, unknownLook }) => item.id + " " + item.name + (unknownLook ? " (falta elegir el look)" : item.looks.length > 1 && look ? " (" + look.name + ")" : "") + (facePhoto(item) ? "" : " · sin foto de cara")),
     refs.location ? refs.location.id + " " + refs.location.name : "",
     ...refs.objects.map(item => item.id + " " + item.name),
   ].filter(Boolean);
   if (!parts.length && !refs.unmatched) return null;
-  const missing = refs.chars.some(({ item }) => !facePhoto(item)) || refs.unmatched;
+  const missing = refs.chars.some(({ item, unknownLook }) => unknownLook || !facePhoto(item)) || refs.unmatched;
   const line = el("p", "prompt-refs", icon("image"), el("span", "", "Referencias: " + (parts.join(" · ") || "ninguna") + (refs.unmatched ? " · nombra personajes sin ficha" : "") + (refs.confirmed ? " · revisado" : "")));
   if (missing) line.dataset.tone = "warn";
   const review = action("Revisar", "compact ghost", "sliders", () => openRefReview(cut.index));
@@ -8787,9 +9057,32 @@ function refLine(cut) {
   return line;
 }
 
+// Selector del look de un personaje en un corte. Si no hay uno elegido, empieza en «Elige el look…» y se guarda al elegir.
+function lookSelect(cut, item, look, id, after) {
+  const select = el("select", "", ...item.looks.map(option => {
+    const node = el("option", "", option.name + (option.wardrobe ? " · " + option.wardrobe.slice(0, 40) : ""));
+    node.value = option.id;
+    return node;
+  }));
+  if (!look) {
+    const placeholder = el("option", "", "Elige el look…");
+    placeholder.value = "";
+    placeholder.disabled = true;
+    select.prepend(placeholder);
+    select.setAttribute("aria-invalid", "true");
+  }
+  select.id = id;
+  select.value = look?.id || "";
+  select.addEventListener("change", () => {
+    setCutRefs(cut, next => { next.chars = next.chars.map(entry => entry.id === item.id ? { ...entry, look: select.value } : entry); });
+    after();
+  });
+  return select;
+}
+
 const refMissingFor = (cut) => {
   const refs = cutRefs(cut);
-  return refs.unmatched || refs.chars.some(({ item }) => !facePhoto(item));
+  return refs.unmatched || refs.chars.some(({ item, unknownLook }) => unknownLook || !facePhoto(item));
 };
 
 // ---------- Revisar referencias por corte ----------
@@ -8833,7 +9126,7 @@ function renderRefReview() {
     const refs = cutRefs(cut);
     const row = el("section", "refs-review-row");
     row.dataset.cut = cut.index;
-    if (refs.unmatched || refs.chars.some(({ item }) => !facePhoto(item))) row.dataset.tone = "warn";
+    if (refs.unmatched || refs.chars.some(({ item, unknownLook }) => unknownLook || !facePhoto(item))) row.dataset.tone = "warn";
     row.append(el("h3", "", "Corte " + pad2(cut.index), el("span", "help", " · " + cut.shot + (refs.confirmed ? " · revisado" : ""))),
       el("p", "help refs-review-action", cut.action + (cut.cast ? " · Personajes en el guion: " + cut.cast : "") + (cut.location ? " · Lugar: " + cut.location : "")));
     if (characters.length) {
@@ -8847,7 +9140,7 @@ function renderRefReview() {
         chip.setAttribute("aria-pressed", String(on));
         chip.addEventListener("click", () => {
           setCutRefs(cut, next => {
-            next.chars = on ? next.chars.filter(entry => entry.id !== item.id) : [...next.chars, { id: item.id, look: item.looks[0]?.id || "a" }];
+            next.chars = on ? next.chars.filter(entry => entry.id !== item.id) : [...next.chars, { id: item.id, look: item.looks.length > 1 ? "" : item.looks[0]?.id || "a" }];
           });
           renderRefReview();
         });
@@ -8856,18 +9149,7 @@ function renderRefReview() {
       row.append(el("p", "refs-review-label", "Personajes en cuadro"), chips);
       for (const { item, look } of refs.chars.filter(entry => entry.item.looks.length > 1)) {
         const id = "refs-look-" + cut.index + "-" + item.id;
-        const select = el("select", "", ...item.looks.map(option => {
-          const node = el("option", "", option.name + (option.wardrobe ? " · " + option.wardrobe.slice(0, 40) : ""));
-          node.value = option.id;
-          return node;
-        }));
-        select.id = id;
-        select.value = look?.id || "a";
-        select.addEventListener("change", () => {
-          setCutRefs(cut, next => { next.chars = next.chars.map(entry => entry.id === item.id ? { ...entry, look: select.value } : entry); });
-          renderRefReview();
-        });
-        row.append(labeled(id, "Look de " + item.name, select));
+        row.append(labeled(id, "Look de " + item.name, lookSelect(cut, item, look, id, renderRefReview)));
       }
     }
     if (locations.length) {
@@ -9013,6 +9295,8 @@ const media = {
   jobs: { image: 0, video: 0, lip: 0, talk: 0, audio: 0 }, status: { image: ["", ""], video: ["", ""], lip: ["", ""], talk: ["", ""], audio: ["", ""] },
   lipMode: "normal", lipModel: "sync3", lipRes: "orig", talkModel: "infinitetalk", talkRes: "720p", lipLang: "",
   audio: null, audioFile: null, lipVideo: null, lipSearch: "", lip: null, talk: null,
+  // Fotos que faltan (look nuevo, escenario nuevo) creadas antes de la imagen del corte, para revisarlas.
+  pre: null, createFirst: fromStorage("contraplano:wave:create-first") !== "0",
 };
 media.imageModel = savedChoice("image", WAVE_IMAGE_MODELS, "nano-banana");
 media.imageRes = savedChoice("image-res", WAVE_IMAGE_MODELS[media.imageModel].prices, WAVE_IMAGE_MODELS[media.imageModel].resolution);
@@ -9699,21 +9983,25 @@ async function sheetUploadBase(adapter, gen, base) {
   return gen.baseUrl;
 }
 
-async function sheetCreateOne(adapter, gen, target, baseUrl) {
+// opts.style: estilo para esta foto (las que se crean desde la ventana del corte usan el estilo del video).
+async function sheetCreateOne(adapter, gen, target, baseUrl, opts = {}) {
   const model = WAVE_IMAGE_MODELS[gen.model];
   const previous = gen.results.get(target.key);
   if (previous?.url) URL.revokeObjectURL(previous.url);
   const fromText = !baseUrl;
-  const result = { target, state: "running", phase: "", url: "", blob: null, error: "", style: gen.style + ":" + gen.custom, cost: sheetUnitCost(gen, !fromText) };
+  const look = opts.style ? { ...gen, style: opts.style } : gen;
+  const result = { target, state: "running", phase: "", url: "", blob: null, error: "", style: look.style + ":" + look.custom, cost: sheetUnitCost(gen, !fromText) };
   gen.results.set(target.key, result);
   refreshSheetPanel(adapter);
+  opts.onChange?.();
   try {
-    const body = { prompt: fromText ? sheetTextPrompt(adapter, gen) : sheetPrompt(adapter, gen, target), aspect_ratio: sheetAspect(adapter, target), resolution: gen.res, output_format: "png" };
+    const body = { prompt: fromText ? sheetTextPrompt(adapter, look) : sheetPrompt(adapter, look, target), aspect_ratio: sheetAspect(adapter, target), resolution: gen.res, output_format: "png" };
     if (!fromText) body.images = [baseUrl];
     const run = await waveRun(fromText ? model.path : model.refPath, body, { onTick: (elapsed, phase) => {
       result.phase = (WAVE_PHASES[phase] || "esperando a WaveSpeed") + " · " + Math.floor(elapsed / 60) + ":" + pad2(elapsed % 60);
       const node = document.querySelector("#sheet-gen-" + CSS.escape(adapter.key) + " [data-gen='" + target.key + "'] .sheet-gen-phase");
       if (node) node.textContent = result.phase;
+      opts.onTick?.(result);
     }, limit: 300000 });
     const blob = await waveDownload(run.id, 120000);
     if (state) recordWaveUsage({ projectId: state.id }, { model: model.name.split(" · ")[0], purpose: "Hoja de " + adapter.name() + " · " + target.label.toLowerCase() + (fromText ? " (desde la descripción)" : ""), units: 1, unit: "imágenes", cost: result.cost });
@@ -9725,6 +10013,8 @@ async function sheetCreateOne(adapter, gen, target, baseUrl) {
     result.error = error.message;
   }
   refreshSheetPanel(adapter);
+  opts.onChange?.();
+  return result;
 }
 
 async function runSheetGen(adapter, only = null) {
@@ -10032,6 +10322,7 @@ function closeMediaSession() {
   media.refs = [];
   media.refSkip = new Set();
   media.prevStatus = "";
+  media.pre = null;
   media.jobs = { image: 0, video: 0, lip: 0, talk: 0, audio: 0 };
 }
 
@@ -10494,10 +10785,14 @@ function renderMedia() {
     labeled("media-image-prompt", "Prompt de imagen (puedes ajustarlo solo para esta vez)", imagePrompt), imageControls, el("p", "help", imageModel.note));
   const refsBlock = refsMediaBlock(cut, imageModel);
   imageSection.append(refsBlock.box);
-  const imageCost = imageModel.prices[media.imageRes] + refCost(imageModel, refsBlock.assembled.list.length);
-  const imageGo = action((media.image ? "Generar otra imagen" : "Generar imagen") + " · aprox. " + usd(imageCost), "primary", "spark", () => runImage());
+  const preBox = preCreateBlock(cut);
+  if (preBox) imageSection.append(preBox);
+  const pending = media.createFirst && !media.pre && !refsBlock.assembled.block ? creatableForCut(cut) : [];
+  const imageCost = imageModel.prices[media.imageRes] + refCost(imageModel, refsBlock.assembled.list.length + pending.length) + pending.reduce((sum, entry) => sum + preCost(entry), 0);
+  const imageGo = action((pending.length ? "Crear lo que falta y generar" : media.image ? "Generar otra imagen" : "Generar imagen") + " · aprox. " + usd(imageCost), "primary", "spark", () => runImage());
   imageGo.id = "media-image-go";
-  imageGo.disabled = Boolean(media.jobs.image) || !cloudKeys.wavespeed || Boolean(refsBlock.assembled.block);
+  // Mientras se revisan las fotos nuevas, la imagen espera a «Usar» (o a «Cancelar y generar sin crearlas»).
+  imageGo.disabled = Boolean(media.jobs.image) || !cloudKeys.wavespeed || Boolean(refsBlock.assembled.block) || Boolean(media.pre);
   if (refsBlock.assembled.block) imageGo.setAttribute("aria-describedby", "media-refs-block");
   const imageStatus = el("p", "status");
   imageStatus.id = "media-image-status";
@@ -10663,6 +10958,9 @@ async function runImage() {
   const prompt = media.imagePrompt.trim();
   const show = (message, tone) => mediaStatus("image", job.session, message, tone);
   if (!prompt) return show("Escribe el prompt de la imagen.", "error");
+  if (media.pre) return;
+  // Primero la foto del look o escenario que falta: se revisa y, al usarla, se vuelve aquí.
+  if (media.createFirst && !assembleRefs(cut, model).block && await startPreCreate(cut)) return;
   media.jobs.image = job.session;
   renderMedia();
   try {
