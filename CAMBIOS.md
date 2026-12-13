@@ -1,3 +1,12 @@
+# Videoclip: quién canta y dónde ocurre, desde tu biblioteca (13-dic-2026)
+
+- En **Datos de la canción y el artista** (paso 01) hay dos preguntas nuevas, cuando Google Drive está conectado:
+  - **¿Quién canta?** Puede ser **De mi biblioteca**: eliges el personaje y entra al proyecto con sus fotos y sus looks, como P1 si está libre. La IA lo usa como protagonista sin cambiar su apariencia. También puede ser **Uno nuevo**: escribes nombre, rasgos y vestuario como antes, y después de aprobar el guion puedes guardarlo en la biblioteca desde su ficha.
+  - **¿Dónde ocurre?** Puede ser **Que lo proponga la IA** (lo de siempre), **De mi biblioteca** (eliges uno o varios escenarios guardados y la IA los usa como lugares principales) o **Uno nuevo** (lo describes y la IA lo crea como escenario).
+  - Al elegir desde aquí, la biblioteca no muestra el botón de borrar, para evitar toques por error.
+- **Vestuarios nuevos**: la IA puede proponer looks nuevos para cualquier personaje, también para los de la biblioteca, pero nunca cambia los looks guardados. Se ven en la propuesta como "Looks nuevos". Al aprobarla se agregan a la ficha, listos para subirles la foto de vestuario. En cada corte la IA escribe qué look se usa, y la app manda la foto de ese look.
+- Cada look, menos el primero, tiene **Quitar look** en la ficha.
+
 # Escenarios con vista aérea e importar sus fotos (13-dic-2026)
 
 - La ficha de cada escenario tiene tres fotos: **vista general** (obligatoria), **detalle u otra vista** y **vista aérea**. Es como Belkis los tenía organizados: aerea, interior-Detalle e interior-Vista general.

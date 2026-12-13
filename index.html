@@ -773,6 +773,14 @@ body[data-project-kind="narrative"] .steps { grid-template-columns: repeat(5, mi
 .ref-slot-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .ref-looks { display: grid; gap: 8px; }
 .ref-look { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 8px; }
+.ref-look > .button { justify-self: start; }
+.artist-choice { display: grid; gap: 8px; }
+.artist-choice:empty { display: none; }
+.artist-choice > .button { justify-self: start; }
+.artist-choice .help, .artist-choice .audio-warn { margin: 0; }
+.artist-ficha { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--line-soft); border-radius: 8px; }
+.artist-ficha .help { margin: 0; font-size: 12px; }
+.artist-ficha .button { margin-left: auto; }
 .refs-add { margin: 4px 0 0; }
 .ref-sheet { border: 1px dashed var(--line); border-radius: 8px; padding: 0 10px; }
 .ref-sheet > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; list-style: none; font-size: 14px; color: var(--text); }
@@ -1962,7 +1970,7 @@ const referenceSchema = shape({
 });
 const planSchema = shape({
   ...strings("title", "summary", "visual"),
-  cast: listOf(shape(strings("id", "name", "look", "wardrobe")), 18),
+  cast: listOf(shape({ ...strings("id", "name", "look", "wardrobe"), newLooks: listOf(shape(strings("name", "wardrobe")), 4) }), 18),
   locations: listOf(shape(strings("id", "name", "description")), 24),
   chapters: listOf(shape(strings("title", "story", "audio")), 10, 1),
   cuts: listOf(shape({
@@ -2106,7 +2114,12 @@ function validatePlan(raw, duration, format, revision, music = null) {
       dialogue: plain(cut.dialogue), lipsync: cut.lipsync === true && (music ? music.sections[chapter].vocals : Boolean(plain(cut.dialogue))),
     };
   });
-  const cast = codedList(list(raw.cast), "P").map(({ code, item }) => ({ id: code, name: required(item.name), look: plain(item.look), wardrobe: plain(item.wardrobe) }));
+  const cast = codedList(list(raw.cast), "P").map(({ code, item }) => ({
+    id: code, name: required(item.name), look: plain(item.look), wardrobe: plain(item.wardrobe),
+    // Vestuarios adicionales que propone la IA; se agregan como looks nuevos a la ficha, sin tocar los guardados.
+    newLooks: (Array.isArray(item.newLooks) ? item.newLooks : []).map(look => ({ name: plain(look?.name).slice(0, 60), wardrobe: plain(look?.wardrobe).slice(0, 400) }))
+      .filter((look, index, all) => look.name && all.findIndex(other => nameKey(other.name) === nameKey(look.name)) === index).slice(0, 4),
+  }));
   const locations = codedList(list(raw.locations), "E").map(({ code, item }) => ({ id: code, name: required(item.name), description: plain(item.description) }));
   // Cada corte apunta a los códigos de sus personajes (P1…) y su escenario (E1…). Si la IA no los dio (propuestas
   // anteriores), se deducen por nombre a partir del texto del corte.
@@ -2132,7 +2145,8 @@ const ARTIST_GENRES = ["Pop", "Reguetón", "Rock", "Balada", "Salsa", "Cumbia", 
 const ARTIST_WHO = ["Solo el artista", "Banda", "Bailarines", "Actores con historia"];
 const ARTIST_TYPES = ["Interpretación", "Narrativo", "Conceptual", "Mixto"];
 const CODES_RULE = "Da a cada personaje un id P1, P2… y a cada escenario un id E1, E2… En cada corte, castIds lista los id de los personajes que se ven en cuadro (lista vacía si no se ve a nadie) y locationId es el id de su escenario (vacío si no aplica). El mismo personaje o lugar lleva siempre el mismo id, aunque cambie su vestuario o la luz. Si hay propuestaAnterior, conserva sus id.";
-const FIXED_RULE = "Hay fichasFijas: son personajes y escenarios ya definidos por la autora. Inclúyelos en cast o locations con el mismo id y el mismo nombre exacto, copia su descripción en look (personajes) o description (escenarios) sin cambiar su apariencia y usa el vestuario de sus looks. Si un personaje tiene varios looks, escribe en wardrobe de cada corte el nombre exacto del look que usa. Úsalos donde la historia los necesite; los personajes o lugares nuevos llevan ids que no estén en fichasFijas.";
+const FIXED_RULE = "Hay fichasFijas: son personajes y escenarios ya definidos por la autora. Inclúyelos en cast o locations con el mismo id y el mismo nombre exacto, copia su descripción en look (personajes) o description (escenarios) sin cambiar su apariencia, y usa sus looks guardados tal como están (no cambies sus prendas). Úsalos donde la historia los necesite; los personajes o lugares nuevos llevan ids que no estén en fichasFijas.";
+const LOOKS_RULE = "Vestuario: wardrobe de cada personaje en cast es su vestuario principal. Si la historia necesita otro vestuario para un personaje (también para uno de fichasFijas), agrégalo en newLooks con un nombre corto y único (por ejemplo «Gala roja») y las prendas en detalle; deja newLooks vacío si no hace falta. Cuando un personaje tenga más de un look (guardados o nuevos), empieza el wardrobe de cada corte donde aparece con el nombre exacto del look que usa.";
 function fixedRefs() {
   const items = (state.refs?.items || []).filter(item => ["character", "location"].includes(item.type));
   if (!items.length) return undefined;
@@ -2144,7 +2158,7 @@ function fixedRefs() {
 const STYLE_RULE = "Respeta el estilo elegido por la autora (campo estilo): define con él la dirección visual, la luz, la paleta, los personajes y los encuadres, y no incluyas nada de lo que pide evitar. Si el estilo no indica algo, propónlo tú de forma coherente.";
 
 const emptyStyle = () => ({ visual: "", other: "", tones: [], palette: "", era: "", refs: "", avoid: "" });
-const emptyArtist = () => ({ song: "", singer: "", look: "", wardrobe: "", genre: "", who: [], type: "" });
+const emptyArtist = () => ({ song: "", singer: "", look: "", wardrobe: "", genre: "", who: [], type: "", singerMode: "", singerRef: "", placeMode: "", place: "" });
 const pickOne = (value, options) => options.includes(value) ? value : "";
 const shortText = (value, max = 300) => typeof value === "string" ? value.slice(0, max) : "";
 
@@ -2167,6 +2181,10 @@ function restoreArtist(raw) {
   artist.genre = pickOne(raw.genre, ARTIST_GENRES);
   artist.who = Array.isArray(raw.who) ? raw.who.filter(item => ARTIST_WHO.includes(item)) : [];
   artist.type = pickOne(raw.type, ARTIST_TYPES);
+  artist.singerMode = pickOne(raw.singerMode, ["library", "new"]);
+  artist.singerRef = typeof raw.singerRef === "string" && /^P\d{1,2}$/.test(raw.singerRef) ? raw.singerRef : "";
+  artist.placeMode = pickOne(raw.placeMode, ["library", "new"]);
+  artist.place = shortText(raw.place, 400);
   return artist;
 }
 
@@ -2189,11 +2207,21 @@ function styleLine(style = state?.style) {
 
 const styleHash = () => hashText(JSON.stringify(styleBrief() || {}) + "|" + JSON.stringify(state.kind === "music" ? artistBrief() || {} : {}));
 
+// Quien canta, si se eligió de la biblioteca: su ficha en este proyecto.
+const singerItem = (artist = state.artist) => artist.singerMode === "library" && artist.singerRef ? state.refs?.items.find(item => item.id === artist.singerRef && item.type === "character") || null : null;
+const chosenPlaces = (artist = state.artist) => artist.placeMode === "library" ? (state.refs?.items || []).filter(item => item.type === "location" && item.lib) : [];
+
 function artistBrief(artist = state.artist) {
+  const singer = singerItem(artist);
+  const places = chosenPlaces(artist);
   const brief = {
-    cancion: plain(artist.song) || undefined, nombre: plain(artist.singer) || undefined, rasgos: plain(artist.look) || undefined,
-    vestuario: plain(artist.wardrobe) || undefined, genero: artist.genre || undefined,
+    cancion: plain(artist.song) || undefined, nombre: (singer ? singer.name : plain(artist.singer)) || undefined,
+    rasgos: (singer ? singer.description : plain(artist.look)) || undefined,
+    vestuario: (singer ? singer.looks.map(look => look.name + (look.wardrobe ? ": " + look.wardrobe : "")).join("; ") : plain(artist.wardrobe)) || undefined,
+    fichaId: singer?.id, genero: artist.genre || undefined,
     quienAparece: artist.who.length ? artist.who.join(", ") : undefined, tipoDeVideoclip: artist.type || undefined,
+    lugarNuevo: artist.placeMode === "new" ? plain(artist.place) || undefined : undefined,
+    lugaresElegidos: places.length ? places.map(item => item.id + " " + item.name) : undefined,
   };
   return Object.values(brief).some(Boolean) ? brief : undefined;
 }
@@ -2280,12 +2308,62 @@ function renderArtist() {
   const filled = Boolean(artistBrief());
   const changed = () => keepDraft();
   box.replaceChildren(el("summary", "", "Datos de la canción y el artista" + (filled ? " ✓" : " (recomendado)") + " ", icon("chevron", "chevron")));
+  const library = driveConfigured();
+  const singerBox = el("div", "artist-choice");
+  if (library) singerBox.append(chipGroup("artist-singer-mode", "¿Quién canta?", ["De mi biblioteca", "Uno nuevo"],
+    { library: "De mi biblioteca", new: "Uno nuevo" }[artist.singerMode] || "", false, value => {
+      artist.singerMode = value === "De mi biblioteca" ? "library" : value === "Uno nuevo" ? "new" : "";
+      logAction("Quién canta: " + (value || "sin elegir"), { save: false });
+      changed();
+      renderArtist();
+      if (artist.singerMode === "library" && !singerItem()) openRefLib("character", "singer");
+    }));
+  const singer = singerItem();
+  if (library && artist.singerMode === "library") {
+    if (singer) {
+      const photo = facePhoto(singer);
+      singerBox.append(el("div", "artist-ficha", el("span", "ref-code", singer.id), el("strong", "", singer.name),
+        el("span", "help", (singer.lib ? "de tu biblioteca" : "ficha del proyecto") + (photo ? "" : " · sin foto de cara") + " · " + singer.looks.map(look => look.name).join(", ")),
+        action("Cambiar", "compact ghost", "user", () => openRefLib("character", "singer"))));
+      if (singer.description) singerBox.append(el("p", "help", "Cómo se ve: " + singer.description));
+    } else {
+      if (artist.singerRef) singerBox.append(el("p", "audio-warn", "La ficha que elegiste ya no está en el proyecto. Elige otra."));
+      singerBox.append(action("Elegir de la biblioteca", "compact", "user", () => openRefLib("character", "singer")));
+    }
+  }
+  const leftover = library && artist.singerMode === "new" && artist.singerRef ? state.refs.items.find(item => item.id === artist.singerRef) : null;
+  if (leftover) singerBox.append(el("p", "help", leftover.name + " (" + leftover.id + ") sigue en el proyecto como personaje fijo. Si no aparece en este videoclip, quítalo en el paso 02."));
+  const typed = !library || artist.singerMode !== "library";
+  const placeBox = el("div", "artist-choice");
+  if (library) {
+    placeBox.append(chipGroup("artist-place-mode", "¿Dónde ocurre?", ["Que lo proponga la IA", "De mi biblioteca", "Uno nuevo"],
+      { library: "De mi biblioteca", new: "Uno nuevo" }[artist.placeMode] || "Que lo proponga la IA", false, value => {
+        artist.placeMode = value === "De mi biblioteca" ? "library" : value === "Uno nuevo" ? "new" : "";
+        logAction("Dónde ocurre: " + (value || "lo propone la IA"), { save: false });
+        changed();
+        renderArtist();
+        if (artist.placeMode === "library" && !chosenPlaces().length) openRefLib("location", "place");
+      }));
+    if (artist.placeMode === "library") {
+      const places = chosenPlaces();
+      if (places.length) placeBox.append(el("ul", "lib-fixed", ...places.map(item => el("li", "", el("span", "ref-code", item.id), el("span", "ref-name", item.name),
+        el("span", "help", viewPhoto(item) ? "de tu biblioteca" : "de tu biblioteca · sin vista general")))));
+      placeBox.append(action(places.length ? "Añadir otro escenario" : "Elegir de la biblioteca", "compact", "plus", () => openRefLib("location", "place")));
+    } else if (artist.placeMode === "new") {
+      placeBox.append(styleInput("artist-place", "Describe el lugar", artist.place, "Ej. azotea de un edificio antiguo en Lima, al atardecer", value => { artist.place = value; changed(); }, 400),
+        el("p", "help", "La IA lo crea como escenario y le pones fotos en el paso 04. Después puedes guardarlo en tu biblioteca."));
+    }
+  }
   box.append(el("div", "artist-body",
     el("div", "artist-grid",
       styleInput("artist-song", "Título de la canción", artist.song, "Ej. Luz de abril", value => { artist.song = value; changed(); }, 120),
-      styleInput("artist-singer", "Cantante principal", artist.singer, "Nombre artístico", value => { artist.singer = value; changed(); }, 120)),
-    styleInput("artist-look", "Cómo se ve", artist.look, "Rasgos, edad aparente, peinado, color de piel y de cabello", value => { artist.look = value; changed(); }, 400),
-    styleInput("artist-wardrobe", "Vestuario del artista", artist.wardrobe, "Ej. chaqueta de cuero roja, botas blancas", value => { artist.wardrobe = value; changed(); }, 400),
+      ...(typed ? [styleInput("artist-singer", "Cantante principal", artist.singer, "Nombre artístico", value => { artist.singer = value; changed(); }, 120)] : [])),
+    singerBox,
+    ...(typed ? [
+      styleInput("artist-look", "Cómo se ve", artist.look, "Rasgos, edad aparente, peinado, color de piel y de cabello", value => { artist.look = value; changed(); }, 400),
+      styleInput("artist-wardrobe", "Vestuario del artista", artist.wardrobe, "Ej. chaqueta de cuero roja, botas blancas", value => { artist.wardrobe = value; changed(); }, 400),
+    ] : []),
+    placeBox,
     chipGroup("artist-genre", "Género musical", ARTIST_GENRES, artist.genre, false, value => { artist.genre = value; changed(); }),
     chipGroup("artist-who", "Quién aparece", ARTIST_WHO, artist.who, true, value => { artist.who = value; changed(); }),
     chipGroup("artist-type", "Tipo de videoclip", ARTIST_TYPES, artist.type, false, value => { artist.type = value; changed(); }),
@@ -2661,8 +2739,10 @@ function planRequest(notes) {
     "En un mismo bloque alterna interpretación, acciones visuales y planos de apoyo cuando convenga. Coordina los cambios de plano y energía con la música. Describe el encuadre, la acción visible, qué hace la cámara y los rasgos de continuidad de personaje, vestuario y escenario. Límite de 180 cortes.",
     STYLE_RULE,
     "Si hay datos del artista, la persona que canta es ese artista: inclúyela en cast con su nombre, sus rasgos y su vestuario tal como se indican, y respeta quién aparece y el tipo de videoclip.",
-    CODES_RULE + " Si hay artista, su id es P1, salvo que coincida con una de fichasFijas: entonces usa esa ficha.",
+    CODES_RULE + " Si hay artista, su id es P1, salvo que traiga fichaId o coincida con una de fichasFijas: entonces usa esa ficha con su id.",
     fixedRefs() ? FIXED_RULE : "",
+    LOOKS_RULE,
+    "Si artista trae lugarNuevo, crea un escenario con esa descripción y úsalo como lugar principal del videoclip. Si trae lugaresElegidos, esos escenarios de fichasFijas son los lugares principales. Si no trae ninguno, propón tú los escenarios.",
     "Marca lipsync=true solo cuando una persona interpreta la canción en cuadro con la boca visible, y solo en una sección vocal. Deja dialogue vacío. Usa audio para indicar la función musical de cada escena. En secciones instrumentales usa planos que no requieran sincronización vocal.",
     JSON.stringify({
       ideaVisual: state.story, estilo: styleBrief(), artista: artistBrief(), fichasFijas: fixedRefs(), analisisMusical: state.music.analysis, bpm: state.music.bpm || null, formato: state.format,
@@ -2679,6 +2759,7 @@ function planRequest(notes) {
     "Usa descripciones concisas. El número de cortes debe corresponder al ritmo de la referencia y a la nueva duración; límite 180.",
     CODES_RULE,
     fixedRefs() ? FIXED_RULE : "",
+    LOOKS_RULE,
     STYLE_RULE,
     JSON.stringify({
       relato: state.story, estilo: styleBrief(), fichasFijas: fixedRefs(), segundos: state.duration, formato: state.format, analisisDeReferencia: reference,
@@ -2848,7 +2929,8 @@ function buildStoryCard(plan) {
   const production = el("details", "result-details", el("summary", "", icon("sliders"), "Dirección visual, personajes y escenarios", icon("chevron", "chevron")));
   const productionBody = el("div", "production-details", factList([["Dirección visual", plan.visual, true]]));
   if (plan.cast.length) productionBody.append(el("section", "", el("h3", "", "Personajes y vestuario"),
-    ...plan.cast.map(person => factList([["Personaje", person.id + " · " + person.name, true], ["Rasgos", person.look], ["Vestuario", person.wardrobe]]))));
+    ...plan.cast.map(person => factList([["Personaje", person.id + " · " + person.name, true], ["Rasgos", person.look], ["Vestuario", person.wardrobe],
+      ...(person.newLooks?.length ? [["Looks nuevos", person.newLooks.map(look => look.name + (look.wardrobe ? ": " + look.wardrobe : "")).join(" · ")]] : [])]))));
   if (plan.locations.length) productionBody.append(el("section", "", el("h3", "", "Escenarios"),
     factList(plan.locations.map(location => [location.id + " · " + location.name, location.description || "Sin descripción adicional."]))));
   production.append(productionBody);
@@ -6029,6 +6111,21 @@ function refMapFor(plan) {
   return map;
 }
 
+const nextLookId = (item) => "abcdef".split("").find(id => !item.looks.some(look => look.id === id)) || "";
+
+// Looks nuevos propuestos por la IA: se agregan a la ficha (sin foto todavía) y nunca reemplazan los guardados.
+function addProposedLooks(item, entry) {
+  let added = 0;
+  for (const proposed of entry.newLooks || []) {
+    if (item.looks.length >= MAX_LOOKS) break;
+    if (item.looks.some(look => nameKey(look.name) === nameKey(proposed.name))) continue;
+    item.looks.push({ id: nextLookId(item), name: proposed.name, wardrobe: proposed.wardrobe });
+    logAction("Look nuevo propuesto para " + item.id + " " + item.name + ": " + proposed.name);
+    added++;
+  }
+  return added > 0;
+}
+
 // La propuesta aprobada crea las fichas que falten. Las fichas que ya no aparecen se conservan con sus fotos.
 function syncRefItems() {
   const plan = state.plan;
@@ -6037,11 +6134,17 @@ function syncRefItems() {
   for (const [type, entries] of [["character", plan.cast], ["location", plan.locations]]) {
     for (const entry of entries) {
       if (state.refs.items.length >= MAX_REF_ITEMS) break;
-      if (state.refs.items.some(item => item.type === type && nameKey(item.name) === nameKey(entry.name))) continue;
+      const existing = state.refs.items.find(item => item.type === type && nameKey(item.name) === nameKey(entry.name));
+      if (existing) {
+        if (type === "character" && addProposedLooks(existing, entry)) changed = true;
+        continue;
+      }
       const id = refItem(entry.id) ? nextRefCode(type) : entry.id;
-      state.refs.items.push(type === "character" ?
+      const item = type === "character" ?
         { id, type, name: entry.name.slice(0, 80), description: entry.look.slice(0, 800), looks: [{ id: "a", name: "Look A", wardrobe: entry.wardrobe.slice(0, 400) }], photos: [] } :
-        { id, type, name: entry.name.slice(0, 80), description: entry.description.slice(0, 800), looks: [], photos: [] });
+        { id, type, name: entry.name.slice(0, 80), description: entry.description.slice(0, 800), looks: [], photos: [] };
+      state.refs.items.push(item);
+      if (type === "character") addProposedLooks(item, entry);
       changed = true;
     }
   }
@@ -6784,7 +6887,8 @@ function libStatus(text = "", tone = "") {
   if (node) status("#reflib-status", text, tone);
 }
 
-async function openRefLib(filter = "") {
+// pick: "singer" (elegir quién canta) o "place" (elegir dónde ocurre el videoclip); vacío para uso general.
+async function openRefLib(filter = "", pick = "") {
   let dialog = $("#reflib-dialog");
   if (!dialog) {
     dialog = el("dialog", "refs-dialog reflib-dialog");
@@ -6794,6 +6898,7 @@ async function openRefLib(filter = "") {
     dialog.addEventListener("close", () => { refLib.confirm = ""; afterLibChange(false); });
   }
   dialog.dataset.filter = filter;
+  dialog.dataset.pick = pick;
   refLib.status = "";
   renderRefLib();
   if (!dialog.open) dialog.showModal();
@@ -6813,18 +6918,33 @@ async function openRefLib(filter = "") {
 function afterLibChange(save = true) {
   if (save) keepDraft();
   renderLibCard();
+  if (state?.kind === "music" && $("#artist-box")) renderArtist();
   refreshRefsUi();
+}
+
+// Marca una ficha de personaje como quien canta el videoclip y copia sus datos a la tarjeta del artista.
+function chooseSinger(item) {
+  const artist = state.artist;
+  artist.singerMode = "library";
+  artist.singerRef = item.id;
+  artist.singer = item.name.slice(0, 120);
+  artist.look = item.description.slice(0, 400);
+  artist.wardrobe = (item.looks[0]?.wardrobe || "").slice(0, 400);
+  logAction("Quién canta: " + item.id + " " + item.name + (item.lib ? " (de la biblioteca)" : ""));
 }
 
 function renderRefLib() {
   const dialog = $("#reflib-dialog");
   if (!dialog) return;
   const filter = dialog.dataset.filter || "";
-  const title = el("h2", "", "Biblioteca de referencias");
+  const pick = dialog.dataset.pick || "";
+  const title = el("h2", "", pick === "singer" ? "¿Quién canta?" : pick === "place" ? "¿Dónde ocurre?" : "Biblioteca de referencias");
   title.id = "reflib-title";
   const close = action("Cerrar", "ghost compact", "close", () => dialog.close());
   const nodes = [el("div", "dialog-head", title, close),
-    el("p", "help", "Personajes, escenarios, objetos y estilos que ya creaste, guardados en tu Google Drive (Contraplano › Biblioteca). Úsalos en cualquier proyecto con sus fotos. Para guardar uno nuevo, créalo en un proyecto y usa «Guardar en la biblioteca» en su ficha.")];
+    el("p", "help", pick === "singer" ? "Elige de tu biblioteca a la persona que canta. La IA la usa como protagonista con su apariencia y sus looks, sin cambiarlos." :
+      pick === "place" ? "Elige de tu biblioteca los escenarios donde ocurre el videoclip. Puedes elegir varios." :
+      "Personajes, escenarios, objetos y estilos que ya creaste, guardados en tu Google Drive (Contraplano › Biblioteca). Úsalos en cualquier proyecto con sus fotos. Para guardar uno nuevo, créalo en un proyecto y usa «Guardar en la biblioteca» en su ficha.")];
   if (!driveLinked()) {
     const connect = action("Conectar Drive", "compact", "cloud", async () => {
       connect.disabled = true;
@@ -6860,8 +6980,25 @@ function renderRefLib() {
       const facts = [entry.photos.length + (entry.photos.length === 1 ? " foto" : " fotos"), entry.type === "character" && !entry.photos.some(photo => photo.role === "face") ? "sin foto de cara" : "",
         entry.looks.length > 1 ? entry.looks.length + " looks" : "", sheet ? "hoja completa " + sheet + "/" + SHEET_ROLES.length : ""].filter(Boolean).join(" · ");
       const actions = el("div", "inline-actions");
-      if (inProject) {
-        actions.append(el("span", "badge green", "En este proyecto · " + inProject.id));
+      const singerPick = pick === "singer" && entry.type === "character";
+      const isSinger = singerPick && inProject && state.artist.singerMode === "library" && state.artist.singerRef === inProject.id;
+      if (singerPick && !isSinger) {
+        const choose = action(inProject ? "Es quien canta" : "Elegir: es quien canta", "compact accent-outline", "check", () => {
+          try {
+            const item = inProject || addLibToProject(entry);
+            chooseSinger(item);
+            afterLibChange();
+            dialog.close();
+            toast(item.name + " (" + item.id + ") es quien canta.");
+          } catch (error) {
+            libStatus(error.message, "error");
+          }
+        });
+        choose.disabled = refLib.busy;
+        actions.append(choose);
+        if (inProject) actions.append(el("span", "badge green", "En este proyecto · " + inProject.id));
+      } else if (inProject) {
+        actions.append(el("span", "badge green", isSinger ? "Canta · " + inProject.id : "En este proyecto · " + inProject.id));
         if (libNewer(inProject)) actions.append(action("Actualizar", "compact", "refresh", () => {
           updateFromLib(inProject);
           afterLibChange();
@@ -6869,7 +7006,7 @@ function renderRefLib() {
           libStatus(inProject.id + " " + inProject.name + " ya tiene la versión nueva de la biblioteca.", "success");
         }));
       } else {
-        const add = action("Añadir al proyecto", "compact accent-outline", "plus", () => {
+        const add = action(pick === "place" && entry.type === "location" ? "Usar este escenario" : "Añadir al proyecto", "compact accent-outline", "plus", () => {
           try {
             const item = addLibToProject(entry);
             afterLibChange();
@@ -6883,7 +7020,8 @@ function renderRefLib() {
         actions.append(add);
       }
       const sure = refLib.confirm === entry.libId;
-      const remove = action(sure ? "Sí, quitar" : "Quitar", "compact ghost", "close", async () => {
+      // Al elegir quién canta o dónde ocurre no se ofrece borrar de la biblioteca, para evitar toques por error.
+      const remove = pick ? null : action(sure ? "Sí, quitar" : "Quitar", "compact ghost", "close", async () => {
         if (!sure) { refLib.confirm = entry.libId; return renderRefLib(); }
         refLib.busy = true;
         refLib.confirm = "";
@@ -6898,9 +7036,11 @@ function renderRefLib() {
           renderRefLib();
         }
       });
-      remove.setAttribute("aria-label", (sure ? "Confirmar: quitar " : "Quitar ") + entry.name + " de la biblioteca");
-      remove.disabled = refLib.busy;
-      actions.append(remove);
+      if (remove) {
+        remove.setAttribute("aria-label", (sure ? "Confirmar: quitar " : "Quitar ") + entry.name + " de la biblioteca");
+        remove.disabled = refLib.busy;
+        actions.append(remove);
+      }
       const row = el("article", "reflib-item", thumb, el("div", "reflib-info", el("strong", "", entry.name), el("span", "help", REF_TYPES[entry.type].label + " · " + facts)), actions);
       row.dataset.lib = entry.libId;
       listNode.append(row);
@@ -7106,14 +7246,27 @@ function refItemBlock(item, inPlan) {
   if (item.type === "location") body.append(...refImportRow(item));
   if (item.type === "character") {
     const looks = el("div", "ref-looks");
-    for (const look of item.looks) {
-      looks.append(el("div", "ref-look",
+    item.looks.forEach((look, index) => {
+      const row = el("div", "ref-look",
         refTextField("ref-look-name-" + item.id + look.id, "Nombre del look", look.name, 60, value => { look.name = value || look.name; changed(); }),
-        refTextField("ref-look-wardrobe-" + item.id + look.id, "Vestuario de este look", look.wardrobe, 400, value => { look.wardrobe = value; changed(); })));
-    }
+        refTextField("ref-look-wardrobe-" + item.id + look.id, "Vestuario de este look", look.wardrobe, 400, value => { look.wardrobe = value; changed(); }));
+      if (index > 0) {
+        const remove = action("Quitar look", "compact ghost", "close", () => {
+          for (const photo of item.photos.filter(other => other.role === "body" && other.look === look.id)) forgetRefPhoto(photo);
+          item.photos = item.photos.filter(other => !(other.role === "body" && other.look === look.id));
+          item.looks = item.looks.filter(other => other !== look);
+          for (const cut of Object.values(state.refs.cuts)) for (const char of cut.chars) if (char.id === item.id && char.look === look.id) char.look = item.looks[0].id;
+          logAction("Look quitado de " + item.id + " " + item.name + ": " + look.name);
+          changed();
+        });
+        remove.setAttribute("aria-label", "Quitar el look " + look.name + " de " + item.name);
+        row.append(remove);
+      }
+      looks.append(row);
+    });
     body.append(looks);
     if (item.looks.length < MAX_LOOKS) body.append(action("Añadir otro look", "compact ghost", "plus", () => {
-      const id = "abcdef"[item.looks.length];
+      const id = nextLookId(item);
       item.looks.push({ id, name: "Look " + id.toUpperCase(), wardrobe: "" });
       refOpen.add(item.id);
       changed();
