@@ -6958,6 +6958,7 @@ function libDriveUrl(driveId) {
   return refLib.thumbs.get(driveId);
 }
 
+const libDriveBlob = (driveId) => driveFetch(DRIVE_API + "/files/" + encodeURIComponent(driveId) + "?alt=media", {}, "blob");
 const libPhotoUrl = (photo) => photo.url ? Promise.resolve(photo.url) : photo.drive ? libDriveUrl(photo.drive) : Promise.resolve("");
 const libFileName = (draft, role, look, mime) => refSlug(draft.name || REF_TYPES[draft.type].label) + "-" + REF_ROLES[role].file +
   (role === "body" && draft.looks.length > 1 ? "-" + look : "") + (mime === "image/png" ? ".png" : ".jpg");
@@ -7085,17 +7086,17 @@ function libGenAdapter(draft) {
   if (!draft.genKey) draft.genKey = newId();
   return {
     key: "lib-" + draft.genKey,
-    name: () => plain(draft.name) || "el personaje",
+    type: draft.type,
+    name: () => plain(draft.name) || REF_TYPES[draft.type].label.toLowerCase(),
     looks: () => draft.looks,
     description: () => draft.description,
     hasPhoto: (role, look) => draft.photos.some(photo => photo.role === role && (role !== "body" || photo.look === look)),
-    baseStamp: () => draft.photos.find(photo => photo.role === "face")?.id || "",
+    baseStamp: () => draft.photos.find(photo => photo.role === SHEET_BASE[draft.type])?.id || "",
     base: async () => {
-      const photo = draft.photos.find(other => other.role === "face");
+      const photo = draft.photos.find(other => other.role === SHEET_BASE[draft.type]);
       if (!photo) return null;
       if (photo.blob) return photo.blob;
-      const url = photo.drive ? await libDriveUrl(photo.drive) : "";
-      return url ? (await fetch(url)).blob() : null;
+      return photo.drive ? libDriveBlob(photo.drive) : null;
     },
     apply: async (role, look, blob) => libAddPhoto(draft, role, blob, look),
     descId: "lib-desc",
@@ -7153,6 +7154,7 @@ function renderLibEditor(dialog) {
     if (draft.type === "location") photos.append(libSlot(draft, "detail"), libSlot(draft, "aerial"));
   }
   body.append(photos);
+  if (draft.type === "location" || draft.type === "object") body.append(sheetGenPanel(libGenAdapter(draft)));
   if (draft.type === "character") {
     const filled = draft.photos.filter(photo => REF_ROLES[photo.role].sheet).length;
     const sheet = el("details", "ref-sheet");
@@ -7285,6 +7287,11 @@ function renderRefLib() {
   }
   const listNode = el("div", "reflib-list");
   const entries = refLib.items.filter(entry => !filter || entry.type === filter);
+  const undescribed = !pick && driveLinked() && refLib.loaded && canDescribe() ? entries.filter(libNeedsDescription).length : 0;
+  if (undescribed) {
+    nodes.push(el("div", "button-row reflib-describe", describeMissingButton(undescribed, refLib.busy, describeLibMissing)),
+      el("p", "help", "Gemini mira la foto principal de cada ficha (la cara o la vista general) y escribe su descripción fija. Después puedes corregirla."));
+  }
   if (driveLinked() && refLib.loaded && !entries.length) {
     listNode.append(el("p", "help", filter ? "Todavía no tienes " + REF_TYPES[filter].plural.toLowerCase() + " en la biblioteca." : "Tu biblioteca está vacía."));
   }
@@ -7548,12 +7555,13 @@ function refGenAdapter(item) {
   const projectId = state.id;
   return {
     key: "ref-" + projectId + "-" + item.id,
+    type: item.type,
     name: () => item.name,
     looks: () => item.looks,
     description: () => item.description,
     hasPhoto: (role, look) => role === "body" ? Boolean(bodyPhoto(item, lookOf(item, look))) : item.photos.some(photo => photo.role === role),
-    baseStamp: () => facePhoto(item)?.id || "",
-    base: async () => { const photo = facePhoto(item); return photo ? refBlob(photo) : null; },
+    baseStamp: () => (item.type === "character" ? facePhoto(item) : viewPhoto(item))?.id || "",
+    base: async () => { const photo = item.type === "character" ? facePhoto(item) : viewPhoto(item); return photo ? refBlob(photo) : null; },
     apply: async (role, look, blob) => {
       if (state.id !== projectId) throw new Error("Cambiaste de proyecto: abre otra vez el proyecto de " + item.name + ".");
       await addRefPhoto(item, role, blob, look);
@@ -7602,6 +7610,7 @@ function refItemBlock(item, inPlan) {
     if (item.type === "location") photos.append(refPhotoSlot(item, "detail"), refPhotoSlot(item, "aerial"));
   }
   if (item.type !== "character") body.append(photos);
+  if (item.type === "location" || item.type === "object") body.append(sheetGenPanel(refGenAdapter(item)));
   if (item.type === "location") body.append(...refImportRow(item));
   if (item.type === "character") {
     const looks = el("div", "ref-looks");
@@ -7660,6 +7669,16 @@ function refsCard() {
   card.append(heading, el("p", "help", "Cada corte usa al generar las fotos de sus fichas, en orden y con su papel escrito en el prompt. Un personaje sin foto de cara no se puede generar. Las fotos se guardan en Google Drive (carpeta Referencias) para seguir desde otro equipo."));
   if (lacking.length) card.append(el("p", "audio-warn", (lacking.length === 1 ? "Falta la foto de cara de " : "Faltan las fotos de cara de ") + lacking.map(item => item.name + " (" + item.id + ")").join(", ") + "."));
   if (pendingCuts) card.append(el("p", "audio-warn", pendingCuts + (pendingCuts === 1 ? " corte nombra" : " cortes nombran") + " personajes sin ficha. Asígnalos en Revisar referencias."));
+  const undescribed = canDescribe() ? state.refs.items.filter(refNeedsDescription).length : 0;
+  const describeNote = refDescribe.project === state.id ? refDescribe.status : "";
+  if (undescribed || refDescribe.busy || describeNote) {
+    const describeStatus = el("p", "status", describeNote);
+    describeStatus.id = "refs-describe-status";
+    describeStatus.dataset.tone = refDescribe.tone;
+    describeStatus.setAttribute("role", "status");
+    if (undescribed || refDescribe.busy) card.append(el("div", "button-row", describeMissingButton(undescribed, refDescribe.busy, describeRefsMissing)));
+    card.append(describeStatus);
+  }
   for (const type of Object.keys(REF_TYPES)) {
     const items = refItems(type);
     if (!items.length) continue;
@@ -8330,6 +8349,153 @@ const SHEET_PROMPTS = {
   "expr-surprise": "Close-up portrait facing the camera, surprised expression, raised eyebrows, mouth slightly open.",
   "expr-talking": "Close-up portrait facing the camera, captured mid-sentence while talking or singing, mouth naturally open.",
 };
+// Personajes parten de la cara; escenarios y objetos, de su vista general.
+const SHEET_BASE = { character: "face", location: "view", object: "view" };
+const sheetBase = (adapter) => SHEET_BASE[adapter.type] || "face";
+const SHEET_TEXT = {
+  character: {
+    noPhoto: "Todavía no hay foto de la cara. Si tienes una, súbela arriba en «Cara de frente» y será la base. Si no, describe a la persona aquí y crea la cara: si te gusta, «Usar» la pone en la ficha y después creas el resto con esa misma cara.",
+    withPhoto: "Usa la cara de frente de la ficha como base. Gemini escribe la descripción y el modelo crea las fotos que marques con esa misma cara. Revisa cada una: solo entra a la ficha la que apruebes con «Usar».",
+    descLabel: "Cómo es (es la descripción fija de la ficha)", descNeed: "Escribe primero cómo es: edad aparente, piel, cabello, ojos, rasgos y ropa.",
+    placeholder: "Ej. mujer de unos 28 años, piel morena clara, cabello negro rizado hasta los hombros, ojos color miel, lunar sobre el labio",
+    needBase: "Sube primero la foto de la cara de frente: es la base de todo lo demás.",
+    styleHint: "Con este estilo, crea primero la cara y apruébala. Después el resto sale a partir de esa cara, así todas las fotos quedan iguales.",
+    option: "Cara · opción ", variants: "Opciones de cara a la vez", create1: "Crear la cara", createN: "opciones de cara",
+    creating1: "Creando la cara desde tu descripción…", creatingN: "opciones de la cara desde tu descripción…",
+    textDone: "Si te gusta, «Usar» la pone como cara de la ficha y después creas el resto con esa misma cara.",
+    replace: "reemplaza la actual en el estilo elegido",
+  },
+  location: {
+    noPhoto: "Todavía no hay vista general. Si tienes una foto del lugar, súbela arriba y será la base. Si no, describe el lugar aquí y crea la vista general: si te gusta, «Usar» la pone en la ficha y después creas el detalle y la vista aérea del mismo lugar.",
+    withPhoto: "Usa la vista general de la ficha como base. Gemini escribe la descripción y el modelo crea las vistas que marques del mismo lugar. Revisa cada una: solo entra a la ficha la que apruebes con «Usar».",
+    descLabel: "Cómo es el lugar (es la descripción fija de la ficha)", descNeed: "Escribe primero cómo es el lugar: qué es, interior o exterior, época, materiales, colores y luz.",
+    placeholder: "Ej. azotea de un edificio antiguo del centro de Lima, piso de cemento, tanques de agua, ropa tendida, cielo al atardecer",
+    needBase: "Sube primero la vista general: es la base de las demás vistas.",
+    styleHint: "Con este estilo, crea primero la vista general y apruébala. Después las otras vistas salen a partir de ella.",
+    option: "Vista general · opción ", variants: "Opciones a la vez", create1: "Crear la vista general", createN: "opciones de vista general",
+    creating1: "Creando la vista general desde tu descripción…", creatingN: "opciones de la vista general desde tu descripción…",
+    textDone: "Si te gusta, «Usar» la pone como vista general y después creas las otras vistas del mismo lugar.",
+    replace: "reemplaza la actual en el estilo elegido",
+  },
+  object: {
+    noPhoto: "Todavía no hay foto del objeto. Si tienes una, súbela arriba y será la base. Si no, describe el objeto aquí y crea su foto: si te gusta, «Usar» la pone en la ficha.",
+    withPhoto: "Usa la foto de la ficha como base. Gemini escribe la descripción y, si quieres, el modelo la vuelve a crear en el estilo elegido. Solo entra a la ficha la que apruebes con «Usar».",
+    descLabel: "Cómo es el objeto (es la descripción fija de la ficha)", descNeed: "Escribe primero cómo es el objeto: qué es, forma, material, color y detalles.",
+    placeholder: "Ej. guitarra acústica vieja de madera clara, con stickers en la caja y una cuerda rota",
+    needBase: "Sube primero la foto del objeto.",
+    styleHint: "",
+    option: "Objeto · opción ", variants: "Opciones a la vez", create1: "Crear la foto", createN: "opciones de foto",
+    creating1: "Creando la foto desde tu descripción…", creatingN: "opciones de foto desde tu descripción…",
+    textDone: "Si te gusta, «Usar» la pone como foto del objeto.",
+    replace: "la vuelve a crear en el estilo elegido",
+  },
+};
+const sheetText = (adapter) => SHEET_TEXT[adapter.type] || SHEET_TEXT.character;
+const LOCATION_PROMPTS = {
+  view: "Wide establishing shot that shows the whole place.",
+  detail: "Closer view of a characteristic corner or detail of the same place, from a different angle.",
+  aerial: "Aerial drone view from above of the same place, showing its layout and surroundings.",
+};
+const DESCRIBE_PROMPTS = {
+  character: "Mira la foto y describe a la persona o personaje para una ficha que se copiará igual en cada prompt de imagen. En «description», una o dos frases en español con edad aparente, tono de piel, cabello (color, largo, textura y peinado), color de ojos, rasgos distintivos visibles (lunares, pecas, cicatrices, barba, gafas) y complexión si se ve. Sin nombre, sin juicios y sin inventar lo que no se ve. En «wardrobe», una frase con la ropa visible (vacía si no se ve).",
+  location: "Mira la foto y describe el lugar para una ficha que se copiará igual en cada prompt de imagen. En «description», una o dos frases en español: qué lugar es, interior o exterior, época o estilo, materiales, colores, luz y elementos distintivos que se ven. Sin describir personas y sin inventar lo que no se ve. Deja «wardrobe» vacío.",
+  object: "Mira la foto y describe el objeto para una ficha que se copiará igual en cada prompt de imagen. En «description», una o dos frases en español: qué es, forma, material, color, tamaño aparente y detalles distintivos (marcas, desgaste, texto visible). Sin inventar lo que no se ve. Deja «wardrobe» vacío.",
+};
+
+// Gemini mira la foto base de una ficha y escribe su descripción fija (y, en personajes, el vestuario visible).
+async function describeFromPhoto(type, blob, name) {
+  return requestAI("gemini", [
+    { inlineData: { mimeType: blob.type || "image/jpeg", data: await base64Audio(await shrinkImage(blob, 1024)) } },
+    { text: DESCRIBE_PROMPTS[type] || DESCRIBE_PROMPTS.character },
+  ], describeSchema, { purpose: "Descripción de " + name + " desde su foto" });
+}
+
+// Fichas con foto base pero sin descripción: Gemini las completa todas de una vez.
+const libNeedsDescription = (entry) => SHEET_BASE[entry.type] && !plain(entry.description) && entry.photos.some(photo => photo.role === SHEET_BASE[entry.type] && photo.drive);
+const refNeedsDescription = (item) => SHEET_BASE[item.type] && !plain(item.description) && Boolean(item.type === "character" ? facePhoto(item) : viewPhoto(item));
+const canDescribe = () => Boolean(aiSettings.gemini.key || cloudKeys.gemini);
+const refDescribe = { busy: false, status: "", tone: "", project: "" };
+
+async function describeLibMissing() {
+  const list = refLib.items.filter(libNeedsDescription);
+  if (!list.length || refLib.busy) return;
+  refLib.busy = true;
+  renderRefLib();
+  let done = 0;
+  const failed = [];
+  try {
+    for (const [index, entry] of list.entries()) {
+      libStatus("Gemini está describiendo " + entry.name + " · " + (index + 1) + " de " + list.length + "…");
+      try {
+        const photo = entry.photos.find(other => other.role === SHEET_BASE[entry.type] && other.drive);
+        const result = await describeFromPhoto(entry.type, await libDriveBlob(photo.drive), entry.name);
+        if (!plain(result.description)) throw new Error("Gemini no devolvió la descripción");
+        const draft = libDraftFrom(entry, entry.type);
+        draft.description = shortText(result.description, 800);
+        if (entry.type === "character" && draft.looks[0] && !plain(draft.looks[0].wardrobe) && plain(result.wardrobe)) draft.looks[0].wardrobe = shortText(result.wardrobe, 400);
+        await saveLibDraft(draft);
+        done += 1;
+      } catch (error) {
+        failed.push(entry.name + " (" + (error instanceof DriveAuthError ? "reconecta Google Drive" : error.message) + ")");
+      }
+    }
+    libStatus([done ? (done === 1 ? "1 descripción escrita" : done + " descripciones escritas") + ". Revísalas con «Ver y editar» y corrige lo que haga falta." : "",
+      failed.length ? "No se pudo con: " + failed.join(", ") + "." : ""].filter(Boolean).join(" "), failed.length ? "error" : "success");
+  } finally {
+    refLib.busy = false;
+    renderRefLib();
+  }
+}
+
+async function describeRefsMissing() {
+  const projectId = state.id;
+  const list = state.refs.items.filter(refNeedsDescription);
+  if (!list.length || refDescribe.busy) return;
+  refDescribe.busy = true;
+  refDescribe.project = projectId;
+  let done = 0;
+  const failed = [];
+  const show = (text, tone = "") => {
+    refDescribe.status = text;
+    refDescribe.tone = tone;
+    const node = $("#refs-describe-status");
+    if (node) status("#refs-describe-status", text, tone);
+  };
+  refreshRefsUi();
+  try {
+    for (const [index, item] of list.entries()) {
+      if (state.id !== projectId) break;
+      show("Gemini está describiendo " + item.id + " " + item.name + " · " + (index + 1) + " de " + list.length + "…");
+      try {
+        const photo = item.type === "character" ? facePhoto(item) : viewPhoto(item);
+        const blob = await refBlob(photo);
+        if (!blob) throw new Error("su foto no está en este equipo ni en Drive");
+        const result = await describeFromPhoto(item.type, blob, item.name);
+        if (!plain(result.description)) throw new Error("Gemini no devolvió la descripción");
+        if (state.id !== projectId) break;
+        item.description = shortText(result.description, 800);
+        if (item.type === "character" && item.looks[0] && !plain(item.looks[0].wardrobe) && plain(result.wardrobe)) item.looks[0].wardrobe = shortText(result.wardrobe, 400);
+        logAction("Descripción de " + item.id + " " + item.name + " escrita con IA desde su foto", { save: false });
+        done += 1;
+      } catch (error) {
+        failed.push(item.name + " (" + error.message + ")");
+      }
+    }
+    if (done) keepDraft();
+    show([done ? (done === 1 ? "1 descripción escrita" : done + " descripciones escritas") + ". Revísalas en cada ficha y corrige lo que haga falta." : "",
+      failed.length ? "No se pudo con: " + failed.join(", ") + "." : ""].filter(Boolean).join(" "), failed.length ? "error" : "success");
+  } finally {
+    refDescribe.busy = false;
+    if (state.id === projectId) refreshRefsUi();
+  }
+}
+
+function describeMissingButton(count, busy, onClick) {
+  const button = action(busy ? "Escribiendo descripciones…" : "Escribir con IA las descripciones que faltan (" + count + ") · menos de US$ 0.01 c/u", "compact", "spark", onClick);
+  button.disabled = busy;
+  return button;
+}
+
 const SHEET_MODELS = () => Object.keys(WAVE_IMAGE_MODELS).filter(id => WAVE_IMAGE_MODELS[id].refPath);
 const sheetGens = new Map();
 const describeSchema = shape({ ...strings("description", "wardrobe") });
@@ -8358,6 +8524,8 @@ function dropSheetGen(key) {
 const sheetPending = (key) => [...(sheetGens.get(key)?.results.values() || [])].filter(result => result.state === "done").length;
 
 function sheetTargets(adapter) {
+  if (adapter.type === "location") return ["view", "detail", "aerial"].map(role => ({ key: role, role, look: "", label: REF_ROLES[role].label, group: "Vistas del lugar" }));
+  if (adapter.type === "object") return [{ key: "view", role: "view", look: "", label: "Foto del objeto", group: "Foto" }];
   const targets = [{ key: "face", role: "face", look: "", label: "Cara de frente", group: "Cara" }];
   for (const look of adapter.looks()) targets.push({ key: "body-" + look.id, role: "body", look: look.id, label: "Cuerpo entero · " + look.name, group: "Cuerpo y vestuario" });
   for (const role of SHEET_ROLES) targets.push({ key: role, role, look: "", label: REF_ROLES[role].label, group: REF_ROLES[role].sheet === "angle" ? "Ángulos" : "Expresiones" });
@@ -8368,14 +8536,23 @@ const sheetUnitCost = (gen, withRef = true) => { const model = WAVE_IMAGE_MODELS
 const sheetRealistic = (gen) => gen.style === "photo" || gen.style === "cinema";
 
 // Sin foto de la cara: opciones de cara creadas solo con la descripción (cada tanda con números nuevos para comparar).
-function sheetTextTargets(gen) {
+function sheetTextTargets(adapter, gen) {
   return Array.from({ length: gen.variants }, () => {
     gen.serial += 1;
-    return { key: "face-" + gen.serial, role: "face", look: "", label: "Cara · opción " + gen.serial, group: "Cara" };
+    return { key: "opt-" + gen.serial, role: sheetBase(adapter), look: "", label: sheetText(adapter).option + gen.serial, group: "Opciones" };
   });
 }
 
 function sheetTextPrompt(adapter, gen) {
+  const style = "Style: " + (sheetStyleText(gen) || SHEET_STYLES.photo.prompt);
+  if (adapter.type === "location") {
+    return ["Establishing shot of one original location, to be reused as the reference for every shot set there.", "Location: " + plain(adapter.description()) + ".", style,
+      LOCATION_PROMPTS.view, "Clear, well-lit view with readable architecture and details. No people, no text, no watermark."].join("\n");
+  }
+  if (adapter.type === "object") {
+    return ["Reference photo of one original object, to be reused in every shot where it appears.", "Object: " + plain(adapter.description()) + ".", style,
+      "The whole object centered and in focus, plain light-gray seamless background, soft even light. No people, no text, no watermark."].join("\n");
+  }
   const look = adapter.looks()[0];
   return [
     "Character reference portrait of one original character, to be reused as the identity reference for a whole character sheet.",
@@ -8391,12 +8568,28 @@ const sheetStyleText = (gen) => gen.style === "custom" ? plain(gen.custom) : SHE
 // Selección por defecto: con un estilo que no es foto real, primero la cara en ese estilo; después, lo que falta.
 function sheetDefaultWant(adapter, gen) {
   const targets = sheetTargets(adapter);
-  if (!sheetRealistic(gen) && gen.faceStyle !== gen.style + ":" + gen.custom) return new Set(["face"]);
-  return new Set(targets.filter(target => target.key !== "face" && !adapter.hasPhoto(target.role, target.look)).map(target => target.key));
+  const base = sheetBase(adapter);
+  if (!sheetRealistic(gen) && gen.faceStyle !== gen.style + ":" + gen.custom) return new Set([base]);
+  return new Set(targets.filter(target => target.key !== base && !adapter.hasPhoto(target.role, target.look)).map(target => target.key));
 }
+
+const sheetAspect = (adapter, target) => adapter.type === "location" ? "16:9" : adapter.type === "object" ? "1:1" : target.role === "body" ? "9:16" : "3:4";
 
 function sheetPrompt(adapter, gen, target) {
   const realistic = sheetRealistic(gen);
+  const style = "Style: " + (sheetStyleText(gen) || SHEET_STYLES.photo.prompt);
+  if (adapter.type === "location") {
+    return ["The reference image shows a location. Create a new image of exactly the same place.",
+      "Keep the same architecture, layout, materials, colors, furniture, landmarks, vegetation and time of day.",
+      plain(adapter.description()) ? "Location: " + plain(adapter.description()) + "." : "", style, LOCATION_PROMPTS[target.role],
+      "No people, no text, no watermark."].filter(Boolean).join("\n");
+  }
+  if (adapter.type === "object") {
+    return ["The reference image shows an object. Create a new image of exactly the same object.",
+      "Keep the same shape, proportions, materials, colors, markings and wear.",
+      plain(adapter.description()) ? "Object: " + plain(adapter.description()) + "." : "", style,
+      "The whole object centered and in focus, plain light-gray seamless background, soft even light. No people, no text, no watermark."].filter(Boolean).join("\n");
+  }
   const look = adapter.looks().find(item => item.id === target.look);
   const description = plain(adapter.description());
   return [
@@ -8462,7 +8655,7 @@ async function sheetCreateOne(adapter, gen, target, baseUrl) {
   gen.results.set(target.key, result);
   refreshSheetPanel(adapter);
   try {
-    const body = { prompt: fromText ? sheetTextPrompt(adapter, gen) : sheetPrompt(adapter, gen, target), aspect_ratio: target.role === "body" ? "9:16" : "3:4", resolution: gen.res, output_format: "png" };
+    const body = { prompt: fromText ? sheetTextPrompt(adapter, gen) : sheetPrompt(adapter, gen, target), aspect_ratio: sheetAspect(adapter, target), resolution: gen.res, output_format: "png" };
     if (!fromText) body.images = [baseUrl];
     const run = await waveRun(fromText ? model.path : model.refPath, body, { onTick: (elapsed, phase) => {
       result.phase = (WAVE_PHASES[phase] || "esperando a WaveSpeed") + " · " + Math.floor(elapsed / 60) + ":" + pad2(elapsed % 60);
@@ -8484,38 +8677,36 @@ async function sheetCreateOne(adapter, gen, target, baseUrl) {
 async function runSheetGen(adapter, only = null) {
   const gen = sheetGenOf(adapter.key);
   if (gen.busy) return;
-  const fromText = !adapter.hasPhoto("face", "");
-  if (fromText && !plain(adapter.description())) return sheetStatus(adapter, gen, "Escribe primero cómo es: edad aparente, piel, cabello, ojos, rasgos y ropa.", "error");
+  const text = sheetText(adapter);
+  const fromText = !adapter.hasPhoto(sheetBase(adapter), "");
+  if (fromText && !plain(adapter.description())) return sheetStatus(adapter, gen, text.descNeed, "error");
   if (gen.style === "custom" && !plain(gen.custom) && (only || fromText || gen.want.size)) return sheetStatus(adapter, gen, "Escribe el estilo que quieres.", "error");
-  const targets = only ? [only] : fromText ? sheetTextTargets(gen) : sheetTargets(adapter).filter(target => gen.want.has(target.key));
+  const targets = only ? [only] : fromText ? sheetTextTargets(adapter, gen) : sheetTargets(adapter).filter(target => gen.want.has(target.key));
   const describe = !only && !fromText && gen.describe;
   if (!targets.length && !describe) return sheetStatus(adapter, gen, "Marca al menos una foto o la descripción.", "error");
   gen.busy = true;
   refreshSheetPanel(adapter);
   try {
     const base = fromText ? null : await adapter.base();
-    if (!fromText && !base) throw new Error("Sube primero la foto de la cara de frente: es la base de todo lo demás.");
+    if (!fromText && !base) throw new Error(text.needBase);
     if (describe) {
       sheetStatus(adapter, gen, "Gemini está mirando la foto para escribir la descripción…");
-      const result = await requestAI("gemini", [
-        { inlineData: { mimeType: base.type || "image/jpeg", data: await base64Audio(await shrinkImage(base, 1024)) } },
-        { text: "Mira la foto y describe a la persona o personaje para una ficha que se copiará igual en cada prompt de imagen. En «description», una o dos frases en español con edad aparente, tono de piel, cabello (color, largo, textura y peinado), color de ojos, rasgos distintivos visibles (lunares, pecas, cicatrices, barba, gafas) y complexión si se ve. Sin nombre, sin juicios y sin inventar lo que no se ve. En «wardrobe», una frase con la ropa visible (vacía si no se ve)." },
-      ], describeSchema, { purpose: "Descripción de " + adapter.name() + " desde su foto" });
+      const result = await describeFromPhoto(adapter.type, base, adapter.name());
       if (plain(result.description)) adapter.setDescription(shortText(result.description, 800));
-      if (plain(result.wardrobe)) adapter.setWardrobe(shortText(result.wardrobe, 400));
+      if (adapter.type === "character" && plain(result.wardrobe)) adapter.setWardrobe(shortText(result.wardrobe, 400));
       gen.describe = false;
       adapter.rerender();
     }
     if (targets.length) {
       const baseUrl = fromText ? "" : await sheetUploadBase(adapter, gen, base);
-      sheetStatus(adapter, gen, fromText ? (targets.length === 1 ? "Creando la cara desde tu descripción…" : "Creando " + targets.length + " opciones de la cara desde tu descripción…") :
+      sheetStatus(adapter, gen, fromText ? (targets.length === 1 ? text.creating1 : "Creando " + targets.length + " " + text.creatingN) :
         targets.length === 1 ? "Creando 1 foto…" : "Creando " + targets.length + " fotos, de a tres a la vez…");
       const queue = [...targets];
       const worker = async () => { while (queue.length) await sheetCreateOne(adapter, gen, queue.shift(), baseUrl); };
       await Promise.all([worker(), worker(), worker()]);
       if (!fromText && !only) gen.want = new Set();
       const failed = targets.filter(target => gen.results.get(target.key)?.state === "error").length;
-      const next = fromText ? "Si te gusta, «Usar» la pone como cara de la ficha y después creas el resto con esa misma cara." : "Revisa cada foto: «Usar» la pone en la ficha.";
+      const next = fromText ? text.textDone : "Revisa cada foto: «Usar» la pone en la ficha.";
       sheetStatus(adapter, gen, (failed ? failed + (failed === 1 ? " foto falló. " : " fotos fallaron. ") : "") + next, failed ? "error" : "success");
     } else {
       sheetStatus(adapter, gen, "Descripción lista. Revísala arriba y corrígela si hace falta.", "success");
@@ -8534,12 +8725,12 @@ async function useSheetResult(adapter, result) {
   const gen = sheetGenOf(adapter.key);
   try {
     await adapter.apply(result.target.role, result.target.look, result.blob);
-    if (result.target.role === "face") {
+    if (result.target.role === sheetBase(adapter)) {
       gen.faceStyle = result.style;
       gen.baseUrl = "";
       gen.want = null;
       for (const [key, other] of gen.results) {
-        if (other === result || other.target.role !== "face" || other.state === "used" || other.state === "running") continue;
+        if (other === result || other.target.role !== result.target.role || other.state === "used" || other.state === "running") continue;
         if (other.url) URL.revokeObjectURL(other.url);
         gen.results.delete(key);
       }
@@ -8573,7 +8764,9 @@ function sheetChoice(name, legend, options, current, onPick, disabled) {
 function sheetGenPanel(adapter) {
   const gen = sheetGenOf(adapter.key);
   if (!gen.want) gen.want = sheetDefaultWant(adapter, gen);
-  const fromText = !adapter.hasPhoto("face", "");
+  const text = sheetText(adapter);
+  const base = sheetBase(adapter);
+  const fromText = !adapter.hasPhoto(base, "");
   const canWeb = Boolean(aiSettings.gemini.key || cloudKeys.gemini);
   if (gen.describe === null && !fromText) gen.describe = canWeb && !plain(adapter.description());
   const details = el("details", "ref-sheet sheet-gen");
@@ -8585,13 +8778,13 @@ function sheetGenPanel(adapter) {
   const body = el("div", "sheet-gen-body");
   const rerender = () => refreshSheetPanel(adapter);
   if (fromText) {
-    body.append(el("p", "help", "Todavía no hay foto de la cara. Si tienes una, súbela arriba en «Cara de frente» y será la base. Si no, describe a la persona aquí y crea la cara: si te gusta, «Usar» la pone en la ficha y después creas el resto con esa misma cara."));
+    body.append(el("p", "help", text.noPhoto));
     const desc = el("textarea", "");
     desc.id = "sheet-desc-" + adapter.key;
     desc.rows = 3;
     desc.maxLength = 800;
     desc.value = adapter.description();
-    desc.placeholder = "Ej. mujer de unos 28 años, piel morena clara, cabello negro rizado hasta los hombros, ojos color miel, lunar sobre el labio";
+    desc.placeholder = text.placeholder;
     desc.disabled = gen.busy;
     desc.addEventListener("focus", () => { if (desc.value !== adapter.description()) desc.value = adapter.description(); });
     desc.addEventListener("change", () => {
@@ -8599,9 +8792,9 @@ function sheetGenPanel(adapter) {
       const other = document.getElementById(adapter.descId);
       if (other) other.value = desc.value.trim();
     });
-    body.append(labeled(desc.id, "Cómo es (es la descripción fija de la ficha)", desc));
+    body.append(labeled(desc.id, text.descLabel, desc));
   } else {
-    body.append(el("p", "help", "Usa la cara de frente de la ficha como base. Gemini escribe la descripción y el modelo crea las fotos que marques con esa misma cara. Revisa cada una: solo entra a la ficha la que apruebes con «Usar»."));
+    body.append(el("p", "help", text.withPhoto));
   }
   // Estilo
   body.append(sheetChoice("sheet-style-" + adapter.key, "Estilo de las imágenes", Object.entries(SHEET_STYLES).map(([id, style]) => [id, style.label]), gen.style, value => {
@@ -8616,7 +8809,7 @@ function sheetGenPanel(adapter) {
     custom.addEventListener("change", () => { gen.custom = custom.value.trim(); remember("sheet-custom", gen.custom); });
     body.append(labeled(custom.id, "Describe el estilo", custom));
   }
-  if (!fromText && !sheetRealistic(gen) && gen.faceStyle !== gen.style + ":" + gen.custom) body.append(el("p", "help", "Con este estilo, crea primero la cara y apruébala. Después el resto sale a partir de esa cara, así todas las fotos quedan iguales."));
+  if (!fromText && text.styleHint && !sheetRealistic(gen) && gen.faceStyle !== gen.style + ":" + gen.custom) body.append(el("p", "help", text.styleHint));
   // Modelo y calidad
   const model = WAVE_IMAGE_MODELS[gen.model];
   body.append(sheetChoice("sheet-model-" + adapter.key, "Modelo", SHEET_MODELS().map(id => [id, WAVE_IMAGE_MODELS[id].name.split(" · ")[0]]), gen.model, value => {
@@ -8633,11 +8826,11 @@ function sheetGenPanel(adapter) {
   statusNode.dataset.tone = gen.tone;
   statusNode.setAttribute("role", "status");
   if (fromText) {
-    body.append(sheetChoice("sheet-variants-" + adapter.key, "Opciones de cara a la vez", [1, 2, 3, 4].map(n => [String(n), String(n)]), String(gen.variants), value => { gen.variants = Number(value); rerender(); }, gen.busy));
+    body.append(sheetChoice("sheet-variants-" + adapter.key, text.variants, [1, 2, 3, 4].map(n => [String(n), String(n)]), String(gen.variants), value => { gen.variants = Number(value); rerender(); }, gen.busy));
     const unit = sheetUnitCost(gen, false);
     body.append(el("p", "sheet-gen-total", gen.variants + (gen.variants === 1 ? " foto × " : " fotos × ") + usd(unit) + " = " + usd(gen.variants * unit) + " aprox.",
       gen.balance !== null ? el("span", "help", " · Saldo en WaveSpeed: " + usd(gen.balance)) : ""));
-    const go = action(gen.busy ? "Creando…" : (gen.variants === 1 ? "Crear la cara" : "Crear " + gen.variants + " opciones de cara") + " · " + usd(gen.variants * unit), "primary", "spark", () => runSheetGen(adapter));
+    const go = action(gen.busy ? "Creando…" : (gen.variants === 1 ? text.create1 : "Crear " + gen.variants + " " + text.createN) + " · " + usd(gen.variants * unit), "primary", "spark", () => runSheetGen(adapter));
     go.disabled = gen.busy || !cloudKeys.wavespeed;
     body.append(el("div", "button-row", go));
     if (!cloudKeys.wavespeed) body.append(el("p", "audio-warn", "Registra WAVESPEED_API_KEY como Secret en Cloudflare para crear fotos."));
@@ -8657,7 +8850,7 @@ function sheetGenPanel(adapter) {
     want.append(row);
   }
   const targets = sheetTargets(adapter);
-  for (const group of ["Cara", "Cuerpo y vestuario", "Ángulos", "Expresiones"]) {
+  for (const group of [...new Set(targets.map(target => target.group))]) {
     const set = el("fieldset", "sheet-gen-group");
     set.append(el("legend", "", group));
     for (const target of targets.filter(item => item.group === group)) {
@@ -8669,7 +8862,7 @@ function sheetGenPanel(adapter) {
       box.disabled = gen.busy;
       box.addEventListener("change", () => { if (box.checked) gen.want.add(target.key); else gen.want.delete(target.key); rerender(); });
       const has = adapter.hasPhoto(target.role, target.look);
-      row.append(box, el("span", "", target.label + (target.key === "face" ? (has ? " · reemplaza la actual en el estilo elegido" : "") : has ? " · ya tiene foto" : "")));
+      row.append(box, el("span", "", target.label + (target.key === base ? (has ? " · " + text.replace : "") : has ? " · ya tiene foto" : "")));
       set.append(row);
     }
     want.append(set);

@@ -11,6 +11,8 @@
 - **Cada foto se revisa**: «Usar» la pone en la ficha, «Repetir» la vuelve a crear (con su precio) y «Descartar» la quita. Nada entra a la ficha sin aprobarlo. En la biblioteca no deja guardar mientras haya fotos creadas sin revisar o creándose.
 - Cada foto creada queda anotada en **Gastos de IA** del proyecto abierto.
 - Nano Banana Pro también aparece en la ventana de cada corte para crear imágenes con referencias.
+- **Escenarios y objetos** también tienen «Crear la ficha con IA». En un escenario, a partir de la vista general se crean el **detalle** y la **vista aérea** del mismo lugar. Sin foto, describes el lugar (o el objeto) y creas su foto principal. Gemini también escribe su descripción mirando la foto.
+- **Escribir con IA las descripciones que faltan**: un botón en la biblioteca y en Referencias (paso 04) completa de una vez la descripción fija de todas las fichas que tienen foto principal (cara o vista general) pero no descripción. En los personajes también escribe el vestuario del primer look si estaba vacío. Cuesta menos de US$ 0.01 por ficha. En la biblioteca cada ficha sube de versión, así que los proyectos que la usan ofrecen «Actualizar».
 - Arreglo en el intermediario de Cloudflare: Seedream 5.0 Pro **con fotos de referencia** daba "Ruta no permitida". Ya funciona.
 - En el teléfono, la ventana de la biblioteca ya no se puede arrastrar de lado (unos botones de subir fotos invisibles la ensanchaban).
 
