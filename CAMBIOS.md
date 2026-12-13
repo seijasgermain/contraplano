@@ -1,3 +1,15 @@
+# Barra de cortes de audio: toda la canción en una barra para revisar el lipsync (13-dic-2026)
+
+Primera etapa: solo mirar y escuchar. No cambia nada del proyecto.
+
+- **Dónde:** botón **Revisar cortes de audio** en «Plan de cortes» (paso 03) y arriba de la lista de prompts (paso 04), en videoclips. Al lado dice cuántos cortes llevan lipsync y cuántos puntos de corte parten una frase.
+- **Qué se ve:** toda la canción (o el fragmento del Short) en una sola barra: las secciones, la forma de onda de la voz aislada, los cortes seguidos con su número (los de lipsync en ámbar) y una regla de tiempo.
+- **En rojo:** los puntos de corte donde un corte con lipsync parte una frase de la voz, con la misma detección que alarga el audio en la ventana del corte. Los puntos entre cortes sin lipsync no se marcan, porque ahí la canción sigue sonando igual.
+- **Escuchar:** toca un corte para elegirlo y escucharlo (voz aislada o canción completa), o **Con los vecinos** para oír 1 s antes y 1 s después. Una línea avanza sobre la barra mientras suena.
+- **Debajo, el corte elegido:** sus tiempos y sección, si su inicio o su final parten una frase y cuánto se alarga hoy el audio del lipsync, si ya tiene imagen, video o lipsync generados, y **Abrir el corte**.
+- **Zoom** hasta ×16 para ver de cerca un punto de corte. En el PC, las flechas, Inicio y Fin pasan de un corte a otro.
+- Si la voz aislada no está en el equipo, la trae de Google Drive o te deja adjuntarla ahí mismo.
+
 # La imagen ya generada se ve siempre y se anima sin volver a generarla (13-dic-2026)
 
 - **En la lista de prompts:** si un corte ya tiene imagen generada, al abrir el corte la ves debajo de «Generado: …», con su archivo, modelo y fecha. Tócala para verla en grande. En el prompt de video aparece en pequeño: «Se animará la imagen ya generada».

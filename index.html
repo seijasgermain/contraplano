@@ -820,6 +820,45 @@ body[data-project-kind="narrative"] .steps { grid-template-columns: repeat(5, mi
 .prompt-files { display: flex; gap: 7px; align-items: flex-start; margin: 0 0 8px; font-size: 13px; color: var(--green); }
 .prompt-files .icon { flex: none; margin-top: 2px; }
 .cut-image { margin: 0 0 10px; }
+.cutbar-entry { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 14px; }
+.cutbar-entry .help { margin: 0; }
+.cutbar-entry .help[data-tone="warn"], .cutbar-summary[data-tone="warn"] { color: var(--amber); }
+.cutbar-dialog { width: min(1100px, calc(100% - 20px)); }
+.cutbar-dialog .help { margin-bottom: 8px; }
+.cutbar-summary { margin: 4px 0 0; font-size: 14px; color: var(--text); }
+.cutbar-vocal { display: grid; gap: 6px; justify-items: start; margin: 0 0 6px; }
+.cutbar-vocal .audio-warn { margin: 0; }
+.cutbar-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 10px 0; }
+.cutbar-zoom { display: flex; align-items: center; gap: 4px; }
+.cutbar-zoom-label { font-size: 13px; color: var(--muted); min-width: 150px; text-align: center; white-space: nowrap; }
+.cutbar-listen { margin: 0; }
+.cutbar-scroll { overflow-x: auto; overflow-y: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--input); padding: 8px 0 2px; overscroll-behavior-x: contain; }
+.cutbar-track { position: relative; height: 152px; min-width: 100%; }
+.cutbar-sections { position: absolute; inset: 0 0 auto 0; height: 22px; }
+.cutbar-section { position: absolute; top: 0; height: 22px; box-sizing: border-box; padding: 0 6px; font-size: 11.5px; line-height: 22px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-left: 1px solid var(--line); }
+.cutbar-wave { position: absolute; left: 0; top: 28px; height: 56px; width: 100%; color: #8d8998; }
+.cutbar-cuts { position: absolute; left: 0; right: 0; top: 90px; height: 36px; }
+.cutbar-cut { position: absolute; top: 0; height: 36px; min-width: 0; margin: 0; padding: 0; box-sizing: border-box; border: 1px solid var(--line); border-radius: 0; background: var(--surface); color: var(--text); font: 600 12px var(--mono); overflow: hidden; cursor: pointer; }
+.cutbar-cut span { display: block; overflow: hidden; white-space: nowrap; }
+.cutbar-cut.lip { background: #362e29; border-color: #654b3b; color: var(--amber); }
+.cutbar-cut[aria-current="true"] { box-shadow: inset 0 0 0 2px var(--accent); color: var(--ink); z-index: 2; }
+.cutbar-cut:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: -4px; z-index: 3; }
+.cutbar-edge { position: absolute; top: 28px; height: 98px; width: 0; border-left: 2px solid var(--line); transform: translateX(-1px); pointer-events: none; }
+.cutbar-edge.section { top: 0; height: 126px; border-left: 3px solid #6a6774; transform: translateX(-1.5px); }
+.cutbar-edge.splits { border-left: 3px solid #ff6161; z-index: 4; }
+.cutbar-playhead { position: absolute; top: 0; height: 126px; width: 0; border-left: 2px solid var(--ink); pointer-events: none; z-index: 5; }
+.cutbar-ruler { position: absolute; left: 0; right: 0; top: 130px; height: 20px; }
+.cutbar-ruler span { position: absolute; top: 0; padding-left: 3px; border-left: 1px solid var(--line); font-size: 10.5px; line-height: 16px; color: var(--muted); white-space: nowrap; }
+.cutbar-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 0; font-size: 12.5px; }
+.cutbar-key::before { content: ""; display: inline-block; vertical-align: -2px; margin-right: 6px; width: 12px; height: 12px; border-radius: 3px; }
+.cutbar-key.lip::before { background: #362e29; border: 1px solid #654b3b; }
+.cutbar-key.splits::before { width: 0; border-radius: 0; border-left: 3px solid #ff6161; }
+.cutbar-key.section::before { width: 0; border-radius: 0; border-left: 3px solid #6a6774; }
+.cutbar-panel { display: grid; gap: 6px; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
+.cutbar-panel h3 { margin: 0; font-size: 16px; color: var(--ink); }
+.cutbar-panel p { margin: 0; }
+.cutbar-panel .audio-warn { margin: 0; }
+.cutbar-time { color: var(--text); font-size: 14px; }
 .cut-image > .help { margin: 0; }
 .cut-image-figure { margin: 0; display: grid; gap: 6px; justify-items: start; }
 .cut-image-figure img { display: block; max-width: 100%; max-height: 280px; border-radius: 9px; border: 1px solid var(--line); background: #000; }
@@ -1469,6 +1508,10 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
   <div class="dialog-head"><h2 id="media-heading">Imagen y video</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
   <div id="media-body"></div>
 </dialog>
+<dialog id="cuts-dialog" class="media-gen cutbar-dialog" aria-labelledby="cuts-heading">
+  <div class="dialog-head"><h2 id="cuts-heading">Cortes de audio</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
+  <div id="cuts-body"></div>
+</dialog>
 <dialog id="photo-viewer" class="photo-viewer" aria-labelledby="photo-viewer-title">
   <div class="photo-viewer-head"><p id="photo-viewer-title"></p><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
   <div class="photo-viewer-stage" id="photo-viewer-stage"><img id="photo-viewer-img" alt=""></div>
@@ -1557,6 +1600,8 @@ const SVG_PATHS = {
   cloud: "M7 18H17.5A4 4 0 0 0 18 10A6 6 0 0 0 6.5 9A4.5 4.5 0 0 0 7 18Z",
   mic: "M9 6A3 3 0 0 1 15 6V11A3 3 0 0 1 9 11ZM5.5 11A6.5 6.5 0 0 0 18.5 11M12 17.5V21M8.5 21H15.5",
   wave: "M3 12H5M7 8V16M11 4V20M15 8V16M19 10.5V13.5M21 12H21.01",
+  minus: "M5 12H19",
+  stop: "M7 7H17V17H7Z",
 };
 const icon = (name, extra = "") => {
   const node = document.createElement("i");
@@ -3401,7 +3446,7 @@ function renderProposal() {
   const plan = state.plan;
   const view = $("#proposal-view");
   const list = el("div", "cut-list", ...plan.cuts.map(cut => buildCutRow(cut, badge => makeCutDetails(cut, badge))));
-  const cuts = el("section", "card", makeCardHeading("Plan de cortes", "Abre cada corte para ver su puesta en escena y el marcador de lipsync.", "film"), list);
+  const cuts = el("section", "card", makeCardHeading("Plan de cortes", "Abre cada corte para ver su puesta en escena y el marcador de lipsync.", "film"), ...(plan.music ? [cutBarEntry()] : []), list);
   const controls = proposalControls();
   view.replaceChildren(buildStoryCard(plan), cuts, controls);
   renderProjectSummary(plan);
@@ -3756,6 +3801,7 @@ function renderPrompts(preferredKind = "image", preserveOpen = false) {
   const card = el("section", "card",
     el("div", "result-heading", title, el("span", "badge green", "Propuesta aprobada")));
   card.append(promptWriterBar());
+  if (plan.music) card.append(cutBarEntry());
   const controls = el("div", "prompt-switch");
   controls.setAttribute("role", "group");
   controls.setAttribute("aria-label", "Tipo de prompt");
@@ -4727,6 +4773,8 @@ async function loadMusicAudio(file, key) {
       renderPrompts("animation", true);
       toast("Voz aislada lista para descargar por corte.");
     }
+    if (stage === "proposal" && key === "vocal" && state.plan) renderProposal();
+    refreshCutBar();
   } catch (error) {
     status("#music-status", error.message || "No se pudo abrir la pista.", "error");
     if (stage === "prompts") toast(error.message || "No se pudo abrir la pista.");
@@ -6785,6 +6833,7 @@ async function driveDownloadAudio(key) {
     audioFiles[key] = decoded;
     if (stage === "prompts" && key === "vocal") renderPrompts("animation", true);
     if (key === "vocal" && $("#media-dialog")?.open) renderMedia();
+    refreshCutBar();
   } catch (error) {
     if (error instanceof DriveAuthError) drive.state = "auth";
     else if (error.message?.includes("error 404") || /not found/i.test(error.message || "")) {
@@ -6796,6 +6845,7 @@ async function driveDownloadAudio(key) {
     drive.audioLoading.delete(id);
     renderMusic();
     if (key === "vocal" && !audioFiles.vocal && $("#media-dialog")?.open) renderMedia();
+    if (!audioFiles[key]) refreshCutBar();
   }
 }
 
@@ -11293,6 +11343,455 @@ function sheetGenPanel(adapter) {
   drawIcons(details);
   return details;
 }
+
+// ---------- Barra de cortes de audio ----------
+// Toda la canción (o el fragmento del Short) en una sola barra: secciones, forma de onda de la voz aislada y los cortes
+// seguidos. Marca en rojo los puntos donde un corte con lipsync parte una frase (la misma detección que alarga el audio
+// en la ventana del corte) y deja escuchar cada corte. Esta barra solo mira: no cambia nada del proyecto.
+const CUTBAR_ZOOMS = [1, 2, 4, 8, 16];
+const cutBar = { selected: 1, zoom: 0, listen: "vocal", player: null, context: null, raf: 0 };
+const cutBarReady = () => Boolean(state.plan?.music && state.plan.cuts?.length);
+const vocalAt = (time) => time + clipStartOf() - (state.music?.offset || 0);
+const songAt = (time) => time + clipStartOf();
+const cutBarLength = () => state.plan.cuts.at(-1).end;
+const envelopeCache = new WeakMap();
+
+// Pico de la voz cada 10 ms (se calcula una vez por pista) para dibujar la forma de onda.
+function voiceEnvelope(buffer) {
+  if (envelopeCache.has(buffer)) return envelopeCache.get(buffer);
+  const step = Math.max(1, Math.round(buffer.sampleRate / 100));
+  const count = Math.ceil(buffer.length / step);
+  const peaks = new Float32Array(count);
+  for (let channel = 0; channel < Math.min(2, buffer.numberOfChannels); channel++) {
+    const data = buffer.getChannelData(channel);
+    for (let index = 0; index < count; index++) {
+      let peak = peaks[index];
+      const end = Math.min(buffer.length, (index + 1) * step);
+      for (let sample = index * step; sample < end; sample += 2) {
+        const value = Math.abs(data[sample]);
+        if (value > peak) peak = value;
+      }
+      peaks[index] = peak;
+    }
+  }
+  const sorted = Float32Array.from(peaks).sort();
+  const result = { peaks, top: sorted[Math.floor(sorted.length * 0.995)] || 1 };
+  envelopeCache.set(buffer, result);
+  return result;
+}
+
+// En un corte con lipsync: ¿su inicio o su final caen sobre la voz? Igual que el alargue de la ventana del corte.
+function cutVoiceSplit(cut) {
+  const buffer = audioFiles.vocal?.buffer;
+  if (!cut?.lipsync || !buffer) return null;
+  const edges = autoVoiceEdges(buffer, vocalAt(cut.start), vocalAt(cut.end));
+  return { ...edges, start: edges.before > 0 || edges.openStart, end: edges.after > 0 || edges.openEnd };
+}
+
+// Cada punto de corte entre dos cortes seguidos.
+function cutBarEdges() {
+  const cuts = state.plan.cuts;
+  return cuts.slice(0, -1).map((cut, index) => {
+    const next = cuts[index + 1];
+    return { time: cut.end, left: cut, right: next, splits: Boolean(cutVoiceSplit(cut)?.end || cutVoiceSplit(next)?.start), section: cut.chapter !== next.chapter };
+  });
+}
+
+function cutBarCounts() {
+  const lips = state.plan.cuts.filter(cut => cut.lipsync).length;
+  return { lips, splits: audioFiles.vocal ? cutBarEdges().filter(edge => edge.splits).length : null };
+}
+
+// La voz aislada en este equipo; si está en el proyecto pero no aquí, se trae de Drive (un intento por archivo).
+function cutBarVocal() {
+  if (audioFiles.vocal) return { ready: true };
+  const saved = state.music?.vocal;
+  if (!saved) return { missing: "Sube la voz aislada en el paso 01 para ver la voz en la barra y dónde un corte con lipsync parte una frase." };
+  const id = state.id + ":vocal";
+  const attempt = id + ":" + (saved.driveId || "");
+  if (saved.driveId && driveLinked() && !drive.audioLoading.has(id) && !vocalFetchTried.has(attempt)) {
+    vocalFetchTried.add(attempt);
+    driveDownloadAudio("vocal");
+  }
+  if (drive.audioLoading.has(id)) return { loading: true, missing: "Trayendo la voz aislada «" + saved.name + "» desde Google Drive…" };
+  return { reattach: true, missing: "La voz aislada «" + saved.name + "» está en el proyecto, pero no en este equipo. Adjúntala para ver la voz en la barra." };
+}
+
+function cutMadeText(cut) {
+  const images = generatedFiles(cut.index, "image").length;
+  const animations = generatedFiles(cut.index, "animation");
+  const lips = animations.filter(file => file.file.includes("-lipsync")).length;
+  const parts = [images && "imagen", animations.length - lips && "video", lips && "lipsync"].filter(Boolean);
+  return parts.length ? "Ya generado: " + parts.join(", ") + "." : "Todavía sin imagen ni video generados.";
+}
+
+const cutBarPct = (time) => (time / cutBarLength() * 100) + "%";
+
+// Botón de entrada (paso 03 y paso 04), con lo que ya se sabe sin abrir la barra.
+function cutBarEntry() {
+  const { lips, splits } = cutBarCounts();
+  const note = el("p", "help", lips ? lips + (lips === 1 ? " corte con lipsync" : " cortes con lipsync") +
+    (splits === null ? "" : splits ? " · " + splits + (splits === 1 ? " punto de corte parte una frase" : " puntos de corte parten una frase") : " · ninguno parte una frase") :
+    "Ningún corte lleva lipsync.");
+  if (splits) note.dataset.tone = "warn";
+  const open = action("Revisar cortes de audio", "compact", "wave", () => openCutBar());
+  open.setAttribute("aria-label", "Revisar cortes de audio en una sola barra");
+  return el("div", "cutbar-entry", open, note);
+}
+
+function openCutBar(index = cutBar.selected) {
+  if (!cutBarReady()) return;
+  cutBar.selected = planCutOf(index) ? index : 1;
+  cutBar.zoom = 0;
+  renderCutBar();
+  $("#cuts-dialog").showModal();
+  layoutCutBar();
+  scrollCutIntoView(cutBar.selected);
+  $('#cutbar-track .cutbar-cut[data-cut="' + cutBar.selected + '"]')?.focus({ preventScroll: true });
+}
+
+// Vuelve a dibujar la barra abierta (por ejemplo, cuando llega la voz aislada) sin perder el corte elegido.
+function refreshCutBar() {
+  if (!$("#cuts-dialog")?.open) return;
+  const scroll = $("#cutbar-scroll")?.scrollLeft || 0;
+  stopCutBar();
+  renderCutBar();
+  layoutCutBar();
+  if ($("#cutbar-scroll")) $("#cutbar-scroll").scrollLeft = scroll;
+}
+
+function renderCutBar() {
+  const body = $("#cuts-body");
+  if (!body || !cutBarReady()) return;
+  const plan = state.plan;
+  const cuts = plan.cuts;
+  const vocal = cutBarVocal();
+  const edges = cutBarEdges();
+  const { lips, splits } = cutBarCounts();
+  const parts = [el("p", "help", "Toda la " + (clipStartOf() || plan.music.clip ? "parte de la canción del video" : "canción") + " en una sola barra. Toca un corte para escucharlo. " +
+    "En rojo, los puntos donde un corte con lipsync parte una frase de la voz: el audio del lipsync quedaría cortado.")];
+  if (!vocal.ready) {
+    const box = el("div", "cutbar-vocal");
+    box.append(el("p", vocal.loading ? "help" : "audio-warn", vocal.missing));
+    if (vocal.reattach) box.append(filePicker("cutbar-vocal-pick", "Adjuntar la voz aislada", false, async files => {
+      const file = files.find(item => /^audio\//.test(item.type) || /\.(?:wav|mp3|m4a|aac|ogg|flac)$/i.test(item.name));
+      if (file) await loadMusicAudio(file, "vocal");
+      refreshCutBar();
+    }, "audio/*,.wav,.mp3,.m4a,.aac,.ogg,.flac", "music"));
+    parts.push(box);
+  }
+  const summary = el("p", "cutbar-summary", cuts.length + " cortes · " + (lips ? lips + " con lipsync" : "ninguno con lipsync") +
+    (splits === null ? "" : lips ? " · " + (splits ? splits + (splits === 1 ? " punto parte una frase" : " puntos parten una frase") : "ninguno parte una frase") : ""));
+  summary.id = "cutbar-summary";
+  if (splits) summary.dataset.tone = "warn";
+  parts.push(summary);
+
+  // Zoom y qué se escucha.
+  const zoomOut = action("Alejar", "compact ghost icon-button", "minus", () => zoomCutBar(-1));
+  zoomOut.id = "cutbar-zoom-out";
+  zoomOut.setAttribute("aria-label", "Alejar");
+  zoomOut.title = "Alejar";
+  zoomOut.querySelector("span")?.remove();
+  const zoomIn = action("Acercar", "compact ghost icon-button", "plus", () => zoomCutBar(1));
+  zoomIn.id = "cutbar-zoom-in";
+  zoomIn.setAttribute("aria-label", "Acercar");
+  zoomIn.title = "Acercar";
+  zoomIn.querySelector("span")?.remove();
+  const zoomLabel = el("span", "cutbar-zoom-label");
+  zoomLabel.id = "cutbar-zoom-label";
+  zoomLabel.setAttribute("aria-live", "polite");
+  const listen = el("div", "choices formats cutbar-listen");
+  listen.setAttribute("role", "radiogroup");
+  listen.setAttribute("aria-label", "Qué se escucha");
+  for (const [value, text] of [["vocal", "Voz aislada"], ["song", "Canción completa"]]) {
+    const radio = el("input", "");
+    radio.type = "radio";
+    radio.name = "cutbar-listen";
+    radio.value = value;
+    radio.checked = cutBar.listen === value;
+    radio.disabled = value === "song" ? !audioFiles.song : !audioFiles.vocal;
+    radio.addEventListener("change", () => { cutBar.listen = value; stopCutBar(); });
+    listen.append(el("label", "choice", radio, el("span", "", text)));
+  }
+  if (!audioFiles.song && cutBar.listen === "song") cutBar.listen = "vocal";
+  parts.push(el("div", "cutbar-tools", el("div", "cutbar-zoom", zoomOut, zoomLabel, zoomIn), listen));
+
+  // La barra: secciones, voz, cortes, puntos marcados y regla de tiempo.
+  const track = el("div", "cutbar-track");
+  track.id = "cutbar-track";
+  const sections = el("div", "cutbar-sections", ...(plan.music.sections || []).map(section => {
+    const node = el("span", "cutbar-section", section.name || "");
+    node.style.left = cutBarPct(section.start);
+    node.style.width = cutBarPct(section.end - section.start);
+    node.title = (section.name || "Sección") + " · " + timecode(section.start) + "–" + timecode(section.end);
+    return node;
+  }));
+  sections.setAttribute("aria-hidden", "true");
+  const wave = el("canvas", "cutbar-wave");
+  wave.id = "cutbar-wave";
+  wave.setAttribute("aria-hidden", "true");
+  const row = el("div", "cutbar-cuts", ...cuts.map(cut => cutBarButton(cut)));
+  const marks = el("div", "cutbar-edges", ...edges.filter(edge => edge.splits || edge.section).map(edge => {
+    const mark = el("i", "cutbar-edge" + (edge.splits ? " splits" : "") + (edge.section ? " section" : ""));
+    mark.style.left = cutBarPct(edge.time);
+    return mark;
+  }));
+  marks.setAttribute("aria-hidden", "true");
+  const head = el("i", "cutbar-playhead");
+  head.id = "cutbar-playhead";
+  head.hidden = true;
+  const ruler = el("div", "cutbar-ruler");
+  ruler.id = "cutbar-ruler";
+  ruler.setAttribute("aria-hidden", "true");
+  track.append(sections, wave, row, marks, head, ruler);
+  const scroll = el("div", "cutbar-scroll", track);
+  scroll.id = "cutbar-scroll";
+  const legend = el("p", "cutbar-legend",
+    el("span", "cutbar-key lip", "Lleva lipsync"), el("span", "cutbar-key splits", "Parte una frase"), el("span", "cutbar-key section", "Borde de sección"));
+  legend.setAttribute("aria-hidden", "true");
+  const panel = el("div", "cutbar-panel");
+  panel.id = "cutbar-panel";
+  panel.setAttribute("aria-live", "polite");
+  parts.push(scroll, legend, panel);
+  body.replaceChildren(...parts);
+  renderCutPanel();
+  drawIcons(body);
+}
+
+function cutBarButton(cut) {
+  const split = cutVoiceSplit(cut);
+  const button = el("button", "cutbar-cut" + (cut.lipsync ? " lip" : "") + (split?.start || split?.end ? " splits" : ""), el("span", "", pad2(cut.index)));
+  button.type = "button";
+  button.dataset.cut = cut.index;
+  button.style.left = cutBarPct(cut.start);
+  button.style.width = cutBarPct(cut.duration);
+  button.setAttribute("aria-label", "Corte " + pad2(cut.index) + ", de " + timecode(cut.start) + " a " + timecode(cut.end) + ", " + secondsText(cut.duration) +
+    (cut.lipsync ? ", lleva lipsync" : "") + (split?.start || split?.end ? ", parte una frase" : ""));
+  if (cut.index === cutBar.selected) button.setAttribute("aria-current", "true");
+  button.addEventListener("click", () => selectCut(cut.index, true));
+  button.addEventListener("keydown", event => {
+    const last = state.plan.cuts.length;
+    const target = { ArrowLeft: cut.index - 1, ArrowRight: cut.index + 1, Home: 1, End: last }[event.key];
+    if (!target || target < 1 || target > last) return;
+    event.preventDefault();
+    selectCut(target, false);
+    $('#cutbar-track .cutbar-cut[data-cut="' + target + '"]')?.focus({ preventScroll: true });
+  });
+  return button;
+}
+
+function selectCut(index, play = false) {
+  const cut = planCutOf(index);
+  if (!cut) return;
+  cutBar.selected = index;
+  for (const button of $$("#cutbar-track .cutbar-cut")) {
+    if (Number(button.dataset.cut) === index) button.setAttribute("aria-current", "true");
+    else button.removeAttribute("aria-current");
+  }
+  if (!play || cutBar.player) stopCutBar();
+  renderCutPanel();
+  scrollCutIntoView(index);
+  if (play) playCutBar(cut.start, cut.end);
+}
+
+function scrollCutIntoView(index) {
+  const scroll = $("#cutbar-scroll");
+  const cut = planCutOf(index);
+  if (!scroll || !cut) return;
+  const width = $("#cutbar-track").offsetWidth;
+  const from = cut.start / cutBarLength() * width;
+  const to = cut.end / cutBarLength() * width;
+  if (from < scroll.scrollLeft || to > scroll.scrollLeft + scroll.clientWidth) scroll.scrollLeft = Math.max(0, (from + to) / 2 - scroll.clientWidth / 2);
+}
+
+function renderCutPanel() {
+  const panel = $("#cutbar-panel");
+  const cut = planCutOf(cutBar.selected);
+  if (!panel || !cut) return;
+  const plan = state.plan;
+  const section = plan.music.sections?.[cut.chapter]?.name || plan.chapters?.[cut.chapter]?.title || "";
+  const lines = [el("h3", "", "Corte " + pad2(cut.index) + (cut.lipsync ? " · lleva lipsync" : "")),
+    el("p", "cutbar-time", timecode(cut.start) + " – " + timecode(cut.end) + " · " + secondsText(cut.duration) + (section ? " · " + section : "") +
+      (clipStartOf() ? " · en la canción " + songRange(cut) : "")),
+    el("p", "help", cut.shot)];
+  const notes = [];
+  if (!cut.lipsync) notes.push(["help", "No lleva lipsync: el punto de corte solo cambia la imagen; la canción sigue igual."]);
+  else if (!audioFiles.vocal) notes.push(["help", "Con la voz aislada en este equipo verás si este corte parte una frase."]);
+  else {
+    const split = cutVoiceSplit(cut);
+    const seconds = (value) => secondsText(value);
+    if (split.start) notes.push(["audio-warn", split.openStart ? "El inicio parte una frase: la voz ya viene sonando y no hay pausa en los " + seconds(VOICE_EDGE.before) + " anteriores." :
+      "El inicio parte una frase: la frase empieza " + seconds(split.before) + " antes del corte."]);
+    if (split.end) notes.push(["audio-warn", split.openEnd ? "El final parte una frase: la voz sigue sonando y no hay pausa en los " + seconds(VOICE_EDGE.after) + " siguientes." :
+      "El final parte una frase: la frase termina " + seconds(split.after) + " después del corte."]);
+    if (!split.start && !split.end) notes.push(["help", "Empieza y termina en pausas de la voz: el audio del lipsync no corta ninguna frase."]);
+    const range = voiceRange(cut);
+    if (range.manual) notes.push(["help", "En la ventana del corte el tramo de voz está ajustado a mano."]);
+    else if (range.before > 0 || range.after > 0) notes.push(["help", "Hoy, para no cortar la frase, el audio del lipsync se alarga " +
+      [range.before > 0 && seconds(range.before) + " al inicio", range.after > 0 && seconds(range.after) + " al final"].filter(Boolean).join(" y ") +
+      ", así que el video con lipsync durará " + seconds(range.before + range.after) + " más que el corte."]);
+  }
+  for (const [tone, text] of notes) lines.push(el("p", tone, text));
+  lines.push(el("p", "help", cutMadeText(cut)));
+  const playing = cutBar.player && cutBar.player.cut === cut.index;
+  const listen = action(playing && !cutBar.player.wide ? "Detener" : "Escuchar", "compact", playing && !cutBar.player.wide ? "stop" : "play", () => {
+    if (cutBar.player?.cut === cut.index && !cutBar.player.wide) return stopCutBar();
+    playCutBar(cut.start, cut.end);
+  });
+  listen.id = "cutbar-listen";
+  const wide = action(playing && cutBar.player.wide ? "Detener" : "Con los vecinos", "compact ghost", playing && cutBar.player.wide ? "stop" : "play", () => {
+    if (cutBar.player?.cut === cut.index && cutBar.player.wide) return stopCutBar();
+    playCutBar(Math.max(0, cut.start - 1), Math.min(cutBarLength(), cut.end + 1), true);
+  });
+  wide.id = "cutbar-listen-wide";
+  wide.setAttribute("aria-label", playing && cutBar.player.wide ? "Detener" : "Escuchar con 1 s antes y 1 s después");
+  const previous = action("Anterior", "compact ghost", "back", () => selectCut(cut.index - 1, false));
+  previous.id = "cutbar-prev";
+  previous.disabled = cut.index === 1;
+  const next = action("Siguiente", "compact ghost", "arrow", () => selectCut(cut.index + 1, false));
+  next.id = "cutbar-next";
+  next.disabled = cut.index === plan.cuts.length;
+  const open = action(cut.lipsync ? "Abrir el lipsync del corte" : "Abrir el corte", "compact ghost", cut.lipsync ? "mic" : "image", () => {
+    $("#cuts-dialog").close();
+    openMedia(cut, cut.lipsync ? "lipsync" : "image");
+  });
+  open.id = "cutbar-open";
+  const canPlay = Boolean(cutBar.listen === "song" ? audioFiles.song : audioFiles.vocal);
+  listen.disabled = wide.disabled = !canPlay;
+  lines.push(el("div", "inline-actions", listen, wide, previous, next, open));
+  // Los botones se vuelven a crear: el foco se queda en el mismo (o en el vecino si quedó desactivado).
+  const focused = panel.contains(document.activeElement) ? document.activeElement.id : "";
+  panel.replaceChildren(...lines);
+  drawIcons(panel);
+  if (focused) {
+    const again = $("#" + focused);
+    (again && !again.disabled ? again : $("#cutbar-listen"))?.focus({ preventScroll: true });
+  }
+}
+
+function zoomCutBar(step) {
+  const next = Math.min(CUTBAR_ZOOMS.length - 1, Math.max(0, cutBar.zoom + step));
+  if (next === cutBar.zoom) return;
+  cutBar.zoom = next;
+  layoutCutBar();
+  scrollCutIntoView(cutBar.selected);
+  const cut = planCutOf(cutBar.selected);
+  const scroll = $("#cutbar-scroll");
+  // El corte elegido queda en el centro.
+  if (cut && scroll) scroll.scrollLeft = Math.max(0, (cut.start + cut.end) / 2 / cutBarLength() * $("#cutbar-track").offsetWidth - scroll.clientWidth / 2);
+}
+
+// Medidas que dependen del ancho visible: largo de la barra, forma de onda y regla de tiempo.
+function layoutCutBar() {
+  const scroll = $("#cutbar-scroll");
+  const track = $("#cutbar-track");
+  if (!scroll || !track || !cutBarReady()) return;
+  const length = cutBarLength();
+  const zoom = CUTBAR_ZOOMS[cutBar.zoom];
+  const width = Math.max(1, Math.round(scroll.clientWidth * zoom));
+  track.style.width = width + "px";
+  $("#cutbar-zoom-label").textContent = zoom === 1 ? "Todo el video" : "Zoom ×" + zoom + " · " + Math.round(length / zoom) + " s a la vista";
+  $("#cutbar-zoom-out").disabled = cutBar.zoom === 0;
+  $("#cutbar-zoom-in").disabled = cutBar.zoom === CUTBAR_ZOOMS.length - 1;
+  drawCutWave(width, length);
+  const perSecond = width / length;
+  const step = [1, 2, 5, 10, 15, 30, 60, 120].find(value => value * perSecond >= 64) || 120;
+  const ticks = [];
+  for (let time = 0; time <= length + 0.001; time += step) {
+    const tick = el("span", "", timecode(time));
+    tick.style.left = cutBarPct(time);
+    ticks.push(tick);
+  }
+  $("#cutbar-ruler").replaceChildren(...ticks);
+}
+
+function drawCutWave(width, length) {
+  const canvas = $("#cutbar-wave");
+  if (!canvas) return;
+  const height = canvas.clientHeight || 56;
+  const ratio = Math.min(window.devicePixelRatio || 1, 16000 / width);
+  canvas.width = Math.max(1, Math.round(width * ratio));
+  canvas.height = Math.max(1, Math.round(height * ratio));
+  canvas.style.width = width + "px";
+  const context = canvas.getContext("2d");
+  context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  context.clearRect(0, 0, width, height);
+  context.fillStyle = getComputedStyle(canvas).color;
+  const buffer = audioFiles.vocal?.buffer;
+  if (!buffer) {
+    context.fillRect(0, height / 2, width, 1);
+    return;
+  }
+  const { peaks, top } = voiceEnvelope(buffer);
+  for (let x = 0; x < width; x++) {
+    const first = Math.floor(vocalAt(x / width * length) * 100);
+    const last = Math.max(first + 1, Math.ceil(vocalAt((x + 1) / width * length) * 100));
+    let peak = 0;
+    for (let index = Math.max(0, first); index < Math.min(peaks.length, last); index++) if (peaks[index] > peak) peak = peaks[index];
+    const bar = Math.max(1, Math.min(1, peak / top) * (height - 4));
+    context.fillRect(x, (height - bar) / 2, 1, bar);
+  }
+}
+
+// Suena solo el tramo pedido, con una línea que avanza sobre la barra.
+function playCutBar(from, to, wide = false) {
+  stopCutBar();
+  const useSong = cutBar.listen === "song" && audioFiles.song;
+  const buffer = useSong ? audioFiles.song.buffer : audioFiles.vocal?.buffer;
+  if (!buffer || to - from < 0.05) return;
+  cutBar.context ||= new AudioContext();
+  const context = cutBar.context;
+  context.resume?.().catch(() => {});
+  const source = context.createBufferSource();
+  source.buffer = buffer;
+  source.connect(context.destination);
+  const at = (useSong ? songAt : vocalAt)(from);
+  const wait = Math.max(0, -at);
+  const begin = context.currentTime + 0.05;
+  const length = to - from;
+  // Si el tramo cae antes del inicio de la pista (desfase de la voz), solo suena la parte que existe.
+  if (length - wait <= 0.05) return;
+  source.start(begin + wait, Math.max(0, at), length - wait);
+  const player = { source, begin, from, to, cut: cutBar.selected, wide };
+  cutBar.player = player;
+  source.onended = () => { if (cutBar.player === player) stopCutBar(); };
+  const head = $("#cutbar-playhead");
+  if (head) head.hidden = false;
+  const tick = () => {
+    if (cutBar.player !== player) return;
+    const now = Math.min(to, from + Math.max(0, context.currentTime - begin));
+    if (head) {
+      head.style.left = cutBarPct(now);
+      const scroll = $("#cutbar-scroll");
+      const x = now / cutBarLength() * $("#cutbar-track").offsetWidth;
+      if (scroll && (x < scroll.scrollLeft || x > scroll.scrollLeft + scroll.clientWidth - 8)) scroll.scrollLeft = Math.max(0, x - 40);
+    }
+    if (context.currentTime - begin >= length + 0.2) return stopCutBar();
+    cutBar.raf = requestAnimationFrame(tick);
+  };
+  tick();
+  renderCutPanel();
+}
+
+function stopCutBar() {
+  const player = cutBar.player;
+  cutBar.player = null;
+  cancelAnimationFrame(cutBar.raf);
+  if (player) {
+    player.source.onended = null;
+    try { player.source.stop(); } catch { /* Ya terminó. */ }
+  }
+  const head = $("#cutbar-playhead");
+  if (head) head.hidden = true;
+  if (player) renderCutPanel();
+}
+
+$("#cuts-dialog").addEventListener("close", () => {
+  stopCutBar();
+  cutBar.context?.close().catch(() => {});
+  cutBar.context = null;
+});
+addEventListener("resize", () => { if ($("#cuts-dialog")?.open) layoutCutBar(); });
 
 // ---------- Ventana ----------
 function openMedia(cut, focus = "image") {
