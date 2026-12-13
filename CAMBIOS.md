@@ -3,6 +3,7 @@
 - El botón **Biblioteca** de arriba ahora tiene dos pestañas: **Canciones** y **Personajes y escenarios**. Desde cualquier proyecto (también uno narrativo) puedes ver tus canciones y **Subir canciones** a Drive (Contraplano › Canciones), varias a la vez.
 - Abre la última pestaña que usaste.
 - Desde ahí solo se ven, se suben y se quitan. Para ponerle una canción al videoclip sigue siendo con «Mi biblioteca» en la tarjeta «Canción del videoclip», que tiene el botón «Usar».
+- **Buscar videoclips por BPM**: si YouTube rechaza la verificación de vistas, el mensaje ahora dice el motivo que da Google. Las claves de Gemini creadas en AI Studio solo sirven para Gemini, así que para YouTube hace falta una clave propia (Secret `YOUTUBE_API_KEY` en Cloudflare). También avisa si la API no está habilitada o si se acabó la cuota del día.
 
 # Botón «Biblioteca» y crear fichas sin abrir un proyecto (13-dic-2026)
 
