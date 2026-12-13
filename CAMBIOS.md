@@ -1,3 +1,12 @@
+# Cada corte sabe qué look lleva, y la foto que falta se crea antes (13-dic-2026)
+
+- Al proponer el guion, la IA ahora dice en cada corte qué look lleva cada personaje («Principal» o el nombre de un look nuevo o guardado, por ejemplo «Gala roja»). Antes la app adivinaba buscando el nombre del look en el texto del corte y, si no lo encontraba, usaba el Look A sin avisar.
+- Si un personaje tiene más de un look y el corte no dice cuál, la app ya no supone nada: la ventana del corte muestra **Look de Samira en este corte** con «Elige el look…» y no deja generar hasta que lo elijas. En **Referencias** se avisa cuántos cortes están así, y en **Revisar referencias** también se puede elegir.
+- En la ventana del corte, si falta la foto del look que lleva el personaje (cuerpo entero con ese vestuario) o la vista general del escenario, aparece «Falta la foto del look «Gala roja» de Samira…» y la casilla **Crear antes lo que falte** (marcada; se recuerda si la desmarcas). El botón dice **Crear lo que falta y generar** con el precio total.
+- Al tocarlo, primero se crean esas fotos (el look a partir de la cara de la ficha, el escenario a partir de su descripción, en el estilo del video) y se muestran con **Usar** y **Repetir**. Al usar todas, se guardan en la ficha y se genera la imagen del corte con ellas como referencia. **Cancelar y generar sin crearlas** sigue sin ellas.
+- Las fotos creadas quedan en la ficha, así que los demás cortes con ese look o escenario ya las usan sin volver a crearlas.
+- En **Referencias** hay un botón **Crear las fotos que faltan (N)** con el precio, para crearlas todas de una vez antes de empezar. Cada una se revisa en su ficha, en «Crear la ficha con IA», con **Usar**.
+
 # Cargas más visibles y la canción en un solo bloque (13-dic-2026)
 
 - Todo lo que está en curso (analizar, buscar, subir, generar, escribir prompts) se ve igual: un recuadro de color con un círculo que gira, el texto más grande y el **tiempo que lleva** (0:12).
