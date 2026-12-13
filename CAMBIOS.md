@@ -1,3 +1,13 @@
+# Botón «Biblioteca» y crear fichas sin abrir un proyecto (13-dic-2026)
+
+- Arriba, junto a la nube de Drive, hay un botón **Biblioteca** (en el teléfono es el ícono de la persona). Abre tu biblioteca desde cualquier paso, aunque no tengas un proyecto avanzado.
+- **Nuevo personaje**, **Nuevo escenario**, **Nuevo objeto** y **Nuevo estilo**: creas la ficha ahí mismo con nombre, descripción fija y fotos. En los personajes también van los looks con su vestuario y la hoja completa. Se guarda en Drive (Contraplano › Biblioteca), lista para elegirla en cualquier proyecto.
+  - **Importar varias fotos** (y en la computadora **Importar carpeta**) reparte las fotos por su nombre, igual que en las fichas del proyecto. Si la ficha no tiene nombre, toma el de la carpeta (por ejemplo, "Valeria").
+- **Ver y editar** en cada ficha guardada: muestra todas sus fotos y deja cambiar fotos, descripción y looks. Al guardar sube la versión. Si el proyecto abierto usa esa ficha, en el proyecto aparece **Actualizar**.
+- Quitar una foto de una ficha de la biblioteca no la borra de Drive, porque otros proyectos pueden estar usándola.
+- Si sales con cambios sin guardar, pide un segundo toque para descartarlos. Si cierras la ventana, el borrador sigue ahí al volver a abrirla.
+- No deja guardar dos personajes (o dos escenarios) con el mismo nombre.
+
 # Búsqueda por BPM sin medir el audio (13-dic-2026)
 
 - La comprobación del tempo en la muestra de audio rechazaba canciones que sí estaban bien. Con la batería de una canción real, el pulso a la mitad del tempo casi siempre sale más fuerte, y la app lo tomaba como un error de Deezer. En pruebas con música real y sintética aceptaba solo 29 de 66 tempos correctos. Por decisión de Belkis, **ya no se mide el audio**.
