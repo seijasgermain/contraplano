@@ -819,6 +819,13 @@ body[data-project-kind="narrative"] .steps { grid-template-columns: repeat(5, mi
 .file-pick input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: 2px; }
 .prompt-files { display: flex; gap: 7px; align-items: flex-start; margin: 0 0 8px; font-size: 13px; color: var(--green); }
 .prompt-files .icon { flex: none; margin-top: 2px; }
+.cut-image { margin: 0 0 10px; }
+.cut-image > .help { margin: 0; }
+.cut-image-figure { margin: 0; display: grid; gap: 6px; justify-items: start; }
+.cut-image-figure img { display: block; max-width: 100%; max-height: 280px; border-radius: 9px; border: 1px solid var(--line); background: #000; }
+.cut-image-figure figcaption { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.cut-image .audio-warn, .media-restore .audio-warn { margin: 6px 0; }
+.media-restore { display: grid; gap: 6px; }
 @media (max-width: 560px) {
   .media-gen { padding: 16px; }
   .media-grid, .media-grid.three { grid-template-columns: minmax(0, 1fr); }
@@ -3641,6 +3648,9 @@ function promptBox(plan, cut, kind) {
     box.append(el("p", "prompt-files", icon(kind === "image" ? "image" : "video"),
       el("span", "", (files.length > 1 ? files.length + " archivos generados · último: " : "Generado: ") + last.file + " (" + last.model + ", " + formatWhen(last.at) + ") en " + last.where + ".")));
   }
+  // La imagen ya generada: a la vista en el prompt de imagen y, en pequeño, en el de video (es la que se anima).
+  const imageSlot = cutImageSlot(cut, kind);
+  if (imageSlot) box.append(imageSlot);
   if (state.prompts?.[cut.index - 1]?.ai) {
     if (kind === "image") {
       // Lo que debe coincidir con cada foto, en su color (punteado si esa cosa aún no tiene foto).
@@ -3826,6 +3836,8 @@ function renderPrompts(preferredKind = "image", preserveOpen = false) {
     dots.setAttribute("aria-label", $$(".status-dot", dots).map(dot => dot.title).join(" · "));
     summary.insertBefore(dots, summary.lastElementChild);
     row.open = preserveOpen ? expanded.has(row.dataset.cutIndex) : index === 0;
+    row.addEventListener("toggle", () => { if (row.open) fillCutImages(row); });
+    if (row.open) fillCutImages(row);
     if (plan.music) row.addEventListener("toggle", () => {
       if (!row.open && voicePreview && row.contains(voicePreview.player)) stopVoicePreview();
     });
@@ -7992,9 +8004,130 @@ function suggestedPrevCut(cut) {
   return (same.length ? same : options).pop() || null;
 }
 
-// Lee la última imagen del corte: de la carpeta local si hay permiso; si no, de Drive.
+// ---------- Imagen ya generada de cada corte ----------
+// La última imagen generada de cada corte queda también en este navegador (IndexedDB), para verla en la lista de
+// prompts y animarla sin volver a generarla. Si aquí no está, se busca en la copia pendiente de subir, en la carpeta
+// del proyecto (solo si ya hay permiso, sin preguntar) y en la copia de Google Drive. Nunca se usa otra imagen que la
+// registrada: el mismo nombre de archivo y la misma fecha.
+const GEN_PREFIX = "gen:";
+const GEN_KEEP = 60;
+const genKey = (projectId, index) => GEN_PREFIX + projectId + ":" + index;
+const cutImages = { project: "", items: new Map(), loading: new Map() };
+const lastImageFile = (index) => generatedFiles(index, "image").at(-1) || null;
+const sameImage = (a, b) => Boolean(a && b && a.file === b.file && a.at === b.at);
+// Dónde quedó, sin los avisos que se añadieron al guardarla.
+const shortWhere = (where) => String(where || "").split(/\. | \(/)[0];
+
+function resetCutImages() {
+  if (cutImages.project === state.id) return;
+  for (const item of cutImages.items.values()) URL.revokeObjectURL(item.url);
+  cutImages.items.clear();
+  cutImages.loading.clear();
+  cutImages.project = state.id;
+}
+
+// La imagen del corte ya cargada en memoria, si es la última registrada.
+function knownCutImage(index) {
+  resetCutImages();
+  const item = cutImages.items.get(index);
+  return sameImage(item, lastImageFile(index)) ? item : null;
+}
+
+function rememberCutImage(index, record, blob, from) {
+  const old = cutImages.items.get(index);
+  if (old) URL.revokeObjectURL(old.url);
+  const item = { file: record.file, at: record.at, blob, from, url: URL.createObjectURL(blob) };
+  cutImages.items.set(index, item);
+  return item;
+}
+
+// Guarda la imagen como la del corte (al generarla o al elegirla a mano) y quita las más viejas de otros proyectos.
+async function keepCutImage(projectId, index, record, blob, from = "browser") {
+  if (!record || !blob) return null;
+  let item = null;
+  if (state.id === projectId) {
+    resetCutImages();
+    item = rememberCutImage(index, record, blob, from);
+  }
+  await idbClip("put", genKey(projectId, index), { blob, file: record.file, at: record.at, seen: Date.now() });
+  pruneCutImages(projectId);
+  return item;
+}
+
+async function pruneCutImages(projectId) {
+  const keys = await idbKeys(GEN_PREFIX);
+  if (keys.length <= GEN_KEEP) return;
+  const others = [];
+  for (const key of keys) {
+    if (key.startsWith(GEN_PREFIX + projectId + ":")) continue;
+    others.push({ key, seen: (await idbClip("get", key))?.seen || 0 });
+  }
+  others.sort((a, b) => a.seen - b.seen);
+  for (const { key } of others.slice(0, keys.length - GEN_KEEP)) await idbClip("delete", key);
+}
+
+// Busca el archivo registrado fuera de este navegador. Con "ask" pide permiso a la carpeta (necesita un clic).
+async function fetchCutImage(projectId, index, record, ask = false) {
+  for (const key of await idbKeys(PENDING_MEDIA + projectId + ":")) {
+    const item = await idbClip("get", key);
+    if (item?.blob && item.media === "image:" + index && item.logFile === record.file) return { blob: item.blob, from: "browser" };
+  }
+  if (rootFolder && !record.file.includes("/")) {
+    try {
+      const allowed = ask ? await authorizeRoot() : rootWritable || await rootFolder.queryPermission({ mode: "read" }) === "granted";
+      if (allowed) {
+        const directory = await findEntry(rootFolder.getDirectoryHandle(state.folder || folderName(state)));
+        const handle = directory && await findEntry(directory.getFileHandle(record.file));
+        if (handle) return { blob: await handle.getFile(), from: "folder" };
+      }
+    } catch { /* Se intenta con Drive. */ }
+  }
+  if (driveConfigured() && driveLinked() && navigator.onLine) {
+    try {
+      let id = record.drive;
+      if (!id) {
+        // La copia en Drive se llama corte-07.png aunque en Descargas quedara como carpeta-corte-07.png.
+        const found = await driveList("appProperties has { key='contraplanoId' and value=" + driveQuote(projectId) + " } and appProperties has { key='contraplanoMedia' and value=" + driveQuote("image:" + index) + " }", "files(id,name,createdTime)", "createdTime desc");
+        id = found.find(file => file.name === record.file || record.file.endsWith("-" + file.name))?.id;
+      }
+      if (id) return { blob: await driveFetch(DRIVE_API + "/files/" + encodeURIComponent(id) + "?alt=media", {}, "blob"), from: "drive" };
+    } catch (error) {
+      if (error instanceof DriveAuthError) noteDriveFailure(error);
+    }
+  }
+  return null;
+}
+
+// La última imagen generada del corte, o null si no se encuentra. Las búsquedas iguales se comparten.
+function cutImage(index, ask = false) {
+  const known = knownCutImage(index);
+  if (known) return Promise.resolve(known);
+  const record = lastImageFile(index);
+  if (!record) return Promise.resolve(null);
+  const projectId = state.id;
+  const loadKey = index + "|" + record.file + "|" + record.at + (ask ? "|ask" : "");
+  if (cutImages.loading.has(loadKey)) return cutImages.loading.get(loadKey);
+  const job = (async () => {
+    const cached = await idbClip("get", genKey(projectId, index));
+    let found = cached?.blob && sameImage(cached, record) ? { blob: cached.blob, from: "browser" } : null;
+    if (!found) {
+      found = await fetchCutImage(projectId, index, record, ask);
+      if (!found || state.id !== projectId) return null;
+      await idbClip("put", genKey(projectId, index), { blob: found.blob, file: record.file, at: record.at, seen: Date.now() });
+      pruneCutImages(projectId);
+    }
+    if (state.id !== projectId || !sameImage(lastImageFile(index), record)) return null;
+    return knownCutImage(index) || rememberCutImage(index, record, found.blob, found.from);
+  })().catch(() => null).finally(() => cutImages.loading.delete(loadKey));
+  cutImages.loading.set(loadKey, job);
+  return job;
+}
+
+// Lee la última imagen del corte; si no aparece, prueba con las anteriores (carpeta local con permiso, luego Drive).
 async function loadCutImage(index) {
-  const files = generatedFiles(index, "image");
+  const latest = await cutImage(index);
+  if (latest) return latest.blob;
+  const files = generatedFiles(index, "image").slice(0, -1);
   for (const file of [...files].reverse()) {
     if (rootFolder && !file.file.includes("/")) {
       try {
@@ -8014,6 +8147,155 @@ async function loadCutImage(index) {
     }
   }
   return null;
+}
+
+// Hueco para la imagen ya generada en la lista de prompts. Se llena al abrir el corte (no descarga cortes cerrados).
+function cutImageSlot(cut, kind) {
+  if (!lastImageFile(cut.index)) return null;
+  const slot = el("div", "cut-image" + (kind === "image" ? "" : " compact"));
+  slot.dataset.cutImage = cut.index;
+  slot.dataset.kind = kind;
+  const known = knownCutImage(cut.index);
+  if (known) {
+    slot.dataset.filled = "1";
+    paintCutImage(slot, cut, known);
+  }
+  return slot;
+}
+
+function fillCutImages(root) {
+  for (const slot of root.querySelectorAll("[data-cut-image]:not([data-filled])")) fillCutImage(slot);
+}
+
+async function fillCutImage(slot, ask = false) {
+  const cut = planCutOf(Number(slot.dataset.cutImage));
+  const record = cut && lastImageFile(cut.index);
+  if (!record) return;
+  slot.dataset.filled = "1";
+  const known = knownCutImage(cut.index);
+  if (!known) {
+    const wait = el("p", "help", "Cargando la imagen generada (" + record.file + ")…");
+    wait.setAttribute("role", "status");
+    slot.replaceChildren(wait);
+  }
+  paintCutImage(slot, cut, known || await cutImage(cut.index, ask));
+}
+
+// Vuelve a pintar los huecos de un corte (otra imagen elegida, permiso dado).
+function refillCutImages(index) {
+  for (const slot of $$('[data-cut-image="' + index + '"]')) {
+    delete slot.dataset.filled;
+    fillCutImage(slot);
+  }
+}
+
+// Elegir a mano la imagen generada (por ejemplo desde Descargas) cuando no aparece en ningún lado.
+function pickCutImage(cut, id, after) {
+  const record = lastImageFile(cut.index);
+  return filePicker(id, "Elegir " + record.file.split("/").pop(), false, async files => {
+    const file = files.find(item => /^image\//.test(item.type));
+    if (!file || !sameImage(lastImageFile(cut.index), record)) return;
+    await keepCutImage(state.id, cut.index, record, file);
+    logAction("Corte " + pad2(cut.index) + ": imagen generada elegida a mano (" + (file.name || "imagen") + ")");
+    refillCutImages(cut.index);
+    after?.();
+  });
+}
+
+// Dónde se buscó, para decirlo cuando no aparece.
+function cutImageMissing(record) {
+  const places = ["este navegador"];
+  if (rootFolder) places.push("tu carpeta " + rootFolder.name + (rootWritable ? "" : " (sin permiso)"));
+  if (driveConfigured()) places.push(driveLinked() ? "Google Drive" : "Google Drive (sin conectar)");
+  return "No encuentro la imagen generada " + record.file + " en " + places.slice(0, -1).join(", ") + (places.length > 1 ? " ni en " : "") + places.at(-1) + ".";
+}
+
+function paintCutImage(slot, cut, item) {
+  const record = lastImageFile(cut.index);
+  if (!record) return slot.replaceChildren();
+  const compact = slot.dataset.kind !== "image";
+  if (!item) {
+    // En el prompt de video basta con el aviso del de imagen.
+    if (compact) return slot.replaceChildren();
+    const warn = el("p", "audio-warn", cutImageMissing(record));
+    const tools = el("div", "inline-actions");
+    if (rootFolder && !rootWritable) tools.append(action("Buscar en mi carpeta", "compact", "folder", () => {
+      delete slot.dataset.filled;
+      fillCutImage(slot, true);
+    }));
+    tools.append(pickCutImage(cut, "cut-image-pick-" + cut.index));
+    slot.replaceChildren(warn, tools);
+    drawIcons(slot);
+    return;
+  }
+  const picture = el("img", "");
+  picture.src = item.url;
+  picture.alt = "Imagen generada del corte " + pad2(cut.index);
+  const stale = promptState(cut, "image") === "stale";
+  if (compact) {
+    slot.replaceChildren(el("div", "media-source", picture, el("p", "", "Se animará la imagen ya generada: " + record.file + ".")));
+    return;
+  }
+  const caption = el("figcaption", "", record.file + " · " + (record.model ? record.model + " · " : "") + formatWhen(record.at));
+  slot.replaceChildren(el("figure", "cut-image-figure", picture, caption));
+  if (stale) {
+    const warn = el("p", "audio-warn", "El prompt de imagen cambió después de generar esta imagen: revísala antes de animarla.");
+    slot.append(warn);
+  }
+}
+
+// Ventana del corte: carga la imagen ya generada para verla y animarla sin volver a generarla.
+async function restoreCutImage(index, ask = false) {
+  const session = media.session;
+  const record = lastImageFile(index);
+  if (!record || media.image || media.source) return;
+  media.imageRestore = "loading";
+  renderMedia();
+  const item = await cutImage(index, ask);
+  if (session !== media.session) return;
+  media.imageRestore = "";
+  if (media.image || media.source) return renderMedia();
+  if (!item || !sameImage(item, lastImageFile(index))) {
+    media.imageRestore = "missing";
+    return renderMedia();
+  }
+  showRestoredImage(item, record);
+  renderMedia();
+}
+
+function showRestoredImage(item, record) {
+  if (media.image?.url) URL.revokeObjectURL(media.image.url);
+  media.image = {
+    url: URL.createObjectURL(item.blob), blob: item.blob, file: item.blob, remote: "",
+    saved: { file: record.file, where: shortWhere(record.where), ok: true }, restored: { at: record.at, model: record.model || "" },
+  };
+}
+
+// Bloque de la ventana mientras se busca o si no aparece.
+function restoreNote(cut) {
+  const record = lastImageFile(cut.index);
+  if (!record || media.image || media.source) return null;
+  if (media.imageRestore === "loading") {
+    const wait = el("p", "help", "Cargando la imagen ya generada (" + record.file + ")…");
+    wait.id = "media-image-restore";
+    wait.setAttribute("role", "status");
+    return wait;
+  }
+  if (media.imageRestore !== "missing") return null;
+  const box = el("div", "media-restore");
+  box.id = "media-image-restore";
+  box.append(el("p", "audio-warn", cutImageMissing(record) + " Puedes elegirla tú o generar otra."));
+  const tools = el("div", "inline-actions");
+  if (rootFolder && !rootWritable) tools.append(action("Buscar en mi carpeta", "compact", "folder", () => restoreCutImage(cut.index, true)));
+  tools.append(pickCutImage(cut, "media-image-pick", () => {
+    const item = knownCutImage(cut.index);
+    if (!item || media.image || media.source || planCutOf(media.cut) !== cut) return;
+    media.imageRestore = "";
+    showRestoredImage(item, lastImageFile(cut.index));
+    renderMedia();
+  }));
+  box.append(tools);
+  return box;
 }
 
 async function choosePrevCut(index) {
@@ -9988,7 +10270,7 @@ const savedChoice = (key, options, fallback) => {
 const media = {
   session: 0, cut: 0, projectId: "", balance: null,
   imageModel: "nano-banana", imageRes: "2k", videoModel: "kling", videoRes: "720p", videoAudio: false, duration: 5,
-  imagePrompt: "", videoPrompt: "", refs: [], refSkip: new Set(), prev: null, prevStatus: "", image: null, source: null, video: null,
+  imagePrompt: "", videoPrompt: "", refs: [], refSkip: new Set(), prev: null, prevStatus: "", image: null, source: null, video: null, imageRestore: "",
   jobs: { image: 0, video: 0, lip: 0, talk: 0, audio: 0 }, status: { image: ["", ""], video: ["", ""], lip: ["", ""], talk: ["", ""], audio: ["", ""] },
   lipMode: "normal", lipModel: "sync3", lipRes: "orig", talkModel: "infinitetalk", talkRes: "720p", lipLang: "",
   audio: null, audioFile: null, lipVideo: null, lipSearch: "", lip: null, talk: null,
@@ -10333,13 +10615,13 @@ async function syncPendingMedia() {
   if (done) toast(done === 1 ? "Se copió en Google Drive un archivo generado que estaba pendiente." : "Se copiaron en Google Drive " + done + " archivos generados que estaban pendientes.");
 }
 
-function rememberGenerated(job, saved, model) {
+function rememberGenerated(job, saved, model, at = isoDate()) {
   if (state.id !== job.projectId) return;
   const cut = planCutOf(job.cutIndex);
   const kind = MEDIA_PROMPT[job.kind];
   if (!cut || !kind) return;
   const entry = promptEntry(cut, kind);
-  const file = { file: saved.file.slice(0, 200), where: saved.where.slice(0, 300), model, at: isoDate() };
+  const file = { file: saved.file.slice(0, 200), where: saved.where.slice(0, 300), model, at };
   if (saved.drive) file.drive = saved.drive;
   entry.files = [...(entry.files || []), file].slice(-20);
   entry.status = "used";
@@ -11028,6 +11310,8 @@ function openMedia(cut, focus = "image") {
   const refSession = media.session;
   loadCutRefPhotos(cut).then(() => { if (refSession === media.session) renderMedia(); });
   loadWaveBalance();
+  // La imagen ya generada se muestra y es la que se anima, sin volver a generarla.
+  restoreCutImage(cut.index);
   if (focus === "lipsync") {
     const target = media.lipMode === "onestep" ? $("#media-video") : $("#media-lipsync");
     target?.scrollIntoView({ block: "start" });
@@ -11060,6 +11344,7 @@ function closeMediaSession() {
   media.pre = null;
   media.checks = {};
   media.editImagePrompt = false;
+  media.imageRestore = "";
   media.jobs = { image: 0, video: 0, lip: 0, talk: 0, audio: 0 };
 }
 
@@ -11599,11 +11884,20 @@ function renderMedia() {
   paintStatus(imageStatus, media.status.image[0], media.status.image[1]);
   imageStatus.setAttribute("role", "status");
   imageSection.append(el("div", "button-row", imageGo), imageStatus);
+  const restore = restoreNote(cut);
+  if (restore) imageSection.append(restore);
   if (media.image) {
     const picture = el("img", "media-result");
     picture.src = media.image.url;
     picture.alt = "Imagen generada para el corte " + pad2(cut.index);
-    imageSection.append(el("figure", "media-figure", picture, savedCaption(media.image, "Guardada")));
+    const done = media.image.restored;
+    imageSection.append(el("figure", "media-figure", picture, savedCaption(media.image, done ?
+      "Ya generada el " + formatWhen(done.at) + (done.model ? " con " + done.model : "") + " y guardada" : "Guardada")));
+    if (done && promptState(cut, "image") === "stale") {
+      const warn = el("p", "audio-warn", "El prompt de imagen cambió después de generar esta imagen: revísala antes de animarla.");
+      warn.id = "media-image-stale";
+      imageSection.append(warn);
+    }
   }
 
   // 2 · Video (en cortes con lipsync, también se puede animar y sincronizar en un solo paso)
@@ -11640,7 +11934,9 @@ function renderMedia() {
     const thumb = el("img", "");
     thumb.src = media.image.url;
     thumb.alt = "";
-    start.append(thumb, el("p", "", "Se anima la imagen que acabas de generar."));
+    start.append(thumb, el("p", "", media.image.restored ? "Se anima la imagen ya generada: " + media.image.saved.file + "." : "Se anima la imagen que acabas de generar."));
+  } else if (media.imageRestore === "loading") {
+    start.append(el("p", "", "Cargando la imagen ya generada…"));
   } else if (media.source) {
     const thumb = el("img", "");
     thumb.src = media.source.url;
@@ -11649,10 +11945,16 @@ function renderMedia() {
   } else {
     start.append(el("p", "", "Genera la imagen arriba o elige una imagen tuya como primer fotograma."));
   }
-  if (!media.image) start.append(filePicker("media-source-input", media.source ? "Cambiar imagen" : "Usar una imagen mía", false, files => {
+  // La imagen ya generada se puede cambiar por una propia; la recién generada en esta ventana, no.
+  if (!media.image || media.image.restored) start.append(filePicker("media-source-input", media.source ? "Cambiar imagen" : media.image ? "Usar otra imagen mía" : "Usar una imagen mía", false, files => {
     const file = files.find(item => /^image\//.test(item.type));
     if (!file) return;
     if (media.source?.url) URL.revokeObjectURL(media.source.url);
+    if (media.image?.restored) {
+      URL.revokeObjectURL(media.image.url);
+      media.image = null;
+    }
+    media.imageRestore = "";
     media.source = { file, url: URL.createObjectURL(file), remote: "" };
     renderMedia();
   }));
@@ -11785,7 +12087,10 @@ async function runImage() {
     recordWaveUsage(job, { model: model.name.split(" · ")[0], purpose: "Imagen del corte " + pad2(job.cutIndex), units: 1, unit: "imágenes", cost: model.prices[resolution] + refCost(model, refs.length) });
     if (assembled.list.length) logAction("Corte " + pad2(job.cutIndex) + " generado con referencias: " + assembled.list.map(entry => entry.item ? entry.item.id + (entry.kind === "face" ? " cara" : entry.kind === "body" ? " vestuario" : "") : entry.kind === "prev" ? "corte " + pad2(entry.cutIndex) : "extra").join(", "));
     const saved = await saveGenerated(job, blob);
-    rememberGenerated(job, saved, model.name.split(" · ")[0]);
+    // Queda también en este navegador como la imagen del corte (antes de registrarla, para que la lista ya la tenga).
+    const at = isoDate();
+    if (state.id === job.projectId) keepCutImage(job.projectId, job.cutIndex, { file: saved.file.slice(0, 200), at }, blob);
+    rememberGenerated(job, saved, model.name.split(" · ")[0], at);
     if (job.session === media.session) {
       if (media.image?.url) URL.revokeObjectURL(media.image.url);
       if (media.source?.url) URL.revokeObjectURL(media.source.url);
