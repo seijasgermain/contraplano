@@ -1,3 +1,10 @@
+# Los prompts de video se ponen al día solos cuando cambian los tiempos (13-dic-2026)
+
+- **Al aplicar cambios en la línea de cortes** (duración, puntos, lipsync sí/no o volver a tiempos anteriores), los prompts de video escritos por la IA que quedaron de otros tiempos o de otro lipsync se reescriben solos con la IA de prompts, todos en un pedido. Cambia solo lo que depende de la duración, del tramo y del lipsync; personajes, vestuario, escenario, cámara, luz y estilo quedan igual. Los prompts armados por la app ya se rehacían solos.
+- **Bloquea mientras no estén al día:** un prompt de video marcado «Cambió» no se copia, no se marca como usado y el corte no se anima (tampoco en un paso con lipsync) hasta actualizarlo.
+- **Si la IA falla o no hay clave:** el aviso lo dice y ofrece **Actualizar con IA** (solo ese corte), **Actualizar los N prompts con IA** arriba de la lista del paso 04, o **Está bien así**, que deja el prompt tal cual para los tiempos de ahora.
+- Cada prompt guarda con qué lipsync se escribió, así que también se detecta cuando solo cambia el lipsync.
+
 # La ropa del look siempre en el prompt, y nada de ropa inventada (13-dic-2026)
 
 - **El prompt de imagen siempre dice la ropa del look**, aunque vaya su foto adjunta. El escritor de prompts ahora la escribe completa (prenda, color, tela y accesorios). Los prompts que no la dicen se arreglan solos al escribirlos; si eso falla, el paso 04 muestra **Poner la ropa del look en esos N prompts**.
@@ -9,6 +16,7 @@
 - **Look sacado de una imagen ya generada** («Guardar esta ropa como look», o **Crear la foto del look con esta ropa** cuando el look no tiene foto): la imagen del corte ya no se guarda tal cual (traía el sofá, la pose y el fondo a los demás cortes). Se crea con la cara de la ficha y esa ropa una foto de cuerpo entero, de pie y con fondo neutro, y te la muestro para aprobarla. El corte no se vuelve a generar.
 - **Arreglo:** si la ventana de un corte se cerraba y se abría otra enseguida, el aviso de cierre llegaba tarde y borraba la ventana nueva (la imagen ya generada o las fotos cargadas desaparecían). Ya no pasa.
 - **Rehacer el cuerpo entero de un look que ya tiene foto** (ficha › «Crear la ficha con IA»): por defecto copia la ropa de la foto actual, sin su lugar ni su pose (casilla **Copiar la ropa de la foto actual del look**). Sirve para limpiar un look que se guardó con una imagen de escena.
+
 # Arreglo: «Reescribir solo este prompt con IA» fallaba con Claude (13-dic-2026)
 
 - Con Claude como IA de los prompts, «Reescribir solo este prompt con IA» (aviso «Cambió» del prompt de video) daba el error «output_config.format.schema: For 'object' type, 'additionalProperties' must be explicitly set to false». El esquema de esa respuesta no lo decía; ya lo dice.
