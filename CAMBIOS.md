@@ -1,3 +1,20 @@
+# La imagen ya generada se ve siempre y se anima sin volver a generarla (13-dic-2026)
+
+- **En la lista de prompts:** si un corte ya tiene imagen generada, al abrir el corte la ves debajo de «Generado: …», con su archivo, modelo y fecha. Tócala para verla en grande. En el prompt de video aparece en pequeño: «Se animará la imagen ya generada».
+- **En la ventana del corte:** al abrirla, la imagen ya generada aparece sola («Ya generada el … con … y guardada como …») y **Animar** usa esa imagen, sin volver a generarla. Puedes cambiarla por otra tuya con **Usar otra imagen mía** o generar otra.
+- **De dónde sale:** la última imagen generada de cada corte queda guardada en este navegador. Si no está aquí (otro equipo, otro navegador), se trae de tu carpeta del proyecto (si ya diste permiso) o de la copia en Google Drive. Solo se usa el archivo exacto que se registró al generarla.
+- Si no aparece en ningún lado, lo dice y puedes elegirla tú (por ejemplo desde Descargas) con **Elegir corte-NN.png**, o **Buscar en mi carpeta** para dar permiso.
+- Si el prompt de imagen cambió después de generarla, lo avisa para que la revises antes de animarla.
+- Solo se cargan las imágenes de los cortes que abres, para no gastar datos en el teléfono.
+
+# Ver fotos en grande, vestuario y escenario en color, línea de progreso y voz del lipsync sin cortes (13-dic-2026)
+
+- **Ver en grande:** toca cualquier foto (fichas de Referencias y de la biblioteca, «Crear la ficha con IA», fotos nuevas del corte, referencias del corte, imagen generada) y se abre en grande. Con **Anterior/Siguiente** (o deslizando en el teléfono) pasas por las fotos del mismo grupo; tocar la foto o **Tamaño real** la muestra a tamaño completo; tocar el fondo oscuro, la X o Escape la cierra.
+- **Vestuario y escenario en color aunque el prompt se haya escrito antes:** se resaltan con el color de su foto el color y el tipo de ropa del look (ej. «gris» → «grey satin slip dress», «tirantes» → «spaghetti straps») y el escenario («small apartment», «Barranco»), comparando con las palabras de la ficha en español o inglés. No hace falta volver a escribir los prompts.
+- **Qué debe coincidir con cada foto:** debajo del prompt de imagen (en la ventana del corte y en la lista de prompts) cada foto aparece con su color, lo que dice la ficha y lo que dice el prompt. Si no encuentra en el prompt el color del look, el tipo de ropa, el lugar o el objeto, lo avisa.
+- **Línea de progreso:** la línea que corre arriba también se ve con la ventana del corte (o la biblioteca) abierta mientras se genera.
+- **Voz del lipsync sin cortar frases:** si al inicio o al final del corte la voz sigue sonando, el tramo se alarga solo hasta la pausa más cercana (hasta 1.2 s antes y 3 s después) y lo dice. Si no hay pausa cerca, avisa. En la ventana del corte puedes ajustarlo a mano (**Empezar antes** / **Terminar después**, en segundos; negativos recortan), con **+0.5 s al final** y **Volver al ajuste automático**. El ajuste se guarda en el proyecto y se usa también en el WAV del corte (paso 05) y en «Guardar en mi carpeta».
+
 # La voz aislada se reconoce aunque recargues la página (13-dic-2026)
 
 - Antes, al abrir de nuevo un proyecto (o recargar la página), la ventana del corte decía «Sube la voz aislada en el paso 01» aunque ya la hubieras subido. La voz estaba guardada en Google Drive, pero la ventana no la iba a buscar.

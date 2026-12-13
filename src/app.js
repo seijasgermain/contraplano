@@ -205,7 +205,15 @@ function progressTick() {
   const bar = document.getElementById("activity-bar");
   let working = false;
   try { working = busy; } catch { /* Todavía arrancando. */ }
-  if (bar) bar.hidden = !progressJobs.size && !working;
+  if (bar) {
+    bar.hidden = !progressJobs.size && !working;
+    // Una ventana abierta (la del corte, la biblioteca…) tapa la cabecera: la línea pasa arriba de esa ventana.
+    const host = [...document.querySelectorAll("dialog[open]")].pop();
+    const home = document.querySelector("body > header");
+    if (host && bar.parentElement !== host) host.prepend(bar);
+    else if (!host && home && bar.parentElement !== home) home.append(bar);
+    bar.classList.toggle("in-dialog", Boolean(host));
+  }
   const pill = document.getElementById("activity-pill");
   if (pill) {
     const dialogOpen = Boolean(document.querySelector("dialog[open]"));
@@ -251,7 +259,7 @@ const isoDate = () => new Date().toISOString();
 const validFolderName = (name) => typeof name === "string" && name.length > 0 && name.length <= 255 &&
   name !== "." && name !== ".." && !name.includes("/") && !name.includes("\\") && !name.includes("\0");
 const newId = () => [...crypto.getRandomValues(new Uint8Array(8))].map(byte => byte.toString(16).padStart(2, "0")).join("");
-const emptyMusic = () => ({ song: null, vocal: null, bpm: 0, bpmSource: "", tempo: null, offset: 0, clip: null, analysis: null, recommendations: [] });
+const emptyMusic = () => ({ song: null, vocal: null, bpm: 0, bpmSource: "", tempo: null, offset: 0, clip: null, analysis: null, recommendations: [], voiceTrim: {} });
 const emptyProject = () => ({
   version: 1, id: newId(), name: "", url: "", story: "", referenceDraft: "", duration: 60, format: "16:9",
   reference: null, plan: null, approved: false, prompts: null, demo: false, revision: 0, revisionNotes: "",
@@ -2138,6 +2146,9 @@ function promptBox(plan, cut, kind) {
     box.append(el("p", "prompt-files", icon(kind === "image" ? "image" : "video"),
       el("span", "", (files.length > 1 ? files.length + " archivos generados · último: " : "Generado: ") + last.file + " (" + last.model + ", " + formatWhen(last.at) + ") en " + last.where + ".")));
   }
+  // La imagen ya generada: a la vista en el prompt de imagen y, en pequeño, en el de video (es la que se anima).
+  const imageSlot = cutImageSlot(cut, kind);
+  if (imageSlot) box.append(imageSlot);
   if (state.prompts?.[cut.index - 1]?.ai) {
     if (kind === "image") {
       // Lo que debe coincidir con cada foto, en su color (punteado si esa cosa aún no tiene foto).
@@ -2151,6 +2162,7 @@ function promptBox(plan, cut, kind) {
         warn.dataset.tone = "warn";
         box.append(warn);
       }
+      if (palette.size) box.append(matchDetails(cut, text, spans, palette, sent));
     } else {
       box.append(el("p", "prompt-text", text));
       if (state.prompts[cut.index - 1].summary) box.append(el("div", "video-summary compact", el("strong", "", "Qué debe pasar en el video"), summaryList(videoSummary(cut).rows)));
@@ -2160,6 +2172,11 @@ function promptBox(plan, cut, kind) {
     box.append(sheet);
   } else {
     box.append(factList(fields));
+    if (kind === "image") {
+      const palette = refPalette(cut);
+      const sent = new Set([...palette].filter(([key, info]) => refHasPhoto(key, info)).map(([key]) => key));
+      if (palette.size) box.append(matchDetails(cut, text, promptSpans(cut, text, palette), palette, sent));
+    }
   }
   const saved = state.promptLog[promptKey(cut, kind)]?.note || "";
   const note = el("details", "prompt-note");
@@ -2317,6 +2334,8 @@ function renderPrompts(preferredKind = "image", preserveOpen = false) {
     dots.setAttribute("aria-label", $$(".status-dot", dots).map(dot => dot.title).join(" · "));
     summary.insertBefore(dots, summary.lastElementChild);
     row.open = preserveOpen ? expanded.has(row.dataset.cutIndex) : index === 0;
+    row.addEventListener("toggle", () => { if (row.open) fillCutImages(row); });
+    if (row.open) fillCutImages(row);
     if (plan.music) row.addEventListener("toggle", () => {
       if (!row.open && voicePreview && row.contains(voicePreview.player)) stopVoicePreview();
     });
@@ -3052,6 +3071,11 @@ function restoreMusic(raw) {
   if (raw.clip && Number.isFinite(clipStart) && clipStart >= 0 && clipStart < 900 && Number.isFinite(clipLength) && clipLength >= 5 && clipLength <= 180) {
     music.clip = { start: Math.round(clipStart * 10) / 10, length: Math.round(clipLength) };
   }
+  // Ajuste a mano del tramo de voz de cada corte (para no cortar una frase): «4@16.00» → segundos antes y después.
+  for (const [key, trim] of Object.entries(raw.voiceTrim && typeof raw.voiceTrim === "object" ? raw.voiceTrim : {}).slice(0, 300)) {
+    const before = Number(trim?.before), after = Number(trim?.after);
+    if (/^\d{1,3}@\d{1,4}\.\d{2}$/.test(key) && Number.isFinite(before) && Number.isFinite(after)) music.voiceTrim[key] = { before: voiceTrimValue(before), after: voiceTrimValue(after) };
+  }
   music.analysis = music.song ? normalizeMusicAnalysis(raw.analysis, music.song.duration) : null;
   music.recommendations = Array.isArray(raw.recommendations) ? raw.recommendations.map(safeMusicReference)
     .filter(item => item && Math.abs(item.bpm - music.bpm) <= BPM_TOLERANCE).slice(0, 5) : [];
@@ -3207,6 +3231,131 @@ async function loadMusicAudio(file, key) {
   } finally {
     setBusy(false);
   }
+}
+
+// ---------- Tramo de voz de cada corte ----------
+// El tramo sale del guion (inicio y fin del corte). Si ahí la voz sigue sonando, se alarga hasta la pausa más cercana
+// para no cortar una frase; y la autora puede ajustarlo a mano (empezar antes o después, terminar antes o después).
+const VOICE_EDGE = { before: 1.2, after: 3, frame: 0.02, quiet: 0.16, min: -3, max: 6 };
+const voiceTrimValue = (value) => Math.round(Math.min(VOICE_EDGE.max, Math.max(VOICE_EDGE.min, value)) * 10) / 10;
+const voiceTrimKey = (cut) => cut.index + "@" + Number(cut.start).toFixed(2);
+const voiceEdgeCache = new WeakMap();
+
+function autoVoiceEdges(buffer, from, to) {
+  if (!voiceEdgeCache.has(buffer)) voiceEdgeCache.set(buffer, new Map());
+  const cache = voiceEdgeCache.get(buffer);
+  const cacheKey = from.toFixed(3) + ":" + to.toFixed(3);
+  if (cache.has(cacheKey)) return cache.get(cacheKey);
+  const rate = buffer.sampleRate;
+  const step = VOICE_EDGE.frame;
+  const channels = Array.from({ length: Math.min(buffer.numberOfChannels, 2) }, (_, index) => buffer.getChannelData(index));
+  const level = (time) => {
+    const first = Math.max(0, Math.floor(time * rate));
+    const last = Math.min(buffer.length, first + Math.floor(step * rate));
+    if (last <= first) return 0;
+    let sum = 0;
+    let count = 0;
+    for (const data of channels) for (let index = first; index < last; index += 2) { sum += data[index] * data[index]; count += 1; }
+    return Math.sqrt(sum / count);
+  };
+  const levels = [];
+  for (let time = Math.max(0, from); time < Math.min(to, buffer.duration); time += step) levels.push(level(time));
+  const sorted = levels.slice().sort((a, b) => a - b);
+  const loud = sorted[Math.floor(sorted.length * 0.9)] || 0;
+  const result = { before: 0, after: 0, openStart: false, openEnd: false };
+  if (loud >= 0.004) {
+    const quiet = (time) => time < 0 || time >= buffer.duration || level(time) < Math.max(loud * 0.12, 0.002);
+    const run = Math.round(VOICE_EDGE.quiet / step);
+    // Final: primera pausa desde un poco antes del fin del corte.
+    let count = 0;
+    let pause = null;
+    for (let time = to - VOICE_EDGE.quiet; time <= to + VOICE_EDGE.after; time += step) {
+      count = quiet(time) ? count + 1 : 0;
+      if (count >= run) { pause = time - (run - 1) * step; break; }
+    }
+    if (pause === null) result.openEnd = true;
+    else if (pause > to) result.after = Math.round((pause - to + 0.12) * 10) / 10;
+    // Inicio: primera pausa hacia atrás desde un poco después del inicio del corte.
+    count = 0;
+    pause = null;
+    for (let time = from + VOICE_EDGE.quiet - step; time >= from - VOICE_EDGE.before; time -= step) {
+      count = quiet(time) ? count + 1 : 0;
+      if (count >= run) { pause = time + run * step; break; }
+    }
+    if (pause === null) result.openStart = true;
+    else if (pause < from) result.before = Math.round((from - pause + 0.06) * 10) / 10;
+  }
+  cache.set(cacheKey, result);
+  return result;
+}
+
+function voiceRange(cut) {
+  const from = cut.start + clipStartOf() - state.music.offset;
+  const to = cut.end + clipStartOf() - state.music.offset;
+  const manual = state.music.voiceTrim?.[voiceTrimKey(cut)];
+  if (manual) return { from: from - manual.before, to: Math.max(from - manual.before + 0.5, to + manual.after), base: { from, to }, before: manual.before, after: manual.after, manual: true };
+  const auto = audioFiles.vocal ? autoVoiceEdges(audioFiles.vocal.buffer, from, to) : { before: 0, after: 0 };
+  return { from: from - auto.before, to: to + auto.after, base: { from, to }, before: auto.before, after: auto.after, openStart: auto.openStart, openEnd: auto.openEnd };
+}
+
+function setVoiceTrim(cut, before, after) {
+  state.music.voiceTrim ||= {};
+  if (before === null) delete state.music.voiceTrim[voiceTrimKey(cut)];
+  else state.music.voiceTrim[voiceTrimKey(cut)] = { before: voiceTrimValue(before), after: voiceTrimValue(after) };
+  if (media.audio?.key === "vocal") { URL.revokeObjectURL(media.audio.url); media.audio = null; }
+  keepDraft();
+}
+
+// Explica el tramo de voz y deja ajustarlo (en la ventana del corte).
+function voiceTrimBlock(cut) {
+  const range = voiceRange(cut);
+  const box = el("div", "voice-trim");
+  const seconds = (value) => new Intl.NumberFormat("es-PE", { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(Math.abs(value)) + " s";
+  box.append(el("strong", "", "Tramo de la voz"));
+  const notes = [];
+  if (range.manual) notes.push("Ajustado a mano.");
+  else {
+    if (range.before > 0) notes.push("Empieza " + seconds(range.before) + " antes que el corte para no cortar el comienzo de la frase.");
+    if (range.after > 0) notes.push("Termina " + seconds(range.after) + " después que el corte para no cortar la frase.");
+    if (!range.before && !range.after && !range.openStart && !range.openEnd) notes.push("El corte empieza y termina en pausas de la voz.");
+  }
+  if (notes.length) box.append(el("p", "help", notes.join(" ")));
+  if (!range.manual && (range.openStart || range.openEnd)) {
+    const warn = el("p", "audio-warn", range.openEnd ? "La voz sigue sonando al final y no encontré una pausa cerca: escúchalo y alárgalo abajo si la frase queda cortada." : "La voz ya suena al empezar el corte y no encontré una pausa cerca: escúchalo y empieza antes si hace falta.");
+    warn.id = "media-voice-open";
+    box.append(warn);
+  }
+  const field = (id, text, value, onChange) => {
+    // Texto con teclado numérico: acepta «1.5» y «1,5» (en el teléfono, el teclado puede traer coma).
+    const input = el("input", "voice-trim-input");
+    input.type = "text";
+    input.id = id;
+    input.inputMode = "decimal";
+    input.autocomplete = "off";
+    input.value = String(value);
+    input.addEventListener("change", () => {
+      const number = Number(String(input.value).trim().replace(",", ".").replace("−", "-"));
+      if (!String(input.value).trim() || !Number.isFinite(number)) { input.value = String(value); return; }
+      onChange(number);
+      renderMedia();
+      $("#" + id)?.focus();
+    });
+    return labeled(id, text, input);
+  };
+  box.append(el("div", "media-grid voice-trim-fields",
+    field("media-voice-before", "Empezar antes (segundos)", range.before, value => setVoiceTrim(cut, value, range.after)),
+    field("media-voice-after", "Terminar después (segundos)", range.after, value => setVoiceTrim(cut, range.before, value))));
+  const quick = el("div", "inline-actions");
+  const more = action("+0.5 s al final", "compact ghost", "plus", () => { setVoiceTrim(cut, range.before, range.after + 0.5); renderMedia(); $("#media-voice-more")?.focus(); });
+  more.id = "media-voice-more";
+  quick.append(more);
+  if (range.manual) {
+    const reset = action("Volver al ajuste automático", "compact ghost", "back", () => { setVoiceTrim(cut, null); renderMedia(); $("#media-voice-before")?.focus(); });
+    reset.id = "media-voice-reset";
+    quick.append(reset);
+  }
+  box.append(quick, el("p", "help", "Puedes poner de −3 a 6 segundos. Los negativos recortan: «Empezar antes −0.5» empieza medio segundo más tarde. Escucha el tramo con «Escuchar» antes de sincronizar."));
+  return box;
 }
 
 function waveBlob(buffer, start, end, options = {}) {
@@ -4186,8 +4335,10 @@ function vocalClipForCut(cut) {
     return wrap;
   }
   const buffer = audioFiles.vocal.buffer;
-  const start = cut.start + clipStartOf() - state.music.offset;
-  const end = cut.end + clipStartOf() - state.music.offset;
+  const range = voiceRange(cut);
+  const start = range.from;
+  const end = range.to;
+  if (range.before || range.after) wrap.append(el("p", "help", (range.manual ? "Con tu ajuste: " : "Para no cortar la frase: ") + "empieza " + sec(range.before) + " antes y termina " + sec(range.after) + " después que el corte."));
   if (end <= 0 || start >= buffer.duration) {
     wrap.append(el("p", "help", "Este corte queda fuera de la pista vocal. Revisa su inicio en la canción."));
     return wrap;
@@ -6351,9 +6502,130 @@ function suggestedPrevCut(cut) {
   return (same.length ? same : options).pop() || null;
 }
 
-// Lee la última imagen del corte: de la carpeta local si hay permiso; si no, de Drive.
+// ---------- Imagen ya generada de cada corte ----------
+// La última imagen generada de cada corte queda también en este navegador (IndexedDB), para verla en la lista de
+// prompts y animarla sin volver a generarla. Si aquí no está, se busca en la copia pendiente de subir, en la carpeta
+// del proyecto (solo si ya hay permiso, sin preguntar) y en la copia de Google Drive. Nunca se usa otra imagen que la
+// registrada: el mismo nombre de archivo y la misma fecha.
+const GEN_PREFIX = "gen:";
+const GEN_KEEP = 60;
+const genKey = (projectId, index) => GEN_PREFIX + projectId + ":" + index;
+const cutImages = { project: "", items: new Map(), loading: new Map() };
+const lastImageFile = (index) => generatedFiles(index, "image").at(-1) || null;
+const sameImage = (a, b) => Boolean(a && b && a.file === b.file && a.at === b.at);
+// Dónde quedó, sin los avisos que se añadieron al guardarla.
+const shortWhere = (where) => String(where || "").split(/\. | \(/)[0];
+
+function resetCutImages() {
+  if (cutImages.project === state.id) return;
+  for (const item of cutImages.items.values()) URL.revokeObjectURL(item.url);
+  cutImages.items.clear();
+  cutImages.loading.clear();
+  cutImages.project = state.id;
+}
+
+// La imagen del corte ya cargada en memoria, si es la última registrada.
+function knownCutImage(index) {
+  resetCutImages();
+  const item = cutImages.items.get(index);
+  return sameImage(item, lastImageFile(index)) ? item : null;
+}
+
+function rememberCutImage(index, record, blob, from) {
+  const old = cutImages.items.get(index);
+  if (old) URL.revokeObjectURL(old.url);
+  const item = { file: record.file, at: record.at, blob, from, url: URL.createObjectURL(blob) };
+  cutImages.items.set(index, item);
+  return item;
+}
+
+// Guarda la imagen como la del corte (al generarla o al elegirla a mano) y quita las más viejas de otros proyectos.
+async function keepCutImage(projectId, index, record, blob, from = "browser") {
+  if (!record || !blob) return null;
+  let item = null;
+  if (state.id === projectId) {
+    resetCutImages();
+    item = rememberCutImage(index, record, blob, from);
+  }
+  await idbClip("put", genKey(projectId, index), { blob, file: record.file, at: record.at, seen: Date.now() });
+  pruneCutImages(projectId);
+  return item;
+}
+
+async function pruneCutImages(projectId) {
+  const keys = await idbKeys(GEN_PREFIX);
+  if (keys.length <= GEN_KEEP) return;
+  const others = [];
+  for (const key of keys) {
+    if (key.startsWith(GEN_PREFIX + projectId + ":")) continue;
+    others.push({ key, seen: (await idbClip("get", key))?.seen || 0 });
+  }
+  others.sort((a, b) => a.seen - b.seen);
+  for (const { key } of others.slice(0, keys.length - GEN_KEEP)) await idbClip("delete", key);
+}
+
+// Busca el archivo registrado fuera de este navegador. Con "ask" pide permiso a la carpeta (necesita un clic).
+async function fetchCutImage(projectId, index, record, ask = false) {
+  for (const key of await idbKeys(PENDING_MEDIA + projectId + ":")) {
+    const item = await idbClip("get", key);
+    if (item?.blob && item.media === "image:" + index && item.logFile === record.file) return { blob: item.blob, from: "browser" };
+  }
+  if (rootFolder && !record.file.includes("/")) {
+    try {
+      const allowed = ask ? await authorizeRoot() : rootWritable || await rootFolder.queryPermission({ mode: "read" }) === "granted";
+      if (allowed) {
+        const directory = await findEntry(rootFolder.getDirectoryHandle(state.folder || folderName(state)));
+        const handle = directory && await findEntry(directory.getFileHandle(record.file));
+        if (handle) return { blob: await handle.getFile(), from: "folder" };
+      }
+    } catch { /* Se intenta con Drive. */ }
+  }
+  if (driveConfigured() && driveLinked() && navigator.onLine) {
+    try {
+      let id = record.drive;
+      if (!id) {
+        // La copia en Drive se llama corte-07.png aunque en Descargas quedara como carpeta-corte-07.png.
+        const found = await driveList("appProperties has { key='contraplanoId' and value=" + driveQuote(projectId) + " } and appProperties has { key='contraplanoMedia' and value=" + driveQuote("image:" + index) + " }", "files(id,name,createdTime)", "createdTime desc");
+        id = found.find(file => file.name === record.file || record.file.endsWith("-" + file.name))?.id;
+      }
+      if (id) return { blob: await driveFetch(DRIVE_API + "/files/" + encodeURIComponent(id) + "?alt=media", {}, "blob"), from: "drive" };
+    } catch (error) {
+      if (error instanceof DriveAuthError) noteDriveFailure(error);
+    }
+  }
+  return null;
+}
+
+// La última imagen generada del corte, o null si no se encuentra. Las búsquedas iguales se comparten.
+function cutImage(index, ask = false) {
+  const known = knownCutImage(index);
+  if (known) return Promise.resolve(known);
+  const record = lastImageFile(index);
+  if (!record) return Promise.resolve(null);
+  const projectId = state.id;
+  const loadKey = index + "|" + record.file + "|" + record.at + (ask ? "|ask" : "");
+  if (cutImages.loading.has(loadKey)) return cutImages.loading.get(loadKey);
+  const job = (async () => {
+    const cached = await idbClip("get", genKey(projectId, index));
+    let found = cached?.blob && sameImage(cached, record) ? { blob: cached.blob, from: "browser" } : null;
+    if (!found) {
+      found = await fetchCutImage(projectId, index, record, ask);
+      if (!found || state.id !== projectId) return null;
+      await idbClip("put", genKey(projectId, index), { blob: found.blob, file: record.file, at: record.at, seen: Date.now() });
+      pruneCutImages(projectId);
+    }
+    if (state.id !== projectId || !sameImage(lastImageFile(index), record)) return null;
+    return knownCutImage(index) || rememberCutImage(index, record, found.blob, found.from);
+  })().catch(() => null).finally(() => cutImages.loading.delete(loadKey));
+  cutImages.loading.set(loadKey, job);
+  return job;
+}
+
+// Lee la última imagen del corte; si no aparece, prueba con las anteriores (carpeta local con permiso, luego Drive).
 async function loadCutImage(index) {
-  const files = generatedFiles(index, "image");
+  const latest = await cutImage(index);
+  if (latest) return latest.blob;
+  const files = generatedFiles(index, "image").slice(0, -1);
   for (const file of [...files].reverse()) {
     if (rootFolder && !file.file.includes("/")) {
       try {
@@ -6373,6 +6645,155 @@ async function loadCutImage(index) {
     }
   }
   return null;
+}
+
+// Hueco para la imagen ya generada en la lista de prompts. Se llena al abrir el corte (no descarga cortes cerrados).
+function cutImageSlot(cut, kind) {
+  if (!lastImageFile(cut.index)) return null;
+  const slot = el("div", "cut-image" + (kind === "image" ? "" : " compact"));
+  slot.dataset.cutImage = cut.index;
+  slot.dataset.kind = kind;
+  const known = knownCutImage(cut.index);
+  if (known) {
+    slot.dataset.filled = "1";
+    paintCutImage(slot, cut, known);
+  }
+  return slot;
+}
+
+function fillCutImages(root) {
+  for (const slot of root.querySelectorAll("[data-cut-image]:not([data-filled])")) fillCutImage(slot);
+}
+
+async function fillCutImage(slot, ask = false) {
+  const cut = planCutOf(Number(slot.dataset.cutImage));
+  const record = cut && lastImageFile(cut.index);
+  if (!record) return;
+  slot.dataset.filled = "1";
+  const known = knownCutImage(cut.index);
+  if (!known) {
+    const wait = el("p", "help", "Cargando la imagen generada (" + record.file + ")…");
+    wait.setAttribute("role", "status");
+    slot.replaceChildren(wait);
+  }
+  paintCutImage(slot, cut, known || await cutImage(cut.index, ask));
+}
+
+// Vuelve a pintar los huecos de un corte (otra imagen elegida, permiso dado).
+function refillCutImages(index) {
+  for (const slot of $$('[data-cut-image="' + index + '"]')) {
+    delete slot.dataset.filled;
+    fillCutImage(slot);
+  }
+}
+
+// Elegir a mano la imagen generada (por ejemplo desde Descargas) cuando no aparece en ningún lado.
+function pickCutImage(cut, id, after) {
+  const record = lastImageFile(cut.index);
+  return filePicker(id, "Elegir " + record.file.split("/").pop(), false, async files => {
+    const file = files.find(item => /^image\//.test(item.type));
+    if (!file || !sameImage(lastImageFile(cut.index), record)) return;
+    await keepCutImage(state.id, cut.index, record, file);
+    logAction("Corte " + pad2(cut.index) + ": imagen generada elegida a mano (" + (file.name || "imagen") + ")");
+    refillCutImages(cut.index);
+    after?.();
+  });
+}
+
+// Dónde se buscó, para decirlo cuando no aparece.
+function cutImageMissing(record) {
+  const places = ["este navegador"];
+  if (rootFolder) places.push("tu carpeta " + rootFolder.name + (rootWritable ? "" : " (sin permiso)"));
+  if (driveConfigured()) places.push(driveLinked() ? "Google Drive" : "Google Drive (sin conectar)");
+  return "No encuentro la imagen generada " + record.file + " en " + places.slice(0, -1).join(", ") + (places.length > 1 ? " ni en " : "") + places.at(-1) + ".";
+}
+
+function paintCutImage(slot, cut, item) {
+  const record = lastImageFile(cut.index);
+  if (!record) return slot.replaceChildren();
+  const compact = slot.dataset.kind !== "image";
+  if (!item) {
+    // En el prompt de video basta con el aviso del de imagen.
+    if (compact) return slot.replaceChildren();
+    const warn = el("p", "audio-warn", cutImageMissing(record));
+    const tools = el("div", "inline-actions");
+    if (rootFolder && !rootWritable) tools.append(action("Buscar en mi carpeta", "compact", "folder", () => {
+      delete slot.dataset.filled;
+      fillCutImage(slot, true);
+    }));
+    tools.append(pickCutImage(cut, "cut-image-pick-" + cut.index));
+    slot.replaceChildren(warn, tools);
+    drawIcons(slot);
+    return;
+  }
+  const picture = el("img", "");
+  picture.src = item.url;
+  picture.alt = "Imagen generada del corte " + pad2(cut.index);
+  const stale = promptState(cut, "image") === "stale";
+  if (compact) {
+    slot.replaceChildren(el("div", "media-source", picture, el("p", "", "Se animará la imagen ya generada: " + record.file + ".")));
+    return;
+  }
+  const caption = el("figcaption", "", record.file + " · " + (record.model ? record.model + " · " : "") + formatWhen(record.at));
+  slot.replaceChildren(el("figure", "cut-image-figure", picture, caption));
+  if (stale) {
+    const warn = el("p", "audio-warn", "El prompt de imagen cambió después de generar esta imagen: revísala antes de animarla.");
+    slot.append(warn);
+  }
+}
+
+// Ventana del corte: carga la imagen ya generada para verla y animarla sin volver a generarla.
+async function restoreCutImage(index, ask = false) {
+  const session = media.session;
+  const record = lastImageFile(index);
+  if (!record || media.image || media.source) return;
+  media.imageRestore = "loading";
+  renderMedia();
+  const item = await cutImage(index, ask);
+  if (session !== media.session) return;
+  media.imageRestore = "";
+  if (media.image || media.source) return renderMedia();
+  if (!item || !sameImage(item, lastImageFile(index))) {
+    media.imageRestore = "missing";
+    return renderMedia();
+  }
+  showRestoredImage(item, record);
+  renderMedia();
+}
+
+function showRestoredImage(item, record) {
+  if (media.image?.url) URL.revokeObjectURL(media.image.url);
+  media.image = {
+    url: URL.createObjectURL(item.blob), blob: item.blob, file: item.blob, remote: "",
+    saved: { file: record.file, where: shortWhere(record.where), ok: true }, restored: { at: record.at, model: record.model || "" },
+  };
+}
+
+// Bloque de la ventana mientras se busca o si no aparece.
+function restoreNote(cut) {
+  const record = lastImageFile(cut.index);
+  if (!record || media.image || media.source) return null;
+  if (media.imageRestore === "loading") {
+    const wait = el("p", "help", "Cargando la imagen ya generada (" + record.file + ")…");
+    wait.id = "media-image-restore";
+    wait.setAttribute("role", "status");
+    return wait;
+  }
+  if (media.imageRestore !== "missing") return null;
+  const box = el("div", "media-restore");
+  box.id = "media-image-restore";
+  box.append(el("p", "audio-warn", cutImageMissing(record) + " Puedes elegirla tú o generar otra."));
+  const tools = el("div", "inline-actions");
+  if (rootFolder && !rootWritable) tools.append(action("Buscar en mi carpeta", "compact", "folder", () => restoreCutImage(cut.index, true)));
+  tools.append(pickCutImage(cut, "media-image-pick", () => {
+    const item = knownCutImage(cut.index);
+    if (!item || media.image || media.source || planCutOf(media.cut) !== cut) return;
+    media.imageRestore = "";
+    showRestoredImage(item, lastImageFile(cut.index));
+    renderMedia();
+  }));
+  box.append(tools);
+  return box;
 }
 
 async function choosePrevCut(index) {
@@ -6430,6 +6851,170 @@ function refHasPhoto(key, info) {
 
 const savedMarks = (cut) => state.prompts?.[cut.index - 1]?.marks || [];
 
+// ---------- Vestuario y escenario en el prompt, sin IA ----------
+// Diccionario corto español → inglés de colores, telas, prendas y lugares. Sirve para pintar en el prompt (en inglés
+// o en español) el vestuario y el escenario de la ficha aunque la IA no haya dejado marcas, y para avisar si falta algo.
+const LOOK_WORDS = {
+  color: { gris: "gray grey", negro: "black", blanco: "white", rojo: "red", azul: "blue navy", verde: "green", amarillo: "yellow", rosado: "pink", rosa: "pink", fucsia: "fuchsia magenta", morado: "purple", violeta: "violet purple", lila: "lilac lavender", naranja: "orange", anaranjado: "orange", marron: "brown", cafe: "brown", beige: "beige", crema: "cream ivory", dorado: "gold golden", plateado: "silver", celeste: "blue", turquesa: "turquoise", vino: "burgundy wine maroon", granate: "burgundy maroon", guinda: "burgundy maroon", burdeos: "burgundy", mostaza: "mustard", coral: "coral", nude: "nude", caqui: "khaki", oliva: "olive", marino: "navy", esmeralda: "emerald", perla: "pearl", ocre: "ochre", terracota: "terracotta", carbon: "charcoal" },
+  material: { tela: "fabric", satinado: "satin satiny", saten: "satin", raso: "satin", seda: "silk silky", algodon: "cotton", lino: "linen", cuero: "leather", piel: "leather", mezclilla: "denim", denim: "denim", lana: "wool woolen", terciopelo: "velvet", encaje: "lace", gasa: "chiffon", chifon: "chiffon", tul: "tulle", lentejuela: "sequin sequins sequined", tejido: "knit knitted", punto: "knit", malla: "mesh", brillante: "shiny glossy", metalizado: "metallic", transparente: "sheer", estampado: "printed print", floreado: "floral", raya: "striped stripes" },
+  garment: { vestido: "dress gown", top: "top", blusa: "blouse", camisa: "shirt", camiseta: "t-shirt tee", polo: "t-shirt polo", polera: "t-shirt tee", tirante: "straps strap strappy", bretel: "straps strappy", falda: "skirt", pantalon: "pants trousers", jean: "jeans", short: "shorts", chaqueta: "jacket", casaca: "jacket", abrigo: "coat", saco: "blazer", blazer: "blazer", sueter: "sweater", chompa: "sweater jumper", jersey: "sweater jumper", sudadera: "hoodie sweatshirt", poleron: "hoodie sweatshirt", hoodie: "hoodie", pijama: "pajamas pyjamas pajama", bata: "robe", corse: "corset", corset: "corset", enterizo: "jumpsuit", mono: "jumpsuit overalls", traje: "suit", tacon: "heels", zapato: "shoes", zapatilla: "sneakers", bota: "boots", sandalia: "sandals", gorra: "cap", sombrero: "hat", collar: "necklace", arete: "earrings", pendiente: "earrings", gafa: "glasses sunglasses", lente: "glasses sunglasses", bufanda: "scarf", cinturon: "belt", guante: "gloves", media: "stockings tights", lenceria: "lingerie", camison: "nightgown nightdress", uniforme: "uniform", kimono: "kimono", outfit: "outfit" },
+  place: { departamento: "apartment flat", apartamento: "apartment flat", depa: "apartment", sala: "living lounge", balcon: "balcony", terraza: "terrace", azotea: "rooftop", cocina: "kitchen", dormitorio: "bedroom", habitacion: "bedroom room", cuarto: "bedroom room", bano: "bathroom", calle: "street", avenida: "avenue", playa: "beach", parque: "park", bar: "bar", discoteca: "nightclub club", restaurante: "restaurant", cafeteria: "cafe", oficina: "office", malecon: "boardwalk seafront promenade", jardin: "garden", casa: "house home", edificio: "building", escalera: "stairs staircase stairway", pasillo: "hallway corridor", auto: "car", carro: "car", coche: "car", bosque: "forest woods", desierto: "desert", ciudad: "city cityscape", puente: "bridge", estudio: "studio", iglesia: "church", mercado: "market", tienda: "shop store", hotel: "hotel", piscina: "pool", sofa: "sofa couch", vista: "view" },
+};
+const LOOK_MODIFIERS = new Set(("long short slip strappy spaghetti fitted loose oversized sleeveless silky light dark pale deep mini midi maxi cropped tight flowing elegant casual simple thin thick soft matte plain sheer high low waisted " +
+  "largo corto ajustado suelto oscuro claro fino ancho elegante sencillo").split(" "));
+const PLACE_MODIFIERS = new Set("small cozy modern minimalist old vintage bohemian tiny large spacious narrow pequeno moderno acogedor antiguo amplio".split(" "));
+// Palabras que solas significan otra cosa en un prompt («on top of», «low-angle view», «flat light»): cuentan solo junto a otra.
+const LOOK_AMBIGUOUS = new Set("top media polo mono saco punto lente pendiente short shorts vista view home flat bar casa house sala living room".split(" "));
+const LOOK_STOP = new Set("de del la el los las un una unos unas con sin en y o a al por para su sus muy".split(" "));
+const foldWord = (word) => word.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const LOOK_INDEX = (() => {
+  const index = new Map();
+  for (const [kind, words] of Object.entries(LOOK_WORDS)) {
+    for (const [es, en] of Object.entries(words)) {
+      if (!en) continue;
+      const entry = { kind, es, words: [es, ...en.split(" ")] };
+      for (const word of entry.words) if (!index.has(word)) index.set(word, entry);
+    }
+  }
+  return index;
+})();
+
+// Entrada del diccionario para una palabra (plural y femenino incluidos: «grises», «satinada», «tirantes»).
+function lookEntry(word) {
+  const folded = foldWord(word);
+  const forms = [folded, folded.replace(/es$/, ""), folded.replace(/s$/, "")];
+  for (const form of [...forms, ...forms.map(form => form.replace(/a$/, "o"))]) if (form.length > 1 && LOOK_INDEX.has(form)) return LOOK_INDEX.get(form);
+  return null;
+}
+
+// Palabras de un texto con lo que significan: el español y su traducción, para comparar ficha y prompt.
+function lookTerms(text) {
+  const terms = { all: new Set(), entries: [] };
+  for (const match of String(text || "").matchAll(/[\p{L}\p{N}]+(?:[-'’][\p{L}\p{N}]+)*/gu)) {
+    const word = foldWord(match[0]);
+    if (LOOK_STOP.has(word)) continue;
+    terms.all.add(word);
+    const entry = lookEntry(word);
+    if (entry) {
+      entry.words.forEach(item => terms.all.add(item));
+      if (!terms.entries.includes(entry)) terms.entries.push(entry);
+    }
+  }
+  return terms;
+}
+
+// Tramos del prompt que nombran ropa («grey satin slip dress») o lugares («small apartment», «Barranco»).
+function lookPhrases(text, extraPlaces) {
+  const tokens = [...text.matchAll(/[\p{L}\p{N}]+(?:[-'’][\p{L}\p{N}]+)*/gu)].map(match => ({ start: match.index, end: match.index + match[0].length, word: foldWord(match[0]) }));
+  const kindOf = (token) => {
+    if (extraPlaces.has(token.word)) return "place";
+    const entry = lookEntry(token.word);
+    return entry && (entry.kind === "garment" || entry.kind === "place") ? entry.kind : "";
+  };
+  const describes = (token, kind) => {
+    const entry = lookEntry(token.word);
+    if (kind === "garment") return LOOK_MODIFIERS.has(token.word) || entry?.kind === "color" || entry?.kind === "material";
+    return PLACE_MODIFIERS.has(token.word) || entry?.kind === "color" || entry?.kind === "material";
+  };
+  const together = (a, b) => /^[\s-]*$/.test(text.slice(a.end, b.start));
+  const phrases = [];
+  for (let i = 0; i < tokens.length; i += 1) {
+    const kind = kindOf(tokens[i]);
+    if (!kind) continue;
+    let first = i;
+    let last = i;
+    while (first > 0 && together(tokens[first - 1], tokens[first]) && (describes(tokens[first - 1], kind) || kindOf(tokens[first - 1]) === kind)) first -= 1;
+    while (last < tokens.length - 1 && together(tokens[last], tokens[last + 1]) && (describes(tokens[last + 1], kind) || kindOf(tokens[last + 1]) === kind)) last += 1;
+    const words = tokens.slice(first, last + 1).map(token => token.word);
+    if (!(words.length === 1 && LOOK_AMBIGUOUS.has(words[0]) && !extraPlaces.has(words[0]))) phrases.push({ kind, start: tokens[first].start, end: tokens[last].end, words });
+    i = last;
+  }
+  return phrases;
+}
+
+// Nombres propios del escenario («Barranco», «Miraflores»): se buscan tal cual en el prompt.
+function placeNames(item) {
+  return new Set(nameKey(item?.name).split(" ").filter(word => word.length >= 4 && !LOOK_STOP.has(word) && !lookEntry(word)));
+}
+
+// Ropa y lugar de la ficha encontrados en el prompt, con la clave de color de su foto.
+function lookSpans(cut, text, palette) {
+  const looks = [...palette].filter(([key, info]) => key.endsWith(":look") && plain(info.look?.wardrobe)).map(([key, info]) => ({ key, terms: lookTerms(info.look.wardrobe) }));
+  const placeEntry = [...palette].find(([, info]) => info.what === "escenario");
+  const names = placeEntry ? placeNames(placeEntry[1].item) : new Set();
+  const placeTerms = placeEntry ? lookTerms(placeEntry[1].item.name + " " + (placeEntry[1].item.description || "")) : null;
+  names.forEach(word => placeTerms?.all.add(word));
+  const spans = [];
+  for (const phrase of lookPhrases(text, names)) {
+    const hits = (terms) => phrase.words.filter(word => terms.all.has(word) || terms.all.has(lookEntry(word)?.es)).length;
+    if (phrase.kind === "garment" && looks.length) {
+      const scored = looks.map(look => ({ key: look.key, score: hits(look.terms) })).sort((a, b) => b.score - a.score);
+      if (scored[0].score > 0 && (scored.length === 1 || scored[0].score > scored[1].score)) spans.push({ start: phrase.start, end: phrase.end, key: scored[0].key });
+    } else if (phrase.kind === "place" && placeTerms && hits(placeTerms) > 0) {
+      spans.push({ start: phrase.start, end: phrase.end, key: placeEntry[0] });
+    }
+  }
+  return spans;
+}
+
+// Qué debe coincidir con cada foto: lo que dice la ficha, lo que dice el prompt y lo que falta.
+function matchRows(cut, text, spans, palette, sent) {
+  const marked = savedMarks(cut).length > 0;
+  return [...palette].map(([key, info]) => {
+    const found = [...new Set(spans.filter(span => span.key === key).map(span => text.slice(span.start, span.end)))];
+    const said = lookTerms(found.join(" "));
+    const isLook = key.endsWith(":look");
+    const ficha = isLook ? plain(info.look?.wardrobe) : info.what === "escenario" ? [info.item.name, shortText(info.item.description, 140)].filter(Boolean).join(": ") : info.what === "objeto" ? info.item.name : "";
+    const issues = [];
+    if (isLook && ficha) {
+      const want = lookTerms(ficha).entries;
+      const garments = want.filter(entry => entry.kind === "garment");
+      const missingColors = want.filter(entry => entry.kind === "color" && !entry.words.some(word => said.all.has(word)));
+      if (!found.length) issues.push("No encuentro este vestuario en el prompt: revisa que lo describa.");
+      else {
+        if (missingColors.length) issues.push("No encuentro el color «" + missingColors.map(entry => entry.es).join("», «") + "» en el prompt.");
+        if (garments.length && !garments.some(entry => entry.words.some(word => said.all.has(word)))) issues.push("No encuentro el tipo de ropa («" + garments.map(entry => entry.es).join("» o «") + "») en el prompt.");
+      }
+    } else if (isLook && !found.length) {
+      issues.push("Este look no tiene vestuario escrito en la ficha: revisa la foto a ojo.");
+    } else if ((info.what === "escenario" || info.what === "objeto") && !found.length) {
+      issues.push(info.what === "escenario" ? "No encuentro este lugar en el prompt." : "No encuentro este objeto en el prompt.");
+    } else if (info.what === "persona" && !found.length && marked) {
+      issues.push("No encuentro la descripción de esta persona en el prompt.");
+    }
+    return { key, info, found, ficha, issues, photo: sent.has(key) };
+  });
+}
+
+// En la lista de prompts: plegable, abierta si hay algo que revisar.
+function matchDetails(cut, text, spans, palette, sent) {
+  const rows = matchRows(cut, text, spans, palette, sent);
+  const warnings = rows.filter(row => row.issues.length).length;
+  const details = el("details", "match-details");
+  details.open = warnings > 0;
+  details.append(el("summary", "", "Qué debe coincidir con cada foto" + (warnings ? " · " + warnings + (warnings === 1 ? " para revisar" : " para revisar") : " · todo encontrado")), matchList(rows, true));
+  return details;
+}
+
+function matchList(rows, compact = false) {
+  const list = el("ul", "match-list" + (compact ? " compact" : ""));
+  for (const row of rows) {
+    const label = row.info.label.charAt(0).toUpperCase() + row.info.label.slice(1);
+    const item = el("li", "match-row", el("div", "match-head", refTag(row.info), el("strong", "", label), row.photo ? "" : el("span", "help", " · sin foto: sale solo del texto")));
+    item.style.setProperty("--ref", row.info.color);
+    if (row.ficha) item.append(el("p", "match-line", el("b", "", "Ficha: "), row.ficha));
+    if (row.found.length) item.append(el("p", "match-line", el("b", "", "En el prompt: "), row.found.map(text => "«" + text + "»").join(", ")));
+    for (const issue of row.issues) {
+      const warn = el("p", "match-warn", issue);
+      warn.dataset.tone = "warn";
+      item.append(warn);
+    }
+    item.dataset.ok = String(!row.issues.length);
+    list.append(item);
+  }
+  return list;
+}
+
 // Fragmentos del prompt que describen cada referencia: los que marcó la IA al escribirlo y los nombres escritos tal cual.
 function promptSpans(cut, text, palette) {
   const lower = text.toLowerCase();
@@ -6451,6 +7036,7 @@ function promptSpans(cut, text, palette) {
     const key = keyOf(mark.ref, mark.what);
     if (key) find(mark.text, key);
   }
+  spans.push(...lookSpans(cut, text, palette));
   const word = (name) => new RegExp("(?<![\\p{L}\\p{N}])" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\p{L}\\p{N}])", "giu");
   for (const [key, info] of palette) {
     const name = key.endsWith(":look") ? (info.look && info.item.looks.length > 1 ? info.look.name : "") : info.item.name;
@@ -6839,7 +7425,7 @@ function preCreateBlock(cut) {
   box.id = "media-pre";
   if (media.pre && media.pre.cut === cut.index) {
     box.append(el("strong", "", "Fotos nuevas para este corte"),
-      el("p", "help", "Se crean con la cara de la ficha (o la descripción del lugar) en el estilo del video. Se guardan en la ficha y se usan en todos los cortes con ese look o lugar."));
+      el("p", "help", "Se crean con la cara de la ficha (o la descripción del lugar) en el estilo del video. Se guardan en la ficha y se usan en todos los cortes con ese look o lugar. Toca una foto para verla en grande."));
     const grid = el("div", "media-pre-grid");
     for (const entry of media.pre.entries) {
       const result = preResult(entry);
@@ -8182,7 +8768,7 @@ const savedChoice = (key, options, fallback) => {
 const media = {
   session: 0, cut: 0, projectId: "", balance: null,
   imageModel: "nano-banana", imageRes: "2k", videoModel: "kling", videoRes: "720p", videoAudio: false, duration: 5,
-  imagePrompt: "", videoPrompt: "", refs: [], refSkip: new Set(), prev: null, prevStatus: "", image: null, source: null, video: null,
+  imagePrompt: "", videoPrompt: "", refs: [], refSkip: new Set(), prev: null, prevStatus: "", image: null, source: null, video: null, imageRestore: "",
   jobs: { image: 0, video: 0, lip: 0, talk: 0, audio: 0 }, status: { image: ["", ""], video: ["", ""], lip: ["", ""], talk: ["", ""], audio: ["", ""] },
   lipMode: "normal", lipModel: "sync3", lipRes: "orig", talkModel: "infinitetalk", talkRes: "720p", lipLang: "",
   audio: null, audioFile: null, lipVideo: null, lipSearch: "", lip: null, talk: null,
@@ -8527,13 +9113,13 @@ async function syncPendingMedia() {
   if (done) toast(done === 1 ? "Se copió en Google Drive un archivo generado que estaba pendiente." : "Se copiaron en Google Drive " + done + " archivos generados que estaban pendientes.");
 }
 
-function rememberGenerated(job, saved, model) {
+function rememberGenerated(job, saved, model, at = isoDate()) {
   if (state.id !== job.projectId) return;
   const cut = planCutOf(job.cutIndex);
   const kind = MEDIA_PROMPT[job.kind];
   if (!cut || !kind) return;
   const entry = promptEntry(cut, kind);
-  const file = { file: saved.file.slice(0, 200), where: saved.where.slice(0, 300), model, at: isoDate() };
+  const file = { file: saved.file.slice(0, 200), where: saved.where.slice(0, 300), model, at };
   if (saved.drive) file.drive = saved.drive;
   entry.files = [...(entry.files || []), file].slice(-20);
   entry.status = "used";
@@ -9157,6 +9743,7 @@ function sheetGenPanel(adapter) {
   }
   // Resultados
   if (gen.results.size) {
+    if ([...gen.results.values()].some(result => result.url)) body.append(el("p", "help sheet-gen-zoom", "Toca una foto para verla en grande."));
     const grid = el("div", "sheet-gen-results");
     for (const [key, result] of gen.results) {
       const card = el("figure", "sheet-gen-card");
@@ -9223,6 +9810,8 @@ function openMedia(cut, focus = "image") {
   const refSession = media.session;
   loadCutRefPhotos(cut).then(() => { if (refSession === media.session) renderMedia(); });
   loadWaveBalance();
+  // La imagen ya generada se muestra y es la que se anima, sin volver a generarla.
+  restoreCutImage(cut.index);
   if (focus === "lipsync") {
     const target = media.lipMode === "onestep" ? $("#media-video") : $("#media-lipsync");
     target?.scrollIntoView({ block: "start" });
@@ -9255,6 +9844,7 @@ function closeMediaSession() {
   media.pre = null;
   media.checks = {};
   media.editImagePrompt = false;
+  media.imageRestore = "";
   media.jobs = { image: 0, video: 0, lip: 0, talk: 0, audio: 0 };
 }
 
@@ -9365,7 +9955,9 @@ function lipAudioInfo(cut) {
     }
     const startAt = cut.start + clipStartOf() - state.music.offset;
     if (cut.end + clipStartOf() - state.music.offset <= 0 || startAt >= audioFiles.vocal.buffer.duration) return { key: "vocal", label, missing: "Este corte queda fuera de la pista vocal. Revisa su inicio en la canción o elige un audio tuyo." };
-    return { key: "vocal", ready: true, label };
+    // Con el tramo real que se envía (alargado para no cortar la frase o ajustado a mano).
+    const range = voiceRange(cut);
+    return { key: "vocal", ready: true, label: "Voz aislada · " + timecode(Math.max(0, range.from + state.music.offset)) + "–" + timecode(range.to + state.music.offset) + " en la canción" };
   }
   const langs = narrationLangs().filter(lang => state.audio.clips["narr:" + lang + ":" + cut.index]);
   if (!langs.length) return { key: "narr", label: "Narración del corte", missing: "Todavía no hay narración de este corte. Grábala o genérala en el paso 05 Audio, o elige un audio tuyo." };
@@ -9376,7 +9968,7 @@ function lipAudioInfo(cut) {
 function lipSeconds(cut, info) {
   if (media.audio?.key === info.key) return media.audio.duration;
   if (info.key === "file") return media.audioFile.duration || cut.duration;
-  if (info.key === "vocal") return cut.end - cut.start;
+  if (info.key === "vocal") { const range = voiceRange(cut); return range.to - range.from; }
   return state.audio.clips[info.key]?.duration || cut.duration;
 }
 
@@ -9390,8 +9982,7 @@ async function lipAudio(cut) {
     duration = media.audioFile.duration || (await mediaMeta(blob, "audio")).duration;
   } else if (info.key === "vocal") {
     const buffer = audioFiles.vocal.buffer;
-    const from = cut.start + clipStartOf() - state.music.offset;
-    const to = cut.end + clipStartOf() - state.music.offset;
+    const { from, to } = voiceRange(cut);
     blob = waveBlob(buffer, from, to);
     // A WaveSpeed se envía en mono: pesa la mitad y la boca solo necesita la voz.
     upload = waveBlob(buffer, from, to, { mono: true });
@@ -9523,6 +10114,7 @@ function lipAudioBlock(cut, info, seconds) {
   status.id = "media-audio-status";
   paintStatus(status, media.status.audio[0], media.status.audio[1]);
   status.setAttribute("role", "status");
+  if (info.key === "vocal" && info.ready) box.append(voiceTrimBlock(cut));
   box.append(buttons, player, status);
   return box;
 }
@@ -9726,7 +10318,12 @@ function imagePromptBlock(cut, textarea, assembled) {
   view.id = "media-image-marked";
   box.append(view);
   if (spans.length) box.append(el("p", "help", "Lo resaltado debe verse igual que la foto del mismo color en «Referencias de este corte»." + (spans.some(span => !sent.has(span.key)) ? " Lo punteado no tiene foto: sale solo del texto." : "")));
-  else if (sent.size && !savedMarks(cut).length) box.append(el("p", "help", "Para ver resaltado qué debe coincidir con cada foto, vuelve a escribir los prompts con IA en el paso de los prompts."));
+  if (palette.size) {
+    const matches = matchList(matchRows(cut, text, spans, palette, sent));
+    matches.id = "media-image-matches";
+    box.append(el("div", "match-block", el("strong", "", "Qué debe coincidir con cada foto"), matches));
+    if (!savedMarks(cut).length && [...palette.values()].some(info => info.what === "persona")) box.append(el("p", "help", "El vestuario y el lugar se buscan con las palabras de la ficha. Para resaltar también cómo se describe a cada persona, vuelve a escribir los prompts con IA."));
+  }
   const gaps = promptGaps(cut, spans, palette, sent);
   if (gaps?.length) {
     const warn = el("p", "audio-warn", gapWarning(gaps));
@@ -9787,11 +10384,20 @@ function renderMedia() {
   paintStatus(imageStatus, media.status.image[0], media.status.image[1]);
   imageStatus.setAttribute("role", "status");
   imageSection.append(el("div", "button-row", imageGo), imageStatus);
+  const restore = restoreNote(cut);
+  if (restore) imageSection.append(restore);
   if (media.image) {
     const picture = el("img", "media-result");
     picture.src = media.image.url;
     picture.alt = "Imagen generada para el corte " + pad2(cut.index);
-    imageSection.append(el("figure", "media-figure", picture, savedCaption(media.image, "Guardada")));
+    const done = media.image.restored;
+    imageSection.append(el("figure", "media-figure", picture, savedCaption(media.image, done ?
+      "Ya generada el " + formatWhen(done.at) + (done.model ? " con " + done.model : "") + " y guardada" : "Guardada")));
+    if (done && promptState(cut, "image") === "stale") {
+      const warn = el("p", "audio-warn", "El prompt de imagen cambió después de generar esta imagen: revísala antes de animarla.");
+      warn.id = "media-image-stale";
+      imageSection.append(warn);
+    }
   }
 
   // 2 · Video (en cortes con lipsync, también se puede animar y sincronizar en un solo paso)
@@ -9828,7 +10434,9 @@ function renderMedia() {
     const thumb = el("img", "");
     thumb.src = media.image.url;
     thumb.alt = "";
-    start.append(thumb, el("p", "", "Se anima la imagen que acabas de generar."));
+    start.append(thumb, el("p", "", media.image.restored ? "Se anima la imagen ya generada: " + media.image.saved.file + "." : "Se anima la imagen que acabas de generar."));
+  } else if (media.imageRestore === "loading") {
+    start.append(el("p", "", "Cargando la imagen ya generada…"));
   } else if (media.source) {
     const thumb = el("img", "");
     thumb.src = media.source.url;
@@ -9837,10 +10445,16 @@ function renderMedia() {
   } else {
     start.append(el("p", "", "Genera la imagen arriba o elige una imagen tuya como primer fotograma."));
   }
-  if (!media.image) start.append(filePicker("media-source-input", media.source ? "Cambiar imagen" : "Usar una imagen mía", false, files => {
+  // La imagen ya generada se puede cambiar por una propia; la recién generada en esta ventana, no.
+  if (!media.image || media.image.restored) start.append(filePicker("media-source-input", media.source ? "Cambiar imagen" : media.image ? "Usar otra imagen mía" : "Usar una imagen mía", false, files => {
     const file = files.find(item => /^image\//.test(item.type));
     if (!file) return;
     if (media.source?.url) URL.revokeObjectURL(media.source.url);
+    if (media.image?.restored) {
+      URL.revokeObjectURL(media.image.url);
+      media.image = null;
+    }
+    media.imageRestore = "";
     media.source = { file, url: URL.createObjectURL(file), remote: "" };
     renderMedia();
   }));
@@ -9973,7 +10587,10 @@ async function runImage() {
     recordWaveUsage(job, { model: model.name.split(" · ")[0], purpose: "Imagen del corte " + pad2(job.cutIndex), units: 1, unit: "imágenes", cost: model.prices[resolution] + refCost(model, refs.length) });
     if (assembled.list.length) logAction("Corte " + pad2(job.cutIndex) + " generado con referencias: " + assembled.list.map(entry => entry.item ? entry.item.id + (entry.kind === "face" ? " cara" : entry.kind === "body" ? " vestuario" : "") : entry.kind === "prev" ? "corte " + pad2(entry.cutIndex) : "extra").join(", "));
     const saved = await saveGenerated(job, blob);
-    rememberGenerated(job, saved, model.name.split(" · ")[0]);
+    // Queda también en este navegador como la imagen del corte (antes de registrarla, para que la lista ya la tenga).
+    const at = isoDate();
+    if (state.id === job.projectId) keepCutImage(job.projectId, job.cutIndex, { file: saved.file.slice(0, 200), at }, blob);
+    rememberGenerated(job, saved, model.name.split(" · ")[0], at);
     if (job.session === media.session) {
       if (media.image?.url) URL.revokeObjectURL(media.image.url);
       if (media.source?.url) URL.revokeObjectURL(media.source.url);
@@ -11052,6 +11669,149 @@ storeRoot("get").then(async handle => {
     if ($("#projects-dialog").open) listProjects();
   }
 }).catch(() => {});
+
+// ---------- Ver una foto en grande ----------
+// Toda foto de la app (fichas, biblioteca, fotos creadas con IA, referencias del corte, imagen generada)
+// se abre en grande al tocarla. Se marcan solas al aparecer, así ninguna pantalla nueva se queda sin esto.
+const ZOOM_GROUPS = ".ref-photos, .sheet-gen-results, .media-pre-grid, .media-refs";
+const photoViewer = { items: [], index: 0, actual: false, touch: null };
+
+function zoomLabel(img) {
+  const text = node => node?.textContent.replace(/\s+/g, " ").trim() || "";
+  return img.alt.trim()
+    || text(img.closest("figure")?.querySelector("figcaption"))
+    || text(img.closest(".reflib-item")?.querySelector(".reflib-info strong"))
+    || text(img.closest(".media-source")?.querySelector("p"))
+    || "Foto";
+}
+
+function markZoomable(img) {
+  if (img.classList.contains("zoomable") || img.closest("#photo-viewer")) return;
+  const label = zoomLabel(img);
+  if (!img.alt.trim()) img.alt = label;
+  img.classList.add("zoomable");
+  img.tabIndex = 0;
+  img.setAttribute("role", "button");
+  img.setAttribute("aria-label", "Ver en grande: " + label);
+}
+
+function markZoomables(root) {
+  if (root.nodeType !== 1) return;
+  if (root.tagName === "IMG") markZoomable(root);
+  else for (const img of root.querySelectorAll("img")) markZoomable(img);
+}
+
+function openPhotoViewer(img) {
+  const group = img.closest(ZOOM_GROUPS);
+  const images = (group ? [...group.querySelectorAll("img.zoomable")] : [img]).filter(node => node.currentSrc || node.src);
+  photoViewer.items = images.map(node => ({ src: node.currentSrc || node.src, label: zoomLabel(node) }));
+  photoViewer.index = Math.max(0, images.indexOf(img));
+  photoViewer.actual = false;
+  paintPhotoViewer();
+  const dialog = $("#photo-viewer");
+  if (!dialog.open) dialog.showModal();
+  $("#photo-viewer [data-close]").focus();
+}
+
+function stepPhotoViewer(delta) {
+  const count = photoViewer.items.length;
+  if (count < 2) return;
+  photoViewer.index = (photoViewer.index + delta + count) % count;
+  photoViewer.actual = false;
+  paintPhotoViewer();
+}
+
+function togglePhotoSize() {
+  photoViewer.actual = !photoViewer.actual;
+  paintPhotoViewer();
+}
+
+function paintPhotoViewer() {
+  const item = photoViewer.items[photoViewer.index];
+  if (!item) return;
+  const count = photoViewer.items.length;
+  const picture = $("#photo-viewer-img");
+  picture.src = item.src;
+  picture.alt = item.label;
+  $("#photo-viewer-title").textContent = item.label;
+  const stage = $("#photo-viewer-stage");
+  stage.classList.toggle("actual", photoViewer.actual);
+  stage.scrollTo(0, 0);
+  const buttons = $("#photo-viewer-actions");
+  const focused = buttons.contains(document.activeElement) ? document.activeElement.id : "";
+  buttons.replaceChildren();
+  if (count > 1) {
+    const prev = action("Anterior", "compact", "back", () => stepPhotoViewer(-1));
+    prev.id = "photo-viewer-prev";
+    const next = action("Siguiente", "compact", "arrow", () => stepPhotoViewer(1));
+    next.id = "photo-viewer-next";
+    const counter = el("span", "photo-viewer-count", (photoViewer.index + 1) + " de " + count);
+    counter.setAttribute("aria-live", "polite");
+    buttons.append(prev, counter, next);
+  }
+  const size = action(photoViewer.actual ? "Ajustar a la pantalla" : "Tamaño real", "compact ghost", "image", togglePhotoSize);
+  size.id = "photo-viewer-size";
+  size.setAttribute("aria-pressed", String(photoViewer.actual));
+  buttons.append(size);
+  drawIcons(buttons);
+  if (focused) document.getElementById(focused)?.focus();
+}
+
+// Al abrir o cerrar una ventana, la línea de progreso cambia de sitio enseguida (sin esperar al próximo segundo).
+new MutationObserver(() => { if (progressJobs.size || busy) progressTick(); }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["open"] });
+
+markZoomables(document.body);
+new MutationObserver(records => {
+  for (const record of records) for (const node of record.addedNodes) markZoomables(node);
+}).observe(document.body, { childList: true, subtree: true });
+
+// En fase de captura: tocar la foto solo la abre en grande, sin activar lo que tenga alrededor.
+document.addEventListener("click", event => {
+  const img = event.target.closest?.("img.zoomable");
+  if (!img || !(img.currentSrc || img.src)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  openPhotoViewer(img);
+}, true);
+document.addEventListener("keydown", event => {
+  if ((event.key === "Enter" || event.key === " ") && event.target.matches?.("img.zoomable") && (event.target.currentSrc || event.target.src)) {
+    event.preventDefault();
+    openPhotoViewer(event.target);
+  }
+});
+
+{
+  const dialog = $("#photo-viewer");
+  const stage = $("#photo-viewer-stage");
+  // Tocar la foto alterna entre verla entera y a tamaño real; tocar el fondo oscuro cierra.
+  dialog.addEventListener("click", event => {
+    if (event.target.id === "photo-viewer-img") togglePhotoSize();
+    else if (event.target === dialog || event.target === stage) dialog.close();
+  });
+  document.addEventListener("keydown", event => {
+    if (!dialog.open) return;
+    if (event.key === "ArrowLeft") { event.preventDefault(); stepPhotoViewer(-1); }
+    if (event.key === "ArrowRight") { event.preventDefault(); stepPhotoViewer(1); }
+  });
+  // En el teléfono: deslizar a los lados pasa a la foto anterior o siguiente.
+  stage.addEventListener("touchstart", event => {
+    const touch = event.touches[0];
+    photoViewer.touch = event.touches.length === 1 && !photoViewer.actual ? { x: touch.clientX, y: touch.clientY } : null;
+  }, { passive: true });
+  stage.addEventListener("touchend", event => {
+    const start = photoViewer.touch;
+    photoViewer.touch = null;
+    if (!start) return;
+    const touch = event.changedTouches[0];
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) stepPhotoViewer(dx < 0 ? 1 : -1);
+  });
+  dialog.addEventListener("close", () => {
+    $("#photo-viewer-img").removeAttribute("src");
+    photoViewer.items = [];
+  });
+}
 
 $$("[data-step]").forEach(button => button.addEventListener("click", () => setStage(button.dataset.step, true)));
 $$("[data-close]").forEach(button => button.addEventListener("click", () => button.closest("dialog").close()));

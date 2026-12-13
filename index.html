@@ -413,6 +413,11 @@
   <div class="dialog-head"><h2 id="media-heading">Imagen y video</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
   <div id="media-body"></div>
 </dialog>
+<dialog id="photo-viewer" class="photo-viewer" aria-labelledby="photo-viewer-title">
+  <div class="photo-viewer-head"><p id="photo-viewer-title"></p><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
+  <div class="photo-viewer-stage" id="photo-viewer-stage"><img id="photo-viewer-img" alt=""></div>
+  <div class="photo-viewer-actions" id="photo-viewer-actions"></div>
+</dialog>
 <div class="toast" id="toast" role="status" hidden></div>
 <button type="button" class="activity-pill" id="activity-pill" hidden><span class="spinner" aria-hidden="true"></span><span class="activity-text"></span><span class="status-elapsed" aria-hidden="true"></span></button>
 <script type="module" src="/src/main.js"></script>
