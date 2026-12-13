@@ -1,3 +1,22 @@
+# Referencias de personajes y escenarios en cada corte (13-dic-2026)
+
+- Al aprobar la propuesta, cada personaje y escenario recibe una **ficha con código fijo**: P1, P2… para personajes y E1, E2… para escenarios. También puedes crear fichas de objetos (O1…) y de estilo (S1…). En un videoclip, el artista es P1. La propuesta muestra los códigos y la IA del guion indica en cada corte qué personajes salen y en qué escenario.
+- Las fichas están arriba de los prompts. Cada personaje tiene una **foto de cara de frente** (obligatoria), una foto de cuerpo entero por cada look y una descripción fija (edad, piel, cabello, rasgos) que se copia igual en cada prompt, sin pasar por la IA. Cada escenario tiene una vista general y otra opcional.
+- Las fotos de las fichas se guardan en este navegador y en Google Drive, en la carpeta **Referencias** del proyecto, con la verificación de tamaño. Si abres el proyecto en otro equipo, se descargan solas de Drive. Si ya elegiste carpeta local, también se copian en `Referencias/`.
+- Al generar la imagen de un corte, la ventana arma sola las referencias en orden fijo: cara y vestuario de cada personaje, el escenario, la imagen de un corte previo si la eliges, objetos, estilo y fotos extra. Muestra cada foto como "Imagen 1 · P1 · Mara · cara" y antepone al prompt un texto que dice qué es cada imagen ("Image 1 is Mara (character P1)…"), con la descripción fija y la orden de no mezclar caras.
+- **No se genera** si un personaje del corte no tiene foto de cara: la ventana deja subirla ahí mismo. Tampoco se genera si las fotos obligatorias no caben en el modelo. Si sobran fotos opcionales, se quitan primero las de menor prioridad y se dice cuáles.
+- Límites por modelo: Nano Banana 2.1 hasta 14 fotos y Seedream 5.0 Pro hasta 10 (ahora también recibe referencias). Flux 3 aún no recibe fotos, así que no se puede usar en cortes con personajes con ficha. El costo de cada foto se suma al precio mostrado.
+- **Imagen de un corte previo**: en la ventana puedes elegir un corte ya generado (sugiere el anterior de la misma escena). La imagen se lee de tu carpeta o de Google Drive y se usa como referencia de continuidad.
+- **Revisar referencias por corte** permite marcar quién sale en cuadro, con qué look y en qué escenario. Cada prompt de imagen muestra su línea de referencias, y los cortes con faltantes llevan la marca "! REF".
+- **Copiar con referencias**, para generar por fuera: copia el prompt con las etiquetas y guarda las fotos numeradas en el mismo orden (`corte-07-ref-1-P1.jpg`).
+
+# Lo generado se copia siempre en Google Drive (13-dic-2026)
+
+- Antes, si generabas en la PC con tu carpeta de proyectos elegida, la imagen, el video o el lipsync se guardaba solo en esa carpeta. Desde el teléfono no se veían. Ahora cada archivo generado también se copia en la carpeta del proyecto en Google Drive, para seguir el proyecto a medio terminar desde cualquier equipo.
+- La copia se comprueba por tamaño, igual que en la carpeta local. Si falla, se reintenta una vez.
+- Si Drive no está conectado o falla, el archivo espera en este navegador y se sube solo al reconectar Drive, al volver la conexión o al abrir el proyecto. Al subirse, se borra de aquí y aparece un aviso. La app sigue sin guardar dentro de sí las imágenes ni los videos.
+- El proyecto anota en qué archivo de Drive quedó cada imagen y video de cada corte. Lo usarán las referencias de cortes previos.
+
 # Buscar videoclips por BPM con datos reales (13-dic-2026)
 
 - Antes, una IA buscaba en Google y proponía canciones, BPM y enlaces. Podía equivocarse o inventar, tardaba minutos y fallaba con "Gemini no devolvió fuentes web".
