@@ -1,7 +1,7 @@
 // Recorrido completo con el proyecto de ejemplo: historia → propuesta → prompts → marcar usado.
 // La "IA" es falsa (tests/e2e/apis-falsas.js), así que no hay gasto.
 import { expect, test } from "@playwright/test";
-import { apisFalsas, sinRedExterna } from "./apis-falsas.js";
+import { apisFalsas, capturasActivas, sinRedExterna } from "./apis-falsas.js";
 
 async function hastaPrompts(page) {
   await page.goto("/");
@@ -74,6 +74,7 @@ test("si la IA llega a su límite, la app lo explica y no se queda cargando", as
 });
 
 test("captura de la lista de prompts", async ({ page }) => {
+  test.skip(!capturasActivas, "Las capturas se comparan en GitHub");
   await apisFalsas(page);
   await hastaPrompts(page);
   await page.evaluate(() => document.fonts.ready);

@@ -1,6 +1,6 @@
 // La app abre bien, en teléfono y escritorio, con la nube simulada.
 import { expect, test } from "@playwright/test";
-import { apisFalsas, sinRedExterna } from "./apis-falsas.js";
+import { apisFalsas, capturasActivas, sinRedExterna } from "./apis-falsas.js";
 
 test.beforeEach(async ({ page }, testInfo) => {
   testInfo.errores = [];
@@ -46,6 +46,7 @@ test("Ajustes abre y dice que las claves están en la nube", async ({ page }) =>
 });
 
 test("captura de la pantalla de inicio", async ({ page }) => {
+  test.skip(!capturasActivas, "Las capturas se comparan en GitHub");
   await apisFalsas(page);
   await page.goto("/");
   await page.evaluate(() => document.fonts.ready);

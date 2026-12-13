@@ -53,3 +53,6 @@ export async function apisFalsas(page, opciones = {}) {
 export async function sinRedExterna(page) {
   await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => route.abort());
 }
+
+// Las capturas solo se comparan en GitHub (o con CAPTURAS=1), donde navegador y fuentes son siempre iguales.
+export const capturasActivas = Boolean(process.env.CI || process.env.CAPTURAS);

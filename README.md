@@ -90,7 +90,7 @@ Ninguna prueba usa claves reales ni gasta dinero: las APIs se simulan.
 npm install          # una vez
 npm test             # Worker y lógica (Vitest)
 npm run test:e2e     # recorridos en teléfono y escritorio (Playwright)
-npm run test:e2e:update   # solo si un cambio de pantalla es intencional: actualiza las capturas
+                     # capturas: se comparan en GitHub; si un cambio de pantalla es intencional, borra la captura en tests/e2e/capturas y GitHub crea la nueva
 ```
 
 - `tests/worker/`: caracterización de `worker/index.js` (Access, claves que nunca salen, rutas permitidas, streaming contra el 524, Drive).

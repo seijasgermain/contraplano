@@ -29,6 +29,8 @@ jobs:
   recorridos:
     name: Recorridos y capturas (Playwright)
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     timeout-minutes: 15
     # Misma imagen que fija la versión de Playwright del proyecto: navegador y fuentes iguales en cada corrida.
     container:
@@ -41,6 +43,22 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # La primera vez (o tras borrar una captura a propósito) se crean las capturas de referencia
+      # en esta misma imagen y se guardan en la rama. Las que ya existen no se tocan.
+      - name: Crear capturas de referencia que falten
+        if: github.event_name == 'push'
+        env:
+          CI: "true"
+        run: |
+          npx playwright test -g "captura" --update-snapshots=missing --retries=0 || true
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          if [ -n "$(git status --porcelain tests/e2e/capturas)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add tests/e2e/capturas
+            git commit -m "Capturas de referencia creadas en GitHub"
+            git push origin HEAD:${GITHUB_REF_NAME}
+          fi
       - run: npx playwright test
         env:
           CI: "true"

@@ -4,6 +4,9 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: "tests/e2e",
+  // Las capturas de referencia se crean en GitHub (imagen fija de Playwright) para que siempre se comparen
+  // con el mismo navegador y las mismas fuentes. Fuera de GitHub las pruebas de captura se saltan.
+  snapshotPathTemplate: "{testDir}/capturas/{arg}-{projectName}{ext}",
   timeout: 30_000,
   expect: { timeout: 7_000, toHaveScreenshot: { maxDiffPixelRatio: 0.01, animations: "disabled" } },
   fullyParallel: true,
