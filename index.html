@@ -1134,7 +1134,7 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
       <summary>Clave de YouTube (opcional) <i class="icon chevron" data-icon="chevron"></i></summary>
       <p class="help extra-keys-help">Solo se usa para comprobar las vistas de los videoclips sugeridos. Si no la pones, se usa tu clave de Gemini.</p>
       <div class="extra-keys-body">
-    <div id="youtube-credentials" hidden><label for="youtube-api-key" class="field-label">Clave de YouTube Data API v3</label><input type="password" id="youtube-api-key" autocomplete="off" placeholder="Opcional si tu clave de Gemini tiene habilitada esta API"><p class="help"><a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener noreferrer">Habilitar YouTube Data API v3</a></p></div>
+    <div id="youtube-credentials" hidden><label for="youtube-api-key" class="field-label">Clave de YouTube Data API v3</label><input type="password" id="youtube-api-key" autocomplete="off" placeholder="Una clave propia: las de Gemini no sirven para YouTube"><p class="help"><a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener noreferrer">Habilitar YouTube Data API v3</a></p></div>
       </div>
     </details>
     <p class="help cloud-keys-note" id="cloud-keys-note" role="status" hidden></p>
@@ -4349,8 +4349,29 @@ async function youtubeGet(path, params) {
   const response = await fetch(request.url, { headers: request.headers, signal: AbortSignal.timeout(25000) }).catch(() => {
     throw new Error("No se pudo conectar con YouTube para comprobar las vistas.");
   });
-  if (!response.ok) throw new Error("YouTube no pudo verificar las vistas. Habilita YouTube Data API v3 para tu clave o agrega una clave de YouTube en Ajustes de IA.");
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    throw new Error(youtubeError(response.status, data?.error, Boolean(key)));
+  }
   return response.json();
+}
+
+// Explica por qué YouTube rechazó la consulta, con el motivo que da Google. Las claves de Gemini creadas en
+// AI Studio solo sirven para la API de Gemini, así que para YouTube hace falta una clave propia.
+function youtubeError(code, error, localKey) {
+  const reasons = [...(Array.isArray(error?.errors) ? error.errors : []), ...(Array.isArray(error?.details) ? error.details : [])]
+    .map(item => String(item?.reason || "")).concat(String(error?.status || "")).filter(Boolean);
+  const has = (...names) => reasons.some(reason => names.includes(reason));
+  const where = localKey ? "pégala en Ajustes de IA, en «Clave de YouTube»" : "regístrala en Cloudflare como Secret con el nombre YOUTUBE_API_KEY";
+  const google = reasons[0] ? " (Google: " + reasons[0] + ")" : code ? " (código " + code + ")" : "";
+  if (has("quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded", "RATE_LIMIT_EXCEEDED")) {
+    return "Se acabó la cuota gratis de YouTube por hoy. Se renueva a medianoche, hora del Pacífico (3 a. m. en Lima)." + google;
+  }
+  if (code >= 500) return "YouTube no respondió bien. Vuelve a intentarlo en un rato." + google;
+  if (has("accessNotConfigured", "SERVICE_DISABLED")) {
+    return "YouTube Data API v3 no está habilitada en el proyecto de Google de esa clave. Habilítala en Google Cloud (APIs y servicios › Biblioteca) y vuelve a intentarlo." + google;
+  }
+  return "YouTube no aceptó la clave para verificar las vistas. Las claves de Gemini solo sirven para Gemini: crea una clave para YouTube Data API v3 y " + where + "." + google;
 }
 
 const BLOCKED_VERSIONS = /\b(?:sped up|slowed|nightcore|lyric video|karaoke|cover|audio only)\b/;
