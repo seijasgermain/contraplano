@@ -1,3 +1,10 @@
+# La voz aislada se reconoce aunque recargues la página (13-dic-2026)
+
+- Antes, al abrir de nuevo un proyecto (o recargar la página), la ventana del corte decía «Sube la voz aislada en el paso 01» aunque ya la hubieras subido. La voz estaba guardada en Google Drive, pero la ventana no la iba a buscar.
+- Ahora, si la voz está en el proyecto pero no en el equipo, la ventana la trae sola de Google Drive («Trayendo la voz aislada «…» desde Google Drive…») y en unos segundos queda lista para el lipsync.
+- Si no se puede traer (Drive sin conectar, o la voz no alcanzó a guardarse ahí), lo dice con el motivo y aparece **Adjuntar la voz aislada** ahí mismo, sin volver al paso 01.
+- Si elegías la voz mientras la app todavía leía la canción completa, la voz se ignoraba sin avisar. Ahora espera a que termine y la carga.
+
 # Videoclip corto (Shorts, TikTok, Reels): eliges el fragmento de la canción (13-dic-2026)
 
 - En el videoclip, **Duración del videoclip** ahora tiene dos opciones: **Canción completa** o **Fragmento (Short)**. En formato 9:16 aparece un aviso para elegir el fragmento.
