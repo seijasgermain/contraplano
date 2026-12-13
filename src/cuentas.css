@@ -1,0 +1,21 @@
+/* Cuentas: pantalla de entrar, menú del usuario y Administración. Usa los colores de la app. */
+.cuenta-dialog { width: min(420px, calc(100% - 28px)); }
+.cuenta-dialog::backdrop { background: #111115; }
+.cuenta-marca { font-size: 26px; font-weight: 800; letter-spacing: -0.03em; margin: 0 0 18px; color: var(--ink); }
+.cuenta-marca span { color: var(--accent); }
+.cuenta-form { display: grid; gap: 14px; margin-top: 4px; }
+.cuenta-form h2, .cuenta-form h3 { margin: 0; }
+.cuenta-form input, .cuenta-acciones input, .cuenta-enlace input { width: 100%; box-sizing: border-box; }
+.cuenta-form .button { justify-self: start; }
+.cuenta-boton .cuenta-inicial { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent-dim); color: var(--accent-pale); font-weight: 800; font-size: 13px; border: 1px solid var(--accent-line-strong); }
+.cuenta-panel { width: min(640px, calc(100% - 28px)); }
+.cuenta-panel > * + * { margin-top: 14px; }
+.cuenta-salir { display: flex; flex-wrap: wrap; gap: 10px; border-top: 1px solid var(--line); padding-top: 14px; }
+.cuenta-lista { display: grid; gap: 10px; }
+.cuenta-fila { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: grid; gap: 6px; }
+.cuenta-fila.inactiva { opacity: .6; }
+.cuenta-fila .help { margin: 0; }
+.cuenta-acciones { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cuenta-acciones input { width: 110px; flex: none; }
+.cuenta-enlace { border: 1px solid var(--accent-line-strong); background: var(--accent-dim); border-radius: 10px; padding: 12px; }
+.cuenta-enlace .help { margin: 0 0 8px; color: var(--ink); }

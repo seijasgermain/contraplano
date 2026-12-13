@@ -65,8 +65,8 @@ export async function crearUsuario(env, { email, nombre = "", rol = "usuario", c
   await asegurarEsquema(env.DB);
   const id = crypto.randomUUID();
   const sal = tokenAleatorio(16);
-  await env.DB.prepare("INSERT INTO usuarios (id, email, nombre, rol, clave_hash, clave_sal, limite_usd, creado) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, normalizarEmail(email), String(nombre).trim().slice(0, 80), rol, await hashClave(clave, sal), sal, limite_usd, ahora()).run();
+  await env.DB.prepare("INSERT INTO usuarios (id, email, nombre, rol, clave_hash, clave_sal, limite_usd, creado, ultimo_acceso) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, normalizarEmail(email), String(nombre).trim().slice(0, 80), rol, await hashClave(clave, sal), sal, limite_usd, ahora(), ahora()).run();
   return env.DB.prepare("SELECT * FROM usuarios WHERE id = ?").bind(id).first();
 }
 

@@ -1,6 +1,6 @@
-import "./fuentes.css";
-import "./estilos.css";
 import { aiPrice, aiTokens } from "../compartido/precios.js";
+import { reportarGasto } from "./cuentas.js";
+import { almacen, nombreBD } from "./almacen.js";
 
 "use strict";
 
@@ -260,11 +260,11 @@ const emptyProject = () => ({
 const titleOf = (project) => project.name.trim() || "Proyecto sin título";
 
 function fromStorage(key) {
-  try { return localStorage.getItem(key); } catch { return null; }
+  try { return almacen.getItem(key); } catch { return null; }
 }
 
 function toStorage(key, value) {
-  try { localStorage.setItem(key, value); } catch { /* Solo se pierde la preferencia. */ }
+  try { almacen.setItem(key, value); } catch { /* Solo se pierde la preferencia. */ }
 }
 
 function projectFrom(file) {
@@ -493,8 +493,8 @@ function keepDraft({ disk = true, touch = true } = {}) {
   if (touch) state.updated = isoDate();
   if (disk && rootWritable) state.folder ||= folderName(state);
   try {
-    localStorage.setItem(PROJECT_PREFIX + state.id, JSON.stringify(state));
-    localStorage.setItem(ACTIVE_PROJECT, state.id);
+    almacen.setItem(PROJECT_PREFIX + state.id, JSON.stringify(state));
+    almacen.setItem(ACTIVE_PROJECT, state.id);
     browserSaved = true;
     if (rootFolder) setLocalStatus("Borrador en este navegador · " + rootFolder.name);
     else if (folderForReading) setLocalStatus("Borrador en este navegador · " + folderForReading.name + " (solo lectura)");
@@ -2413,7 +2413,7 @@ function exportFiles(project) {
 function storeRoot(mode, handle) {
   if (!("indexedDB" in window)) return Promise.resolve(null);
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open("contraplano", 1);
+    const request = indexedDB.open(nombreBD("contraplano"), 1);
     request.onupgradeneeded = () => request.result.createObjectStore("handles");
     request.onerror = () => reject(request.error);
     request.onsuccess = () => {
@@ -2670,10 +2670,10 @@ function downloadBlob(blob, filename) {
 function browserProjects() {
   const projects = [];
   try {
-    for (const key of Object.keys(localStorage)) {
+    for (const key of almacen.claves()) {
       if (!key.startsWith(PROJECT_PREFIX)) continue;
       try {
-        const entry = projectFrom(JSON.parse(localStorage.getItem(key)));
+        const entry = projectFrom(JSON.parse(almacen.getItem(key)));
         if (entry.id !== state.id && (entry.story || entry.name || entry.reference || entry.url || entry.referenceDraft || entry.music.song || entry.music.vocal)) projects.push(entry);
       } catch { /* A damaged browser draft should not hide the others. */ }
     }
@@ -4338,7 +4338,7 @@ function setDriveSyncInfo(projectId, info) {
   const all = driveSyncInfo();
   if (info) all[projectId] = { ...all[projectId], ...info };
   else delete all[projectId];
-  try { localStorage.setItem(DRIVE_SYNC, JSON.stringify(all)); } catch { /* Sync info stays in memory for this tab. */ }
+  try { almacen.setItem(DRIVE_SYNC, JSON.stringify(all)); } catch { /* Sync info stays in memory for this tab. */ }
 }
 
 function loadGis() {
@@ -4399,7 +4399,7 @@ async function connectDrive() {
         }
         drive.token = response.access_token;
         drive.expires = Date.now() + (Number(response.expires_in) || 3600) * 1000 - 60000;
-        try { localStorage.setItem(DRIVE_FLAG, "1"); } catch { /* Shows "Conectar" next time. */ }
+        try { almacen.setItem(DRIVE_FLAG, "1"); } catch { /* Shows "Conectar" next time. */ }
         drive.lastError = "";
         if (drive.state === "auth") drive.state = "idle";
         refreshDriveUi();
@@ -4433,7 +4433,7 @@ function disconnectDrive() {
   drive.token = "";
   drive.expires = 0;
   drive.rootId = "";
-  try { localStorage.removeItem(DRIVE_FLAG); } catch { /* Nothing to forget. */ }
+  try { almacen.removeItem(DRIVE_FLAG); } catch { /* Nothing to forget. */ }
   drive.state = "idle";
   refreshDriveUi();
 }
@@ -4588,7 +4588,7 @@ function rememberAudioDrive(projectId, key, info, driveId) {
   const project = storedProject(projectId);
   if (!project?.music?.[key] || !sameAudio(project.music[key], info)) return false;
   project.music[key].driveId = driveId;
-  try { localStorage.setItem(PROJECT_PREFIX + projectId, JSON.stringify(project)); } catch { /* Se intentará de nuevo al abrirlo. */ }
+  try { almacen.setItem(PROJECT_PREFIX + projectId, JSON.stringify(project)); } catch { /* Se intentará de nuevo al abrirlo. */ }
   queueDriveSave(projectFrom(project));
   return true;
 }
@@ -5278,7 +5278,7 @@ async function resolveDriveConflict(choice) {
 }
 
 function keepDraftOf(project) {
-  try { localStorage.setItem(PROJECT_PREFIX + project.id, JSON.stringify(project)); } catch { /* Drive keeps the copy. */ }
+  try { almacen.setItem(PROJECT_PREFIX + project.id, JSON.stringify(project)); } catch { /* Drive keeps the copy. */ }
 }
 
 async function driveProjects() {
@@ -5525,7 +5525,7 @@ let audioDbPromise = null;
 function audioDb() {
   if (!("indexedDB" in window)) return Promise.resolve(null);
   audioDbPromise ||= new Promise(resolve => {
-    const request = indexedDB.open("contraplano-audio", 1);
+    const request = indexedDB.open(nombreBD("contraplano-audio"), 1);
     request.onupgradeneeded = () => request.result.createObjectStore("clips");
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => resolve(null);
@@ -5654,7 +5654,7 @@ function rememberClipDrive(job, driveId) {
   const clip = project?.audio?.clips?.[job.key];
   if (!clip || clip.at !== job.at) return false;
   clip.driveId = driveId;
-  try { localStorage.setItem(PROJECT_PREFIX + job.projectId, JSON.stringify(project)); } catch { /* Se reintenta al abrirlo. */ }
+  try { almacen.setItem(PROJECT_PREFIX + job.projectId, JSON.stringify(project)); } catch { /* Se reintenta al abrirlo. */ }
   queueDriveSave(projectFrom(project));
   return true;
 }
@@ -6884,7 +6884,7 @@ function preCreateBlock(cut) {
   check.checked = media.createFirst;
   check.addEventListener("change", () => {
     media.createFirst = check.checked;
-    try { localStorage.setItem("contraplano:wave:create-first", check.checked ? "1" : "0"); } catch { /* Solo se recuerda si se puede. */ }
+    try { almacen.setItem("contraplano:wave:create-first", check.checked ? "1" : "0"); } catch { /* Solo se recuerda si se puede. */ }
     renderMedia();
   });
   const row = el("label", "check-row", check, " Crear antes lo que falte · aprox. " + usd(cost));
@@ -8200,7 +8200,7 @@ media.lipRes = savedChoice("lip-res", WAVE_LIPSYNC_MODELS[media.lipModel].prices
 media.talkModel = savedChoice("talk", WAVE_TALK_MODELS, "infinitetalk");
 media.talkRes = savedChoice("talk-res", WAVE_TALK_MODELS[media.talkModel].prices, WAVE_TALK_MODELS[media.talkModel].resolution);
 media.lipMode = savedChoice("lip-mode", { normal: 1, onestep: 1 }, "normal");
-const remember = (key, value) => { try { localStorage.setItem("contraplano:wave:" + key, value); } catch { /* Solo se recuerda si se puede. */ } };
+const remember = (key, value) => { try { almacen.setItem("contraplano:wave:" + key, value); } catch { /* Solo se recuerda si se puede. */ } };
 
 function waveError(status, payload) {
   const message = plain(payload?.message || payload?.data?.error || payload?.error?.message);
@@ -8499,7 +8499,7 @@ function rememberDriveCopy(item, driveId) {
   }
   const project = storedProject(item.projectId);
   if (!project || !mark(project.promptLog)) return;
-  try { localStorage.setItem(PROJECT_PREFIX + item.projectId, JSON.stringify(project)); } catch { /* Se marca la próxima vez. */ }
+  try { almacen.setItem(PROJECT_PREFIX + item.projectId, JSON.stringify(project)); } catch { /* Se marca la próxima vez. */ }
   queueDriveSave(projectFrom(project));
 }
 
@@ -8544,6 +8544,8 @@ function rememberGenerated(job, saved, model) {
 }
 
 function recordWaveUsage(job, { model, purpose, units, unit, cost }) {
+  // El gasto se anota en la cuenta aunque el proyecto ya no esté abierto: el dinero se gastó igual.
+  reportarGasto({ proveedor: "wavespeed", modelo: model, costo: cost, detalle: purpose });
   if (state.id !== job.projectId) return;
   state.aiUsage.push({ at: isoDate(), provider: "wavespeed", model, purpose, input: units, output: 0, cost: Math.round(cost * 1e6) / 1e6, unit });
   if (state.aiUsage.length > MAX_AI_USAGE) state.aiUsage.splice(0, state.aiUsage.length - MAX_AI_USAGE);
@@ -9758,12 +9760,12 @@ function renderMedia() {
     labeled("media-image-model", "Modelo de imagen", choiceSelect("media-image-model", WAVE_IMAGE_MODELS, media.imageModel, value => {
       media.imageModel = value;
       media.imageRes = WAVE_IMAGE_MODELS[value].prices[media.imageRes] ? media.imageRes : WAVE_IMAGE_MODELS[value].resolution;
-      try { localStorage.setItem("contraplano:wave:image", value); } catch { /* Solo se recuerda si se puede. */ }
+      try { almacen.setItem("contraplano:wave:image", value); } catch { /* Solo se recuerda si se puede. */ }
       renderMedia();
     })),
     labeled("media-image-res", "Resolución", choiceSelect("media-image-res", imageModel.prices, media.imageRes, value => {
       media.imageRes = value;
-      try { localStorage.setItem("contraplano:wave:image-res", value); } catch { /* Solo se recuerda si se puede. */ }
+      try { almacen.setItem("contraplano:wave:image-res", value); } catch { /* Solo se recuerda si se puede. */ }
       renderMedia();
     }, (key, price) => RES_LABEL[key] + " · " + usd(price))));
   const imageSection = el("section", "media-step");
@@ -10132,6 +10134,7 @@ function recordElevenUsage({ model, purpose, units, unit, credits, cost }) {
     at, provider: "elevenlabs", model, purpose, input: Math.max(0, Math.round(units)), output: 0,
     cost: Number.isFinite(cost) ? Math.round(cost * 1e6) / 1e6 : null, unit, credits: Number.isFinite(credits) && credits > 0 ? Math.round(credits) : 0,
   });
+  reportarGasto({ proveedor: "elevenlabs", modelo: model, costo: cost, detalle: purpose });
   if (state.aiUsage.length > MAX_AI_USAGE) state.aiUsage.splice(0, state.aiUsage.length - MAX_AI_USAGE);
   renderAiUsage();
 }
@@ -11083,25 +11086,25 @@ $("#settings-form").addEventListener("submit", event => {
   proposalProvider = editingProvider;
   promptAi = promptDraft;
   try {
-    if (promptAi.provider === "same") localStorage.removeItem("contraplano:prompt-ai");
-    else localStorage.setItem("contraplano:prompt-ai", JSON.stringify(promptAi));
+    if (promptAi.provider === "same") almacen.removeItem("contraplano:prompt-ai");
+    else almacen.setItem("contraplano:prompt-ai", JSON.stringify(promptAi));
   } catch { /* Solo para esta pestaña. */ }
   if (stage === "prompts") renderPrompts(promptKind, true);
   if (state.kind === "music") youtubeKey = $("#youtube-api-key").value.trim();
   try {
-    localStorage.setItem("contraplano:provider", proposalProvider);
+    almacen.setItem("contraplano:provider", proposalProvider);
     for (const [provider, config] of Object.entries(aiSettings)) {
-      localStorage.setItem("contraplano:model:" + provider, config.model);
-      localStorage.setItem("contraplano:effort:" + provider, config.effort);
+      almacen.setItem("contraplano:model:" + provider, config.model);
+      almacen.setItem("contraplano:effort:" + provider, config.effort);
     }
   } catch { /* Use the selected providers and models for this tab. */ }
   try {
     if ($("#remember-keys").checked) {
       const keys = Object.fromEntries(Object.entries(aiSettings).map(([provider, config]) => [provider, config.key]));
       keys.youtube = youtubeKey;
-      localStorage.setItem(KEYS_STORAGE, JSON.stringify(keys));
+      almacen.setItem(KEYS_STORAGE, JSON.stringify(keys));
     } else {
-      localStorage.removeItem(KEYS_STORAGE);
+      almacen.removeItem(KEYS_STORAGE);
     }
   } catch { /* Keys stay in this tab only. */ }
   refreshNavigation();
@@ -11112,7 +11115,7 @@ $("#remember-keys").addEventListener("change", event => {
   $("#key-help").textContent = event.target.checked ? KEY_HELP_SAVED : KEY_HELP_TAB;
 });
 $("#forget-keys").addEventListener("click", () => {
-  try { localStorage.removeItem(KEYS_STORAGE); } catch { /* Nothing saved. */ }
+  try { almacen.removeItem(KEYS_STORAGE); } catch { /* Nothing saved. */ }
   for (const config of [...Object.values(aiSettings), ...Object.values(settingsDraft || {})]) config.key = "";
   youtubeKey = "";
   $("#api-key").value = "";

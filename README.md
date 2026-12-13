@@ -103,3 +103,16 @@ npm run test:e2e     # recorridos en teléfono y escritorio (Playwright)
 - `public/`: archivos que se copian tal cual (privacidad, condiciones, manifiesto, íconos).
 - `npm run build` arma todo en `dist/index.html`, **un solo archivo como antes** (misma política de seguridad). `wrangler deploy` lo hace solo antes de publicar (`build` en `wrangler.jsonc`) y publica `dist/`.
 - `npm run dev`: la app en http://localhost:5173 para trabajar (sin el Worker). `npm run preview`: app + Worker con `wrangler dev`.
+
+## Cuentas de usuario (Etapa 3)
+
+Se encienden solas cuando el Worker tiene la base de datos D1 (`DB` en `wrangler.jsonc`; Cloudflare la crea al publicar). Sin ella, todo funciona como antes.
+
+1. Secreto nuevo en Cloudflare (Settings → Variables and Secrets, tipo Secret): `TOKEN_KEY` = un texto largo al azar. Cifra los permisos de Drive de cada usuario.
+2. Al abrir la app por primera vez con cuentas, pide crear la **cuenta de administradora** (solo con la sesión de Cloudflare Access, o con el correo de la variable `ADMIN_EMAIL`). Esa cuenta hereda la conexión de Drive que ya existía y los borradores de ese navegador.
+3. Administración (botón con tu inicial arriba): invitar por enlace (7 días, un solo uso, límite por defecto US$ 10 al mes), límite por persona, enlace de nueva contraseña (24 horas), activar/desactivar.
+4. Mientras Cloudflare Access siga activo, cada persona invitada también debe estar permitida en Access. Para retirarlo (Etapa 7): variable `CLOUDFLARE_ACCESS` = `no` y quitar la aplicación de Access del Worker.
+
+El gasto de texto (Gemini, Claude, OpenAI) lo mide la nube con los tokens de cada respuesta (`compartido/precios.js`). Imágenes, videos y audio los informa la app al terminar. Al pasar el límite del mes (hora de Lima), las llamadas que cuestan responden 402 con un mensaje claro; lo gratis sigue funcionando.
+
+Pruebas: `tests/worker/cuentas.test.js` (nube con SQLite en memoria) y `tests/nube/` (app + Worker real con D1 local vía `wrangler dev`).
