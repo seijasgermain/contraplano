@@ -1,3 +1,39 @@
+# Barra de cortes de audio: qué quedó desfasado después de mover los cortes (13-dic-2026)
+
+Tercera etapa. Solo avisa: no cambia ningún prompt ni archivo sin que lo pidas.
+
+- **Prompt de video «Cambió»:** si el prompt de video lo escribió la IA para otros tiempos y el corte se movió en la barra, en el paso 04 (Video / animación) y en la ventana del corte aparece «Cambió», con los tiempos para los que se escribió y los de ahora. **Reescribir solo este prompt con IA** rehace solo ese prompt con la duración nueva; los demás no se tocan.
+- **Video o lipsync ya generado:** si se generó para otro tramo, debajo de «Generado: …» y en la ventana del corte dice «El tramo cambió después de generarlo», con el tramo con que se hizo y el de ahora. El archivo sigue igual: lo rehaces o lo ajustas en la edición.
+- **En la lista de prompts:** los cortes con algo desfasado llevan **! TIEMPOS** junto a IMG y VID, también en la pestaña de imagen.
+- **Ajustar en la barra de cortes:** enlace en la ventana de cada corte de un videoclip; abre la barra con ese corte elegido.
+- **De ahora en adelante** cada prompt de video escrito por la IA y cada video generado guardan los tiempos con que se hicieron. Lo hecho antes se compara con los tiempos originales de la propuesta.
+- Si vuelves a tiempos anteriores en la barra, las marcas se recalculan: lo que coincide con los tiempos de ahora deja de marcarse.
+
+# Barra de cortes de audio: mover los puntos de corte en un borrador y aplicarlos (13-dic-2026)
+
+Segunda etapa. Nada cambia en el proyecto hasta que pulsas **Aplicar**.
+
+- **Mover un punto:** toca un corte y arrastra sus bordes (en el PC), o usa **−0,1 s** / **+0,1 s** debajo (mantén apretado para correrlo más). En el PC, con el borde elegido, las flechas lo mueven 0,1 s (Re Pág / Av Pág, 1 s). Al mover el final de un corte se mueve el inicio del siguiente: el inicio y el final del video (o del fragmento del Short) no se mueven, así que el largo total no cambia. Ningún corte baja de 1 s.
+- **Llevar a la pausa:** en los cortes con lipsync, lleva ese punto a la pausa de la voz más cercana (la misma detección que alarga el audio: 160 ms casi en silencio). Si no hay pausa a menos de 1,5 s, lo dice y no mueve nada.
+- **Arreglar los que parten una frase:** lista los puntos en rojo con la pausa propuesta para cada uno, con **Escuchar antes** / **Escuchar después**. Aceptas uno por uno o **Aceptar todos**. Los que no se pueden mover dicen por qué.
+- **Candados:** los cortes que ya tienen video o lipsync generado, o su prompt de video marcado como usado, llevan candado (**Quitar el candado** si de verdad quieres moverlos). Los bordes entre secciones de la canción quedan fijos salvo que toques **Desbloquear este borde**.
+- **Borrador:** en la barra se ve dónde estaba cada punto movido. Arriba dice qué cortes cambian, con **Aplicar…** y **Descartar**. Si cierras la ventana, el borrador sigue en este equipo y el botón del paso 03 o 04 avisa que hay cambios sin aplicar.
+- **Antes de aplicar** ves un resumen: los cortes que cambian (antes → después), primero los que ya tenían algo hecho, el borde de sección que se mueve, cuántos puntos parten una frase antes y después, los ajustes a mano del tramo de voz que se quitan y los prompts de video que cambian.
+- **Al aplicar** solo cambian el inicio, el final y la duración de los cortes movidos (y el borde de sección si lo desbloqueaste). La aprobación, los prompts de imagen, las fotos y los archivos generados no se tocan. El prompt de video armado por la app se actualiza con la duración nueva; el escrito por la IA se avisa para que lo revises.
+- **Volver a tiempos anteriores:** se guardan en el proyecto la original de la propuesta y las últimas versiones (hasta 10). Elegir una la pone en el borrador y se aplica igual, con resumen.
+
+# Barra de cortes de audio: toda la canción en una barra para revisar el lipsync (13-dic-2026)
+
+Primera etapa: solo mirar y escuchar. No cambia nada del proyecto.
+
+- **Dónde:** botón **Revisar cortes de audio** en «Plan de cortes» (paso 03) y arriba de la lista de prompts (paso 04), en videoclips. Al lado dice cuántos cortes llevan lipsync y cuántos puntos de corte parten una frase.
+- **Qué se ve:** toda la canción (o el fragmento del Short) en una sola barra: las secciones, la forma de onda de la voz aislada, los cortes seguidos con su número (los de lipsync en ámbar) y una regla de tiempo.
+- **En rojo:** los puntos de corte donde un corte con lipsync parte una frase de la voz, con la misma detección que alarga el audio en la ventana del corte. Los puntos entre cortes sin lipsync no se marcan, porque ahí la canción sigue sonando igual.
+- **Escuchar:** toca un corte para elegirlo y escucharlo (voz aislada o canción completa), o **Con los vecinos** para oír 1 s antes y 1 s después. Una línea avanza sobre la barra mientras suena.
+- **Debajo, el corte elegido:** sus tiempos y sección, si su inicio o su final parten una frase y cuánto se alarga hoy el audio del lipsync, si ya tiene imagen, video o lipsync generados, y **Abrir el corte**.
+- **Zoom** hasta ×16 para ver de cerca un punto de corte. En el PC, las flechas, Inicio y Fin pasan de un corte a otro.
+- Si la voz aislada no está en el equipo, la trae de Google Drive o te deja adjuntarla ahí mismo.
+
 # La imagen ya generada se ve siempre y se anima sin volver a generarla (13-dic-2026)
 
 - **En la lista de prompts:** si un corte ya tiene imagen generada, al abrir el corte la ves debajo de «Generado: …», con su archivo, modelo y fecha. Tócala para verla en grande. En el prompt de video aparece en pequeño: «Se animará la imagen ya generada».
