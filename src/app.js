@@ -267,7 +267,7 @@ const emptyMusic = () => ({ song: null, vocal: null, bpm: 0, bpmSource: "", temp
 const emptyProject = () => ({
   version: 1, id: newId(), name: "", url: "", story: "", referenceDraft: "", duration: 60, format: "16:9",
   reference: null, plan: null, approved: false, prompts: null, demo: false, revision: 0, revisionNotes: "",
-  folder: "", updated: isoDate(), kind: "narrative", music: emptyMusic(), promptLog: {}, history: [], aiUsage: [], audio: emptyAudio(), promptLang: "en", style: emptyStyle(), artist: emptyArtist(), promptStyle: "", promptModel: "", refs: emptyRefs(), cutTimes: null,
+  folder: "", updated: isoDate(), kind: "narrative", music: emptyMusic(), promptLog: {}, history: [], aiUsage: [], audio: emptyAudio(), promptLang: "en", style: emptyStyle(), artist: emptyArtist(), promptStyle: "", promptModel: "", refs: emptyRefs(), cutTimes: null, cutPins: null,
 });
 const titleOf = (project) => project.name.trim() || "Proyecto sin título";
 
@@ -318,6 +318,7 @@ function projectFrom(file) {
     project.approved = file.approved === true;
     if (file.prompts && project.approved) project.prompts = restorePrompts(file.prompts, plan);
     project.cutTimes = restoreCutTimes(file.cutTimes, plan);
+    project.cutPins = restoreCutPins(file.cutPins, plan);
   }
   project.promptLang = file.promptLang === "es" ? "es" : "en";
   project.style = restoreStyle(file.style);
@@ -1749,6 +1750,7 @@ async function generateProposal(notes = "", button = $("#propose")) {
   if (!musical && state.demo && !notes) {
     state.plan = validatePlan(demoPlan, state.duration, state.format, state.revision);
     state.cutTimes = null;
+    state.cutPins = null;
     state.approved = false;
     state.prompts = null;
     logAction("Propuesta de ejemplo cargada · " + state.plan.cuts.length + " cortes", { save: false });
@@ -1770,6 +1772,7 @@ async function generateProposal(notes = "", button = $("#propose")) {
     const music = musical ? { ...clipAnalysis(state.music.analysis, range), bpm: state.music.bpm, ...(range ? { clip: { start: range.start, end: range.end } } : {}) } : null;
     state.plan = validatePlan(raw, duration, state.format, state.revision, music);
     state.cutTimes = null;
+    state.cutPins = null;
     state.approved = false;
     state.prompts = null;
     state.demo = false;
@@ -10142,7 +10145,7 @@ function renderCutBar() {
   scroll.id = "cutbar-scroll";
   const legend = el("p", "cutbar-legend",
     el("span", "cutbar-key lip", "Lleva lipsync"), el("span", "cutbar-key splits", "Parte una frase"), el("span", "cutbar-key section", "Borde de sección"),
-    el("span", "cutbar-key locked", "Con candado"), el("span", "cutbar-key ghost", "Dónde estaba"));
+    el("span", "cutbar-key locked", "Fijo"), el("span", "cutbar-key ghost", "Dónde estaba"));
   legend.setAttribute("aria-hidden", "true");
   const panel = el("div", "cutbar-panel");
   panel.id = "cutbar-panel";
@@ -10234,7 +10237,10 @@ function cutPanelLines() {
   const moved = cut !== plan.cuts[cut.index - 1];
   const heading = el("h3", "", "Corte " + pad2(cut.index) + (cut.lipsync ? " · lleva lipsync" : ""));
   heading.tabIndex = -1;
+  // Un corte fijo no muestra los controles de duración: solo cómo soltarlo.
   const lines = [heading, el("p", "cutbar-time", cutTimeText(cut)), el("p", "help", cut.shot)];
+  if (!cutPinned(cut)) lines.push(durationControls(cut));
+  lines.push(cutPinBlock(cut));
   const notes = [];
   if (!cut.lipsync) notes.push(["help", "No lleva lipsync: el punto de corte solo cambia la imagen; la canción sigue igual."]);
   else if (!audioFiles.vocal) notes.push(["help", "Con la voz aislada en este equipo verás si este corte parte una frase."]);
@@ -10258,9 +10264,8 @@ function cutPanelLines() {
   if (video) lines.push(el("p", "audio-warn", (video.file.file.includes("-lipsync") ? "El lipsync" : "El video") + " ya generado se hizo para " + rangeText(video.range) + (moved ? "." : ": el corte se movió después.")));
   const prompt = promptTimingChange(cut);
   if (prompt) lines.push(el("p", "help", "El prompt de video se escribió para " + rangeText(prompt) + ". Se marca «Cambió» y puedes reescribirlo con IA en el paso 04 o en la ventana del corte."));
-  const lock = cutLockBlock(cut);
-  if (lock) lines.push(lock);
-  const ownLock = cutLocked(cut);
+  const ownLock = cutPinned(cut);
+  if (!ownLock) lines.push(el("p", "help cutbar-subhead", "Mover solo un punto de corte: el corte vecino se alarga o se acorta y los demás no se mueven."));
   lines.push(edgeControls(cut, "start", ownLock), edgeControls(cut, "end", ownLock));
   const playing = cutBar.player && cutBar.player.cut === cut.index;
   const listen = action(playing && !cutBar.player.wide ? "Detener" : "Escuchar", "compact", playing && !cutBar.player.wide ? "stop" : "play", () => {
@@ -10423,8 +10428,9 @@ addEventListener("resize", () => { if ($("#cuts-dialog")?.open) layoutCutBar(); 
 
 // ---------- Barra de cortes: ajustar en borrador ----------
 // Los puntos de corte se mueven en un borrador, en décimas de segundo. El proyecto no cambia hasta «Aplicar», y antes se
-// ve un resumen. Mover un punto alarga un corte y acorta el siguiente: el inicio y el final del video no se mueven nunca.
-// Los cortes con video o lipsync generado y los bordes entre secciones llevan candado hasta que la persona lo quita.
+// ve un resumen. Cambiar la duración de un corte corre los siguientes hasta el próximo corte fijo; mover solo un punto
+// alarga un corte y acorta su vecino. El inicio y el final del video no se mueven nunca. Solo los cortes que la persona
+// fija quedan quietos; los que ya tienen video o lipsync solo avisan.
 const CUT_MIN_UNITS = 10;
 const PAUSE_REACH = 1.5;
 const MAX_CUT_VERSIONS = 10;
@@ -10481,7 +10487,7 @@ function cutDraft() {
   const key = planKey();
   const draft = cutBar.draft;
   if (draft && draft.project === state.id && draft.key === key && sameUnits(draft.base, base)) return draft;
-  cutBar.draft = { project: state.id, key, base, edges: base.slice(), unlocked: new Set(), free: new Set(), loaded: "" };
+  cutBar.draft = { project: state.id, key, base, edges: base.slice(), loaded: "" };
   cutBar.mode = "";
   return cutBar.draft;
 }
@@ -10503,7 +10509,7 @@ function barCuts() {
 }
 const barCut = (index) => barCuts()[index - 1] || null;
 
-// Un corte ya hecho (video, lipsync o prompt de video marcado como usado) lleva candado: moverlo descalza lo hecho.
+// Un corte ya hecho (video, lipsync o prompt de video marcado como usado): si se mueve, lo hecho deja de calzar. Solo avisa.
 function cutLockReason(cut) {
   const files = generatedFiles(cut.index, "animation");
   if (files.some(file => file.file.includes("-lipsync"))) return "ya tiene lipsync generado";
@@ -10511,18 +10517,36 @@ function cutLockReason(cut) {
   if (state.promptLog?.[cut.index + ":animation"]?.status === "used") return "tiene su prompt de video marcado como usado";
   return "";
 }
-const cutLocked = (cut) => Boolean(cutLockReason(cut)) && !cutDraft().unlocked.has(cut.index);
 const sectionName = (chapter) => state.plan.music?.sections?.[chapter]?.name || state.plan.chapters?.[chapter]?.title || "Sección " + (chapter + 1);
 
-// ¿Se puede mover el punto entre el corte index y el siguiente (índices desde 0)?
+// Cortes fijos: la persona los fija y no se mueven ni cambian de largo (ni con la duración de otro corte, ni al mover un
+// punto, ni al arreglar los rojos). Se guardan en el proyecto, solo para la misma propuesta. Fijar no espera a «Aplicar».
+function restoreCutPins(raw, plan) {
+  if (!plan?.music || !raw || typeof raw !== "object" || raw.key !== planKey(plan) || !Array.isArray(raw.cuts)) return null;
+  const cuts = [...new Set(raw.cuts.filter(index => Number.isInteger(index) && index >= 1 && index <= plan.cuts.length))].sort((a, b) => a - b);
+  return cuts.length ? { key: raw.key, cuts } : null;
+}
+
+function pinnedCuts() {
+  const saved = state.cutPins;
+  return state.plan && saved && saved.key === planKey() && Array.isArray(saved.cuts) ? saved.cuts : [];
+}
+const cutPinned = (cut) => pinnedCuts().includes(cut.index);
+
+function setCutPinned(index, pinned) {
+  const cuts = new Set(pinnedCuts());
+  if (pinned) cuts.add(index);
+  else cuts.delete(index);
+  state.cutPins = cuts.size ? { key: planKey(), cuts: [...cuts].sort((a, b) => a - b) } : null;
+  keepDraft();
+  autoExport();
+}
+
+// ¿Se puede mover el punto entre el corte index y el siguiente (índices desde 0)? Solo no, si uno de los dos está fijo.
 function edgeLock(index) {
   const cuts = state.plan.cuts;
-  const left = cuts[index], right = cuts[index + 1];
-  if (left.chapter !== right.chapter && !cutDraft().free.has(index)) {
-    return { section: true, text: "Es el borde entre «" + sectionName(left.chapter) + "» y «" + sectionName(right.chapter) + "»: queda fijo para que cada escena siga con su parte de la canción." };
-  }
-  const locked = [left, right].find(cut => cutLocked(cut));
-  return locked ? { cut: locked, text: "El corte " + pad2(locked.index) + " " + cutLockReason(locked) + ": lleva candado para no descalzarlo." } : null;
+  const pinned = [cuts[index], cuts[index + 1]].find(cut => cutPinned(cut));
+  return pinned ? { cut: pinned, text: "El corte " + pad2(pinned.index) + " está fijo: no se mueve ni cambia de largo." } : null;
 }
 
 // Hasta dónde puede ir un punto: ningún corte baja de 1 s (o de lo que ya duraba, si era más corto) ni cruza a su vecino.
@@ -10543,6 +10567,35 @@ function setEdge(index, units) {
   draft.edges[index] = value;
   draft.loaded = "";
   return true;
+}
+
+// Cambiar la duración de un corte (número desde 1): los siguientes conservan su largo y se corren hasta el próximo corte
+// fijo; el que está justo antes de ese fijo (o el último del video) absorbe la diferencia. Dice cuánto puede crecer o achicarse.
+function durationRoom(number) {
+  const cuts = state.plan.cuts;
+  const index = number - 1;
+  const { edges, base } = cutDraft();
+  const total = tenths(cutBarLength());
+  const span = (list, cut) => (cut < list.length ? list[cut] : total) - (cut ? list[cut - 1] : 0);
+  const least = (cut) => Math.min(CUT_MIN_UNITS, span(base, cut));
+  if (cutPinned(cuts[index])) return { blocked: "Está fijo: no cambia de largo. Suéltalo para cambiarlo." };
+  if (index >= edges.length) return { blocked: "Es el último corte y termina con el video: para alargarlo, mueve su punto de inicio." };
+  let next = index + 1;
+  while (next < cuts.length && !cutPinned(cuts[next])) next++;
+  const absorb = next - 1;
+  if (absorb === index) return { blocked: "El corte " + pad2(number + 1) + " está fijo: este no puede crecer hacia adelante. Mueve su punto de inicio o suelta el " + pad2(number + 1) + "." };
+  return { absorb: absorb + 1, pinned: next < cuts.length ? next + 1 : 0, grow: span(edges, absorb) - least(absorb), shrink: span(edges, index) - least(index) };
+}
+
+function changeDuration(number, delta) {
+  const room = durationRoom(number);
+  if (room.blocked) return 0;
+  const step = Math.max(-room.shrink, Math.min(room.grow, Math.round(delta)));
+  if (!step) return 0;
+  const draft = cutDraft();
+  for (let edge = number - 1; edge < room.absorb - 1; edge++) draft.edges[edge] += step;
+  draft.loaded = "";
+  return step;
 }
 
 // Nivel de la voz cada 20 ms entre dos tiempos de la pista de voz (fuera de la pista cuenta como silencio).
@@ -10657,8 +10710,8 @@ const cutList = (cuts) => {
   return names.length > 1 ? names.slice(0, -1).join(", ") + " y " + names.at(-1) : names[0] || "";
 };
 
-// Aplica el borrador al proyecto: solo cambian el inicio, el final y la duración de los cortes movidos (y el borde de
-// sección si se desbloqueó). La revisión de la propuesta no cambia: la aprobación, los prompts y las fotos siguen.
+// Aplica el borrador al proyecto: solo cambian el inicio, el final y la duración de los cortes movidos (y los bordes de
+// sección que se corrieron con ellos, para que cada sección siga sumando lo que duran sus cortes). La revisión de la propuesta no cambia: la aprobación, los prompts y las fotos siguen.
 function applyCutDraft() {
   if (busy || !draftChanged()) return;
   const plan = state.plan;
@@ -10694,49 +10747,28 @@ function applyCutDraft() {
 // Pone una versión anterior en el borrador: no cambia nada hasta «Aplicar».
 function loadCutVersion(version) {
   const draft = cutDraft();
+  // Volver a una versión es explícito: se carga entera, aunque cambie un corte fijo (se avisa).
+  const before = barCuts();
   draft.edges = version.edges.slice();
-  // Para volver a esos tiempos hay que poder mover lo que cambie; el resumen avisa de lo que ya estaba hecho.
-  version.edges.forEach((units, index) => {
-    if (units === draft.base[index]) return;
-    const cuts = state.plan.cuts;
-    if (cuts[index].chapter !== cuts[index + 1].chapter) draft.free.add(index);
-    for (const cut of [cuts[index], cuts[index + 1]]) if (cutLockReason(cut)) draft.unlocked.add(cut.index);
-  });
+  const pinnedMoved = barCuts().filter((cut, index) => cutPinned(cut) && cut !== before[index] &&
+    (cut.start !== before[index].start || cut.end !== before[index].end));
   draft.loaded = version.original ? "Original de la propuesta" : "Tiempos que tenías hasta el " + formatWhen(version.at);
   cutBar.mode = "";
   afterDraftChange();
-  cutBarNotice("Cargué «" + draft.loaded + "» en el borrador. Revisa y pulsa «Aplicar» para volver a esos tiempos.");
+  cutBarNotice("Cargué «" + draft.loaded + "» en el borrador. Revisa y pulsa «Aplicar» para volver a esos tiempos." +
+    (pinnedMoved.length ? " Ojo: cambia " + (pinnedMoved.length === 1 ? "el corte fijo " : "los cortes fijos ") + cutList(pinnedMoved) + "." : ""), pinnedMoved.length ? "warn" : "");
 }
 
 function discardCutDraft() {
   const draft = cutDraft();
   draft.edges = draft.base.slice();
   draft.loaded = "";
-  draft.unlocked.clear();
-  draft.free.clear();
   cutBar.mode = "";
   afterDraftChange();
   cutBarNotice("Borrador descartado: el proyecto quedó como estaba.");
 }
 
-// Vuelve a fijar un borde de sección o a poner el candado de un corte: sus puntos vuelven a donde estaban, si caben.
-function relockEdges(indexes, apply) {
-  const draft = cutDraft();
-  const trial = draft.edges.slice();
-  for (const index of indexes) trial[index] = draft.base[index];
-  const total = tenths(cutBarLength());
-  const ok = trial.every((units, index) => {
-    const previous = index ? trial[index - 1] : 0;
-    const baseLength = draft.base[index] - (index ? draft.base[index - 1] : 0);
-    return units - previous >= Math.min(CUT_MIN_UNITS, baseLength);
-  }) && total - trial.at(-1) >= Math.min(CUT_MIN_UNITS, total - draft.base.at(-1));
-  if (!ok) return cutBarNotice("No puedo devolverlo a su lugar sin dejar un corte vecino de menos de 1 s. Mueve antes los puntos de al lado.", "warn");
-  draft.edges = trial;
-  apply();
-  afterDraftChange();
-}
-
-// Aviso bajo el borrador: verde cuando algo se hizo, ámbar cuando no se pudo (candado, sin pausa, menos de 1 s).
+// Aviso bajo el borrador: verde cuando algo se hizo, ámbar cuando no se pudo (corte fijo, sin pausa, menos de 1 s).
 function cutBarNotice(text, tone = "") {
   cutBar.notice = text;
   cutBar.noticeTone = tone;
@@ -10800,6 +10832,8 @@ function placeCutBar() {
   const cut = cuts[cutBar.selected - 1];
   const time = $("#cutbar-panel .cutbar-time");
   if (cut && time) time.textContent = cutTimeText(cut);
+  const field = $("#cutbar-duration");
+  if (cut && field && document.activeElement !== field) field.value = String(cut.duration);
 }
 
 function cutTimeText(cut) {
@@ -10823,7 +10857,7 @@ function renderCutMarks() {
     const cut = cuts[Number(button.dataset.cut) - 1];
     const split = cut && cutVoiceSplit(cut);
     button.classList.toggle("splits", Boolean(split?.start || split?.end));
-    button.classList.toggle("locked", Boolean(cut && cutLocked(cut)));
+    button.classList.toggle("locked", Boolean(cut && cutPinned(cut)));
     if (cut) button.setAttribute("aria-label", cutButtonLabel(cut, split));
   }
   const summary = $("#cutbar-summary");
@@ -10836,7 +10870,7 @@ function renderCutMarks() {
 
 function cutButtonLabel(cut, split = cutVoiceSplit(cut)) {
   return "Corte " + pad2(cut.index) + ", de " + timecode(cut.start) + " a " + timecode(cut.end) + ", " + secondsText(cut.duration) +
-    (cut.lipsync ? ", lleva lipsync" : "") + (split?.start || split?.end ? ", parte una frase" : "") + (cutLocked(cut) ? ", con candado" : "");
+    (cut.lipsync ? ", lleva lipsync" : "") + (split?.start || split?.end ? ", parte una frase" : "") + (cutPinned(cut) ? ", fijo" : "");
 }
 
 function cutBarSummaryText(cuts) {
@@ -10981,17 +11015,11 @@ function edgeControls(cut, side, ownLock) {
   const row = el("div", "cutbar-edit", el("p", "cutbar-edit-label", el("strong", "", label + " "), time));
   if (ownLock) return row;
   const lock = edgeLock(index);
-  if (lock?.section) {
-    const unlock = action("Desbloquear este borde", "compact ghost", "unlock", () => { cutDraft().free.add(index); afterDraftChange(); $("#cutbar-" + side + "-plus")?.focus(); });
-    unlock.id = "cutbar-" + side + "-free";
-    row.append(el("p", "help", lock.text), el("div", "inline-actions", unlock));
-    return row;
-  }
-  if (lock?.cut) {
+  if (lock) {
     const neighbor = lock.cut;
-    const unlock = action("Quitar el candado del corte " + pad2(neighbor.index), "compact ghost", "unlock", () => { cutDraft().unlocked.add(neighbor.index); afterDraftChange(); });
-    unlock.id = "cutbar-" + side + "-unlock";
-    row.append(el("p", "help", lock.text), el("div", "inline-actions", unlock));
+    const unpin = action("Soltar el corte " + pad2(neighbor.index), "compact ghost", "unlock", () => { setCutPinned(neighbor.index, false); afterDraftChange(); $("#cutbar-" + side + "-plus")?.focus(); });
+    unpin.id = "cutbar-" + side + "-unpin";
+    row.append(el("p", "help", lock.text), el("div", "inline-actions", unpin));
     return row;
   }
   const minus = action("−0,1 s", "compact ghost cutbar-step", "minus", () => {});
@@ -11019,29 +11047,68 @@ function edgeControls(cut, side, ownLock) {
     pause.id = "cutbar-" + side + "-pause";
     buttons.push(pause);
   }
-  if (cuts[index].chapter !== cuts[index + 1].chapter) {
-    const fix = action("Volver a fijar el borde", "compact ghost", "lock", () => relockEdges([index], () => cutDraft().free.delete(index)));
-    fix.id = "cutbar-" + side + "-fix";
-    buttons.push(fix);
-  }
   row.append(el("div", "inline-actions cutbar-edit-actions", ...buttons));
   return row;
 }
 
-// Candado del corte elegido.
-function cutLockBlock(cut) {
+// Fijar o soltar el corte elegido. Si ya tiene video o lipsync, se avisa que moverlo lo descalza.
+function cutPinBlock(cut) {
+  const pinned = cutPinned(cut);
+  const toggle = action(pinned ? "Soltar este corte" : "Fijar este corte", pinned ? "compact" : "compact ghost", pinned ? "unlock" : "lock", () => {
+    setCutPinned(cut.index, !pinned);
+    afterDraftChange();
+    cutBarNotice(pinned ? "Corte " + pad2(cut.index) + " suelto: ya se puede mover." : "Corte " + pad2(cut.index) + " fijo: no se moverá ni cambiará de largo.");
+  });
+  toggle.id = "cutbar-pin";
+  toggle.setAttribute("aria-pressed", String(pinned));
   const reason = cutLockReason(cut);
-  if (!reason) return null;
-  const draft = cutDraft();
-  if (!draft.unlocked.has(cut.index)) {
-    const unlock = action("Quitar el candado", "compact ghost", "unlock", () => { draft.unlocked.add(cut.index); afterDraftChange(); });
-    unlock.id = "cutbar-unlock";
-    return el("div", "cutbar-lock", el("p", "help", el("strong", "", "Con candado. "), "Este corte " + reason + ": si lo mueves, lo ya hecho dejará de calzar con el corte."), el("div", "inline-actions", unlock));
-  }
-  const indexes = [cut.index - 2, cut.index - 1].filter(index => index >= 0 && index < draft.edges.length);
-  const lock = action("Poner el candado", "compact ghost", "lock", () => relockEdges(indexes, () => draft.unlocked.delete(cut.index)));
-  lock.id = "cutbar-lock";
-  return el("div", "cutbar-lock", el("p", "audio-warn", "Sin candado: este corte " + reason + ". Si lo mueves, el archivo no se borra, pero dejará de calzar con el corte."), el("div", "inline-actions", lock));
+  const text = pinned ? [el("strong", "", "Fijo. "), "No se mueve ni cambia de largo: lo que cambies en otros cortes se detiene antes de él."] :
+    reason ? ["Este corte " + reason + ": si se mueve o cambia de largo, lo ya hecho dejará de calzar. Fíjalo si no quieres que se mueva."] :
+      ["Fíjalo si no quieres que se mueva ni cambie de largo."];
+  return el("div", "cutbar-lock", el("p", reason && !pinned ? "audio-warn" : "help", ...text), el("div", "inline-actions", toggle));
+}
+
+// Duración del corte elegido: −1 s, −0,1, +0,1, +1 s o escribir los segundos. Los siguientes se corren (ver durationRoom).
+function durationControls(cut) {
+  const room = durationRoom(cut.index);
+  const field = el("input", "cutbar-duration-input");
+  field.id = "cutbar-duration";
+  field.type = "text";
+  field.inputMode = "decimal";
+  field.autocomplete = "off";
+  field.value = String(cut.duration);
+  field.setAttribute("aria-label", "Duración del corte " + pad2(cut.index) + ", en segundos");
+  field.disabled = Boolean(room.blocked);
+  field.addEventListener("keydown", event => { if (event.key === "Enter") { event.preventDefault(); field.blur(); } });
+  field.addEventListener("change", () => {
+    const wanted = Number(field.value.replace(",", ".").replace(/[^0-9.]/g, ""));
+    const current = barCut(cut.index);
+    if (!Number.isFinite(wanted) || wanted <= 0) { field.value = String(current.duration); return cutBarNotice("Escribe la duración en segundos, por ejemplo 12,5.", "warn"); }
+    const delta = tenths(wanted) - tenths(current.duration);
+    const step = changeDuration(cut.index, delta);
+    afterDraftChange();
+    const now = barCut(cut.index).duration;
+    if (step !== delta) cutBarNotice("Solo cabe " + secondsText(now) + ": " + (delta > 0 ? "el corte " + pad2(room.absorb) + " no puede quedar con menos de 1 s." : "un corte no puede quedar con menos de 1 s."), "warn");
+    else cutBarNotice("Corte " + pad2(cut.index) + ": " + secondsText(current.duration) + " → " + secondsText(now) + ".");
+  });
+  const unit = el("label", "cutbar-duration-field", field, el("span", "", "s"));
+  const steps = [[-10, "−1 s", "minus10"], [-1, "−0,1", "minus"], [1, "+0,1", "plus"], [10, "+1 s", "plus10"]].map(([delta, text, name]) => {
+    const button = el("button", "button compact cutbar-step cutbar-dur-step", el("span", "", text));
+    button.type = "button";
+    button.id = "cutbar-dur-" + name;
+    button.setAttribute("aria-label", (delta < 0 ? "Acortar " : "Alargar ") + "el corte " + (Math.abs(delta) === 10 ? "1 segundo" : "0,1 segundos"));
+    button.disabled = Boolean(room.blocked) || (delta < 0 ? room.shrink <= 0 : room.grow <= 0);
+    holdButton(button, () => changeDuration(cut.index, delta));
+    return button;
+  });
+  const row = el("div", "cutbar-edit cutbar-duration", el("p", "cutbar-edit-label", el("strong", "", "Duración")),
+    el("div", "cutbar-duration-row", steps[0], steps[1], unit, steps[2], steps[3]));
+  const absorb = room.absorb && (room.pinned ? "el " + pad2(room.absorb) + ", justo antes del corte fijo " + pad2(room.pinned) :
+    room.absorb === state.plan.cuts.length ? "el " + pad2(room.absorb) + ", el último del video" : "el " + pad2(room.absorb));
+  row.append(el("p", room.blocked ? "audio-warn" : "help", room.blocked ||
+    (room.absorb === cut.index + 1 ? "Al cambiarla se ajusta el corte siguiente (" + pad2(room.absorb) + ")." :
+      "Al cambiarla, los cortes siguientes se corren sin cambiar de largo y se ajusta " + absorb + ".")));
+  return row;
 }
 
 // Escucha el final del corte de la izquierda (o el inicio del de la derecha) con el punto de antes o el propuesto.
@@ -11066,11 +11133,11 @@ function fixPanel() {
     const row = el("div", "cutbar-fix-row");
     row.dataset.edge = item.index;
     if (item.lock) {
-      // Para quitar el candado se va al corte: el bloqueado, o el de la izquierda si es un borde de sección.
-      const target = item.lock.cut || item.left;
+      // Para soltarlo se va al corte fijo.
+      const target = item.lock.cut;
       const go = action("Ir al corte " + pad2(target.index), "compact ghost", "arrow", () => selectCut(target.index, false));
       go.id = "cutbar-fix-go-" + item.index;
-      row.append(el("p", "", el("strong", "", name + " · " + timecode(current / 10))), el("p", "help", item.lock.text + " Si quieres moverlo, ve al corte y desbloquéalo."), el("div", "inline-actions", go));
+      row.append(el("p", "", el("strong", "", name + " · " + timecode(current / 10))), el("p", "help", item.lock.text + " Si quieres moverlo, ve al corte y suéltalo."), el("div", "inline-actions", go));
     } else if (item.units === undefined) {
       row.append(el("p", "", el("strong", "", name + " · " + timecode(current / 10))), el("p", "help", item.none));
     } else {
@@ -11136,7 +11203,8 @@ function applyPanel() {
       timecode(cut.start) + "–" + timecode(cut.end) + " (" + secondsText(cut.duration) + ")");
   }));
   lines.push(el("p", "", summary.moved.length === 1 ? "Cambia 1 corte:" : "Cambian " + summary.moved.length + " cortes:"), list);
-  for (const border of summary.borders) {
+  if (summary.borders.length > 2) lines.push(el("p", "help", "Se corren " + summary.borders.length + " bordes entre secciones, con sus cortes."));
+  else for (const border of summary.borders) {
     lines.push(el("p", "help", "El borde entre «" + sectionName(plan.cuts[border.index].chapter) + "» y «" + sectionName(plan.cuts[border.index + 1].chapter) + "» pasa de " +
       timecode(border.before / 10) + " a " + timecode(border.units / 10) + "."));
   }
