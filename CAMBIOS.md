@@ -1,13 +1,3 @@
-# El tempo de la canción se mide en el audio, no con IA (13-dic-2026)
-
-- Antes el BPM lo estimaba Gemini escuchando una copia reducida de la canción, y se equivocaba: a «A las 8 no contesto» le puso 88 BPM y tiene 140.
-- Ahora, al subir la canción (o al elegirla de la biblioteca, o al abrir el proyecto con la canción en Drive), la app **mide el tempo en tu navegador con la canción completa**, sin IA y sin costo. Busca los golpes de graves, medios y agudos y cuánto se repiten. En el teléfono tarda unos segundos, y mientras tanto dice «Midiendo el tempo…».
-- Debajo del campo **Tempo (BPM)** aparece «Medido en tu navegador con la canción completa» y un botón para el pulso contado a la mitad o al doble (por ejemplo **Usar 70**). Si hay otro tempo casi igual de fuerte (canciones con tresillos), también aparece.
-- Si escribes el BPM a mano, se respeta. La app solo te muestra el medido con **Usar 140** por si quieres cambiarlo.
-- Proyectos anteriores: si el BPM lo había puesto Gemini, se mide de nuevo y se corrige en cuanto la canción esté cargada. Queda en el historial: «Tempo medido en el audio: 140 BPM (antes 88)».
-- **Analizar canción** sigue usando Gemini para las secciones y la energía, pero ya no cambia el BPM medido o escrito.
-- En pruebas con 39 pistas (sintéticas de 70 a 176 BPM, canciones completas de 3 minutos y medio y música real), el tempo correcto estuvo entre las opciones en 38. En 31 fue la opción principal. En las demás, la principal fue el doble o la mitad.
-
 # Canciones en pareja: canción completa + voz aislada, siempre juntas (13-dic-2026)
 
 - En la biblioteca cada canción es un par: **canción completa** (para el tempo y el análisis) y **voz aislada** (para el lipsync).
@@ -15,10 +5,7 @@
 - En el videoclip, **Mi biblioteca** (en la fila de la canción o en la de la voz) muestra los pares, y **Usar** trae las dos partes juntas, con el inicio de la voz si estaba guardado.
 - En el videoclip la voz aislada es obligatoria. Sin ella no deja **Analizar canción** ni proponer el guion, y la fila de la voz dice «Falta (obligatoria)».
 - Las canciones que ya tenías sueltas en la biblioteca aparecen con «Falta la voz aislada» (o la canción completa). Si hay otro archivo suelto con la misma duración, aparece **Unir con «…»**. Si no, **Subir la voz aislada** completa el par.
-- **Las canciones subidas dentro de un proyecto también salen en la biblioteca**, agrupadas por proyecto: «Del proyecto «A las 8 no contesto»», con su canción y su voz. Antes «Subir canción» del videoclip guardaba el audio solo en la carpeta del proyecto y la biblioteca se veía vacía. No se duplican en Drive.
-  - **Usar** una de ellas en otro videoclip primero guarda una copia de las dos partes en Contraplano › Canciones (la copia la hace Drive, sin volver a subirlas desde el teléfono). Así el otro proyecto puede cambiar su canción sin afectar a este.
-  - **Guardar en la biblioteca** hace esa copia a mano. Los pares de un proyecto no tienen «Quitar», porque son del proyecto. Si a un proyecto le falta la voz, se avisa y no se puede usar hasta completarlo.
-  - La misma canción en varios proyectos, o ya guardada en la biblioteca, sale una sola vez.
+- Las canciones de tus proyectos se ven como un par por proyecto: «Del proyecto «A las 8 no contesto»», con su canción y su voz. **Usar** o **Guardar en la biblioteca** copian las dos partes juntas. Si a un proyecto le falta la voz, se avisa y no se puede usar hasta completarlo.
 - **Quitar** un par manda las dos partes a la papelera de Drive, desde donde se pueden recuperar.
 
 # El tempo de la canción se mide en el audio, no con IA (13-dic-2026)
