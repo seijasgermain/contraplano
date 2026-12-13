@@ -1,10 +1,11 @@
-# Buscar videoclips por BPM: más rápido y sin falsos errores (13-dic-2026)
+# Buscar videoclips por BPM con datos reales (13-dic-2026)
 
-- El error "Gemini no devolvió fuentes web" salía aunque Gemini sí había buscado. Cuando responde en formato de datos, Gemini a veces no adjunta las fuentes, así que ahora basta con que haya hecho búsquedas en Google. Si no buscó nada, lo dice claro.
-- La búsqueda usa a Gemini con esfuerzo bajo. Antes razonaba en alto para algo que es sobre todo buscar, y por eso tardaba varios minutos.
-- Mientras busca, se ve qué está haciendo y cuánto lleva ("Gemini busca en Google… 1:12", luego "Comprobando 6 videos en YouTube…").
-- Gemini a veces inventa el enlace del video. Ahora, si el enlace no corresponde a la canción, la app busca el video oficial en YouTube (hasta 6 canciones por búsqueda) en vez de descartarla.
-- Si ninguna pasa los filtros, la app dice cuántas propuso Gemini y por qué se descartaron (BPM, video o vistas).
+- Antes, una IA buscaba en Google y proponía canciones, BPM y enlaces. Podía equivocarse o inventar, tardaba minutos y fallaba con "Gemini no devolvió fuentes web".
+- Ahora los tempos vienen de **GetSongBPM** (base de datos gratuita). Se consultan las canciones registradas con el BPM de tu canción y hasta 3 BPM arriba o abajo.
+- Gemini solo ordena esas canciones reales por parecido de género y energía con la tuya, sin buscar en la web. No puede agregar canciones que no estén en la lista.
+- Para cada canción, la app busca su videoclip oficial en YouTube. Comprueba que el título y el artista coincidan, que no sea un video con letra, cover ni versión acelerada, y que tenga al menos 10 millones de vistas. Se muestran hasta 5.
+- Mientras busca, se ve qué está haciendo y cuánto lleva. "Fuente del BPM" abre la ficha de la canción en GetSongBPM.
+- Hace falta registrar la clave gratuita `GETSONGBPM_API_KEY` como Secret en Cloudflare. La app enlaza a GetSongBPM.com, como exige su API.
 
 # Error 524: la IA responde en streaming (13-dic-2026)
 
