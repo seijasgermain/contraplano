@@ -1,3 +1,8 @@
+# Arreglo: «Reescribir solo este prompt con IA» fallaba con Claude (13-dic-2026)
+
+- Con Claude como IA de los prompts, «Reescribir solo este prompt con IA» (aviso «Cambió» del prompt de video) daba el error «output_config.format.schema: For 'object' type, 'additionalProperties' must be explicitly set to false». El esquema de esa respuesta no lo decía; ya lo dice.
+- Además, antes de enviar cualquier pedido a Claude u OpenAI, la app cierra todos los objetos del esquema (additionalProperties: false), para que este error no vuelva a salir en otra función.
+
 # Cortes de audio como en un editor de video, y lipsync sí/no en cada corte (13-dic-2026)
 
 La barra de cortes se reemplaza por una línea de tiempo pensada primero para el teléfono (como el prototipo aprobado). Se abre con **Editar cortes y lipsync** en los pasos 03 y 04, o con **Ajustar en la barra de cortes** desde la ventana de un corte.
