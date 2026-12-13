@@ -1,3 +1,10 @@
+# Título del proyecto siempre visible (13-dic-2026)
+
+- El nombre del proyecto aparece en la barra fija de arriba, junto a **contraplano.**, con el tipo (Narrativo o Videoclip). Se queda a la vista al bajar por la página. En el teléfono va en una línea propia bajo los botones. Si el nombre es largo se corta con "…" y al pasar el cursor se ve completo.
+- Si el proyecto aún no tiene nombre, se lee "Proyecto sin título" en gris, como recordatorio.
+- En los pasos 01 y 02, el encabezado grande muestra el nombre del proyecto en cuanto lo escribes (antes decía siempre "Guion y plan de cortes").
+- La pestaña del navegador también lleva el nombre del proyecto.
+
 # Canción analizada: sin gastos por error (13-dic-2026)
 
 - Cuando la canción ya está analizada, el botón queda desactivado como **Canción analizada** y no vuelve a llamar a Gemini.

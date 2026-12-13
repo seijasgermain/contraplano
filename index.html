@@ -270,6 +270,13 @@ i.icon { display: inline-flex; width: 18px; height: 18px; flex: 0 0 auto; align-
 .brand-mark { display: grid; width: 32px; height: 32px; border-radius: 8px; background: var(--accent); place-items: center; color: var(--accent-ink); }
 .brand-mark .icon { width: 20px; height: 20px; }
 .brand-dot { color: var(--accent); }
+.brand { flex: 0 0 auto; }
+/* Título del proyecto: siempre visible en la barra fija */
+.project-title { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 12px; margin-left: 6px; padding-left: 20px; border-left: 1px solid var(--line); }
+.project-title-kind { flex: 0 0 auto; color: var(--accent-bright); font: 700 10px/1 var(--mono); letter-spacing: .15em; text-transform: uppercase; padding: 5px 7px; border: 1px solid var(--accent-line); border-radius: 6px; background: var(--accent-dim); }
+.project-title-name { min-width: 0; color: var(--ink); font: 700 21px/1.25 var(--display); letter-spacing: -.035em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.project-title.untitled .project-title-name { color: var(--muted); font-weight: 500; }
+@media (min-width: 521px) { .topbar .nav-actions { flex: 0 0 auto; } }
 .nav-actions, .button-row, .inline-actions { display: flex; gap: 9px; align-items: center; flex-wrap: wrap; }
 .nav-actions { justify-content: flex-end; }
 .button { border-radius: 8px; border: 1px solid var(--line); background: #222229; color: var(--ink); padding: 10px 14px; min-height: 42px; align-items: center; justify-content: center; display: inline-flex; gap: 8px; font-weight: 750; white-space: nowrap; transition: background .16s, border-color .16s; }
@@ -519,7 +526,11 @@ dialog form { display: grid; gap: 12px; }
 }
 @media (max-width: 520px) {
   .shell { width: calc(100% - 28px); }
-  .topbar .shell { min-height: 62px; gap: 4px; }
+  .topbar .shell { min-height: 62px; gap: 4px; flex-wrap: wrap; }
+  .topbar .nav-actions { flex: 1 1 0; min-width: 0; }
+  .project-title { order: 3; flex-basis: 100%; margin: 0; padding: 2px 0 10px; border-left: 0; gap: 8px; }
+  .project-title-kind { font-size: 9px; padding: 4px 6px; }
+  .project-title-name { font-size: 17px; }
   .brand { font-size: 21px; gap: 6px; }
   .brand-mark { width: 27px; height: 27px; }
   .brand-mark .icon { width: 17px; height: 17px; }
@@ -855,6 +866,7 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
 <header class="topbar">
   <div class="shell">
     <button type="button" class="brand" id="home" aria-label="Contraplano, volver a la preparación"><span class="brand-mark"><i class="icon" data-icon="splice"></i></span><span>contraplano<span class="brand-dot">.</span></span></button>
+    <div class="project-title untitled" id="project-title" title="Proyecto sin título"><span class="project-title-kind" id="project-title-kind">Proyecto</span><span class="project-title-name" id="project-title-name">Proyecto sin título</span></div>
     <div class="nav-actions">
       <button type="button" class="button ghost drive-button" id="drive-button" hidden data-state="off"><i class="icon" data-icon="cloud"></i><span>Conectar Drive</span></button>
       <button type="button" class="button ghost" id="choose-root" title="Elegir la carpeta de proyectos" aria-label="Carpeta local"><i class="icon" data-icon="folder"></i><span>Carpeta local</span></button>
@@ -1718,9 +1730,22 @@ function refreshNavigation() {
   $("#choose-root").title = folder ? folderLabel + " · " + folder.name : "Elegir la carpeta de proyectos";
   refreshProposeButton();
   const working = stage === "proposal" || stage === "prompts" || stage === "audio";
-  $("#hero-eyebrow").textContent = working ? (musical ? "Videoclip" : "Proyecto") : "Preproducción de video";
-  $("#hero-title").textContent = working ? titleOf(state) : "Guion y plan de cortes";
+  const named = Boolean(state.name.trim());
+  $("#hero-eyebrow").textContent = working || named ? (musical ? "Videoclip" : "Proyecto") : "Preproducción de video";
+  $("#hero-title").textContent = working || named ? titleOf(state) : "Guion y plan de cortes";
+  renderProjectTitle();
   renderHistory();
+}
+
+// El nombre del proyecto queda a la vista en la barra fija y en la pestaña del navegador.
+function renderProjectTitle() {
+  const title = titleOf(state);
+  const box = $("#project-title");
+  box.classList.toggle("untitled", !state.name.trim());
+  box.title = title;
+  $("#project-title-kind").textContent = state.kind === "music" ? "Videoclip" : "Narrativo";
+  $("#project-title-name").textContent = title;
+  document.title = state.name.trim() ? title + " · Contraplano" : "Contraplano — Planificador de video";
 }
 
 // La propuesta se pide en el paso 02, cuando ya hay referencia e idea. En el paso 01 el botón lleva al 02.
@@ -8850,6 +8875,11 @@ $("#project-file").addEventListener("change", async event => {
 });
 $("#project-name").addEventListener("input", event => {
   state.name = event.target.value;
+  // El campo solo se edita al preparar (pasos 01 y 02).
+  const named = Boolean(state.name.trim());
+  $("#hero-eyebrow").textContent = named ? (state.kind === "music" ? "Videoclip" : "Proyecto") : "Preproducción de video";
+  $("#hero-title").textContent = named ? titleOf(state) : "Guion y plan de cortes";
+  renderProjectTitle();
   keepDraft();
 });
 $("#reference-url").addEventListener("input", event => {
