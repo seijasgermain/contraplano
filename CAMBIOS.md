@@ -1,3 +1,13 @@
+# El tempo de la canción se mide en el audio, no con IA (13-dic-2026)
+
+- Antes el BPM lo estimaba Gemini escuchando una copia reducida de la canción, y se equivocaba: a «A las 8 no contesto» le puso 88 BPM y tiene 140.
+- Ahora, al subir la canción (o al elegirla de la biblioteca, o al abrir el proyecto con la canción en Drive), la app **mide el tempo en tu navegador con la canción completa**, sin IA y sin costo. Busca los golpes de graves, medios y agudos y cuánto se repiten. En el teléfono tarda unos segundos, y mientras tanto dice «Midiendo el tempo…».
+- Debajo del campo **Tempo (BPM)** aparece «Medido en tu navegador con la canción completa» y un botón para el pulso contado a la mitad o al doble (por ejemplo **Usar 70**). Si hay otro tempo casi igual de fuerte (canciones con tresillos), también aparece.
+- Si escribes el BPM a mano, se respeta. La app solo te muestra el medido con **Usar 140** por si quieres cambiarlo.
+- Proyectos anteriores: si el BPM lo había puesto Gemini, se mide de nuevo y se corrige en cuanto la canción esté cargada. Queda en el historial: «Tempo medido en el audio: 140 BPM (antes 88)».
+- **Analizar canción** sigue usando Gemini para las secciones y la energía, pero ya no cambia el BPM medido o escrito.
+- En pruebas con 39 pistas (sintéticas de 70 a 176 BPM, canciones completas de 3 minutos y medio y música real), el tempo correcto estuvo entre las opciones en 38. En 31 fue la opción principal. En las demás, la principal fue el doble o la mitad.
+
 # Las canciones subidas en un proyecto también salen en la biblioteca (13-dic-2026)
 
 - Antes, «Subir canción» y «Subir voz aislada» dentro de un videoclip guardaban el audio solo en la carpeta de ese proyecto, y la biblioteca de canciones se veía vacía. Ahora **Mi biblioteca** (y la pestaña Canciones del botón Biblioteca) muestra también las canciones y voces de tus proyectos, con el nombre del proyecto: «Canción del proyecto «A las 8 no contesto»».
