@@ -1,3 +1,5 @@
+import { aiCost } from "../compartido/precios.js";
+import { registrarGasto } from "./gastos.js";
 import { json } from "./respuestas.js";
 import { LONG_CALLS, keepAlive, streamRequest } from "./streaming.js";
 
@@ -33,7 +35,8 @@ async function wavespeedMedia(path, key) {
 
 // Reenvía la llamada de la app al servicio externo con la clave guardada en la nube.
 // La ruta y el método ya fueron comprobados contra la lista de servicios permitidos.
-export async function forward(request, env, ctx, url, match, upstream, method) {
+// Con cuentas, el gasto de texto (Gemini, Claude, OpenAI) se anota al usuario según los tokens de la respuesta.
+export async function forward(request, env, ctx, url, match, upstream, method, usuario = null) {
   const key = upstream.secret(env);
   if (!key) return json({ error: { message: "No hay una clave guardada en la nube para " + match[1] + "." } }, 412);
   if (match[1] === "wavespeed" && match[2].startsWith("/media/")) return wavespeedMedia(match[2], key);
@@ -52,7 +55,13 @@ export async function forward(request, env, ctx, url, match, upstream, method) {
     if (!body || typeof body !== "object" || Array.isArray(body)) return json({ error: { message: "Solicitud no válida." } }, 400);
     streamRequest(match[1], target, body);
     headers.set("Content-Type", "application/json");
-    return keepAlive(fetch(target, { method, headers, body: JSON.stringify(body) }), ctx, match[1]);
+    const modelo = match[1] === "gemini" ? (match[2].match(/\/models\/([^:/]+):/) || [])[1] || "" : String(body.model || "");
+    const medir = usuario ? async (payload) => {
+      const { cost } = aiCost(match[1], modelo, payload, new Date().toISOString());
+      // Sin precio conocido se anota 0 para que quede el registro; el detalle lo dice.
+      await registrarGasto(env, usuario.id, { proveedor: match[1], modelo, costo: cost ?? 0, detalle: cost === null ? "modelo sin precio en la tabla" : "" }).catch(() => {});
+    } : null;
+    return keepAlive(fetch(target, { method, headers, body: JSON.stringify(body) }), ctx, match[1], medir);
   }
   const response = await fetch(target, {
     method,

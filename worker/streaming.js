@@ -108,7 +108,8 @@ export async function collectStream(provider, response) {
   return final || relayError("La respuesta de la IA se cortó antes de terminar.", 502);
 }
 
-export function keepAlive(pending, ctx, provider) {
+// alTerminar(payload) se llama con la respuesta completa cuando la IA terminó bien (para medir el gasto).
+export function keepAlive(pending, ctx, provider, alTerminar = null) {
   const { readable, writable } = new TransformStream();
   const writer = writable.getWriter();
   const space = new TextEncoder().encode(" ");
@@ -122,7 +123,9 @@ export function keepAlive(pending, ctx, provider) {
     try {
       const response = await pending;
       if (response.ok && response.body && /event-stream/.test(response.headers.get("Content-Type") || "")) {
-        await finish(await collectStream(provider, response));
+        const payload = await collectStream(provider, response);
+        await finish(payload);
+        if (alTerminar && !payload.contraplanoStatus) await alTerminar(payload);
       } else if (response.ok && response.body) {
         clearInterval(timer);
         writer.releaseLock();

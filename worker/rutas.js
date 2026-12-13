@@ -1,15 +1,37 @@
 import { accessTeam, verifyAccess } from "./acceso.js";
+import { cuentasActivas, leerSesion } from "./cuentas.js";
+import { sobreLimite } from "./gastos.js";
+import { handleCuentas } from "./rutas-cuentas.js";
 import { driveReady, handleDrive } from "./drive.js";
 import { forward } from "./proxy.js";
 import { json, html } from "./respuestas.js";
 import { UPSTREAMS, routeMethod } from "./servicios.js";
 
 // ---------- Rutas ----------
+// Cloudflare Access sigue exigido salvo que la variable CLOUDFLARE_ACCESS valga "no" (cuando las cuentas
+// propias ya funcionan y se retira Access). Las cuentas se encienden solas si el Worker tiene base de datos (DB).
+const accesoExigido = (env) => String(env.CLOUDFLARE_ACCESS || "").toLowerCase() !== "no";
+const revisarAcceso = (request, env, ctx) => accesoExigido(env) ? verifyAccess(request, env, ctx) : Promise.resolve("");
+const SIN_SESION = { error: { message: "Tu sesión terminó. Vuelve a entrar.", code: "sin-sesion" } };
+// Llamadas que cuestan dinero: se frenan cuando el usuario llegó a su límite del mes.
+const PAGADAS = new Set(["gemini", "claude", "openai", "elevenlabs", "wavespeed"]);
+
+function renovarSesion(response, sesion) {
+  if (sesion?.renovar) {
+    try { response.headers.append("Set-Cookie", sesion.renovar); } catch { /* Encabezados de solo lectura: se renueva en la próxima. */ }
+  }
+  return response;
+}
+
 export async function handleApi(request, env, ctx, url) {
+  const cuentas = cuentasActivas(env);
   if (url.pathname.startsWith("/api/drive/")) {
-    const denied = await verifyAccess(request, env, ctx);
-    if (denied) return url.pathname.endsWith("/connect") || url.pathname.endsWith("/callback") ? html("<p>" + denied + "</p>", 401) : json({ error: { message: denied } }, 401);
-    return handleDrive(request, env, url);
+    const navegacion = url.pathname.endsWith("/connect") || url.pathname.endsWith("/callback");
+    const denied = await revisarAcceso(request, env, ctx);
+    if (denied) return navegacion ? html("<p>" + denied + "</p>", 401) : json({ error: { message: denied } }, 401);
+    const sesion = cuentas ? await leerSesion(request, env) : null;
+    if (cuentas && !sesion) return navegacion ? html("<p>Entra primero a Contraplano con tu cuenta.</p><p><a style='color:#ff7892' href='/'>Ir a Contraplano</a></p>", 401) : json(SIN_SESION, 401);
+    return renovarSesion(await handleDrive(request, env, url, sesion?.usuario || null), sesion);
   }
   // Diagnóstico visible desde el navegador: solo indica qué falta, nunca valores secretos.
   if (url.pathname === "/api/estado" && request.method === "GET") {
@@ -25,6 +47,7 @@ export async function handleApi(request, env, ctx, url) {
       },
       claves: denied ? null : Object.fromEntries(Object.entries(UPSTREAMS).map(([name, upstream]) => [name, Boolean(upstream.secret(env))])),
       drive: denied ? null : { configurado: driveReady(env) },
+      cuentas: { activas: cuentas, accesoExigido: accesoExigido(env), cifradoDrive: Boolean(env.TOKEN_KEY) },
     });
   }
   // Solo la propia app (mismo origen) puede usar el intermediario.
@@ -32,9 +55,22 @@ export async function handleApi(request, env, ctx, url) {
   if ((origin && origin !== url.origin) || request.headers.get("X-Contraplano") !== "1") {
     return json({ error: { message: "Origen no permitido." } }, 403);
   }
-  const denied = await verifyAccess(request, env, ctx);
-  if (denied) return json({ error: { message: denied } }, 401);
+  if (url.pathname.startsWith("/api/auth/") || url.pathname.startsWith("/api/admin/")) {
+    if (!cuentas) return url.pathname === "/api/auth/estado" ? json({ cuentas: false }) : json({ error: { message: "Las cuentas no están activadas." } }, 404);
+    const denied = await revisarAcceso(request, env, ctx);
+    if (denied) return json({ error: { message: denied } }, 401);
+    const sesion = await leerSesion(request, env);
+    return handleCuentas(request, env, url, { accesoOk: accesoExigido(env), sesion });
+  }
 
+  const denied = await revisarAcceso(request, env, ctx);
+  if (denied) return json({ error: { message: denied } }, 401);
+  const sesion = cuentas ? await leerSesion(request, env) : null;
+  if (cuentas && !sesion) return json(SIN_SESION, 401);
+  return renovarSesion(await proxyApi(request, env, ctx, url, sesion?.usuario || null), sesion);
+}
+
+async function proxyApi(request, env, ctx, url, usuario) {
   if (url.pathname === "/api/keys") {
     return json(Object.fromEntries(Object.entries(UPSTREAMS).map(([name, upstream]) => [name, Boolean(upstream.secret(env))])));
   }
@@ -44,5 +80,9 @@ export async function handleApi(request, env, ctx, url) {
   const method = upstream && routeMethod(upstream, match[2]);
   if (!method) return json({ error: { message: "Ruta no permitida." } }, 404);
   if (request.method !== method) return json({ error: { message: "Método no permitido." } }, 405);
-  return forward(request, env, ctx, url, match, upstream, method);
+  if (usuario && PAGADAS.has(match[1]) && method === "POST") {
+    const limite = await sobreLimite(env, usuario);
+    if (limite) return json({ error: { message: limite, code: "limite" } }, 402);
+  }
+  return forward(request, env, ctx, url, match, upstream, method, usuario);
 }

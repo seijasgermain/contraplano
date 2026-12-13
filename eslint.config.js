@@ -12,7 +12,7 @@ export default [
     },
   },
   {
-    files: ["worker/**/*.js"],
+    files: ["worker/**/*.js", "compartido/**/*.js"],
     languageOptions: { ecmaVersion: 2024, sourceType: "module", globals: { ...globals.serviceworker } },
   },
   {

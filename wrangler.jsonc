@@ -16,5 +16,8 @@
   "keep_vars": true,
   // Almacenamiento para el permiso de Drive. Cloudflare lo crea solo al publicar.
   "kv_namespaces": [{ "binding": "CONTRAPLANO" }],
+  // Base de datos de cuentas (usuarios, sesiones, invitaciones, gastos). Cloudflare la crea sola al publicar.
+  // Con ella se encienden las cuentas propias; las tablas se crean solas la primera vez.
+  "d1_databases": [{ "binding": "DB", "database_name": "contraplano-db" }],
   "observability": { "enabled": true }
 }
