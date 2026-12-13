@@ -1,3 +1,13 @@
+# Escenarios en orden y medidas reales en los prompts (13-dic-2026)
+
+- **Orden de las vistas del escenario:** sin vista general, en «Crear la ficha con IA» solo se puede crear esa (puedes pedir varias versiones para elegir una). Con la vista general en la ficha, el detalle y la vista aérea se crean **una detrás de otra**, siempre con la vista general adjunta. El panel lo dice: «1 · Vista general (base)», «2 · Detalle (con la vista general adjunta)», «3 · Vista aérea (con la vista general adjunta)».
+- Si marcas la vista general junto con las demás (para rehacerla), primero se crea solo la vista general. Cuando la apruebas con «Usar», las demás se crean solas a partir de la nueva. Lo mismo con la cara de un personaje.
+- «Opciones a la vez» ahora se llama «Versiones de la vista general para elegir una» (o de la cara, o de la foto), porque eso es: versiones de la misma vista para quedarte con una.
+- **Medidas:** cada ficha tiene un campo nuevo. Personajes: **Estatura aproximada** (ej. 1,62 m). Escenarios: **Medidas aproximadas** (ej. 4 × 3 m, techo de 2,5 m). Objetos: **Tamaño aproximado**. También está en la biblioteca.
+- La IA del guion propone la estatura de cada personaje y las medidas de cada escenario. Solo llenan las que están vacías: nunca cambian lo que escribiste. Al describir una ficha desde su foto, Gemini también estima las medidas si faltan.
+- Las medidas van en todos los prompts: al crear las fotos de la ficha («Real-world size: 4 × 3 m…», «Height: 1,62 m…»), en la imagen de cada corte (junto a cada foto de referencia, más una línea para respetar las proporciones entre personas y lugar), en los prompts que escribe la IA y en el guion exportado.
+- Arreglado: después de «Crear antes lo que falte», la ficha del personaje quedaba con «Subiendo la foto base a WaveSpeed…» girando, y al proponer el guion la cápsula de abajo seguía con «distribuyendo las escenas…» aunque ya había terminado.
+
 # Comprobar antes y después: colores de las referencias y resumen del video (13-dic-2026)
 
 - Cada cosa que va con foto de referencia tiene un color y un código: la persona (P1), su vestuario (P1 look), el escenario (E1) y los objetos (O1). En la ventana del corte, cada foto de **Referencias de este corte** lleva el borde y el código de su color.
