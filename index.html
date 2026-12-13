@@ -1343,13 +1343,18 @@ const PROMPT_STATUSES = ["copied", "used"];
 const MAX_HISTORY = 500;
 const isDateText = (value) => typeof value === "string" && value.length <= 40 && !Number.isNaN(Date.parse(value));
 
+const DRIVE_FILE_ID = /^[A-Za-z0-9_-]{1,200}$/;
 function restorePromptLog(raw) {
   const log = {};
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return log;
   for (const [key, entry] of Object.entries(raw).slice(0, 1000)) {
     if (!/^\d{1,3}:(?:image|animation)$/.test(key) || !entry || typeof entry !== "object") continue;
     const files = Array.isArray(entry.files) ? entry.files.filter(file => file && typeof file.file === "string" && file.file && isDateText(file.at)).slice(-20)
-      .map(file => ({ file: file.file.slice(0, 200), where: String(file.where || "").slice(0, 300), model: String(file.model || "").slice(0, 60), at: file.at })) : [];
+      .map(file => {
+        const clean = { file: file.file.slice(0, 200), where: String(file.where || "").slice(0, 300), model: String(file.model || "").slice(0, 60), at: file.at };
+        if (typeof file.drive === "string" && DRIVE_FILE_ID.test(file.drive)) clean.drive = file.drive;
+        return clean;
+      }) : [];
     if (!PROMPT_STATUSES.includes(entry.status) && !(typeof entry.note === "string" && entry.note.trim()) && !files.length) continue;
     const clean = { status: PROMPT_STATUSES.includes(entry.status) ? entry.status : "", hash: typeof entry.hash === "string" ? entry.hash.slice(0, 16) : "" };
     if (isDateText(entry.copiedAt)) clean.copiedAt = entry.copiedAt;
@@ -4609,14 +4614,14 @@ async function driveUploadFile(metadata, file) {
     body: JSON.stringify(metadata),
   }, "response");
   const session = start.headers.get("Location");
-  if (!session) throw new Error("Google Drive no aceptó la subida del audio.");
+  if (!session) throw new Error("Google Drive no aceptó la subida del archivo.");
   let response;
   try {
     response = await fetch(session, { method: "PUT", headers: { "Content-Type": metadata.mimeType }, body: file });
   } catch {
     throw new Error("offline");
   }
-  if (!response.ok) throw new Error("Google Drive no guardó el audio (" + response.status + ").");
+  if (!response.ok) throw new Error("Google Drive no guardó el archivo (" + response.status + ").");
   return (await response.json()).id;
 }
 
@@ -5453,6 +5458,7 @@ async function hydrateClips() {
 }
 
 function audioDriveReady() {
+  syncPendingMedia();
   if (!state?.audio || !driveConfigured() || !driveLinked()) return;
   if (stage === "audio") hydrateClips();
   syncAudioClips();
@@ -5748,7 +5754,11 @@ async function saveGenerated(job, blob) {
         for (let attempt = 0; attempt < 2; attempt++) {
           await writeFile(directory, name, blob).catch(() => {});
           const written = await findEntry(directory.getFileHandle(name)).catch(() => null);
-          if (written && (await written.getFile()).size === blob.size) return { file: name, where: job.root.name + "/" + job.folder, ok: true };
+          if (written && (await written.getFile()).size === blob.size) {
+            // También en Drive, para seguir el proyecto desde otro equipo.
+            const copy = await copyGeneratedToDrive(job, name, name, blob);
+            return { file: name, where: job.root.name + "/" + job.folder + copy.note, ok: true, drive: copy.drive };
+          }
         }
         await directory.removeEntry(name).catch(() => {});
       }
@@ -5760,23 +5770,117 @@ async function saveGenerated(job, blob) {
     generatedFiles(job.cutIndex, kind).filter(item => job.suffix ? item.file.includes(job.suffix) : !item.file.includes("-lipsync")).length : 0;
   const name = base + (count ? "-" + (count + 1) : "") + "." + ext;
   downloadBlob(blob, job.folder + "-" + name);
-  let where = "Descargas";
-  if (driveConfigured() && driveLinked()) {
+  const copy = await copyGeneratedToDrive(job, name, job.folder + "-" + name, blob);
+  let where = "Descargas" + copy.note;
+  if (failedFolder) where += ". No se pudo escribir en tu carpeta de proyectos: revisa el permiso o el espacio y vuelve a intentarlo";
+  return { file: job.folder + "-" + name, where, ok: !failedFolder, drive: copy.drive };
+}
+
+// ---------- Copia en Google Drive de lo generado ----------
+// Cada imagen, video o audio generado se copia siempre a la carpeta del proyecto en Drive, para abrir el proyecto
+// a medio terminar desde otro equipo. Se comprueba el tamaño (un reintento). Si no se puede, el archivo espera en
+// este navegador y se sube solo al reconectar Drive o al abrir el proyecto; al subirse se borra de aquí.
+const PENDING_MEDIA = "pending-media:";
+const mediaUploads = { busy: false };
+
+function idbKeys(prefix) {
+  return audioDb().then(db => !db ? [] : new Promise(resolve => {
     try {
-      const project = storedProject(job.projectId);
-      if (!project) throw new Error("sin proyecto");
-      const folderId = await driveProjectFolder(project);
-      await driveUploadFile({
-        name, parents: [folderId], mimeType: blob.type || MEDIA_MIME[job.kind],
-        appProperties: { contraplanoId: job.projectId, contraplanoMedia: (kind || job.kind) + ":" + job.cutIndex },
-      }, blob);
-      where += " y la carpeta del proyecto en Google Drive";
+      const request = db.transaction("clips", "readonly").objectStore("clips").getAllKeys();
+      request.onsuccess = () => resolve((request.result || []).filter(key => typeof key === "string" && key.startsWith(prefix)));
+      request.onerror = () => resolve([]);
     } catch {
-      where += " (no se pudo copiar a Google Drive)";
+      resolve([]);
+    }
+  }));
+}
+
+async function uploadGeneratedToDrive(item) {
+  const project = storedProject(item.projectId);
+  if (!project) throw new Error("El proyecto ya no está en este navegador.");
+  const folderId = await driveProjectFolder(project);
+  const mimeType = item.blob.type || MEDIA_MIME[item.kind] || "application/octet-stream";
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const id = await driveUploadFile({
+        name: item.name, parents: [folderId], mimeType,
+        appProperties: { contraplanoId: item.projectId, contraplanoMedia: item.media },
+      }, item.blob);
+      const info = await driveFetch(DRIVE_API + "/files/" + encodeURIComponent(id) + "?fields=size");
+      if (Number(info?.size) === item.blob.size) return id;
+      await driveTrash(id);
+      if (attempt) throw new Error("La copia en Google Drive quedó incompleta.");
+    } catch (error) {
+      if (attempt || error instanceof DriveAuthError || error.message === "offline") throw error;
     }
   }
-  if (failedFolder) where += ". No se pudo escribir en tu carpeta de proyectos: revisa el permiso o el espacio y vuelve a intentarlo";
-  return { file: job.folder + "-" + name, where, ok: !failedFolder };
+}
+
+function noteDriveFailure(error) {
+  if (error instanceof DriveAuthError) drive.state = "auth";
+  else if (error.message === "offline") drive.state = "offline";
+  else { drive.state = "error"; drive.lastError = error.message; }
+  refreshDriveUi();
+}
+
+async function copyGeneratedToDrive(job, name, logFile, blob) {
+  if (!driveConfigured()) return { note: "" };
+  const item = {
+    projectId: job.projectId, kind: job.kind, cutIndex: job.cutIndex, logKind: MEDIA_PROMPT[job.kind] || "",
+    media: (MEDIA_PROMPT[job.kind] || job.kind) + ":" + job.cutIndex, name, logFile, blob, at: isoDate(),
+  };
+  if (driveLinked() && navigator.onLine) {
+    try {
+      return { note: " y en Google Drive", drive: await uploadGeneratedToDrive(item) };
+    } catch (error) {
+      noteDriveFailure(error);
+    }
+  }
+  const kept = await idbClip("put", PENDING_MEDIA + job.projectId + ":" + item.at + ":" + name, item);
+  return { note: kept ? " (la copia en Google Drive quedó pendiente: se subirá sola al reconectar Drive o al abrir el proyecto)" : " (no se pudo copiar a Google Drive)" };
+}
+
+function rememberDriveCopy(item, driveId) {
+  const mark = log => {
+    const file = log?.[item.cutIndex + ":" + item.logKind]?.files?.find(entry => entry.file === item.logFile && !entry.drive);
+    if (file) file.drive = driveId;
+    return Boolean(file);
+  };
+  if (!item.logKind) return;
+  if (state?.id === item.projectId) {
+    if (!mark(state.promptLog)) return;
+    keepDraft({ touch: false });
+    queueDriveSave(snapshot());
+    return;
+  }
+  const project = storedProject(item.projectId);
+  if (!project || !mark(project.promptLog)) return;
+  try { localStorage.setItem(PROJECT_PREFIX + item.projectId, JSON.stringify(project)); } catch { /* Se marca la próxima vez. */ }
+  queueDriveSave(projectFrom(project));
+}
+
+async function syncPendingMedia() {
+  if (mediaUploads.busy || !driveConfigured() || !driveLinked() || !navigator.onLine) return;
+  mediaUploads.busy = true;
+  let done = 0;
+  try {
+    for (const id of await idbKeys(PENDING_MEDIA)) {
+      const item = await idbClip("get", id);
+      if (!item?.blob || !storedProject(item.projectId)) { await idbClip("delete", id); continue; }
+      try {
+        const driveId = await uploadGeneratedToDrive(item);
+        await idbClip("delete", id);
+        rememberDriveCopy(item, driveId);
+        done++;
+      } catch (error) {
+        noteDriveFailure(error);
+        break;
+      }
+    }
+  } finally {
+    mediaUploads.busy = false;
+  }
+  if (done) toast(done === 1 ? "Se copió en Google Drive un archivo generado que estaba pendiente." : "Se copiaron en Google Drive " + done + " archivos generados que estaban pendientes.");
 }
 
 function rememberGenerated(job, saved, model) {
@@ -5785,7 +5889,9 @@ function rememberGenerated(job, saved, model) {
   const kind = MEDIA_PROMPT[job.kind];
   if (!cut || !kind) return;
   const entry = promptEntry(cut, kind);
-  entry.files = [...(entry.files || []), { file: saved.file.slice(0, 200), where: saved.where.slice(0, 300), model, at: isoDate() }].slice(-20);
+  const file = { file: saved.file.slice(0, 200), where: saved.where.slice(0, 300), model, at: isoDate() };
+  if (saved.drive) file.drive = saved.drive;
+  entry.files = [...(entry.files || []), file].slice(-20);
   entry.status = "used";
   entry.usedAt = isoDate();
   entry.hash = hashText(promptText(state, cut, kind));
@@ -5884,13 +5990,14 @@ function mediaDestination() {
   const line = el("p", "media-destination");
   const folder = state.folder || folderName(state);
   const lip = planCutOf(media.cut)?.lipsync ? " El lipsync queda como corte-" + pad2(media.cut) + "-lipsync.mp4 y el audio del corte como corte-" + pad2(media.cut) + "-voz.wav." : "";
+  const drive = driveConfigured() && driveLinked();
   if (rootFolder) {
-    line.append(icon("folder"), el("span", "", "Cada archivo se guarda solo en " + rootFolder.name + "/" + folder + " como corte-" + pad2(media.cut) + ".png y corte-" + pad2(media.cut) + ".mp4" + (rootWritable ? "." : " (te pedirá permiso para escribir).") + lip));
+    line.append(icon("folder"), el("span", "", "Cada archivo se guarda solo en " + rootFolder.name + "/" + folder + " como corte-" + pad2(media.cut) + ".png y corte-" + pad2(media.cut) + ".mp4" + (rootWritable ? "" : " (te pedirá permiso para escribir)") +
+      (drive ? " y se copia en la carpeta del proyecto en Google Drive, para seguir desde otro equipo." : driveConfigured() ? ". Conecta Google Drive para tener también una copia en la nube." : ".") + lip));
   } else {
-    const drive = driveConfigured() && driveLinked();
     line.append(icon(useFolderInput ? "download" : "folder"), el("span", "", useFolderInput ?
       "Cada archivo se descarga solo en tu carpeta de Descargas como " + folder + "-corte-" + pad2(media.cut) + ".png" + (drive ? " y se copia en la carpeta del proyecto en Google Drive." : ".") + lip :
-      "Al generar te pediré una sola vez tu carpeta de proyectos. Desde ahí, cada archivo se guarda solo en la carpeta del proyecto como corte-" + pad2(media.cut) + ".png y corte-" + pad2(media.cut) + ".mp4." + lip));
+      "Al generar te pediré una sola vez tu carpeta de proyectos. Desde ahí, cada archivo se guarda solo en la carpeta del proyecto como corte-" + pad2(media.cut) + ".png y corte-" + pad2(media.cut) + ".mp4" + (drive ? ", con copia en Google Drive." : ".") + lip));
     if (!useFolderInput) {
       const pick = action("Elegir carpeta ahora", "compact", "folder", async () => {
         if (await pickFolder({ browse: false })) renderMedia();
@@ -7567,6 +7674,7 @@ $("#prompter-dialog").addEventListener("close", () => {
   status("#prompter-status");
 });
 window.addEventListener("online", syncAudioClips);
+window.addEventListener("online", syncPendingMedia);
 
 function measureStickyBars() {
   document.documentElement.style.setProperty("--topbar-h", $(".topbar").offsetHeight + "px");

@@ -1,3 +1,10 @@
+# Lo generado se copia siempre en Google Drive (13-dic-2026)
+
+- Antes, si generabas en la PC con tu carpeta de proyectos elegida, la imagen, el video o el lipsync se guardaba solo en esa carpeta. Desde el teléfono no se veían. Ahora cada archivo generado también se copia en la carpeta del proyecto en Google Drive, para seguir el proyecto a medio terminar desde cualquier equipo.
+- La copia se comprueba por tamaño, igual que en la carpeta local. Si falla, se reintenta una vez.
+- Si Drive no está conectado o falla, el archivo espera en este navegador y se sube solo al reconectar Drive, al volver la conexión o al abrir el proyecto. Al subirse, se borra de aquí y aparece un aviso. La app sigue sin guardar dentro de sí las imágenes ni los videos.
+- El proyecto anota en qué archivo de Drive quedó cada imagen y video de cada corte. Lo usarán las referencias de cortes previos.
+
 # Buscar videoclips por BPM con datos reales (13-dic-2026)
 
 - Antes, una IA buscaba en Google y proponía canciones, BPM y enlaces. Podía equivocarse o inventar, tardaba minutos y fallaba con "Gemini no devolvió fuentes web".
