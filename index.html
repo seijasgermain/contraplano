@@ -2541,6 +2541,8 @@ const planSchema = shape({
     lipsync: types.bool,
   }), 180, 1),
 });
+// Claude y OpenAI exigen additionalProperties: false en cada objeto del esquema: se asegura aquí aunque un esquema lo olvide.
+const closedSchema = schema => JSON.parse(JSON.stringify(schema), (key, value) => value && typeof value === "object" && !Array.isArray(value) && value.type === "object" && value.additionalProperties === undefined ? { ...value, additionalProperties: false } : value);
 // Sin minItems/maxItems: Gemini rechaza esquemas con listas largas ("too many states") y los modos estrictos no los admiten.
 const looseSchema = schema => JSON.parse(JSON.stringify(schema, (key, value) => ["minItems", "maxItems"].includes(key) ? undefined : value));
 const strictPlanSchema = looseSchema(planSchema);
@@ -3162,7 +3164,7 @@ function aiRequest(provider, config, parts, schema) {
       model, system: WRITING_INSTRUCTIONS, max_tokens: 32768,
       messages: [{ role: "user", content: input }],
       ...(effort === "auto" ? {} : { thinking: { type: "adaptive" } }),
-      output_config: { format: { type: "json_schema", schema }, ...(effort === "auto" ? {} : { effort }) },
+      output_config: { format: { type: "json_schema", schema: closedSchema(schema) }, ...(effort === "auto" ? {} : { effort }) },
     },
   };
   return {
@@ -3171,7 +3173,7 @@ function aiRequest(provider, config, parts, schema) {
     body: {
       model, instructions: WRITING_INSTRUCTIONS, input, store: false, max_output_tokens: 32768,
       ...(effort === "auto" ? {} : { reasoning: { effort } }),
-      text: { format: { type: "json_schema", name: "contraplano_guion", strict: true, schema } },
+      text: { format: { type: "json_schema", name: "contraplano_guion", strict: true, schema: closedSchema(schema) } },
     },
   };
 }
@@ -13836,8 +13838,6 @@ function promptTimingBlock(cut, where) {
   }
   return box;
 }
-
-const videoRewriteSchema = { type: "object", properties: { video: { type: "string" } }, required: ["video"] };
 
 // Arriba de la lista del paso 04: los prompts de video que quedaron de tiempos anteriores, para actualizarlos todos.
 function videoStaleBar() {

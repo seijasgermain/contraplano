@@ -4,6 +4,10 @@
 - **Bloquea mientras no estén al día:** un prompt de video marcado «Cambió» no se copia, no se marca como usado y el corte no se anima (tampoco en un paso con lipsync) hasta actualizarlo.
 - **Si la IA falla o no hay clave:** el aviso lo dice y ofrece **Actualizar con IA** (solo ese corte), **Actualizar los N prompts con IA** arriba de la lista del paso 04, o **Está bien así**, que deja el prompt tal cual para los tiempos de ahora.
 - Cada prompt guarda con qué lipsync se escribió, así que también se detecta cuando solo cambia el lipsync.
+# Arreglo: «Reescribir solo este prompt con IA» fallaba con Claude (13-dic-2026)
+
+- Con Claude como IA de los prompts, «Reescribir solo este prompt con IA» (aviso «Cambió» del prompt de video) daba el error «output_config.format.schema: For 'object' type, 'additionalProperties' must be explicitly set to false». El esquema de esa respuesta no lo decía; ya lo dice.
+- Además, antes de enviar cualquier pedido a Claude u OpenAI, la app cierra todos los objetos del esquema (additionalProperties: false), para que este error no vuelva a salir en otra función.
 
 # Cortes de audio como en un editor de video, y lipsync sí/no en cada corte (13-dic-2026)
 
