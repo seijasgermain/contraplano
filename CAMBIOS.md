@@ -1,3 +1,7 @@
+# Error 524: la IA responde en streaming (13-dic-2026)
+
+- El arreglo anterior mantenía viva la conexión con la app, pero el 524 seguía apareciendo porque Cloudflare también corta la llamada del intermediario a Gemini si Gemini no empieza a responder en 100 segundos. Ahora el intermediario le pide a Gemini (y a Claude y OpenAI) la respuesta en streaming, que empieza enseguida mientras la IA piensa, y la arma de nuevo antes de entregarla a la app. La app no cambia de comportamiento.
+
 # Error 524 al analizar videos largos (13-dic-2026)
 
 - Cloudflare corta con **error 524** cualquier respuesta que no empieza en 100 segundos, y analizar un video con Gemini (o escribir con mucho esfuerzo) puede tardar más. Ahora el intermediario responde enseguida y mantiene viva la conexión mientras la IA trabaja, así que la espera ya no tiene ese límite.

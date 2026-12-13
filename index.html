@@ -2331,8 +2331,8 @@ async function requestAI(provider, parts, schema, { googleSearch = false, purpos
     }
     if (status === 429) throw new Error(name + " alcanzó el límite de uso. Revisa tu cuota o prueba más tarde.");
     if (status === 404) throw new Error("El modelo seleccionado para " + name + " no está disponible. Revísalo en Ajustes de IA.");
-    if (status === 524) throw new Error(name + " tardó más de lo que Cloudflare deja esperar. Recarga la página para usar la versión nueva de la app y vuelve a intentarlo.");
-    if (!detail && [500, 503, 504].includes(status)) throw new Error(name + " está saturado o tuvo un fallo interno (" + status + "). Espera un momento y vuelve a intentarlo.");
+    if (status === 524) throw new Error(name + " tardó demasiado en empezar a responder (524). Vuelve a intentarlo; si se repite, prueba con un video más corto o con otro modelo en Ajustes de IA.");
+    if (!detail && [500, 503, 504, 529].includes(status)) throw new Error(name + " está saturado o tuvo un fallo interno (" + status + "). Espera un momento y vuelve a intentarlo.");
     throw new Error(detail ? name + " · " + (config.key ? detail.replaceAll(config.key, "••••") : detail).slice(0, 250) : name + " devolvió un error (" + status + ").");
   }
   recordAiUsage(provider, config.model, payload, purpose, googleSearch);
