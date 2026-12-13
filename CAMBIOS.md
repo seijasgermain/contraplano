@@ -1,3 +1,16 @@
+# Barra de cortes de audio: mover los puntos de corte en un borrador y aplicarlos (13-dic-2026)
+
+Segunda etapa. Nada cambia en el proyecto hasta que pulsas **Aplicar**.
+
+- **Mover un punto:** toca un corte y arrastra sus bordes (en el PC), o usa **−0,1 s** / **+0,1 s** debajo (mantén apretado para correrlo más). En el PC, con el borde elegido, las flechas lo mueven 0,1 s (Re Pág / Av Pág, 1 s). Al mover el final de un corte se mueve el inicio del siguiente: el inicio y el final del video (o del fragmento del Short) no se mueven, así que el largo total no cambia. Ningún corte baja de 1 s.
+- **Llevar a la pausa:** en los cortes con lipsync, lleva ese punto a la pausa de la voz más cercana (la misma detección que alarga el audio: 160 ms casi en silencio). Si no hay pausa a menos de 1,5 s, lo dice y no mueve nada.
+- **Arreglar los que parten una frase:** lista los puntos en rojo con la pausa propuesta para cada uno, con **Escuchar antes** / **Escuchar después**. Aceptas uno por uno o **Aceptar todos**. Los que no se pueden mover dicen por qué.
+- **Candados:** los cortes que ya tienen video o lipsync generado, o su prompt de video marcado como usado, llevan candado (**Quitar el candado** si de verdad quieres moverlos). Los bordes entre secciones de la canción quedan fijos salvo que toques **Desbloquear este borde**.
+- **Borrador:** en la barra se ve dónde estaba cada punto movido. Arriba dice qué cortes cambian, con **Aplicar…** y **Descartar**. Si cierras la ventana, el borrador sigue en este equipo y el botón del paso 03 o 04 avisa que hay cambios sin aplicar.
+- **Antes de aplicar** ves un resumen: los cortes que cambian (antes → después), primero los que ya tenían algo hecho, el borde de sección que se mueve, cuántos puntos parten una frase antes y después, los ajustes a mano del tramo de voz que se quitan y los prompts de video que cambian.
+- **Al aplicar** solo cambian el inicio, el final y la duración de los cortes movidos (y el borde de sección si lo desbloqueaste). La aprobación, los prompts de imagen, las fotos y los archivos generados no se tocan. El prompt de video armado por la app se actualiza con la duración nueva; el escrito por la IA se avisa para que lo revises.
+- **Volver a tiempos anteriores:** se guardan en el proyecto la original de la propuesta y las últimas versiones (hasta 10). Elegir una la pone en el borrador y se aplica igual, con resumen.
+
 # Barra de cortes de audio: toda la canción en una barra para revisar el lipsync (13-dic-2026)
 
 Primera etapa: solo mirar y escuchar. No cambia nada del proyecto.

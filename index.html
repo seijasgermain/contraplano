@@ -859,6 +859,34 @@ body[data-project-kind="narrative"] .steps { grid-template-columns: repeat(5, mi
 .cutbar-panel p { margin: 0; }
 .cutbar-panel .audio-warn { margin: 0; }
 .cutbar-time { color: var(--text); font-size: 14px; }
+.cutbar-panel h3:focus { outline: none; }
+.cutbar-draft { display: grid; gap: 8px; margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.cutbar-draft[data-changed="true"] { border-color: var(--accent-line-strong); background: var(--accent-tint); }
+.cutbar-draft p { margin: 0; }
+.cutbar-draft .inline-actions { margin: 0; }
+.cutbar-notice { margin: 8px 0 0; font-size: 13.5px; color: var(--green); }
+.cutbar-notice[data-tone="warn"] { color: var(--amber); }
+.cutbar-cut.moved { border-color: var(--accent-line-strong); }
+.cutbar-cut.locked { background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(255, 255, 255, .07) 6px 9px); }
+.cutbar-ghost { position: absolute; top: 28px; height: 98px; width: 0; border-left: 2px dashed var(--faint); transform: translateX(-1px); pointer-events: none; z-index: 3; }
+.cutbar-handles { position: absolute; inset: 0; pointer-events: none; }
+.cutbar-handle { position: absolute; top: 82px; height: 52px; display: flex; justify-content: center; transform: translateX(-50%); pointer-events: auto; cursor: ew-resize; touch-action: none; z-index: 6; border-radius: 6px; }
+.cutbar-handle i { position: relative; display: block; width: 4px; height: 100%; border-radius: 2px; background: var(--accent); box-shadow: 0 0 0 1px var(--page); }
+.cutbar-handle i::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 12px; height: 12px; border-radius: 50%; transform: translateX(-50%); background: inherit; box-shadow: 0 0 0 1px var(--page); }
+.cutbar-handle.moved i, .cutbar-handle.dragging i { background: var(--accent-pale); }
+.cutbar-handle.locked { cursor: not-allowed; }
+.cutbar-handle.locked i { background: var(--faint); }
+.cutbar-handle:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 1px; }
+.cutbar-edit { display: grid; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
+.cutbar-edit .inline-actions, .cutbar-lock .inline-actions, .cutbar-fix-row .inline-actions { margin: 0; }
+.cutbar-edit-label { font-size: 14px; color: var(--text); }
+.cutbar-edit-time { font-variant-numeric: tabular-nums; }
+.cutbar-step { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+.cutbar-lock { display: grid; gap: 4px; }
+.cutbar-fix-row { display: grid; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
+.cutbar-apply-list { margin: 0; padding-left: 18px; font-size: 13.5px; color: var(--text); }
+.cutbar-key.locked::before { background: var(--surface) repeating-linear-gradient(135deg, transparent 0 3px, rgba(255, 255, 255, .25) 3px 5px); border: 1px solid var(--line); }
+.cutbar-key.ghost::before { width: 0; border-radius: 0; border-left: 2px dashed var(--faint); }
 .cut-image > .help { margin: 0; }
 .cut-image-figure { margin: 0; display: grid; gap: 6px; justify-items: start; }
 .cut-image-figure img { display: block; max-width: 100%; max-height: 280px; border-radius: 9px; border: 1px solid var(--line); background: #000; }
@@ -1602,6 +1630,8 @@ const SVG_PATHS = {
   wave: "M3 12H5M7 8V16M11 4V20M15 8V16M19 10.5V13.5M21 12H21.01",
   minus: "M5 12H19",
   stop: "M7 7H17V17H7Z",
+  lock: "M7 11V8A5 5 0 0 1 17 8V11M5 11H19V21H5ZM12 15V17",
+  unlock: "M7 11V8A5 5 0 0 1 16.6 5.7M5 11H19V21H5ZM12 15V17",
 };
 const icon = (name, extra = "") => {
   const node = document.createElement("i");
@@ -1783,7 +1813,7 @@ const emptyMusic = () => ({ song: null, vocal: null, bpm: 0, bpmSource: "", temp
 const emptyProject = () => ({
   version: 1, id: newId(), name: "", url: "", story: "", referenceDraft: "", duration: 60, format: "16:9",
   reference: null, plan: null, approved: false, prompts: null, demo: false, revision: 0, revisionNotes: "",
-  folder: "", updated: isoDate(), kind: "narrative", music: emptyMusic(), promptLog: {}, history: [], aiUsage: [], audio: emptyAudio(), promptLang: "en", style: emptyStyle(), artist: emptyArtist(), promptStyle: "", promptModel: "", refs: emptyRefs(),
+  folder: "", updated: isoDate(), kind: "narrative", music: emptyMusic(), promptLog: {}, history: [], aiUsage: [], audio: emptyAudio(), promptLang: "en", style: emptyStyle(), artist: emptyArtist(), promptStyle: "", promptModel: "", refs: emptyRefs(), cutTimes: null,
 });
 const titleOf = (project) => project.name.trim() || "Proyecto sin título";
 
@@ -1833,6 +1863,7 @@ function projectFrom(file) {
     project.plan = plan;
     project.approved = file.approved === true;
     if (file.prompts && project.approved) project.prompts = restorePrompts(file.prompts, plan);
+    project.cutTimes = restoreCutTimes(file.cutTimes, plan);
   }
   project.promptLang = file.promptLang === "es" ? "es" : "en";
   project.style = restoreStyle(file.style);
@@ -3289,6 +3320,7 @@ async function generateProposal(notes = "", button = $("#propose")) {
   }
   if (!musical && state.demo && !notes) {
     state.plan = validatePlan(demoPlan, state.duration, state.format, state.revision);
+    state.cutTimes = null;
     state.approved = false;
     state.prompts = null;
     logAction("Propuesta de ejemplo cargada · " + state.plan.cuts.length + " cortes", { save: false });
@@ -3309,6 +3341,7 @@ async function generateProposal(notes = "", button = $("#propose")) {
     const duration = musical ? (range ? range.length : state.music.song.duration) : state.duration;
     const music = musical ? { ...clipAnalysis(state.music.analysis, range), bpm: state.music.bpm, ...(range ? { clip: { start: range.start, end: range.end } } : {}) } : null;
     state.plan = validatePlan(raw, duration, state.format, state.revision, music);
+    state.cutTimes = null;
     state.approved = false;
     state.prompts = null;
     state.demo = false;
@@ -11347,9 +11380,9 @@ function sheetGenPanel(adapter) {
 // ---------- Barra de cortes de audio ----------
 // Toda la canción (o el fragmento del Short) en una sola barra: secciones, forma de onda de la voz aislada y los cortes
 // seguidos. Marca en rojo los puntos donde un corte con lipsync parte una frase (la misma detección que alarga el audio
-// en la ventana del corte) y deja escuchar cada corte. Esta barra solo mira: no cambia nada del proyecto.
+// en la ventana del corte) y deja escuchar cada corte. Los puntos se mueven en un borrador (ver «ajustar en borrador»).
 const CUTBAR_ZOOMS = [1, 2, 4, 8, 16];
-const cutBar = { selected: 1, zoom: 0, listen: "vocal", player: null, context: null, raf: 0 };
+const cutBar = { selected: 1, zoom: 0, listen: "vocal", player: null, context: null, raf: 0, draft: null, mode: "", notice: "", noticeTone: "" };
 const cutBarReady = () => Boolean(state.plan?.music && state.plan.cuts?.length);
 const vocalAt = (time) => time + clipStartOf() - (state.music?.offset || 0);
 const songAt = (time) => time + clipStartOf();
@@ -11388,18 +11421,17 @@ function cutVoiceSplit(cut) {
   return { ...edges, start: edges.before > 0 || edges.openStart, end: edges.after > 0 || edges.openEnd };
 }
 
-// Cada punto de corte entre dos cortes seguidos.
-function cutBarEdges() {
-  const cuts = state.plan.cuts;
+// Cada punto de corte entre dos cortes seguidos (con el borrador, si hay).
+function cutBarEdges(cuts = barCuts()) {
   return cuts.slice(0, -1).map((cut, index) => {
     const next = cuts[index + 1];
     return { time: cut.end, left: cut, right: next, splits: Boolean(cutVoiceSplit(cut)?.end || cutVoiceSplit(next)?.start), section: cut.chapter !== next.chapter };
   });
 }
 
-function cutBarCounts() {
-  const lips = state.plan.cuts.filter(cut => cut.lipsync).length;
-  return { lips, splits: audioFiles.vocal ? cutBarEdges().filter(edge => edge.splits).length : null };
+function cutBarCounts(cuts = barCuts()) {
+  const lips = cuts.filter(cut => cut.lipsync).length;
+  return { lips, splits: audioFiles.vocal ? cutBarEdges(cuts).filter(edge => edge.splits).length : null };
 }
 
 // La voz aislada en este equipo; si está en el proyecto pero no aquí, se trae de Drive (un intento por archivo).
@@ -11429,20 +11461,29 @@ const cutBarPct = (time) => (time / cutBarLength() * 100) + "%";
 
 // Botón de entrada (paso 03 y paso 04), con lo que ya se sabe sin abrir la barra.
 function cutBarEntry() {
-  const { lips, splits } = cutBarCounts();
+  const { lips, splits } = cutBarCounts(state.plan.cuts);
   const note = el("p", "help", lips ? lips + (lips === 1 ? " corte con lipsync" : " cortes con lipsync") +
     (splits === null ? "" : splits ? " · " + splits + (splits === 1 ? " punto de corte parte una frase" : " puntos de corte parten una frase") : " · ninguno parte una frase") :
     "Ningún corte lleva lipsync.");
   if (splits) note.dataset.tone = "warn";
   const open = action("Revisar cortes de audio", "compact", "wave", () => openCutBar());
   open.setAttribute("aria-label", "Revisar cortes de audio en una sola barra");
-  return el("div", "cutbar-entry", open, note);
+  const entry = el("div", "cutbar-entry", open, note);
+  if (draftPending()) {
+    const pending = el("p", "help", "Tienes cambios de tiempos sin aplicar en la barra.");
+    pending.dataset.tone = "warn";
+    entry.append(pending);
+  }
+  return entry;
 }
 
 function openCutBar(index = cutBar.selected) {
   if (!cutBarReady()) return;
   cutBar.selected = planCutOf(index) ? index : 1;
   cutBar.zoom = 0;
+  cutBar.mode = "";
+  cutBar.notice = "";
+  cutBar.noticeTone = "";
   renderCutBar();
   $("#cuts-dialog").showModal();
   layoutCutBar();
@@ -11464,12 +11505,10 @@ function renderCutBar() {
   const body = $("#cuts-body");
   if (!body || !cutBarReady()) return;
   const plan = state.plan;
-  const cuts = plan.cuts;
+  const cuts = barCuts();
   const vocal = cutBarVocal();
-  const edges = cutBarEdges();
-  const { lips, splits } = cutBarCounts();
-  const parts = [el("p", "help", "Toda la " + (clipStartOf() || plan.music.clip ? "parte de la canción del video" : "canción") + " en una sola barra. Toca un corte para escucharlo. " +
-    "En rojo, los puntos donde un corte con lipsync parte una frase de la voz: el audio del lipsync quedaría cortado.")];
+  const parts = [el("p", "help", "Toda la " + (clipStartOf() || plan.music.clip ? "parte de la canción del video" : "canción") + " en una sola barra. Toca un corte para escucharlo y moverlo: " +
+    "arrastra sus bordes o usa los botones de abajo. En rojo, los puntos donde un corte con lipsync parte una frase de la voz: el audio del lipsync quedaría cortado.")];
   if (!vocal.ready) {
     const box = el("div", "cutbar-vocal");
     box.append(el("p", vocal.loading ? "help" : "audio-warn", vocal.missing));
@@ -11480,11 +11519,18 @@ function renderCutBar() {
     }, "audio/*,.wav,.mp3,.m4a,.aac,.ogg,.flac", "music"));
     parts.push(box);
   }
-  const summary = el("p", "cutbar-summary", cuts.length + " cortes · " + (lips ? lips + " con lipsync" : "ninguno con lipsync") +
-    (splits === null ? "" : lips ? " · " + (splits ? splits + (splits === 1 ? " punto parte una frase" : " puntos parten una frase") : "ninguno parte una frase") : ""));
+  const summaryText = cutBarSummaryText(cuts);
+  const summary = el("p", "cutbar-summary", summaryText.text);
   summary.id = "cutbar-summary";
-  if (splits) summary.dataset.tone = "warn";
-  parts.push(summary);
+  if (summaryText.warn) summary.dataset.tone = "warn";
+  const draftBox = el("div", "cutbar-draft");
+  draftBox.id = "cutbar-draft";
+  const notice = el("p", "cutbar-notice", cutBar.notice);
+  notice.id = "cutbar-notice";
+  notice.setAttribute("role", "status");
+  notice.hidden = !cutBar.notice;
+  notice.dataset.tone = cutBar.noticeTone || "";
+  parts.push(summary, draftBox, notice);
 
   // Zoom y qué se escucha.
   const zoomOut = action("Alejar", "compact ghost icon-button", "minus", () => zoomCutBar(-1));
@@ -11531,29 +11577,35 @@ function renderCutBar() {
   wave.id = "cutbar-wave";
   wave.setAttribute("aria-hidden", "true");
   const row = el("div", "cutbar-cuts", ...cuts.map(cut => cutBarButton(cut)));
-  const marks = el("div", "cutbar-edges", ...edges.filter(edge => edge.splits || edge.section).map(edge => {
-    const mark = el("i", "cutbar-edge" + (edge.splits ? " splits" : "") + (edge.section ? " section" : ""));
-    mark.style.left = cutBarPct(edge.time);
-    return mark;
-  }));
+  const marks = el("div", "cutbar-edges");
+  marks.id = "cutbar-edges";
   marks.setAttribute("aria-hidden", "true");
+  const ghosts = el("div", "cutbar-ghosts");
+  ghosts.id = "cutbar-ghosts";
+  ghosts.setAttribute("aria-hidden", "true");
+  const handles = el("div", "cutbar-handles");
+  handles.id = "cutbar-handles";
   const head = el("i", "cutbar-playhead");
   head.id = "cutbar-playhead";
   head.hidden = true;
   const ruler = el("div", "cutbar-ruler");
   ruler.id = "cutbar-ruler";
   ruler.setAttribute("aria-hidden", "true");
-  track.append(sections, wave, row, marks, head, ruler);
+  track.append(sections, wave, row, ghosts, marks, handles, head, ruler);
   const scroll = el("div", "cutbar-scroll", track);
   scroll.id = "cutbar-scroll";
   const legend = el("p", "cutbar-legend",
-    el("span", "cutbar-key lip", "Lleva lipsync"), el("span", "cutbar-key splits", "Parte una frase"), el("span", "cutbar-key section", "Borde de sección"));
+    el("span", "cutbar-key lip", "Lleva lipsync"), el("span", "cutbar-key splits", "Parte una frase"), el("span", "cutbar-key section", "Borde de sección"),
+    el("span", "cutbar-key locked", "Con candado"), el("span", "cutbar-key ghost", "Dónde estaba"));
   legend.setAttribute("aria-hidden", "true");
   const panel = el("div", "cutbar-panel");
   panel.id = "cutbar-panel";
   panel.setAttribute("aria-live", "polite");
   parts.push(scroll, legend, panel);
   body.replaceChildren(...parts);
+  renderCutMarks();
+  renderDraftBar();
+  renderCutHandles();
   renderCutPanel();
   drawIcons(body);
 }
@@ -11565,8 +11617,7 @@ function cutBarButton(cut) {
   button.dataset.cut = cut.index;
   button.style.left = cutBarPct(cut.start);
   button.style.width = cutBarPct(cut.duration);
-  button.setAttribute("aria-label", "Corte " + pad2(cut.index) + ", de " + timecode(cut.start) + " a " + timecode(cut.end) + ", " + secondsText(cut.duration) +
-    (cut.lipsync ? ", lleva lipsync" : "") + (split?.start || split?.end ? ", parte una frase" : ""));
+  button.setAttribute("aria-label", cutButtonLabel(cut, split));
   if (cut.index === cutBar.selected) button.setAttribute("aria-current", "true");
   button.addEventListener("click", () => selectCut(cut.index, true));
   button.addEventListener("keydown", event => {
@@ -11584,19 +11635,23 @@ function selectCut(index, play = false) {
   const cut = planCutOf(index);
   if (!cut) return;
   cutBar.selected = index;
+  cutBar.mode = "";
+  cutBarNotice("");
   for (const button of $$("#cutbar-track .cutbar-cut")) {
     if (Number(button.dataset.cut) === index) button.setAttribute("aria-current", "true");
     else button.removeAttribute("aria-current");
   }
   if (!play || cutBar.player) stopCutBar();
+  renderCutHandles();
   renderCutPanel();
   scrollCutIntoView(index);
-  if (play) playCutBar(cut.start, cut.end);
+  const view = barCut(index);
+  if (play) playCutBar(view.start, view.end);
 }
 
 function scrollCutIntoView(index) {
   const scroll = $("#cutbar-scroll");
-  const cut = planCutOf(index);
+  const cut = barCut(index);
   if (!scroll || !cut) return;
   const width = $("#cutbar-track").offsetWidth;
   const from = cut.start / cutBarLength() * width;
@@ -11606,14 +11661,34 @@ function scrollCutIntoView(index) {
 
 function renderCutPanel() {
   const panel = $("#cutbar-panel");
-  const cut = planCutOf(cutBar.selected);
-  if (!panel || !cut) return;
+  if (!panel || !cutBarReady() || !planCutOf(cutBar.selected)) return;
+  let lines;
+  if (cutBar.mode === "apply" && draftChanged()) lines = applyPanel();
+  else if (cutBar.mode === "discard" && draftChanged()) lines = discardPanel();
+  else if (cutBar.mode === "fix") lines = fixPanel();
+  else if (cutBar.mode === "versions" && cutVersions().length) lines = versionsPanel();
+  else {
+    cutBar.mode = "";
+    lines = cutPanelLines();
+  }
+  panel.dataset.mode = cutBar.mode;
+  // Los botones se vuelven a crear: el foco se queda en el mismo (o en el vecino si quedó desactivado).
+  const focused = panel.contains(document.activeElement) ? document.activeElement.id : "";
+  panel.replaceChildren(...lines);
+  drawIcons(panel);
+  if (focused) {
+    const again = $("#" + focused);
+    (again && !again.disabled ? again : $("#cutbar-listen") || $("#cutbar-mode-back"))?.focus({ preventScroll: true });
+  }
+}
+
+function cutPanelLines() {
+  const cut = barCut(cutBar.selected);
   const plan = state.plan;
-  const section = plan.music.sections?.[cut.chapter]?.name || plan.chapters?.[cut.chapter]?.title || "";
-  const lines = [el("h3", "", "Corte " + pad2(cut.index) + (cut.lipsync ? " · lleva lipsync" : "")),
-    el("p", "cutbar-time", timecode(cut.start) + " – " + timecode(cut.end) + " · " + secondsText(cut.duration) + (section ? " · " + section : "") +
-      (clipStartOf() ? " · en la canción " + songRange(cut) : "")),
-    el("p", "help", cut.shot)];
+  const moved = cut !== plan.cuts[cut.index - 1];
+  const heading = el("h3", "", "Corte " + pad2(cut.index) + (cut.lipsync ? " · lleva lipsync" : ""));
+  heading.tabIndex = -1;
+  const lines = [heading, el("p", "cutbar-time", cutTimeText(cut)), el("p", "help", cut.shot)];
   const notes = [];
   if (!cut.lipsync) notes.push(["help", "No lleva lipsync: el punto de corte solo cambia la imagen; la canción sigue igual."]);
   else if (!audioFiles.vocal) notes.push(["help", "Con la voz aislada en este equipo verás si este corte parte una frase."]);
@@ -11626,22 +11701,28 @@ function renderCutPanel() {
       "El final parte una frase: la frase termina " + seconds(split.after) + " después del corte."]);
     if (!split.start && !split.end) notes.push(["help", "Empieza y termina en pausas de la voz: el audio del lipsync no corta ninguna frase."]);
     const range = voiceRange(cut);
-    if (range.manual) notes.push(["help", "En la ventana del corte el tramo de voz está ajustado a mano."]);
-    else if (range.before > 0 || range.after > 0) notes.push(["help", "Hoy, para no cortar la frase, el audio del lipsync se alarga " +
+    if (range.manual) notes.push(["help", moved ? "El ajuste a mano del tramo de voz de este corte se quitará al aplicar." : "En la ventana del corte el tramo de voz está ajustado a mano."]);
+    else if (range.before > 0 || range.after > 0) notes.push(["help", (moved ? "Con estos tiempos" : "Hoy") + ", para no cortar la frase, el audio del lipsync se alarga " +
       [range.before > 0 && seconds(range.before) + " al inicio", range.after > 0 && seconds(range.after) + " al final"].filter(Boolean).join(" y ") +
       ", así que el video con lipsync durará " + seconds(range.before + range.after) + " más que el corte."]);
   }
   for (const [tone, text] of notes) lines.push(el("p", tone, text));
   lines.push(el("p", "help", cutMadeText(cut)));
+  const lock = cutLockBlock(cut);
+  if (lock) lines.push(lock);
+  const ownLock = cutLocked(cut);
+  lines.push(edgeControls(cut, "start", ownLock), edgeControls(cut, "end", ownLock));
   const playing = cutBar.player && cutBar.player.cut === cut.index;
   const listen = action(playing && !cutBar.player.wide ? "Detener" : "Escuchar", "compact", playing && !cutBar.player.wide ? "stop" : "play", () => {
     if (cutBar.player?.cut === cut.index && !cutBar.player.wide) return stopCutBar();
-    playCutBar(cut.start, cut.end);
+    const view = barCut(cut.index);
+    playCutBar(view.start, view.end);
   });
   listen.id = "cutbar-listen";
   const wide = action(playing && cutBar.player.wide ? "Detener" : "Con los vecinos", "compact ghost", playing && cutBar.player.wide ? "stop" : "play", () => {
     if (cutBar.player?.cut === cut.index && cutBar.player.wide) return stopCutBar();
-    playCutBar(Math.max(0, cut.start - 1), Math.min(cutBarLength(), cut.end + 1), true);
+    const view = barCut(cut.index);
+    playCutBar(Math.max(0, view.start - 1), Math.min(cutBarLength(), view.end + 1), true);
   });
   wide.id = "cutbar-listen-wide";
   wide.setAttribute("aria-label", playing && cutBar.player.wide ? "Detener" : "Escuchar con 1 s antes y 1 s después");
@@ -11653,20 +11734,13 @@ function renderCutPanel() {
   next.disabled = cut.index === plan.cuts.length;
   const open = action(cut.lipsync ? "Abrir el lipsync del corte" : "Abrir el corte", "compact ghost", cut.lipsync ? "mic" : "image", () => {
     $("#cuts-dialog").close();
-    openMedia(cut, cut.lipsync ? "lipsync" : "image");
+    openMedia(planCutOf(cut.index), cut.lipsync ? "lipsync" : "image");
   });
   open.id = "cutbar-open";
   const canPlay = Boolean(cutBar.listen === "song" ? audioFiles.song : audioFiles.vocal);
   listen.disabled = wide.disabled = !canPlay;
   lines.push(el("div", "inline-actions", listen, wide, previous, next, open));
-  // Los botones se vuelven a crear: el foco se queda en el mismo (o en el vecino si quedó desactivado).
-  const focused = panel.contains(document.activeElement) ? document.activeElement.id : "";
-  panel.replaceChildren(...lines);
-  drawIcons(panel);
-  if (focused) {
-    const again = $("#" + focused);
-    (again && !again.disabled ? again : $("#cutbar-listen"))?.focus({ preventScroll: true });
-  }
+  return lines;
 }
 
 function zoomCutBar(step) {
@@ -11675,7 +11749,7 @@ function zoomCutBar(step) {
   cutBar.zoom = next;
   layoutCutBar();
   scrollCutIntoView(cutBar.selected);
-  const cut = planCutOf(cutBar.selected);
+  const cut = barCut(cutBar.selected);
   const scroll = $("#cutbar-scroll");
   // El corte elegido queda en el centro.
   if (cut && scroll) scroll.scrollLeft = Math.max(0, (cut.start + cut.end) / 2 / cutBarLength() * $("#cutbar-track").offsetWidth - scroll.clientWidth / 2);
@@ -11703,6 +11777,7 @@ function layoutCutBar() {
     ticks.push(tick);
   }
   $("#cutbar-ruler").replaceChildren(...ticks);
+  placeCutBar();
 }
 
 function drawCutWave(width, length) {
@@ -11790,8 +11865,776 @@ $("#cuts-dialog").addEventListener("close", () => {
   stopCutBar();
   cutBar.context?.close().catch(() => {});
   cutBar.context = null;
+  // El borrador sigue en este equipo: la entrada del paso 03 o 04 avisa que hay cambios sin aplicar.
+  if (state.plan?.music) for (const entry of $$(".cutbar-entry")) entry.replaceWith(cutBarEntry());
+  drawIcons();
 });
 addEventListener("resize", () => { if ($("#cuts-dialog")?.open) layoutCutBar(); });
+
+// ---------- Barra de cortes: ajustar en borrador ----------
+// Los puntos de corte se mueven en un borrador, en décimas de segundo. El proyecto no cambia hasta «Aplicar», y antes se
+// ve un resumen. Mover un punto alarga un corte y acorta el siguiente: el inicio y el final del video no se mueven nunca.
+// Los cortes con video o lipsync generado y los bordes entre secciones llevan candado hasta que la persona lo quita.
+const CUT_MIN_UNITS = 10;
+const PAUSE_REACH = 1.5;
+const MAX_CUT_VERSIONS = 10;
+const tenths = (seconds) => Math.round(seconds * 10);
+const planEdgeUnits = (plan = state.plan) => plan.cuts.slice(0, -1).map(cut => tenths(cut.end));
+const sameUnits = (a, b) => a.length === b.length && a.every((value, index) => value === b[index]);
+
+// Huella de la propuesta (escenas, planos y largo). Las versiones de tiempos solo valen para la misma propuesta.
+function planKey(plan = state.plan) {
+  const text = plan.revision + "|" + plan.cuts.map(cut => cut.chapter + ":" + cut.shot).join("\n") + "|" + tenths(plan.cuts.at(-1).end);
+  let hash = 5381;
+  for (let index = 0; index < text.length; index++) hash = (hash * 33 + text.charCodeAt(index)) >>> 0;
+  return hash.toString(36);
+}
+
+// Puntos válidos: crecientes, dentro del video y sin cortes vacíos.
+function validEdgeUnits(edges, plan) {
+  const total = tenths(plan.cuts.at(-1).end);
+  return Array.isArray(edges) && edges.length === plan.cuts.length - 1 &&
+    edges.every((unit, index) => Number.isInteger(unit) && unit > (index ? edges[index - 1] : 0) && unit < total);
+}
+
+// Versiones anteriores de los tiempos, guardadas en el proyecto (la original de la propuesta y las últimas).
+function restoreCutTimes(raw, plan) {
+  if (!plan?.music || !raw || typeof raw !== "object" || raw.key !== planKey(plan) || !Array.isArray(raw.versions)) return null;
+  const versions = raw.versions.slice(0, 40).filter(version => version && isDateText(version.at) && validEdgeUnits(version.edges, plan))
+    .map(version => ({ at: version.at, edges: version.edges.slice(), ...(version.original === true ? { original: true } : {}) }));
+  const original = versions.find(version => version.original);
+  const rest = versions.filter(version => !version.original).slice(-(MAX_CUT_VERSIONS - (original ? 1 : 0)));
+  const kept = original ? [original, ...rest] : rest;
+  return kept.length ? { key: raw.key, versions: kept } : null;
+}
+
+function cutVersions() {
+  const saved = state.cutTimes;
+  if (!state.plan || !saved || saved.key !== planKey() || !Array.isArray(saved.versions)) return [];
+  return saved.versions.filter(version => validEdgeUnits(version.edges, state.plan));
+}
+
+// Guarda los tiempos que se van a reemplazar. La primera vez son los de la propuesta.
+function rememberCutTimes(edges, at) {
+  const versions = cutVersions().map(version => ({ ...version, edges: version.edges.slice() }));
+  const same = versions.findIndex(version => sameUnits(version.edges, edges));
+  if (!versions.length) versions.push({ at, edges: edges.slice(), original: true });
+  else if (same < 0) versions.push({ at, edges: edges.slice() });
+  else if (!versions[same].original) versions.push({ ...versions.splice(same, 1)[0], at });
+  while (versions.length > MAX_CUT_VERSIONS) versions.splice(versions[0].original ? 1 : 0, 1);
+  state.cutTimes = { key: planKey(), versions };
+}
+
+// El borrador vive solo en este equipo mientras la página está abierta. Si la propuesta o sus tiempos cambian, se olvida.
+function cutDraft() {
+  const base = planEdgeUnits();
+  const key = planKey();
+  const draft = cutBar.draft;
+  if (draft && draft.project === state.id && draft.key === key && sameUnits(draft.base, base)) return draft;
+  cutBar.draft = { project: state.id, key, base, edges: base.slice(), unlocked: new Set(), free: new Set(), loaded: "" };
+  cutBar.mode = "";
+  return cutBar.draft;
+}
+
+const draftChanged = () => Boolean(state.plan) && !sameUnits(cutDraft().edges, cutDraft().base);
+const draftPending = () => Boolean(cutBar.draft && state.plan && cutBar.draft.project === state.id && cutBar.draft.key === planKey() &&
+  sameUnits(cutBar.draft.base, planEdgeUnits()) && !sameUnits(cutBar.draft.edges, cutBar.draft.base));
+
+// Los cortes tal como quedan con el borrador (los que no cambian son los mismos objetos del plan).
+function barCuts() {
+  const cuts = state.plan.cuts;
+  const { edges } = cutDraft();
+  const total = tenths(cutBarLength());
+  return cuts.map((cut, index) => {
+    const start = index ? edges[index - 1] : tenths(cut.start);
+    const end = index < edges.length ? edges[index] : total;
+    return start === tenths(cut.start) && end === tenths(cut.end) ? cut : { ...cut, start: start / 10, end: end / 10, duration: (end - start) / 10 };
+  });
+}
+const barCut = (index) => barCuts()[index - 1] || null;
+
+// Un corte ya hecho (video, lipsync o prompt de video marcado como usado) lleva candado: moverlo descalza lo hecho.
+function cutLockReason(cut) {
+  const files = generatedFiles(cut.index, "animation");
+  if (files.some(file => file.file.includes("-lipsync"))) return "ya tiene lipsync generado";
+  if (files.length) return "ya tiene video generado";
+  if (state.promptLog?.[cut.index + ":animation"]?.status === "used") return "tiene su prompt de video marcado como usado";
+  return "";
+}
+const cutLocked = (cut) => Boolean(cutLockReason(cut)) && !cutDraft().unlocked.has(cut.index);
+const sectionName = (chapter) => state.plan.music?.sections?.[chapter]?.name || state.plan.chapters?.[chapter]?.title || "Sección " + (chapter + 1);
+
+// ¿Se puede mover el punto entre el corte index y el siguiente (índices desde 0)?
+function edgeLock(index) {
+  const cuts = state.plan.cuts;
+  const left = cuts[index], right = cuts[index + 1];
+  if (left.chapter !== right.chapter && !cutDraft().free.has(index)) {
+    return { section: true, text: "Es el borde entre «" + sectionName(left.chapter) + "» y «" + sectionName(right.chapter) + "»: queda fijo para que cada escena siga con su parte de la canción." };
+  }
+  const locked = [left, right].find(cut => cutLocked(cut));
+  return locked ? { cut: locked, text: "El corte " + pad2(locked.index) + " " + cutLockReason(locked) + ": lleva candado para no descalzarlo." } : null;
+}
+
+// Hasta dónde puede ir un punto: ningún corte baja de 1 s (o de lo que ya duraba, si era más corto) ni cruza a su vecino.
+function edgeBounds(index) {
+  const { edges, base } = cutDraft();
+  const total = tenths(cutBarLength());
+  const baseLength = (cut) => (cut < base.length ? base[cut] : total) - (cut ? base[cut - 1] : 0);
+  const previous = index ? edges[index - 1] : 0;
+  const next = index < edges.length - 1 ? edges[index + 1] : total;
+  return { min: previous + Math.min(CUT_MIN_UNITS, baseLength(index)), max: next - Math.min(CUT_MIN_UNITS, baseLength(index + 1)) };
+}
+
+function setEdge(index, units) {
+  const draft = cutDraft();
+  const { min, max } = edgeBounds(index);
+  const value = Math.min(max, Math.max(min, Math.round(units)));
+  if (value === draft.edges[index]) return false;
+  draft.edges[index] = value;
+  draft.loaded = "";
+  return true;
+}
+
+// Nivel de la voz cada 20 ms entre dos tiempos de la pista de voz (fuera de la pista cuenta como silencio).
+function voiceLevels(buffer, from, to) {
+  const rate = buffer.sampleRate;
+  const step = VOICE_EDGE.frame;
+  const channels = Array.from({ length: Math.min(buffer.numberOfChannels, 2) }, (_, index) => buffer.getChannelData(index));
+  const levels = [];
+  for (let frame = 0, time = from; time < to - 1e-9; frame++, time = from + frame * step) {
+    const first = Math.max(0, Math.floor(time * rate));
+    const last = Math.min(buffer.length, Math.floor((time + step) * rate));
+    let sum = 0, count = 0;
+    for (const data of channels) for (let sample = first; sample < last; sample += 2) { sum += data[sample] * data[sample]; count += 1; }
+    levels.push(count ? Math.sqrt(sum / count) : 0);
+  }
+  return levels;
+}
+
+function voiceLoudness(buffer, from, to) {
+  const levels = voiceLevels(buffer, Math.max(0, from), Math.min(buffer.duration, to)).sort((a, b) => a - b);
+  return levels[Math.floor(levels.length * 0.9)] || 0;
+}
+
+// ¿Este punto deja la voz entera en los cortes con lipsync de cada lado? Con la misma detección que marca el rojo.
+function edgeKeepsVoice(index, units) {
+  const { edges } = cutDraft();
+  const saved = edges[index];
+  edges[index] = units;
+  const cuts = barCuts();
+  const ok = !cutVoiceSplit(cuts[index])?.end && !cutVoiceSplit(cuts[index + 1])?.start;
+  edges[index] = saved;
+  return ok;
+}
+
+// La pausa de la voz más cercana a un punto, a menos de 1,5 s. Pausa = 160 ms por debajo del 12 % del nivel de la voz,
+// como el alargue de la ventana del corte. Nunca mueve nada: devuelve dónde iría o por qué no.
+function pauseNear(index) {
+  const buffer = audioFiles.vocal?.buffer;
+  if (!buffer) return { none: "Hace falta la voz aislada en este equipo para buscar la pausa." };
+  const cuts = barCuts();
+  const left = cuts[index], right = cuts[index + 1];
+  const current = cutDraft().edges[index];
+  const here = current / 10;
+  const louds = [left, right].map(cut => voiceLoudness(buffer, vocalAt(cut.start), vocalAt(cut.end))).filter(value => value >= 0.004);
+  const loud = louds.length ? Math.min(...louds) : voiceLoudness(buffer, vocalAt(here - 10), vocalAt(here + 10));
+  if (loud < 0.004) return { none: "No hay voz cerca de este punto: no parte ninguna frase." };
+  const limit = Math.max(loud * 0.12, 0.002);
+  const step = VOICE_EDGE.frame;
+  const from = here - PAUSE_REACH - 0.4;
+  const levels = voiceLevels(buffer, vocalAt(from), vocalAt(here + PAUSE_REACH + 0.4));
+  const need = Math.round(VOICE_EDGE.quiet / step);
+  const runs = [];
+  let begin = -1;
+  levels.forEach((level, frame) => {
+    const quiet = level < limit;
+    if (quiet && begin < 0) begin = frame;
+    if (begin >= 0 && (!quiet || frame === levels.length - 1)) {
+      const end = quiet ? frame + 1 : frame;
+      if (end - begin >= need) runs.push([from + begin * step, from + end * step]);
+      begin = -1;
+    }
+  });
+  const inPause = (units, margin) => runs.some(([start, end]) => units / 10 >= start + margin - 1e-6 && units / 10 <= end - margin + 1e-6);
+  if (inPause(current, 0.04) && edgeKeepsVoice(index, current)) return { here: true, none: "Este punto ya está en una pausa de la voz." };
+  const { min, max } = edgeBounds(index);
+  let blocked = false;
+  for (const margin of [0.1, 0.04]) {
+    const options = [];
+    for (let units = tenths(here - PAUSE_REACH); units <= tenths(here + PAUSE_REACH); units++) {
+      if (units === current || !inPause(units, margin)) continue;
+      if (units < min || units > max) { blocked = true; continue; }
+      options.push(units);
+    }
+    options.sort((a, b) => Math.abs(a - current) - Math.abs(b - current) || b - a);
+    const found = options.find(units => edgeKeepsVoice(index, units));
+    if (found !== undefined) return { units: found };
+  }
+  return { none: blocked ? "La pausa más cercana dejaría un corte de menos de 1 s: no muevo nada." :
+    "No encuentro una pausa de la voz a menos de " + secondsText(PAUSE_REACH) + " de este punto: no muevo nada. Escúchalo y muévelo a mano si hace falta." };
+}
+
+// Todos los puntos en rojo, con la pausa propuesta para cada uno (o por qué no se puede).
+function fixProposals() {
+  const rank = (item) => item.units !== undefined ? 0 : item.lock ? 2 : 1;
+  return cutBarEdges().map((edge, index) => ({ ...edge, index })).filter(edge => edge.splits).map(edge => {
+    const lock = edgeLock(edge.index);
+    return lock ? { ...edge, lock } : { ...edge, ...pauseNear(edge.index) };
+  }).sort((a, b) => rank(a) - rank(b) || a.index - b.index);
+}
+
+// Qué cambia al aplicar el borrador.
+function draftSummary() {
+  const plan = state.plan;
+  const view = barCuts();
+  const moved = view.filter((cut, index) => cut !== plan.cuts[index]);
+  const prompt = (cut) => state.prompts?.[cut.index - 1];
+  const borders = cutDraft().edges.map((units, index) => ({ units, index, before: cutDraft().base[index] }))
+    .filter(edge => edge.units !== edge.before && plan.cuts[edge.index].chapter !== plan.cuts[edge.index + 1].chapter);
+  return {
+    moved,
+    made: moved.filter(cut => cutLockReason(cut)),
+    trims: moved.filter(cut => state.music.voiceTrim?.[voiceTrimKey(plan.cuts[cut.index - 1])]),
+    templates: moved.filter(cut => prompt(cut) && !prompt(cut).ai),
+    written: moved.filter(cut => prompt(cut)?.ai),
+    borders,
+    splits: [cutBarCounts(plan.cuts).splits, cutBarCounts(view).splits],
+  };
+}
+
+const cutList = (cuts) => {
+  const names = cuts.map(cut => pad2(cut.index));
+  return names.length > 1 ? names.slice(0, -1).join(", ") + " y " + names.at(-1) : names[0] || "";
+};
+
+// Aplica el borrador al proyecto: solo cambian el inicio, el final y la duración de los cortes movidos (y el borde de
+// sección si se desbloqueó). La revisión de la propuesta no cambia: la aprobación, los prompts y las fotos siguen.
+function applyCutDraft() {
+  if (busy || !draftChanged()) return;
+  const plan = state.plan;
+  const draft = cutDraft();
+  const summary = draftSummary();
+  const at = isoDate();
+  rememberCutTimes(draft.base, at);
+  for (const cut of summary.trims) delete state.music.voiceTrim[voiceTrimKey(plan.cuts[cut.index - 1])];
+  const view = barCuts();
+  view.forEach((cut, index) => {
+    const target = plan.cuts[index];
+    if (cut !== target) Object.assign(target, { start: cut.start, end: cut.end, duration: cut.duration });
+  });
+  for (const { units, index } of summary.borders) {
+    const chapter = plan.cuts[index + 1].chapter;
+    plan.music.sections[chapter].start = units / 10;
+    plan.music.sections[chapter - 1].end = units / 10;
+  }
+  // Los prompts de video armados por la app se rehacen con la duración y el tramo nuevos; los de la IA no se tocan.
+  for (const cut of summary.templates) state.prompts[cut.index - 1].animation = promptToText(promptFields(plan, plan.cuts[cut.index - 1], "animation"));
+  logAction("Tiempos ajustados en la barra de cortes: " + (summary.moved.length === 1 ? "corte " : "cortes ") + cutList(summary.moved), { save: false });
+  cutBar.draft = null;
+  cutBar.mode = "";
+  keepDraft();
+  autoExport();
+  if (stage === "proposal") renderProposal();
+  if (stage === "prompts") renderPrompts("image", true);
+  if (stage === "audio") renderAudio(true);
+  refreshCutBar();
+  cutBarNotice("Listo: " + (summary.moved.length === 1 ? "el corte " : "los cortes ") + cutList(summary.moved) + " tienen sus tiempos nuevos. Puedes volver a los de antes con «Volver a tiempos anteriores».");
+}
+
+// Pone una versión anterior en el borrador: no cambia nada hasta «Aplicar».
+function loadCutVersion(version) {
+  const draft = cutDraft();
+  draft.edges = version.edges.slice();
+  // Para volver a esos tiempos hay que poder mover lo que cambie; el resumen avisa de lo que ya estaba hecho.
+  version.edges.forEach((units, index) => {
+    if (units === draft.base[index]) return;
+    const cuts = state.plan.cuts;
+    if (cuts[index].chapter !== cuts[index + 1].chapter) draft.free.add(index);
+    for (const cut of [cuts[index], cuts[index + 1]]) if (cutLockReason(cut)) draft.unlocked.add(cut.index);
+  });
+  draft.loaded = version.original ? "Original de la propuesta" : "Tiempos que tenías hasta el " + formatWhen(version.at);
+  cutBar.mode = "";
+  afterDraftChange();
+  cutBarNotice("Cargué «" + draft.loaded + "» en el borrador. Revisa y pulsa «Aplicar» para volver a esos tiempos.");
+}
+
+function discardCutDraft() {
+  const draft = cutDraft();
+  draft.edges = draft.base.slice();
+  draft.loaded = "";
+  draft.unlocked.clear();
+  draft.free.clear();
+  cutBar.mode = "";
+  afterDraftChange();
+  cutBarNotice("Borrador descartado: el proyecto quedó como estaba.");
+}
+
+// Vuelve a fijar un borde de sección o a poner el candado de un corte: sus puntos vuelven a donde estaban, si caben.
+function relockEdges(indexes, apply) {
+  const draft = cutDraft();
+  const trial = draft.edges.slice();
+  for (const index of indexes) trial[index] = draft.base[index];
+  const total = tenths(cutBarLength());
+  const ok = trial.every((units, index) => {
+    const previous = index ? trial[index - 1] : 0;
+    const baseLength = draft.base[index] - (index ? draft.base[index - 1] : 0);
+    return units - previous >= Math.min(CUT_MIN_UNITS, baseLength);
+  }) && total - trial.at(-1) >= Math.min(CUT_MIN_UNITS, total - draft.base.at(-1));
+  if (!ok) return cutBarNotice("No puedo devolverlo a su lugar sin dejar un corte vecino de menos de 1 s. Mueve antes los puntos de al lado.", "warn");
+  draft.edges = trial;
+  apply();
+  afterDraftChange();
+}
+
+// Aviso bajo el borrador: verde cuando algo se hizo, ámbar cuando no se pudo (candado, sin pausa, menos de 1 s).
+function cutBarNotice(text, tone = "") {
+  cutBar.notice = text;
+  cutBar.noticeTone = tone;
+  const node = $("#cutbar-notice");
+  if (node) { node.textContent = text; node.hidden = !text; node.dataset.tone = tone; }
+}
+
+// Tras un cambio del borrador: posiciones, rojos, resumen de arriba y panel (sin rehacer la barra, para no perder el foco).
+function afterDraftChange() {
+  if (!$("#cuts-dialog")?.open) return;
+  placeCutBar();
+  renderCutMarks();
+  renderDraftBar();
+  renderCutPanel();
+}
+
+// Mueve en pantalla los cortes, los asideros y la marca de dónde estaba cada punto movido.
+function placeCutBar() {
+  const cuts = barCuts();
+  const { edges, base } = cutDraft();
+  for (const button of $$("#cutbar-track .cutbar-cut")) {
+    const cut = cuts[Number(button.dataset.cut) - 1];
+    if (!cut) continue;
+    button.style.left = cutBarPct(cut.start);
+    button.style.width = cutBarPct(cut.duration);
+    button.classList.toggle("moved", cut !== state.plan.cuts[cut.index - 1]);
+  }
+  const ghosts = $("#cutbar-ghosts");
+  if (ghosts) ghosts.replaceChildren(...base.map((units, index) => {
+    if (units === edges[index]) return null;
+    const ghost = el("i", "cutbar-ghost");
+    ghost.style.left = cutBarPct(units / 10);
+    return ghost;
+  }).filter(Boolean));
+  const width = $("#cutbar-track")?.offsetWidth || 1;
+  const pxPerUnit = width / tenths(cutBarLength());
+  for (const handle of $$("#cutbar-track .cutbar-handle")) {
+    const index = Number(handle.dataset.edge);
+    const units = edges[index];
+    handle.style.left = cutBarPct(units / 10);
+    // El asidero no tapa el centro de los cortes vecinos cuando son angostos (ahí se tocan para elegirlos).
+    const room = Math.min(units - (index ? edges[index - 1] : 0), (index < edges.length - 1 ? edges[index + 1] : tenths(cutBarLength())) - units) * pxPerUnit;
+    handle.style.width = Math.max(6, Math.min(handle.dataset.coarse ? 28 : 16, room / 2)) + "px";
+    handle.setAttribute("aria-valuenow", String(units / 10));
+    handle.setAttribute("aria-valuetext", timecode(units / 10) + (units !== base[index] ? ", antes " + timecode(base[index] / 10) : ""));
+    const { min, max } = edgeBounds(index);
+    handle.setAttribute("aria-valuemin", String(min / 10));
+    handle.setAttribute("aria-valuemax", String(max / 10));
+    handle.classList.toggle("moved", units !== base[index]);
+    const lock = edgeLock(index);
+    handle.classList.toggle("locked", Boolean(lock));
+    if (lock) handle.setAttribute("aria-disabled", "true");
+    else handle.removeAttribute("aria-disabled");
+    handle.title = lock ? lock.text : "Arrastra para mover este punto de corte";
+  }
+  for (const [side, offset] of [["start", 2], ["end", 1]]) {
+    const node = $("#cutbar-" + side + "-time");
+    const index = cutBar.selected - offset;
+    if (node && index >= 0 && index < edges.length) node.textContent = timecode(edges[index] / 10) + (edges[index] !== base[index] ? " (antes " + timecode(base[index] / 10) + ")" : "");
+  }
+  const cut = cuts[cutBar.selected - 1];
+  const time = $("#cutbar-panel .cutbar-time");
+  if (cut && time) time.textContent = cutTimeText(cut);
+}
+
+function cutTimeText(cut) {
+  const section = sectionName(cut.chapter);
+  return timecode(cut.start) + " – " + timecode(cut.end) + " · " + secondsText(cut.duration) + (section ? " · " + section : "") +
+    (clipStartOf() ? " · en la canción " + songRange(cut) : "");
+}
+
+// Rojos y marcas de sección según el borrador.
+function renderCutMarks() {
+  const marks = $("#cutbar-edges");
+  if (!marks) return;
+  const edges = cutBarEdges();
+  marks.replaceChildren(...edges.filter(edge => edge.splits || edge.section).map(edge => {
+    const mark = el("i", "cutbar-edge" + (edge.splits ? " splits" : "") + (edge.section ? " section" : ""));
+    mark.style.left = cutBarPct(edge.time);
+    return mark;
+  }));
+  const cuts = barCuts();
+  for (const button of $$("#cutbar-track .cutbar-cut")) {
+    const cut = cuts[Number(button.dataset.cut) - 1];
+    const split = cut && cutVoiceSplit(cut);
+    button.classList.toggle("splits", Boolean(split?.start || split?.end));
+    button.classList.toggle("locked", Boolean(cut && cutLocked(cut)));
+    if (cut) button.setAttribute("aria-label", cutButtonLabel(cut, split));
+  }
+  const summary = $("#cutbar-summary");
+  if (summary) {
+    const text = cutBarSummaryText(cuts);
+    summary.textContent = text.text;
+    summary.dataset.tone = text.warn ? "warn" : "";
+  }
+}
+
+function cutButtonLabel(cut, split = cutVoiceSplit(cut)) {
+  return "Corte " + pad2(cut.index) + ", de " + timecode(cut.start) + " a " + timecode(cut.end) + ", " + secondsText(cut.duration) +
+    (cut.lipsync ? ", lleva lipsync" : "") + (split?.start || split?.end ? ", parte una frase" : "") + (cutLocked(cut) ? ", con candado" : "");
+}
+
+function cutBarSummaryText(cuts) {
+  const { lips, splits } = cutBarCounts(cuts);
+  return {
+    text: cuts.length + " cortes · " + (lips ? lips + " con lipsync" : "ninguno con lipsync") +
+      (splits === null ? "" : lips ? " · " + (splits ? splits + (splits === 1 ? " punto parte una frase" : " puntos parten una frase") : "ninguno parte una frase") : ""),
+    warn: Boolean(splits),
+  };
+}
+
+// Barra del borrador (arriba): qué se movió, Aplicar y Descartar, arreglar los rojos y volver a tiempos anteriores.
+function renderDraftBar() {
+  const box = $("#cutbar-draft");
+  if (!box) return;
+  const changed = draftChanged();
+  const parts = [];
+  if (changed) {
+    const { moved } = draftSummary();
+    const loaded = cutDraft().loaded;
+    const text = el("p", "cutbar-draft-text", el("strong", "", "Borrador sin aplicar. "),
+      loaded ? "Tiene «" + loaded + "» (" + (moved.length === 1 ? "cambia el corte " : "cambian los cortes ") + cutList(moved) + "). " :
+        (moved.length === 1 ? "Cambia el corte " : "Cambian los cortes ") + cutList(moved) + ". ", "El proyecto no cambia hasta que apliques.");
+    const apply = action("Aplicar…", "compact primary", "check", () => { cutBar.mode = "apply"; renderCutPanel(); $("#cutbar-apply-confirm")?.focus(); });
+    apply.id = "cutbar-apply";
+    const discard = action("Descartar", "compact ghost", "close", () => { cutBar.mode = "discard"; renderCutPanel(); $("#cutbar-discard-confirm")?.focus(); });
+    discard.id = "cutbar-discard";
+    parts.push(text, el("div", "inline-actions", apply, discard));
+  }
+  const tools = [];
+  const splits = cutBarCounts(barCuts()).splits;
+  if (splits) {
+    const fix = action("Arreglar los que parten una frase (" + splits + ")", "compact", "wave", () => { cutBar.mode = "fix"; renderCutPanel(); $("#cutbar-panel h3")?.focus(); });
+    fix.id = "cutbar-fix";
+    tools.push(fix);
+  }
+  if (cutVersions().length) {
+    const back = action("Volver a tiempos anteriores", "compact ghost", "clock", () => { cutBar.mode = "versions"; renderCutPanel(); $("#cutbar-panel h3")?.focus(); });
+    back.id = "cutbar-versions";
+    tools.push(back);
+  }
+  if (tools.length) parts.push(el("div", "inline-actions", ...tools));
+  box.replaceChildren(...parts);
+  box.hidden = !parts.length;
+  box.dataset.changed = String(changed);
+  drawIcons(box);
+}
+
+// Asideros del corte elegido: se arrastran (ratón, lápiz o dedo) y con las flechas del teclado se mueven 0,1 s.
+function renderCutHandles() {
+  const layer = $("#cutbar-handles");
+  if (!layer) return;
+  const { edges } = cutDraft();
+  const coarse = matchMedia("(pointer: coarse)").matches;
+  const handles = [["start", cutBar.selected - 2], ["end", cutBar.selected - 1]].filter(([, index]) => index >= 0 && index < edges.length).map(([side, index]) => {
+    const handle = el("div", "cutbar-handle", el("i", ""));
+    handle.id = "cutbar-handle-" + side;
+    handle.dataset.edge = index;
+    if (coarse) handle.dataset.coarse = "1";
+    handle.tabIndex = 0;
+    handle.setAttribute("role", "slider");
+    handle.setAttribute("aria-label", (side === "start" ? "Inicio" : "Final") + " del corte " + pad2(cutBar.selected));
+    handle.setAttribute("aria-orientation", "horizontal");
+    handle.addEventListener("keydown", event => {
+      const step = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -10, PageUp: 10 }[event.key];
+      if (!step) return;
+      event.preventDefault();
+      if (edgeLock(index)) return cutBarNotice(edgeLock(index).text, "warn");
+      if (setEdge(index, cutDraft().edges[index] + step * (event.shiftKey ? 10 : 1))) afterDraftChange();
+    });
+    handle.addEventListener("pointerdown", event => dragCutHandle(event, handle, index));
+    return handle;
+  });
+  layer.replaceChildren(...handles);
+  placeCutBar();
+}
+
+function dragCutHandle(event, handle, index) {
+  if (event.button) return;
+  if (edgeLock(index)) { cutBarNotice(edgeLock(index).text, "warn"); return; }
+  event.preventDefault();
+  handle.focus({ preventScroll: true });
+  handle.setPointerCapture(event.pointerId);
+  handle.classList.add("dragging");
+  const track = $("#cutbar-track");
+  const total = tenths(cutBarLength());
+  const move = (moveEvent) => {
+    const rect = track.getBoundingClientRect();
+    const units = Math.round((moveEvent.clientX - rect.left) / rect.width * total);
+    if (setEdge(index, units)) placeCutBar();
+  };
+  const finish = () => {
+    handle.classList.remove("dragging");
+    handle.removeEventListener("pointermove", move);
+    handle.removeEventListener("pointerup", finish);
+    handle.removeEventListener("pointercancel", finish);
+    afterDraftChange();
+  };
+  handle.addEventListener("pointermove", move);
+  handle.addEventListener("pointerup", finish);
+  handle.addEventListener("pointercancel", finish);
+}
+
+// Botón que repite mientras se mantiene apretado (para correr un punto varias décimas sin tocar muchas veces).
+function holdButton(button, run) {
+  let timer = 0, holding = false, fromPointer = false;
+  const stop = () => {
+    if (!holding) return;
+    holding = false;
+    clearTimeout(timer);
+    clearInterval(timer);
+    timer = 0;
+    // El panel se rehace al soltar (el botón se vuelve a crear, con su estado nuevo).
+    setTimeout(afterDraftChange, 0);
+  };
+  button.addEventListener("pointerdown", event => {
+    if (event.button || button.disabled) return;
+    holding = true;
+    fromPointer = true;
+    if (run()) placeCutBar();
+    timer = setTimeout(() => { timer = setInterval(() => { if (run()) placeCutBar(); else stop(); }, 80); }, 450);
+  });
+  for (const type of ["pointerup", "pointerleave", "pointercancel"]) button.addEventListener(type, stop);
+  button.addEventListener("contextmenu", event => event.preventDefault());
+  // El clic que sigue a una pulsación ya movió el punto; con teclado (Enter o espacio) llega solo el clic.
+  button.addEventListener("click", () => {
+    if (fromPointer) { fromPointer = false; return; }
+    if (run()) afterDraftChange();
+  });
+}
+
+// Inicio o final del corte elegido en el panel: tiempo, −0,1 s / +0,1 s, «Llevar a la pausa» o por qué no se mueve.
+function edgeControls(cut, side, ownLock) {
+  const index = side === "start" ? cut.index - 2 : cut.index - 1;
+  const label = side === "start" ? "Inicio" : "Final";
+  const { edges, base } = cutDraft();
+  if (index < 0 || index >= edges.length) {
+    return el("p", "help cutbar-edit-fixed", label + " " + timecode(side === "start" ? cut.start : cut.end) + ": " + (side === "start" ? "el inicio" : "el final") + " del video no se mueve.");
+  }
+  const time = el("span", "cutbar-edit-time", timecode(edges[index] / 10) + (edges[index] !== base[index] ? " (antes " + timecode(base[index] / 10) + ")" : ""));
+  time.id = "cutbar-" + side + "-time";
+  const row = el("div", "cutbar-edit", el("p", "cutbar-edit-label", el("strong", "", label + " "), time));
+  if (ownLock) return row;
+  const lock = edgeLock(index);
+  if (lock?.section) {
+    const unlock = action("Desbloquear este borde", "compact ghost", "unlock", () => { cutDraft().free.add(index); afterDraftChange(); $("#cutbar-" + side + "-plus")?.focus(); });
+    unlock.id = "cutbar-" + side + "-free";
+    row.append(el("p", "help", lock.text), el("div", "inline-actions", unlock));
+    return row;
+  }
+  if (lock?.cut) {
+    const neighbor = lock.cut;
+    const unlock = action("Quitar el candado del corte " + pad2(neighbor.index), "compact ghost", "unlock", () => { cutDraft().unlocked.add(neighbor.index); afterDraftChange(); });
+    unlock.id = "cutbar-" + side + "-unlock";
+    row.append(el("p", "help", lock.text), el("div", "inline-actions", unlock));
+    return row;
+  }
+  const minus = action("−0,1 s", "compact ghost cutbar-step", "minus", () => {});
+  minus.id = "cutbar-" + side + "-minus";
+  minus.setAttribute("aria-label", "Mover el " + label.toLowerCase() + " 0,1 s antes");
+  const plus = action("+0,1 s", "compact ghost cutbar-step", "plus", () => {});
+  plus.id = "cutbar-" + side + "-plus";
+  plus.setAttribute("aria-label", "Mover el " + label.toLowerCase() + " 0,1 s después");
+  const { min, max } = edgeBounds(index);
+  minus.disabled = edges[index] <= min;
+  plus.disabled = edges[index] >= max;
+  holdButton(minus, () => setEdge(index, cutDraft().edges[index] - 1));
+  holdButton(plus, () => setEdge(index, cutDraft().edges[index] + 1));
+  const buttons = [minus, plus];
+  const cuts = state.plan.cuts;
+  if ((cuts[index].lipsync || cuts[index + 1].lipsync) && audioFiles.vocal) {
+    const pause = action("Llevar a la pausa", "compact", "wave", () => {
+      const found = pauseNear(index);
+      if (found.units === undefined) return cutBarNotice(found.none, found.here ? "" : "warn");
+      const before = cutDraft().edges[index];
+      setEdge(index, found.units);
+      afterDraftChange();
+      cutBarNotice(label + " movido a la pausa: " + timecode(before / 10) + " → " + timecode(found.units / 10) + ". Escúchalo; puedes ajustarlo o descartarlo.");
+    });
+    pause.id = "cutbar-" + side + "-pause";
+    buttons.push(pause);
+  }
+  if (cuts[index].chapter !== cuts[index + 1].chapter) {
+    const fix = action("Volver a fijar el borde", "compact ghost", "lock", () => relockEdges([index], () => cutDraft().free.delete(index)));
+    fix.id = "cutbar-" + side + "-fix";
+    buttons.push(fix);
+  }
+  row.append(el("div", "inline-actions cutbar-edit-actions", ...buttons));
+  return row;
+}
+
+// Candado del corte elegido.
+function cutLockBlock(cut) {
+  const reason = cutLockReason(cut);
+  if (!reason) return null;
+  const draft = cutDraft();
+  if (!draft.unlocked.has(cut.index)) {
+    const unlock = action("Quitar el candado", "compact ghost", "unlock", () => { draft.unlocked.add(cut.index); afterDraftChange(); });
+    unlock.id = "cutbar-unlock";
+    return el("div", "cutbar-lock", el("p", "help", el("strong", "", "Con candado. "), "Este corte " + reason + ": si lo mueves, lo ya hecho dejará de calzar con el corte."), el("div", "inline-actions", unlock));
+  }
+  const indexes = [cut.index - 2, cut.index - 1].filter(index => index >= 0 && index < draft.edges.length);
+  const lock = action("Poner el candado", "compact ghost", "lock", () => relockEdges(indexes, () => draft.unlocked.delete(cut.index)));
+  lock.id = "cutbar-lock";
+  return el("div", "cutbar-lock", el("p", "audio-warn", "Sin candado: este corte " + reason + ". Si lo mueves, el archivo no se borra, pero dejará de calzar con el corte."), el("div", "inline-actions", lock));
+}
+
+// Escucha el final del corte de la izquierda (o el inicio del de la derecha) con el punto de antes o el propuesto.
+function listenAroundEdge(item, side, units) {
+  const time = units / 10;
+  if (side === "end") playCutBar(Math.max(item.left.start, time - 3), time);
+  else playCutBar(time, Math.min(item.right.end, time + 3));
+}
+
+// Panel «Arreglar los que parten una frase»: propone, la persona escucha y acepta uno por uno o todos.
+function fixPanel() {
+  const proposals = fixProposals();
+  const heading = el("h3", "", "Arreglar los que parten una frase");
+  heading.tabIndex = -1;
+  const lines = [heading];
+  const movable = proposals.filter(item => item.units !== undefined);
+  if (!proposals.length) lines.push(el("p", "help", "Ya no queda ningún punto que parta una frase." + (draftChanged() ? " Revisa el borrador y pulsa «Aplicar»." : "")));
+  else lines.push(el("p", "help", "Para cada punto en rojo busco la pausa de la voz más cercana (a menos de " + secondsText(PAUSE_REACH) + "). Nada se mueve hasta que lo aceptas, y todo queda en el borrador."));
+  for (const item of proposals) {
+    const name = "Entre " + pad2(item.left.index) + " y " + pad2(item.right.index);
+    const current = cutDraft().edges[item.index];
+    const row = el("div", "cutbar-fix-row");
+    row.dataset.edge = item.index;
+    if (item.lock) {
+      // Para quitar el candado se va al corte: el bloqueado, o el de la izquierda si es un borde de sección.
+      const target = item.lock.cut || item.left;
+      const go = action("Ir al corte " + pad2(target.index), "compact ghost", "arrow", () => selectCut(target.index, false));
+      go.id = "cutbar-fix-go-" + item.index;
+      row.append(el("p", "", el("strong", "", name + " · " + timecode(current / 10))), el("p", "help", item.lock.text + " Si quieres moverlo, ve al corte y desbloquéalo."), el("div", "inline-actions", go));
+    } else if (item.units === undefined) {
+      row.append(el("p", "", el("strong", "", name + " · " + timecode(current / 10))), el("p", "help", item.none));
+    } else {
+      const shift = (item.units - current) / 10;
+      row.append(el("p", "", el("strong", "", name + ": "), timecode(current / 10) + " → " + timecode(item.units / 10) +
+        " (" + (shift > 0 ? "+" : "−") + secondsText(Math.abs(shift)) + ")"));
+      // Se escucha el lado donde la frase queda cortada: el final del corte con lipsync de la izquierda o el inicio del de la derecha.
+      const side = item.left.lipsync && (cutVoiceSplit(item.left)?.end || !item.right.lipsync) ? "end" : "start";
+      const before = action("Escuchar antes", "compact ghost", "play", () => listenAroundEdge(item, side, current));
+      before.id = "cutbar-fix-before-" + item.index;
+      before.setAttribute("aria-label", "Escuchar " + (side === "end" ? "el final del corte " + pad2(item.left.index) : "el inicio del corte " + pad2(item.right.index)) + " como está");
+      const after = action("Escuchar después", "compact ghost", "play", () => listenAroundEdge(item, side, item.units));
+      after.id = "cutbar-fix-after-" + item.index;
+      after.setAttribute("aria-label", "Escuchar " + (side === "end" ? "el final del corte " + pad2(item.left.index) : "el inicio del corte " + pad2(item.right.index)) + " con el punto en la pausa");
+      const accept = action("Aceptar", "compact", "check", () => {
+        setEdge(item.index, item.units);
+        afterDraftChange();
+        $("#cutbar-fix-all, .cutbar-fix-row button")?.focus();
+      });
+      accept.id = "cutbar-fix-accept-" + item.index;
+      before.disabled = after.disabled = !audioFiles.vocal && !audioFiles.song;
+      row.append(el("div", "inline-actions", before, after, accept));
+    }
+    lines.push(row);
+  }
+  const actions = [];
+  if (movable.length > 1) {
+    const all = action("Aceptar todos (" + movable.length + ")", "compact primary", "check", () => {
+      let count = 0;
+      // Uno tras otro: cada movimiento cambia los límites del siguiente.
+      for (const item of movable) {
+        const found = edgeLock(item.index) ? {} : pauseNear(item.index);
+        if (found.units !== undefined && setEdge(item.index, found.units)) count++;
+      }
+      afterDraftChange();
+      cutBarNotice(count === 1 ? "Moví 1 punto a su pausa (en el borrador)." : "Moví " + count + " puntos a su pausa (en el borrador).");
+    });
+    all.id = "cutbar-fix-all";
+    actions.push(all);
+  }
+  const back = action("Volver al corte", "compact ghost", "back", () => { cutBar.mode = ""; renderCutPanel(); });
+  back.id = "cutbar-mode-back";
+  actions.push(back);
+  lines.push(el("div", "inline-actions", ...actions));
+  return lines;
+}
+
+// Resumen antes de aplicar.
+function applyPanel() {
+  const summary = draftSummary();
+  const plan = state.plan;
+  const heading = el("h3", "", "Antes de aplicar");
+  heading.tabIndex = -1;
+  const lines = [heading];
+  if (summary.made.length) {
+    const made = summary.made.map(cut => "el corte " + pad2(cut.index) + " " + cutLockReason(cut));
+    const text = made.length > 1 ? made.slice(0, -1).join(", ") + " y " + made.at(-1) : made[0];
+    lines.push(el("p", "audio-warn", text[0].toUpperCase() + text.slice(1) + ". Lo ya hecho sigue en tu carpeta y en Drive, pero dejará de calzar con su corte."));
+  }
+  const list = el("ul", "cutbar-apply-list", ...summary.moved.map(cut => {
+    const before = plan.cuts[cut.index - 1];
+    return el("li", "", el("strong", "", pad2(cut.index) + " "), timecode(before.start) + "–" + timecode(before.end) + " (" + secondsText(before.duration) + ") → " +
+      timecode(cut.start) + "–" + timecode(cut.end) + " (" + secondsText(cut.duration) + ")");
+  }));
+  lines.push(el("p", "", summary.moved.length === 1 ? "Cambia 1 corte:" : "Cambian " + summary.moved.length + " cortes:"), list);
+  for (const border of summary.borders) {
+    lines.push(el("p", "help", "El borde entre «" + sectionName(plan.cuts[border.index].chapter) + "» y «" + sectionName(plan.cuts[border.index + 1].chapter) + "» pasa de " +
+      timecode(border.before / 10) + " a " + timecode(border.units / 10) + "."));
+  }
+  const [splitsBefore, splitsAfter] = summary.splits;
+  if (splitsBefore !== null && splitsBefore !== splitsAfter) lines.push(el("p", "help", "Puntos que parten una frase: " + splitsBefore + " → " + splitsAfter + "."));
+  if (summary.trims.length) lines.push(el("p", "help", "Se quita el ajuste a mano del tramo de voz en " + cutList(summary.trims) + ": ahora manda el corte."));
+  if (summary.templates.length) lines.push(el("p", "help", "El prompt de video de " + cutList(summary.templates) + " se actualiza con la duración y el tramo nuevos."));
+  if (summary.written.length) lines.push(el("p", "audio-warn", "El prompt de video de " + cutList(summary.written) + " lo escribió la IA con la duración anterior: revísalo antes de usarlo."));
+  lines.push(el("p", "help", "El largo total no cambia (" + timecode(cutBarLength()) + "). Podrás volver a los tiempos de ahora con «Volver a tiempos anteriores»."));
+  const confirm = action("Aplicar los cambios", "compact primary", "check", applyCutDraft);
+  confirm.id = "cutbar-apply-confirm";
+  const back = action("Seguir ajustando", "compact ghost", "back", () => { cutBar.mode = ""; renderCutPanel(); $("#cutbar-apply")?.focus(); });
+  back.id = "cutbar-mode-back";
+  lines.push(el("div", "inline-actions", confirm, back));
+  return lines;
+}
+
+function discardPanel() {
+  const heading = el("h3", "", "¿Descartar el borrador?");
+  heading.tabIndex = -1;
+  const { moved } = draftSummary();
+  const yes = action("Sí, descartar", "compact", "close", discardCutDraft);
+  yes.id = "cutbar-discard-confirm";
+  const no = action("No, seguir ajustando", "compact ghost", "back", () => { cutBar.mode = ""; renderCutPanel(); $("#cutbar-discard")?.focus(); });
+  no.id = "cutbar-mode-back";
+  return [heading, el("p", "help", "Se olvidan los cambios en " + (moved.length === 1 ? "el corte " : "los cortes ") + cutList(moved) + ". El proyecto queda como está."), el("div", "inline-actions", yes, no)];
+}
+
+function versionsPanel() {
+  const heading = el("h3", "", "Volver a tiempos anteriores");
+  heading.tabIndex = -1;
+  const current = planEdgeUnits();
+  const lines = [heading, el("p", "help", "Se guardan la original de la propuesta y las últimas versiones (hasta " + MAX_CUT_VERSIONS + "). Elegir una la pone en el borrador: nada cambia hasta «Aplicar»." )];
+  const versions = cutVersions().slice().reverse();
+  versions.sort((a, b) => Number(Boolean(a.original)) - Number(Boolean(b.original)));
+  for (const version of versions) {
+    const differ = version.edges.reduce((count, units, index) => count + (units !== current[index] ? 1 : 0), 0);
+    const name = version.original ? "Original de la propuesta" : "Tiempos que tenías hasta el " + formatWhen(version.at);
+    const use = action("Cargar en el borrador", "compact ghost", "import", () => loadCutVersion(version));
+    use.id = "cutbar-version-" + versions.indexOf(version);
+    use.disabled = !differ;
+    lines.push(el("div", "cutbar-fix-row", el("p", "", el("strong", "", name)), el("p", "help", differ ? (differ === 1 ? "1 punto distinto de los tiempos actuales." : differ + " puntos distintos de los tiempos actuales.") : "Igual a los tiempos actuales."), el("div", "inline-actions", use)));
+  }
+  const back = action("Volver al corte", "compact ghost", "back", () => { cutBar.mode = ""; renderCutPanel(); });
+  back.id = "cutbar-mode-back";
+  lines.push(el("div", "inline-actions", back));
+  return lines;
+}
 
 // ---------- Ventana ----------
 function openMedia(cut, focus = "image") {
