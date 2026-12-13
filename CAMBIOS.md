@@ -4,6 +4,15 @@
 - Para analizarla otra vez está **Volver a analizar**, que pide confirmación ("Confirmar: analizar otra vez") y avisa que Gemini vuelve a cobrar. Si no confirmas en 8 segundos, se desarma solo.
 - Si cambias la canción, el análisis anterior se borra y el botón vuelve a estar activo.
 
+# Buscar videoclips por BPM con datos reales (13-dic-2026)
+
+- Antes, una IA buscaba en Google y proponía canciones, BPM y enlaces. Podía equivocarse o inventar, tardaba minutos y fallaba con "Gemini no devolvió fuentes web".
+- Ahora los tempos vienen de **GetSongBPM** (base de datos gratuita). Se consultan las canciones registradas con el BPM de tu canción y hasta 3 BPM arriba o abajo.
+- Gemini solo ordena esas canciones reales por parecido de género y energía con la tuya, sin buscar en la web. No puede agregar canciones que no estén en la lista.
+- Para cada canción, la app busca su videoclip oficial en YouTube. Comprueba que el título y el artista coincidan, que no sea un video con letra, cover ni versión acelerada, y que tenga al menos 10 millones de vistas. Se muestran hasta 5.
+- Mientras busca, se ve qué está haciendo y cuánto lleva. "Fuente del BPM" abre la ficha de la canción en GetSongBPM.
+- Hace falta registrar la clave gratuita `GETSONGBPM_API_KEY` como Secret en Cloudflare. La app enlaza a GetSongBPM.com, como exige su API.
+
 # Error 524: la IA responde en streaming (13-dic-2026)
 
 - El arreglo anterior mantenía viva la conexión con la app, pero el 524 seguía apareciendo porque Cloudflare también corta la llamada del intermediario a Gemini si Gemini no empieza a responder en 100 segundos. Ahora el intermediario le pide a Gemini (y a Claude y OpenAI) la respuesta en streaming, que empieza enseguida mientras la IA piensa, y la arma de nuevo antes de entregarla a la app. La app no cambia de comportamiento.

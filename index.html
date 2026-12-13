@@ -924,7 +924,7 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
           <p class="status" id="reference-status" role="status"></p>
           <div class="music-references" id="music-references" hidden>
             <button type="button" class="button compact" id="find-music-references"><i class="icon" data-icon="spark"></i> <span>Buscar videoclips por BPM</span></button>
-            <p class="help">Hasta cinco videos de YouTube con al menos 10 millones de vistas y una diferencia máxima de 8 BPM. Puedes revisar su ritmo de montaje al abrirlos.</p>
+            <p class="help">Hasta cinco videoclips oficiales de YouTube con al menos 10 millones de vistas y una diferencia máxima de 8 BPM. Los tempos vienen de <a href="https://getsongbpm.com" target="_blank" rel="noopener">GetSongBPM.com</a> y las vistas, de YouTube.</p>
             <p class="status" id="music-reference-status" role="status"></p>
             <div id="music-suggestions" class="music-suggestions"></div>
           </div>
@@ -1870,9 +1870,6 @@ const audioAnalysisSchema = shape({
   bpm: types.number, description: types.string,
   sections: listOf(shape({ start: types.number, ...strings("name", "energy"), vocals: types.bool }), 10, 1),
 });
-const musicReferenceSchema = shape({
-  suggestions: listOf(shape({ ...strings("title", "artist", "youtube", "source"), bpm: types.number }), 16),
-});
 
 const plain = (value) => String(value ?? "").trim();
 function required(value) {
@@ -2361,8 +2358,10 @@ async function requestAI(provider, parts, schema, { googleSearch = false, purpos
   const { text, truncated, refused } = decodeAiResponse(provider, payload);
   if (refused) throw new Error(name + " rechazó la solicitud por sus políticas de contenido. Revisa el relato o prueba con otro modelo en Ajustes de IA.");
   if (truncated) throw new Error(name + " cortó la respuesta. Vuelve a intentarlo o selecciona otro modelo en Ajustes de IA.");
-  if (googleSearch && !payload?.candidates?.[0]?.groundingMetadata?.groundingChunks?.length) {
-    throw new Error("Gemini no devolvió fuentes web para comprobar el tempo. Intenta buscar de nuevo.");
+  // Con respuesta JSON, Gemini puede buscar sin citar fuentes: basta con que haya hecho búsquedas.
+  const grounding = payload?.candidates?.[0]?.groundingMetadata;
+  if (googleSearch && !grounding?.groundingChunks?.length && !grounding?.webSearchQueries?.length && !grounding?.searchEntryPoint) {
+    throw new Error("Gemini respondió sin buscar en Google, así que no se puede confiar en los BPM. Intenta buscar de nuevo.");
   }
   try {
     const result = JSON.parse(text);
@@ -2394,7 +2393,7 @@ async function loadCloudKeys() {
     if (!response.ok || !response.headers.get("Content-Type")?.includes("json")) return;
     cloudKeysError = "";
     const found = await response.json();
-    cloudKeys = Object.fromEntries(["gemini", "claude", "openai", "youtube", "elevenlabs", "wavespeed"].map(name => [name, found?.[name] === true]));
+    cloudKeys = Object.fromEntries(["gemini", "claude", "openai", "youtube", "getsongbpm", "elevenlabs", "wavespeed"].map(name => [name, found?.[name] === true]));
     refreshNavigation();
     if (stage === "audio") enterAudioStage();
     if ($("#settings-dialog").open) renderCloudKeys();
@@ -4037,37 +4036,108 @@ function searchWords(value) {
   return plain(value).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
 
-async function verifyYoutubeReferences(candidates, bpm) {
+// YouTube Data API: con clave propia, con la de Gemini o a través del intermediario en la nube.
+async function youtubeGet(path, params) {
   const key = youtubeKey || aiSettings.gemini.key;
-  const matches = new Map();
-  for (const candidate of candidates.slice(0, 16)) {
-    const id = officialVideoId(candidate?.youtube);
-    if (id && asBpm(candidate.bpm) && Math.abs(candidate.bpm - bpm) <= BPM_TOLERANCE && tempoSource(candidate.source) &&
-        searchWords(candidate.title) && searchWords(candidate.artist)) matches.set(id, candidate);
-  }
-  if (!matches.size) return [];
-  const url = new URL("https://www.googleapis.com/youtube/v3/videos");
-  url.search = new URLSearchParams({ part: "snippet,statistics,status", id: [...matches.keys()].join(",") });
-  const request = { url: url.href, headers: { "x-goog-api-key": key } };
+  const url = new URL("https://www.googleapis.com/youtube/v3/" + path);
+  url.search = new URLSearchParams(params);
+  const request = { url: url.href, headers: key ? { "x-goog-api-key": key } : {} };
   if (!key && cloudKeys.youtube) cloudRoute(request, "youtube");
   const response = await fetch(request.url, { headers: request.headers, signal: AbortSignal.timeout(25000) }).catch(() => {
     throw new Error("No se pudo conectar con YouTube para comprobar las vistas.");
   });
   if (!response.ok) throw new Error("YouTube no pudo verificar las vistas. Habilita YouTube Data API v3 para tu clave o agrega una clave de YouTube en Ajustes de IA.");
-  const result = await response.json();
-  const videos = [];
-  for (const video of result.items || []) {
-    const candidate = matches.get(video.id);
-    if (!candidate || video.status?.privacyStatus !== "public") continue;
-    const name = searchWords(video.snippet?.title);
-    const artist = searchWords(candidate.artist);
-    const channel = searchWords(video.snippet?.channelTitle);
-    if (!name.includes(searchWords(candidate.title)) || !(name.includes(artist) || channel.includes(artist))) continue;
-    if (/\b(?:sped up|slowed|nightcore|lyric video|karaoke|cover|audio only)\b/.test(name)) continue;
-    const validated = safeMusicReference({ ...candidate, title: video.snippet.title, views: Number(video.statistics?.viewCount) });
-    if (validated) videos.push(validated);
+  return response.json();
+}
+
+const BLOCKED_VERSIONS = /\b(?:sped up|slowed|nightcore|lyric video|karaoke|cover|audio only)\b/;
+
+// El video de YouTube corresponde a la canción si el título trae el nombre y el artista aparece en el título o el canal.
+function videoMatches(video, candidate) {
+  if (!video || video.status?.privacyStatus !== "public") return false;
+  const name = searchWords(video.snippet?.title);
+  const artist = searchWords(candidate.artist);
+  const channel = searchWords(video.snippet?.channelTitle);
+  return name.includes(searchWords(candidate.title)) && (name.includes(artist) || channel.includes(artist)) && !BLOCKED_VERSIONS.test(name);
+}
+
+// Tempos de GetSongBPM: canciones reales con su BPM publicado. Se consulta el BPM exacto y los vecinos.
+function tempoItems(payload) {
+  const found = payload?.tempo ?? payload?.search ?? payload;
+  return Array.isArray(found) ? found : found && typeof found === "object" ? Object.values(found) : [];
+}
+
+async function tempoCatalog(bpm) {
+  const center = Math.round(bpm);
+  const songs = new Map();
+  for (const value of [center, center - 1, center + 1, center - 2, center + 2, center - 3, center + 3]) {
+    if (value < 40 || value > 220 || Math.abs(value - bpm) > BPM_TOLERANCE) continue;
+    const request = cloudRoute({ url: "https://api.getsongbpm.com/tempo/?" + new URLSearchParams({ bpm: String(value), limit: "250" }), headers: {} }, "getsongbpm");
+    const response = await fetch(request.url, { headers: request.headers, signal: AbortSignal.timeout(25000) }).catch(() => null);
+    if (!response?.ok) {
+      if (songs.size) break;
+      if (response?.status === 412) throw new Error("Falta la clave de GetSongBPM en Cloudflare (GETSONGBPM_API_KEY, tipo Secret).");
+      if (response?.status === 401 || response?.status === 403) throw new Error("GetSongBPM rechazó la clave. Revisa GETSONGBPM_API_KEY en Cloudflare.");
+      throw new Error("No se pudo consultar GetSongBPM" + (response ? " (" + response.status + ")" : "") + ". Intenta de nuevo en un momento.");
+    }
+    for (const item of tempoItems(await response.json().catch(() => null))) {
+      const artistInfo = Array.isArray(item?.artist) ? item.artist[0] : item?.artist;
+      const song = {
+        id: plain(item?.song_id), title: plain(item?.song_title), artist: plain(artistInfo?.name),
+        genres: Array.isArray(artistInfo?.genres) ? artistInfo.genres.map(plain).filter(Boolean).slice(0, 4) : [],
+        year: plain(item?.album?.year), bpm: asBpm(item?.tempo), source: tempoSource(item?.song_uri),
+      };
+      if (song.id && song.title && song.artist && song.bpm && song.source && Math.abs(song.bpm - bpm) <= BPM_TOLERANCE && !songs.has(song.id)) songs.set(song.id, song);
+    }
+    if (songs.size >= 150) break;
   }
-  return videos.sort((a, b) => Math.abs(a.bpm - bpm) - Math.abs(b.bpm - bpm) || b.views - a.views).slice(0, 5);
+  return [...songs.values()];
+}
+
+// La IA solo ordena canciones reales del catálogo por parecido de género y energía; no puede agregar otras.
+async function rankBySimilarity(songs) {
+  const description = plain(state.music.analysis?.description);
+  if (songs.length <= 12 || !description || !(aiSettings.gemini.key || cloudKeys.gemini)) return songs;
+  const pool = songs.slice(0, 150);
+  try {
+    const result = await requestAI("gemini", [{ text: [
+      "Estas son canciones reales con un tempo parecido al de la canción del proyecto. Elige hasta 12 cuyo género, época y energía se parezcan más a esta descripción: " + description + ".",
+      "Devuelve solo identificadores de la lista, del más parecido al menos parecido. No agregues canciones que no estén en la lista.",
+      pool.map(song => song.id + " | " + song.artist + " · " + song.title + (song.year ? " (" + song.year + ")" : "") + (song.genres.length ? " · " + song.genres.join(", ") : "")).join("\n"),
+    ].join("\n\n") }], shape({ ids: listOf(types.string, 12) }), { purpose: "Orden de referencias por parecido", override: { effort: "low" } });
+    const byId = new Map(pool.map(song => [song.id, song]));
+    const picked = [...new Set(list(result.ids).map(plain))].map(id => byId.get(id)).filter(Boolean);
+    return picked.length ? [...picked, ...songs.filter(song => !picked.includes(song))] : songs;
+  } catch {
+    return songs;
+  }
+}
+
+// Para cada canción se busca su videoclip oficial en YouTube y se verifican título, artista y vistas.
+async function verifyYoutubeReferences(songs, onStep = () => {}) {
+  const videos = [];
+  const seen = new Set();
+  const limit = Math.min(songs.length, 10);
+  let checked = 0;
+  for (let start = 0; start < limit && videos.length < 5; start += 5) {
+    const batch = songs.slice(start, Math.min(start + 5, limit));
+    checked += batch.length;
+    onStep("Buscando el videoclip oficial en YouTube · " + checked + " de " + limit + " canciones");
+    const options = await Promise.all(batch.map(song => youtubeGet("search", { part: "id", type: "video", maxResults: "3", q: song.artist + " " + song.title + " official video" })
+      .then(result => (result.items || []).map(item => item.id?.videoId).filter(Boolean))));
+    const ids = [...new Set(options.flat())];
+    if (!ids.length) continue;
+    const details = (await youtubeGet("videos", { part: "snippet,statistics,status", id: ids.join(",") })).items || [];
+    const byId = new Map(details.map(video => [video.id, video]));
+    batch.forEach((song, index) => {
+      const video = options[index].map(id => byId.get(id)).find(item => videoMatches(item, song));
+      if (!video || seen.has(video.id)) return;
+      seen.add(video.id);
+      const validated = safeMusicReference({ ...song, youtube: "https://www.youtube.com/watch?v=" + video.id, title: video.snippet.title, views: Number(video.statistics?.viewCount) });
+      if (validated) videos.push(validated);
+    });
+  }
+  return { videos: videos.slice(0, 5), checked };
 }
 
 async function findMusicReferences() {
@@ -4078,27 +4148,39 @@ async function findMusicReferences() {
     status("#music-reference-status", "Analiza la canción o introduce su BPM para buscar referencias.", "error");
     return;
   }
-  if (!needKey("gemini", "#music-reference-status")) return;
+  if (!cloudKeys.getsongbpm) {
+    status("#music-reference-status", "Para buscar por BPM registra GETSONGBPM_API_KEY (gratis en getsongbpm.com/api) como Secret en Cloudflare y recarga la página.", "error");
+    return;
+  }
   const button = $("#find-music-references");
   setBusy(true, button, "Buscando…");
-  status("#music-reference-status", "Buscando tempos publicados y verificando vistas en YouTube.");
+  const started = Date.now();
+  let step = "Consultando canciones de " + Math.round(bpm) + " BPM en GetSongBPM";
+  const show = () => {
+    const seconds = Math.floor((Date.now() - started) / 1000);
+    status("#music-reference-status", step + " · " + Math.floor(seconds / 60) + ":" + pad2(seconds % 60));
+  };
+  show();
+  const timer = setInterval(show, 1000);
   try {
-    const found = await requestAI("gemini", [{ text: [
-      "Busca en Google hasta 16 videoclips musicales oficiales, públicos en YouTube, previsiblemente por encima de 10 millones de vistas.",
-      "El objetivo es " + bpm + " BPM; la diferencia admisible es 8 BPM. Prioriza la similitud de energía con esta descripción: " + (state.music.analysis?.description || "sin preferencia de género") + ".",
-      "Devuelve el nombre de la canción en title, el artista principal, el tempo numérico publicado para esa versión, la URL exacta del video oficial de YouTube y el enlace a la ficha específica del BPM en SongBPM, Tunebat, Musicstax, GetSongBPM o Beatport.",
-      "Consulta la ficha y el enlace de YouTube con Google Search. Evita versiones en vivo, covers, videos con letras y versiones aceleradas. Omite una propuesta si no encuentras el BPM publicado o la URL exacta.",
-    ].join(" ") }], musicReferenceSchema, { googleSearch: true, purpose: "Búsqueda de videoclips de referencia" });
-    const suggestions = await verifyYoutubeReferences(list(found.suggestions), bpm);
-    state.music.recommendations = suggestions;
+    const catalog = await tempoCatalog(bpm);
+    if (!catalog.length) throw new Error("GetSongBPM no tiene canciones registradas cerca de " + Math.round(bpm) + " BPM.");
+    step = "Eligiendo entre " + catalog.length + " canciones las más parecidas a la tuya";
+    show();
+    const ranked = await rankBySimilarity(catalog);
+    const { videos, checked } = await verifyYoutubeReferences(ranked, text => { step = text; show(); });
+    clearInterval(timer);
+    state.music.recommendations = videos;
     keepDraft();
     renderMusicReferences();
-    status("#music-reference-status", suggestions.length ?
-      (suggestions.length === 1 ? "Una referencia cumple los criterios." : suggestions.length + " referencias cumplen los criterios.") :
-      "La búsqueda no encontró videoclips que cumplan el rango de BPM y las vistas mínimas.", suggestions.length ? "success" : "");
+    status("#music-reference-status", videos.length ?
+      (videos.length === 1 ? "Una referencia cumple los criterios." : videos.length + " referencias cumplen los criterios.") :
+      "Revisé " + checked + " canciones reales de ese tempo y ninguna tiene un videoclip oficial con más de 10 millones de vistas. Prueba con un BPM cercano.", videos.length ? "success" : "");
   } catch (error) {
+    clearInterval(timer);
     status("#music-reference-status", error.message || "No se pudieron comprobar las referencias.", "error");
   } finally {
+    clearInterval(timer);
     setBusy(false, button);
   }
 }

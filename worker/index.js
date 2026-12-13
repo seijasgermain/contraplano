@@ -28,9 +28,17 @@ const UPSTREAMS = {
   youtube: {
     origin: "https://www.googleapis.com",
     method: "GET",
-    path: /^\/youtube\/v3\/videos$/,
+    path: /^\/youtube\/v3\/(?:videos|search)$/,
     secret: env => env.YOUTUBE_API_KEY || env.GEMINI_API_KEY,
     auth: (headers, key) => headers.set("x-goog-api-key", key),
+  },
+  // GetSongBPM: canciones reales por tempo (gratis; la app enlaza a GetSongBPM.com como exige su API).
+  getsongbpm: {
+    origin: "https://api.getsongbpm.com",
+    method: "GET",
+    path: /^\/tempo\/$/,
+    secret: env => env.GETSONGBPM_API_KEY,
+    auth: (headers, key) => headers.set("X-API-KEY", key),
   },
   // ElevenLabs: voces, narración, efectos, música y saldo de créditos.
   elevenlabs: {
@@ -271,7 +279,7 @@ async function handleApi(request, env, ctx, url) {
     return json(Object.fromEntries(Object.entries(UPSTREAMS).map(([name, upstream]) => [name, Boolean(upstream.secret(env))])));
   }
 
-  const match = url.pathname.match(/^\/api\/ai\/(gemini|claude|openai|youtube|elevenlabs|wavespeed)(\/.*)$/);
+  const match = url.pathname.match(/^\/api\/ai\/(gemini|claude|openai|youtube|getsongbpm|elevenlabs|wavespeed)(\/.*)$/);
   const upstream = match && UPSTREAMS[match[1]];
   const method = upstream && routeMethod(upstream, match[2]);
   if (!method) return json({ error: { message: "Ruta no permitida." } }, 404);
