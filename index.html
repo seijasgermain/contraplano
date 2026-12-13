@@ -2318,17 +2318,22 @@ async function requestAI(provider, parts, schema, { googleSearch = false, purpos
     throw new Error(error.name === "TimeoutError" ? name + " tardó demasiado. Intenta nuevamente." : "No se pudo conectar con " + name + ". Revisa tu conexión e inténtalo de nuevo.");
   }
   const payload = await response.json().catch(() => null);
-  if (!response.ok) {
+  // En la nube, el intermediario responde 200 enseguida y, si la IA falló, manda su código en el cuerpo.
+  const relayed = response.ok && Number.isInteger(payload?.contraplanoStatus) ? payload.contraplanoStatus : 0;
+  const status = relayed || response.status;
+  if (!response.ok || relayed) {
     const detail = plain(payload?.error?.message);
-    if (viaCloud && [401, 403, 412, 502].includes(response.status) && response.headers.get("Content-Type")?.includes("json") && !payload?.error?.status) {
-      throw new Error("Claves en la nube · " + (detail || "el intermediario no respondió (" + response.status + ")."));
+    if (viaCloud && [401, 403, 412, 502].includes(status) && (relayed || response.headers.get("Content-Type")?.includes("json")) && !payload?.error?.status && !payload?.error?.type) {
+      throw new Error("Claves en la nube · " + (detail || "el intermediario no respondió (" + status + ")."));
     }
-    if (response.status === 401 || response.status === 403 || /api.key.*(?:invalid|expired)/i.test(detail)) {
+    if (status === 401 || status === 403 || /api.key.*(?:invalid|expired)/i.test(detail)) {
       throw new Error(name + " rechazó la clave o sus permisos. Revisa los ajustes de IA.");
     }
-    if (response.status === 429) throw new Error(name + " alcanzó el límite de uso. Revisa tu cuota o prueba más tarde.");
-    if (response.status === 404) throw new Error("El modelo seleccionado para " + name + " no está disponible. Revísalo en Ajustes de IA.");
-    throw new Error(detail ? name + " · " + (config.key ? detail.replaceAll(config.key, "••••") : detail).slice(0, 250) : name + " devolvió un error (" + response.status + ").");
+    if (status === 429) throw new Error(name + " alcanzó el límite de uso. Revisa tu cuota o prueba más tarde.");
+    if (status === 404) throw new Error("El modelo seleccionado para " + name + " no está disponible. Revísalo en Ajustes de IA.");
+    if (status === 524) throw new Error(name + " tardó más de lo que Cloudflare deja esperar. Recarga la página para usar la versión nueva de la app y vuelve a intentarlo.");
+    if (!detail && [500, 503, 504].includes(status)) throw new Error(name + " está saturado o tuvo un fallo interno (" + status + "). Espera un momento y vuelve a intentarlo.");
+    throw new Error(detail ? name + " · " + (config.key ? detail.replaceAll(config.key, "••••") : detail).slice(0, 250) : name + " devolvió un error (" + status + ").");
   }
   recordAiUsage(provider, config.model, payload, purpose, googleSearch);
   const { text, truncated, refused } = decodeAiResponse(provider, payload);

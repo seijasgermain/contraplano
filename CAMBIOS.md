@@ -1,3 +1,8 @@
+# Error 524 al analizar videos largos (13-dic-2026)
+
+- Cloudflare corta con **error 524** cualquier respuesta que no empieza en 100 segundos, y analizar un video con Gemini (o escribir con mucho esfuerzo) puede tardar más. Ahora el intermediario responde enseguida y mantiene viva la conexión mientras la IA trabaja, así que la espera ya no tiene ese límite.
+- Si la IA falla, la app sigue mostrando el motivo real (límite de uso, clave, modelo no disponible). Si el servicio está saturado lo dice con claridad en vez de "devolvió un error (524)".
+
 # Modelo propio para escribir los prompts (12-dic-2026)
 
 - En **Ajustes de IA** hay una sección nueva, **IA para los prompts**. Por defecto es "Igual que el guion". Si eliges Gemini, Claude u OpenAI, puedes fijar un modelo y un esfuerzo propios solo para escribir los prompts de imagen y video, por ejemplo Claude Opus 5.5 en Alto, mientras el guion sigue con otro.
