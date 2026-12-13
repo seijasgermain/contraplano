@@ -1,3 +1,12 @@
+# La imagen ya generada se ve siempre y se anima sin volver a generarla (13-dic-2026)
+
+- **En la lista de prompts:** si un corte ya tiene imagen generada, al abrir el corte la ves debajo de «Generado: …», con su archivo, modelo y fecha. Tócala para verla en grande. En el prompt de video aparece en pequeño: «Se animará la imagen ya generada».
+- **En la ventana del corte:** al abrirla, la imagen ya generada aparece sola («Ya generada el … con … y guardada como …») y **Animar** usa esa imagen, sin volver a generarla. Puedes cambiarla por otra tuya con **Usar otra imagen mía** o generar otra.
+- **De dónde sale:** la última imagen generada de cada corte queda guardada en este navegador. Si no está aquí (otro equipo, otro navegador), se trae de tu carpeta del proyecto (si ya diste permiso) o de la copia en Google Drive. Solo se usa el archivo exacto que se registró al generarla.
+- Si no aparece en ningún lado, lo dice y puedes elegirla tú (por ejemplo desde Descargas) con **Elegir corte-NN.png**, o **Buscar en mi carpeta** para dar permiso.
+- Si el prompt de imagen cambió después de generarla, lo avisa para que la revises antes de animarla.
+- Solo se cargan las imágenes de los cortes que abres, para no gastar datos en el teléfono.
+
 # Ver fotos en grande, vestuario y escenario en color, línea de progreso y voz del lipsync sin cortes (13-dic-2026)
 
 - **Ver en grande:** toca cualquier foto (fichas de Referencias y de la biblioteca, «Crear la ficha con IA», fotos nuevas del corte, referencias del corte, imagen generada) y se abre en grande. Con **Anterior/Siguiente** (o deslizando en el teléfono) pasas por las fotos del mismo grupo; tocar la foto o **Tamaño real** la muestra a tamaño completo; tocar el fondo oscuro, la X o Escape la cierra.
