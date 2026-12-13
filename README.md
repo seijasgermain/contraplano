@@ -54,6 +54,7 @@ En el Worker → **Settings** → **Variables and Secrets** → **Add**, tipo **
 | `ANTHROPIC_API_KEY` | Clave de Claude (si usas Claude para el guion) |
 | `OPENAI_API_KEY` | Clave de OpenAI (si usas OpenAI para el guion) |
 | `YOUTUBE_API_KEY` | Opcional. Si no está, se usa la de Gemini |
+| `GETSONGBPM_API_KEY` | Opcional. Clave gratuita de [GetSongBPM](https://getsongbpm.com/api) para "Buscar videoclips por BPM" (canciones reales con ese tempo) |
 | `ELEVENLABS_API_KEY` | Opcional. Clave de ElevenLabs para generar narración, música de fondo y efectos (paso 05 · Audio) |
 | `WAVESPEED_API_KEY` | Opcional. Clave de WaveSpeed para generar la imagen, el video y el lipsync de cada corte desde los prompts |
 
