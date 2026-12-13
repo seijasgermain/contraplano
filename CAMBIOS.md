@@ -1,3 +1,9 @@
+# Canciones también en el botón «Biblioteca» (13-dic-2026)
+
+- El botón **Biblioteca** de arriba ahora tiene dos pestañas: **Canciones** y **Personajes y escenarios**. Desde cualquier proyecto (también uno narrativo) puedes ver tus canciones y **Subir canciones** a Drive (Contraplano › Canciones), varias a la vez.
+- Abre la última pestaña que usaste.
+- Desde ahí solo se ven, se suben y se quitan. Para ponerle una canción al videoclip sigue siendo con «Mi biblioteca» en la tarjeta «Canción del videoclip», que tiene el botón «Usar».
+
 # Botón «Biblioteca» y crear fichas sin abrir un proyecto (13-dic-2026)
 
 - Arriba, junto a la nube de Drive, hay un botón **Biblioteca** (en el teléfono es el ícono de la persona). Abre tu biblioteca desde cualquier paso, aunque no tengas un proyecto avanzado.
