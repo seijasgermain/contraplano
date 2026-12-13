@@ -989,7 +989,7 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
           <p class="status" id="reference-status" role="status"></p>
           <div class="music-references" id="music-references" hidden>
             <button type="button" class="button compact" id="find-music-references"><i class="icon" data-icon="spark"></i> <span>Buscar videoclips por BPM</span></button>
-            <p class="help">Hasta cinco videoclips oficiales de YouTube con al menos 10 millones de vistas y una diferencia máxima de 8 BPM. Los tempos vienen de <a href="https://getsongbpm.com" target="_blank" rel="noopener">GetSongBPM.com</a> y las vistas, de YouTube.</p>
+            <p class="help">Hasta cinco videoclips oficiales de YouTube con al menos 10 millones de vistas y el tempo a menos de 3 BPM del tuyo. Los tempos vienen de <a href="https://www.deezer.com" target="_blank" rel="noopener">Deezer</a> y se confirman midiendo la muestra de audio de cada canción (respaldo: <a href="https://getsongbpm.com" target="_blank" rel="noopener">GetSongBPM.com</a>). Las vistas, de YouTube.</p>
             <p class="status" id="music-reference-status" role="status"></p>
             <div id="music-suggestions" class="music-suggestions"></div>
           </div>
@@ -2525,7 +2525,7 @@ async function loadCloudKeys() {
     if (!response.ok || !response.headers.get("Content-Type")?.includes("json")) return;
     cloudKeysError = "";
     const found = await response.json();
-    cloudKeys = Object.fromEntries(["gemini", "claude", "openai", "youtube", "getsongbpm", "elevenlabs", "wavespeed"].map(name => [name, found?.[name] === true]));
+    cloudKeys = Object.fromEntries(["gemini", "claude", "openai", "youtube", "getsongbpm", "deezer", "elevenlabs", "wavespeed"].map(name => [name, found?.[name] === true]));
     refreshNavigation();
     if (stage === "audio") enterAudioStage();
     if ($("#settings-dialog").open) renderCloudKeys();
@@ -4161,7 +4161,7 @@ function tempoSource(value) {
   try {
     const url = new URL(plain(value));
     const host = url.hostname.replace(/^www\./, "");
-    const catalogs = ["songbpm.com", "tunebat.com", "musicstax.com", "getsongbpm.com", "beatport.com"];
+    const catalogs = ["songbpm.com", "tunebat.com", "musicstax.com", "getsongbpm.com", "beatport.com", "deezer.com"];
     return url.protocol === "https:" && catalogs.includes(host) && url.pathname.length > 1 ? url.href : "";
   } catch { return ""; }
 }
@@ -4173,7 +4173,7 @@ function safeMusicReference(reference) {
   const bpm = asBpm(reference.bpm);
   const views = Number(reference.views);
   if (!id || !source || !bpm || !Number.isSafeInteger(views) || views < MIN_VIEWS || !plain(reference.title)) return null;
-  return { title: plain(reference.title), source, bpm, views, youtube: "https://www.youtube.com/watch?v=" + id };
+  return { title: plain(reference.title), source, bpm, views, youtube: "https://www.youtube.com/watch?v=" + id, measured: reference.measured === true };
 }
 
 function searchWords(value) {
@@ -4238,6 +4238,133 @@ async function tempoCatalog(bpm) {
   return [...songs.values()];
 }
 
+// Deezer: catálogo público de canciones con su BPM (sin clave). Pasa por el intermediario porque Deezer no
+// admite llamadas desde el navegador. Su BPM sale de un análisis automático: se confirma en la ficha de cada
+// canción y luego midiendo el tempo de su muestra de 30 segundos.
+const DEEZER_SPAN = 3;
+const DEEZER_LOOKUPS = 40;
+const pause = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+async function deezerGet(path, params = {}, kind = "json") {
+  const query = new URLSearchParams(params).toString();
+  for (let attempt = 0; ; attempt++) {
+    const request = cloudRoute({ url: "https://api.deezer.com" + path + (query ? "?" + query : ""), headers: {} }, "deezer");
+    const response = await fetch(request.url, { headers: request.headers, signal: AbortSignal.timeout(25000) }).catch(() => null);
+    if (!response?.ok) {
+      const detail = response?.headers.get("Content-Type")?.includes("json") ? plain((await response.json().catch(() => null))?.error?.message) : "";
+      throw new Error(detail || "No se pudo consultar Deezer" + (response ? " (" + response.status + ")" : "") + ". Intenta de nuevo en un momento.");
+    }
+    if (kind === "blob") return response.blob();
+    const data = await response.json().catch(() => null);
+    if (!data) throw new Error("Deezer devolvió una respuesta que no se pudo leer.");
+    // Deezer limita las consultas por segundo (código 4): se espera y se reintenta.
+    if (data.error?.code === 4 && attempt < 2) { await pause(5500); continue; }
+    if (data.error) throw new Error(data.error.code === 4 ? "Deezer está recibiendo demasiadas consultas. Espera un minuto e inténtalo de nuevo." : "Deezer · " + (plain(data.error.message) || "error"));
+    return data;
+  }
+}
+
+async function deezerCatalog(bpm, onStep = () => {}) {
+  const low = Math.max(40, Math.floor(bpm - DEEZER_SPAN));
+  const high = Math.min(220, Math.ceil(bpm + DEEZER_SPAN));
+  const found = new Map();
+  for (const index of [0, 100]) {
+    const page = await deezerGet("/search/track", { q: 'bpm_min:"' + low + '" bpm_max:"' + high + '"', order: "RANKING", limit: "100", index: String(index) });
+    for (const item of Array.isArray(page.data) ? page.data : []) {
+      if (item?.id && item.readable !== false && !found.has(item.id)) found.set(item.id, item);
+    }
+    if (!page.next) break;
+  }
+  const pool = [...found.values()].sort((a, b) => (Number(b.rank) || 0) - (Number(a.rank) || 0)).slice(0, DEEZER_LOOKUPS);
+  const songs = [];
+  for (let start = 0; start < pool.length; start += 5) {
+    onStep("Confirmando el BPM de cada canción en Deezer · " + Math.min(start + 5, pool.length) + " de " + pool.length);
+    if (start) await pause(700);
+    const tracks = await Promise.all(pool.slice(start, start + 5).map(item => deezerGet("/track/" + item.id).catch(() => null)));
+    for (const track of tracks) {
+      const tempo = asBpm(track?.bpm);
+      const song = {
+        id: String(track?.id || ""), title: plain(track?.title), artist: plain(track?.artist?.name), genres: [],
+        year: /^\d{4}/.test(plain(track?.release_date)) ? plain(track.release_date).slice(0, 4) : "", bpm: tempo,
+        source: tempoSource(track?.link), preview: Boolean(track?.preview),
+      };
+      if (song.id && song.title && song.artist && song.source && song.preview && tempo && Math.abs(tempo - bpm) <= DEEZER_SPAN) songs.push(song);
+    }
+  }
+  return songs;
+}
+
+// Fuerza del pulso a cada tempo: envolvente de ataques (subidas de energía cada 10 ms) y su autocorrelación.
+function tempoStrength(audio) {
+  const rate = audio.sampleRate;
+  const mono = new Float32Array(audio.length);
+  for (let channel = 0; channel < audio.numberOfChannels; channel++) {
+    const data = audio.getChannelData(channel);
+    for (let i = 0; i < data.length; i++) mono[i] += data[i];
+  }
+  const hop = Math.max(1, Math.round(rate / 100));
+  const frames = Math.floor(mono.length / hop) - 1;
+  if (frames < 600) return null;
+  const onsets = new Float32Array(frames);
+  let previous = 0;
+  for (let frame = 0; frame < frames; frame++) {
+    let energy = 0;
+    for (let i = frame * hop, end = i + hop * 2; i < end; i++) energy += mono[i] * mono[i];
+    const level = Math.log1p(energy * 1000 / (hop * 2));
+    onsets[frame] = Math.max(0, level - previous);
+    previous = level;
+  }
+  const mean = onsets.reduce((sum, value) => sum + value, 0) / frames;
+  for (let frame = 0; frame < frames; frame++) onsets[frame] -= mean;
+  const fps = rate / hop;
+  const at = (lag) => {
+    const whole = Math.floor(lag);
+    const part = lag - whole;
+    let sum = 0;
+    for (let i = 0; i + whole + 1 < frames; i++) sum += onsets[i] * (onsets[i + whole] * (1 - part) + onsets[i + whole + 1] * part);
+    return sum / (frames - whole);
+  };
+  // Se toma el mejor valor en ±1,5 % para tolerar redondeos del BPM.
+  return (tempo) => {
+    let best = -Infinity;
+    for (const factor of [0.985, 0.9925, 1, 1.0075, 1.015]) best = Math.max(best, at(fps * 60 / (tempo * factor)));
+    return best;
+  };
+}
+
+// Comprueba que el audio confirma el BPM de Deezer: pulso fuerte a ese tempo y no claramente más débil que a la
+// mitad (lo típico cuando Deezer duplica el BPM de una canción lenta).
+function tempoConfirmed(strength, tempo) {
+  if (!strength) return false;
+  let peak = 0;
+  for (let candidate = 60; candidate <= 200; candidate += 1) peak = Math.max(peak, strength(candidate));
+  const here = strength(tempo);
+  return peak > 0 && here >= peak * 0.6 && here >= strength(tempo / 2) * 0.9;
+}
+
+async function previewMatches(song) {
+  try {
+    const blob = await deezerGet("/preview/" + song.id, {}, "blob");
+    const audio = await new OfflineAudioContext(1, 1, 22050).decodeAudioData(await blob.arrayBuffer());
+    return tempoConfirmed(tempoStrength(audio), song.bpm);
+  } catch {
+    return false;
+  }
+}
+
+// Mide las muestras en orden de parecido hasta juntar suficientes canciones confirmadas.
+async function confirmByAudio(songs, onStep = () => {}) {
+  const confirmed = [];
+  const limit = Math.min(songs.length, 24);
+  for (let start = 0; start < limit && confirmed.length < 10; start += 3) {
+    onStep("Midiendo el tempo de las muestras de audio · " + Math.min(start + 3, limit) + " de " + limit + " canciones");
+    const batch = songs.slice(start, Math.min(start + 3, limit));
+    const results = await Promise.all(batch.map(previewMatches));
+    batch.forEach((song, index) => { if (results[index]) confirmed.push({ ...song, measured: true }); });
+  }
+  return { confirmed, measured: limit };
+}
+
 // La IA solo ordena canciones reales del catálogo por parecido de género y energía; no puede agregar otras.
 async function rankBySimilarity(songs) {
   const description = plain(state.music.analysis?.description);
@@ -4292,14 +4419,14 @@ async function findMusicReferences() {
     status("#music-reference-status", "Analiza la canción o introduce su BPM para buscar referencias.", "error");
     return;
   }
-  if (!cloudKeys.getsongbpm) {
-    status("#music-reference-status", "Para buscar por BPM registra GETSONGBPM_API_KEY (gratis en getsongbpm.com/api) como Secret en Cloudflare y recarga la página.", "error");
+  if (!cloudKeys.deezer && !cloudKeys.getsongbpm) {
+    status("#music-reference-status", "La búsqueda por BPM funciona desde la app en la nube (consulta Deezer a través de tu Worker de Cloudflare). Ábrela desde su dirección en workers.dev.", "error");
     return;
   }
   const button = $("#find-music-references");
   setBusy(true, button, "Buscando…");
   const started = Date.now();
-  let step = "Consultando canciones de " + Math.round(bpm) + " BPM en GetSongBPM";
+  let step = "Buscando en Deezer canciones de " + Math.round(bpm) + " BPM";
   const show = () => {
     const seconds = Math.floor((Date.now() - started) / 1000);
     status("#music-reference-status", step + " · " + Math.floor(seconds / 60) + ":" + pad2(seconds % 60));
@@ -4307,19 +4434,37 @@ async function findMusicReferences() {
   show();
   const timer = setInterval(show, 1000);
   try {
-    const catalog = await tempoCatalog(bpm);
-    if (!catalog.length) throw new Error("GetSongBPM no tiene canciones registradas cerca de " + Math.round(bpm) + " BPM.");
-    step = "Eligiendo entre " + catalog.length + " canciones las más parecidas a la tuya";
-    show();
-    const ranked = await rankBySimilarity(catalog);
-    const { videos, checked } = await verifyYoutubeReferences(ranked, text => { step = text; show(); });
+    const onStep = text => { step = text; show(); };
+    let catalog = [];
+    let deezerError = null;
+    if (cloudKeys.deezer) catalog = await deezerCatalog(bpm, onStep).catch(error => { deezerError = error; return []; });
+    // GetSongBPM queda de respaldo si su clave está registrada.
+    const fromDeezer = catalog.length > 0;
+    if (!fromDeezer && cloudKeys.getsongbpm) {
+      onStep("Consultando canciones de " + Math.round(bpm) + " BPM en GetSongBPM");
+      catalog = await tempoCatalog(bpm);
+    }
+    if (!catalog.length) {
+      if (deezerError) throw deezerError;
+      throw new Error("Deezer no tiene canciones con el BPM confirmado cerca de " + Math.round(bpm) + " BPM.");
+    }
+    onStep("Eligiendo entre " + catalog.length + " canciones las más parecidas a la tuya");
+    let ranked = await rankBySimilarity(catalog);
+    let measuredCount = 0;
+    if (fromDeezer) {
+      const audio = await confirmByAudio(ranked, onStep);
+      ranked = audio.confirmed;
+      measuredCount = audio.measured;
+      if (!ranked.length) throw new Error("Medí el audio de " + measuredCount + " canciones de Deezer y en ninguna el tempo coincide con seguridad con " + Math.round(bpm) + " BPM. Prueba de nuevo más tarde o con un BPM cercano.");
+    }
+    const { videos, checked } = await verifyYoutubeReferences(ranked, onStep);
     clearInterval(timer);
     state.music.recommendations = videos;
     keepDraft();
     renderMusicReferences();
     status("#music-reference-status", videos.length ?
       (videos.length === 1 ? "Una referencia cumple los criterios." : videos.length + " referencias cumplen los criterios.") :
-      "Revisé " + checked + " canciones reales de ese tempo y ninguna tiene un videoclip oficial con más de 10 millones de vistas. Prueba con un BPM cercano.", videos.length ? "success" : "");
+      "Revisé " + checked + " canciones reales de ese tempo" + (measuredCount ? " (con el tempo confirmado en su audio)" : "") + " y ninguna tiene un videoclip oficial con más de 10 millones de vistas. Prueba con un BPM cercano.", videos.length ? "success" : "");
   } catch (error) {
     clearInterval(timer);
     status("#music-reference-status", error.message || "No se pudieron comprobar las referencias.", "error");
@@ -4337,7 +4482,7 @@ function renderMusicReferences() {
     video.href = item.youtube;
     video.target = "_blank";
     video.rel = "noopener noreferrer";
-    const source = el("a", "link-button", "Fuente del BPM");
+    const source = el("a", "link-button", /deezer\.com/.test(item.source) ? "Ver en Deezer" : "Fuente del BPM");
     source.href = item.source;
     source.target = "_blank";
     source.rel = "noopener noreferrer";
@@ -4347,7 +4492,7 @@ function renderMusicReferences() {
       $("#analyze").focus();
     });
     const row = el("article", "chapter", el("h3", "", item.title),
-      factList([["Tempo de la pista", item.bpm + " BPM"], ["Vistas verificadas", count.format(item.views)]]),
+      factList([["Tempo de la pista", item.bpm + " BPM" + (item.measured ? " · confirmado en su audio" : "")], ["Vistas verificadas", count.format(item.views)]]),
       el("div", "inline-actions", video, use, source));
     return row;
   }));

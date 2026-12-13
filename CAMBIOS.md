@@ -1,3 +1,11 @@
+# Búsqueda por BPM con Deezer, confirmada midiendo el audio (13-dic-2026)
+
+- GetSongBPM no entregaba la clave, así que ahora la búsqueda usa **Deezer**, que no pide clave ni registro. Pasa por el Worker de Cloudflare porque Deezer no acepta llamadas directas desde el navegador.
+- Deezer da las canciones a menos de 3 BPM del tuyo, ordenadas por popularidad. El BPM de cada una se confirma en su ficha de Deezer.
+- El BPM de Deezer sale de un análisis automático y a veces viene al doble o equivocado. Por eso la app descarga la **muestra de 30 segundos** de cada canción y mide su pulso. Solo quedan las canciones cuyo audio confirma ese tempo, y se descartan las que no tienen muestra.
+- Lo demás no cambia: la IA ordena por parecido con tu canción y YouTube comprueba el videoclip oficial con al menos 10 millones de vistas. Cada resultado dice "confirmado en su audio" y enlaza a la canción en Deezer.
+- Si algún día se registra `GETSONGBPM_API_KEY`, GetSongBPM queda de respaldo cuando Deezer no encuentra nada.
+
 # Título del proyecto siempre visible (13-dic-2026)
 
 - El nombre del proyecto aparece en la barra fija de arriba, junto a **contraplano.**, con el tipo (Narrativo o Videoclip). Se queda a la vista al bajar por la página. En el teléfono va en una línea propia bajo los botones. Si el nombre es largo se corta con "…" y al pasar el cursor se ve completo.
