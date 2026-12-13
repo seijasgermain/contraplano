@@ -1,3 +1,10 @@
+# Los prompts de video se ponen al día solos cuando cambian los tiempos (13-dic-2026)
+
+- **Al aplicar cambios en la línea de cortes** (duración, puntos, lipsync sí/no o volver a tiempos anteriores), los prompts de video escritos por la IA que quedaron de otros tiempos o de otro lipsync se reescriben solos con la IA de prompts, todos en un pedido. Cambia solo lo que depende de la duración, del tramo y del lipsync; personajes, vestuario, escenario, cámara, luz y estilo quedan igual. Los prompts armados por la app ya se rehacían solos.
+- **Bloquea mientras no estén al día:** un prompt de video marcado «Cambió» no se copia, no se marca como usado y el corte no se anima (tampoco en un paso con lipsync) hasta actualizarlo.
+- **Si la IA falla o no hay clave:** el aviso lo dice y ofrece **Actualizar con IA** (solo ese corte), **Actualizar los N prompts con IA** arriba de la lista del paso 04, o **Está bien así**, que deja el prompt tal cual para los tiempos de ahora.
+- Cada prompt guarda con qué lipsync se escribió, así que también se detecta cuando solo cambia el lipsync.
+
 # Cortes de audio como en un editor de video, y lipsync sí/no en cada corte (13-dic-2026)
 
 La barra de cortes se reemplaza por una línea de tiempo pensada primero para el teléfono (como el prototipo aprobado). Se abre con **Editar cortes y lipsync** en los pasos 03 y 04, o con **Ajustar en la barra de cortes** desde la ventana de un corte.
