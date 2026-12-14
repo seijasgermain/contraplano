@@ -376,7 +376,7 @@ async function dfetch(url, options = {}, kind = "json", retried = false) {
   if (!response.ok) {
     let detail = "";
     try { detail = (await response.json()).error?.message || ""; } catch { /* Solo el código. */ }
-    throw new Error("Google Drive · " + (detail || "error " + response.status));
+    throw Object.assign(new Error("Google Drive · " + (detail || "error " + response.status)), { status: response.status });
   }
   return kind === "response" ? response : kind === "text" ? response.text() : response.json();
 }
@@ -409,7 +409,14 @@ async function driveFolder(projectId) {
 }
 // Descarga con avance visible (la canción o un video pueden pesar decenas de MB).
 async function driveBlob(id, what, size = 0) {
-  const response = await dfetch(DRIVE_API + "/files/" + encodeURIComponent(id) + "?alt=media", {}, "response");
+  let response;
+  try {
+    response = await dfetch(DRIVE_API + "/files/" + encodeURIComponent(id) + "?alt=media", {}, "response");
+  } catch (error) {
+    // Se quitó de Drive (por ejemplo con «Liberar espacio», después de vaciar la papelera) o se borró a mano.
+    if (error.status === 404) throw new Error("Ya no está en Google Drive. Si lo tienes en tu carpeta o en Descargas, súbelo con el botón de la flecha hacia arriba.");
+    throw error;
+  }
   const total = Number(response.headers.get("Content-Length")) || size || 0;
   if (!response.body?.getReader) return response.blob();
   const reader = response.body.getReader(), chunks = [];
