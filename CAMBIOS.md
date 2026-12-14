@@ -1,3 +1,12 @@
+# Arreglo: en planos abiertos la cara no se parecía a la foto de cara (14-dic-2026)
+
+- **Causa probable:** en un plano general la cara sale pequeña y el modelo tiende a poner una cara genérica. Además, la foto de cuerpo entero del look (que también trae una cara, y tiene el mismo encuadre que un plano general) se describía solo como «mantén esta ropa», sin decir que de ella no se toma la cara.
+- **La foto del look ahora dice:** «toma de ella solo la ropa, el calzado y los accesorios, nunca la cara ni el cabello: la cara y el cabello salen solo de la imagen 1».
+- **En planos que no son cerrados** (plano general, cuerpo entero, plano medio…) se agrega: «aunque ocupe poco espacio en el encuadre, la cara debe ser exactamente la persona de la imagen 1: la misma forma de ojos, cejas, nariz, labios, mandíbula, tono de piel y cabello, nítida y reconocible, nunca una cara genérica». En primeros planos no hace falta y no se agrega.
+- **El corte previo** (continuidad) ahora dice que no se copien sus caras.
+- **Al crear la foto de un look desde la imagen de un corte**, se pide ignorar también la cara y el cabello de esa imagen: salen solo de la foto de cara.
+- Vale igual para «Copiar con referencias» y el texto que se ve en «Texto que se añade delante del prompt».
+
 # Lista «Antes de generar»: todo lo que piden los cortes y todavía no existe (14-dic-2026)
 
 - **Arriba de las fichas, en Referencias (paso 04)**, una lista compacta junta lo que falta resolver en todos los cortes, con cuántas cosas quedan («3 por resolver»). Cada cosa es una fila de una línea con su etiqueta, lo que es y los cortes que la piden. Al tocar la fila aparecen sus botones. Nada se crea ni se cobra hasta tocar uno.
