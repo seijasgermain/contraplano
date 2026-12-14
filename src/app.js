@@ -2,8 +2,11 @@ import { aiPrice, aiTokens } from "../compartido/precios.js";
 import { sesion } from "./equipo.js";
 import { almacen, nombreBD, cuentaEnDireccion } from "./proveedores/almacen.js";
 import "./proveedores/recorte-mp4.js";
-import { crearIA, porLaNube } from "./proveedores/ia.js";
+import { crearIA } from "./proveedores/ia.js";
 import { crearElevenLabs } from "./proveedores/elevenlabs.js";
+import { leerClavesNube } from "./proveedores/nube-claves.js";
+import { crearDeezer, crearGetSongBpm, crearYouTube } from "./proveedores/musica.js";
+import { DRIVE_API, DRIVE_FOLDER_MIME, DriveAuthError, crearDrive, crearDriveNube, driveQuote } from "./proveedores/drive.js";
 import { WAVE_ID, WAVE_PHASES, crearWaveSpeed, waveProgress } from "./proveedores/wavespeed.js";
 import { insigniasDePasos, lineaDelPaso, PASO_DE_ETAPA } from "./pantallas/pasos.js";
 import { pintarReparto } from "./pantallas/reparto.js";
@@ -1254,22 +1257,18 @@ function createPrompts(plan) {
 // Puerta única a las IA de texto (src/proveedores/ia.js). Lee los ajustes y las claves de la nube en cada llamada.
 const ia = crearIA({ ajustes: (provider) => aiSettings[provider], enNube: (provider) => Boolean(cloudKeys[provider]), alUsar: (...datos) => recordAiUsage(...datos) });
 const requestAI = (...argumentos) => ia.generar(...argumentos);
-const cloudRoute = porLaNube;
 
 async function loadCloudKeys() {
   if (!["https:", "http:"].includes(location.protocol)) return;
   try {
-    const response = await fetch("/api/keys", { headers: { "X-Contraplano": "1" }, credentials: "same-origin", redirect: "manual", signal: AbortSignal.timeout(10000) });
-    if (response.type === "opaqueredirect") {
-      cloudKeysError = "la sesión de Cloudflare Access venció. Recarga la página.";
-    } else if (!response.ok && response.headers.get("Content-Type")?.includes("json")) {
-      cloudKeysError = plain((await response.json().catch(() => null))?.error?.message) || "el servidor respondió " + response.status + ".";
+    const { claves, error } = await leerClavesNube();
+    if (error) {
+      cloudKeysError = error;
+      if ($("#settings-dialog").open) renderCloudKeys();
     }
-    if (cloudKeysError && $("#settings-dialog").open) renderCloudKeys();
-    if (!response.ok || !response.headers.get("Content-Type")?.includes("json")) return;
+    if (!claves) return;
     cloudKeysError = "";
-    const found = await response.json();
-    cloudKeys = Object.fromEntries(["gemini", "claude", "openai", "youtube", "getsongbpm", "deezer", "elevenlabs", "wavespeed"].map(name => [name, found?.[name] === true]));
+    cloudKeys = claves;
     refreshNavigation();
     resumeWave();
     if (stage === "audio") enterAudioStage();
@@ -3480,40 +3479,8 @@ function tempoSearchLink(artist, title) {
 
 
 
-// YouTube Data API: con clave propia, con la de Gemini o a través del intermediario en la nube.
-async function youtubeGet(path, params) {
-  const key = youtubeKey || aiSettings.gemini.key;
-  const url = new URL("https://www.googleapis.com/youtube/v3/" + path);
-  url.search = new URLSearchParams(params);
-  const request = { url: url.href, headers: key ? { "x-goog-api-key": key } : {} };
-  if (!key && cloudKeys.youtube) cloudRoute(request, "youtube");
-  const response = await fetch(request.url, { headers: request.headers, signal: AbortSignal.timeout(25000) }).catch(() => {
-    throw new Error("No se pudo conectar con YouTube para comprobar las vistas.");
-  });
-  if (!response.ok) {
-    const data = await response.json().catch(() => null);
-    throw new Error(youtubeError(response.status, data?.error, Boolean(key)));
-  }
-  return response.json();
-}
-
-// Explica por qué YouTube rechazó la consulta, con el motivo que da Google. Las claves de Gemini creadas en
-// AI Studio solo sirven para la API de Gemini, así que para YouTube hace falta una clave propia.
-function youtubeError(code, error, localKey) {
-  const reasons = [...(Array.isArray(error?.errors) ? error.errors : []), ...(Array.isArray(error?.details) ? error.details : [])]
-    .map(item => String(item?.reason || "")).concat(String(error?.status || "")).filter(Boolean);
-  const has = (...names) => reasons.some(reason => names.includes(reason));
-  const where = localKey ? "pégala en Ajustes de IA, en «Clave de YouTube»" : "regístrala en Cloudflare como Secret con el nombre YOUTUBE_API_KEY";
-  const google = reasons[0] ? " (Google: " + reasons[0] + ")" : code ? " (código " + code + ")" : "";
-  if (has("quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded", "RATE_LIMIT_EXCEEDED")) {
-    return "Se acabó la cuota gratis de YouTube por hoy. Se renueva a medianoche, hora del Pacífico (3 a. m. en Lima)." + google;
-  }
-  if (code >= 500) return "YouTube no respondió bien. Vuelve a intentarlo en un rato." + google;
-  if (has("accessNotConfigured", "SERVICE_DISABLED")) {
-    return "YouTube Data API v3 no está habilitada en el proyecto de Google de esa clave. Habilítala en Google Cloud (APIs y servicios › Biblioteca) y vuelve a intentarlo." + google;
-  }
-  return "YouTube no aceptó la clave para verificar las vistas. Las claves de Gemini solo sirven para Gemini: crea una clave para YouTube Data API v3 y " + where + "." + google;
-}
+// YouTube Data API: con clave propia, con la de Gemini o a través del intermediario en la nube (src/proveedores/musica.js).
+const youtubeGet = crearYouTube({ clave: () => youtubeKey || aiSettings.gemini.key, enNube: () => Boolean(cloudKeys.youtube) });
 
 const BLOCKED_VERSIONS = /\b(?:sped up|slowed|nightcore|lyric video|karaoke|cover|audio only)\b/;
 
@@ -3527,25 +3494,16 @@ function videoMatches(video, candidate) {
 }
 
 // Tempos de GetSongBPM: canciones reales con su BPM publicado. Se consulta el BPM exacto y los vecinos.
-function tempoItems(payload) {
-  const found = payload?.tempo ?? payload?.search ?? payload;
-  return Array.isArray(found) ? found : found && typeof found === "object" ? Object.values(found) : [];
-}
+const getSongBpm = crearGetSongBpm();
 
 async function tempoCatalog(bpm) {
   const center = Math.round(bpm);
   const songs = new Map();
   for (const value of [center, center - 1, center + 1, center - 2, center + 2, center - 3, center + 3]) {
     if (value < 40 || value > 220 || Math.abs(value - bpm) > BPM_TOLERANCE) continue;
-    const request = cloudRoute({ url: "https://api.getsongbpm.com/tempo/?" + new URLSearchParams({ bpm: String(value), limit: "250" }), headers: {} }, "getsongbpm");
-    const response = await fetch(request.url, { headers: request.headers, signal: AbortSignal.timeout(25000) }).catch(() => null);
-    if (!response?.ok) {
-      if (songs.size) break;
-      if (response?.status === 412) throw new Error("Falta la clave de GetSongBPM en Cloudflare (GETSONGBPM_API_KEY, tipo Secret).");
-      if (response?.status === 401 || response?.status === 403) throw new Error("GetSongBPM rechazó la clave. Revisa GETSONGBPM_API_KEY en Cloudflare.");
-      throw new Error("No se pudo consultar GetSongBPM" + (response ? " (" + response.status + ")" : "") + ". Intenta de nuevo en un momento.");
-    }
-    for (const item of tempoItems(await response.json().catch(() => null))) {
+    const items = await getSongBpm(value, { tolerar: songs.size > 0 });
+    if (!items) break;
+    for (const item of items) {
       const artistInfo = Array.isArray(item?.artist) ? item.artist[0] : item?.artist;
       const song = {
         id: plain(item?.song_id), title: plain(item?.song_title), artist: plain(artistInfo?.name),
@@ -3562,24 +3520,7 @@ async function tempoCatalog(bpm) {
 const DEEZER_LOOKUPS = 40;
 const pause = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
-async function deezerGet(path, params = {}, kind = "json") {
-  const query = new URLSearchParams(params).toString();
-  for (let attempt = 0; ; attempt++) {
-    const request = cloudRoute({ url: "https://api.deezer.com" + path + (query ? "?" + query : ""), headers: {} }, "deezer");
-    const response = await fetch(request.url, { headers: request.headers, signal: AbortSignal.timeout(25000) }).catch(() => null);
-    if (!response?.ok) {
-      const detail = response?.headers.get("Content-Type")?.includes("json") ? plain((await response.json().catch(() => null))?.error?.message) : "";
-      throw new Error(detail || "No se pudo consultar Deezer" + (response ? " (" + response.status + ")" : "") + ". Intenta de nuevo en un momento.");
-    }
-    if (kind === "blob") return response.blob();
-    const data = await response.json().catch(() => null);
-    if (!data) throw new Error("Deezer devolvió una respuesta que no se pudo leer.");
-    // Deezer limita las consultas por segundo (código 4): se espera y se reintenta.
-    if (data.error?.code === 4 && attempt < 2) { await pause(5500); continue; }
-    if (data.error) throw new Error(data.error.code === 4 ? "Deezer está recibiendo demasiadas consultas. Espera un minuto e inténtalo de nuevo." : "Deezer · " + (plain(data.error.message) || "error"));
-    return data;
-  }
-}
+const deezerGet = crearDeezer({ esperar: pause });
 
 // Términos que acompañan al filtro de BPM: la búsqueda avanzada de Deezer puede no devolver nada con solo bpm_min/bpm_max.
 const DEEZER_TERMS = { Pop: ["pop"], "Reguetón": ["reggaeton", "latin"], Rock: ["rock"], Balada: ["balada", "love"], Salsa: ["salsa", "latin"], Cumbia: ["cumbia", "latin"],
@@ -3947,9 +3888,6 @@ function openSettings(neededProvider) {
 // ID de cliente OAuth (tipo "Aplicación web"). No es secreto. Ver README.
 const GOOGLE_CLIENT_ID = "848350396885-r5k1ha0j3p5e74k9dj568fht5hm1n3nk.apps.googleusercontent.com";
 const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
-const DRIVE_API = "https://www.googleapis.com/drive/v3";
-const DRIVE_UPLOAD = "https://www.googleapis.com/upload/drive/v3";
-const DRIVE_FOLDER_MIME = "application/vnd.google-apps.folder";
 const DRIVE_FLAG = "contraplano:drive";
 const DRIVE_SYNC = "contraplano:drive:sync";
 const drive = {
@@ -3958,10 +3896,9 @@ const drive = {
   audioPending: new Map(), audioUploading: new Set(), audioLoading: new Set(), audioBusy: false, connectError: "",
 };
 
-class DriveAuthError extends Error {}
-
 // Conexión única: si el intermediario de Cloudflare guarda el permiso de Drive, entrega accesos de 1 hora sin pedir nada.
 const driveServer = { available: false, connected: false, renewing: null };
+const driveNube = crearDriveNube();
 const driveConfigured = () => driveServer.available || /\.apps\.googleusercontent\.com$/.test(GOOGLE_CLIENT_ID);
 const driveConnected = () => Boolean(drive.token) && Date.now() < drive.expires;
 const driveLinked = () => driveConnected() || driveServer.connected;
@@ -3970,17 +3907,14 @@ const driveUsedBefore = () => !driveServer.available && fromStorage(DRIVE_FLAG) 
 function serverToken() {
   driveServer.renewing ||= (async () => {
     try {
-      const response = await fetch("/api/drive/token", { method: "POST", headers: { "X-Contraplano": "1" }, credentials: "same-origin", redirect: "manual" });
-      const data = await response.json().catch(() => ({}));
-      if (response.ok && data.access_token) {
-        drive.token = data.access_token;
-        drive.expires = Date.now() + (Number(data.expires_in) || 3600) * 1000 - 60000;
+      const acceso = await driveNube.token();
+      if (acceso?.token) {
+        drive.token = acceso.token;
+        drive.expires = acceso.vence;
         driveServer.connected = true;
         return true;
       }
-      if (response.status === 409) driveServer.connected = false;
-      return false;
-    } catch {
+      if (acceso?.desconectado) driveServer.connected = false;
       return false;
     } finally {
       driveServer.renewing = null;
@@ -3998,10 +3932,8 @@ async function loadDriveServer() {
   }
   if (!["https:", "http:"].includes(location.protocol)) return;
   try {
-    const response = await fetch("/api/drive/status", { headers: { "X-Contraplano": "1" }, credentials: "same-origin", redirect: "manual", signal: AbortSignal.timeout(10000) });
-    if (!response.ok || !response.headers.get("Content-Type")?.includes("json")) return;
-    const status = await response.json();
-    if (!status.configured) return;
+    const status = await driveNube.estado();
+    if (!status?.configured) return;
     driveServer.available = true;
     driveServer.connected = Boolean(status.connected);
     if (driveServer.connected) await serverToken();
@@ -4132,59 +4064,19 @@ function disconnectDrive() {
   refreshDriveUi();
 }
 
-async function driveFetch(url, options = {}, kind = "json") {
-  if (!driveConnected() && driveServer.connected) await serverToken();
-  if (!driveConnected()) throw new DriveAuthError("Reconecta Google Drive.");
-  const headers = new Headers(options.headers || {});
-  headers.set("Authorization", "Bearer " + drive.token);
-  let response;
-  try {
-    response = await fetch(url, { ...options, headers });
-  } catch {
-    throw new Error("offline");
-  }
-  if (response.status === 401) {
-    drive.token = "";
-    drive.expires = 0;
-    if (driveServer.connected && !options.retried && await serverToken()) return driveFetch(url, { ...options, retried: true }, kind);
-    throw new DriveAuthError("La sesión de Google Drive expiró.");
-  }
-  if (!response.ok) {
-    let detail = "";
-    try { detail = (await response.json()).error?.message || ""; } catch { /* Keep the status code. */ }
-    throw new Error("Google Drive · " + (detail || "error " + response.status));
-  }
-  if (kind === "text") return response.text();
-  if (kind === "blob") return response.blob();
-  if (kind === "response") return response;
-  return response.status === 204 ? null : response.json();
-}
-
-const driveQuote = (value) => "'" + String(value).replaceAll("\\", "\\\\").replaceAll("'", "\\'") + "'";
-
-async function driveList(query, fields = "files(id,name,modifiedTime,version,parents,appProperties)", orderBy = "") {
-  const params = new URLSearchParams({ q: query + " and trashed=false", fields: "nextPageToken," + fields, pageSize: "200", spaces: "drive" });
-  if (orderBy) params.set("orderBy", orderBy);
-  const files = [];
-  let pageToken = "";
-  do {
-    if (pageToken) params.set("pageToken", pageToken);
-    const page = await driveFetch(DRIVE_API + "/files?" + params);
-    files.push(...(page.files || []));
-    pageToken = page.nextPageToken || "";
-  } while (pageToken && files.length < 1000);
-  return files;
-}
-
-async function driveCreateFolder(name, parent, appProperties) {
-  const body = { name, mimeType: DRIVE_FOLDER_MIME, appProperties };
-  if (parent) body.parents = [parent];
-  return driveFetch(DRIVE_API + "/files?fields=id", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-}
+const driveApi = crearDrive({
+  acceso: {
+    async token() {
+      if (!driveConnected() && driveServer.connected) await serverToken();
+      return driveConnected() ? drive.token : "";
+    },
+    olvidar() { drive.token = ""; drive.expires = 0; },
+    renovar: () => driveServer.connected && serverToken(),
+  },
+});
+const driveFetch = driveApi.llamar;
+const driveList = driveApi.listar;
+const driveCreateFolder = driveApi.crearCarpeta;
 
 async function driveRoot() {
   if (drive.rootId) return drive.rootId;
@@ -4203,18 +4095,10 @@ async function driveProjectFolder(project) {
   return folderId;
 }
 
-async function driveUpload({ folderId, fileId, name, content, mime, appProperties }) {
-  const boundary = "contraplano" + Math.random().toString(16).slice(2);
-  const metadata = fileId ? { name } : { name, parents: [folderId] };
-  if (appProperties) metadata.appProperties = appProperties;
-  const body = "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify(metadata) +
-    "\r\n--" + boundary + "\r\nContent-Type: " + mime + "; charset=UTF-8\r\n\r\n" + content + "\r\n--" + boundary + "--";
-  const url = DRIVE_UPLOAD + "/files" + (fileId ? "/" + fileId : "") + "?uploadType=multipart&fields=id,modifiedTime,version";
-  return driveFetch(url, { method: fileId ? "PATCH" : "POST", headers: { "Content-Type": "multipart/related; boundary=" + boundary }, body });
-}
+const driveUpload = driveApi.subirTexto;
 
 async function driveReadProject(fileId) {
-  const text = await driveFetch(DRIVE_API + "/files/" + encodeURIComponent(fileId) + "?alt=media", {}, "text");
+  const text = await driveApi.leer(fileId, "text");
   return projectFrom(JSON.parse(text));
 }
 
@@ -4287,23 +4171,7 @@ function rememberAudioDrive(projectId, key, info, driveId) {
   return true;
 }
 
-async function driveUploadFile(metadata, file) {
-  const start = await driveFetch(DRIVE_UPLOAD + "/files?uploadType=resumable&fields=id", {
-    method: "POST",
-    headers: { "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": metadata.mimeType, "X-Upload-Content-Length": String(file.size) },
-    body: JSON.stringify(metadata),
-  }, "response");
-  const session = start.headers.get("Location");
-  if (!session) throw new Error("Google Drive no aceptó la subida del archivo.");
-  let response;
-  try {
-    response = await fetch(session, { method: "PUT", headers: { "Content-Type": metadata.mimeType }, body: file });
-  } catch {
-    throw new Error("offline");
-  }
-  if (!response.ok) throw new Error("Google Drive no guardó el archivo (" + response.status + ").");
-  return (await response.json()).id;
-}
+const driveUploadFile = driveApi.subirArchivo;
 
 async function driveUploadAudio(job) {
   const project = storedProject(job.projectId);
@@ -4791,7 +4659,7 @@ async function useLibraryPair(group) {
       ({ song, vocal } = await copyPairToLibrary(group));
     }
     status("#library-status", "Descargando la canción completa y la voz aislada…");
-    const download = (file) => driveFetch(DRIVE_API + "/files/" + encodeURIComponent(file.id) + "?alt=media", {}, "blob")
+    const download = (file) => driveApi.leer(file.id, "blob")
       .then(blob => decodeLocalAudio(new File([blob], file.name, { type: blob.type })));
     const [songAudio, vocalAudio] = await Promise.all([download(song), download(vocal)]);
     applyLibraryAudio("song", songAudio, song.id);
@@ -4819,7 +4687,7 @@ async function driveDownloadAudio(key) {
   drive.audioLoading.add(id);
   renderMusic();
   try {
-    const blob = await driveFetch(DRIVE_API + "/files/" + encodeURIComponent(info.driveId) + "?alt=media", {}, "blob");
+    const blob = await driveApi.leer(info.driveId, "blob");
     const file = new File([blob], info.name, { type: blob.type });
     const decoded = await decodeLocalAudio(file);
     if (state.id + ":" + key !== id || !sameAudio(state.music[key], decoded.info)) return;
@@ -5221,7 +5089,7 @@ async function downloadDriveFree() {
         blob = kept?.blob;
         if (kept?.name) item.name = kept.name;
         if (!blob) throw new Error("ya no está en este navegador");
-      } else blob = await driveFetch(DRIVE_API + "/files/" + encodeURIComponent(item.id) + "?alt=media", {}, "blob");
+      } else blob = await driveApi.leer(item.id, "blob");
       downloadBlob(blob, prefix + item.name);
       driveFree.done += 1;
       // Una pausa corta: el navegador pide permiso una vez para varias descargas y no las junta.
@@ -5506,11 +5374,7 @@ function removeClip(key) {
   keepDraft();
 }
 
-function driveTrash(fileId) {
-  return driveFetch(DRIVE_API + "/files/" + encodeURIComponent(fileId), {
-    method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ trashed: true }),
-  }).catch(() => {});
-}
+const driveTrash = driveApi.papelera;
 
 async function driveAudioFolder(project) {
   const known = driveSyncInfo()[project.id]?.audioFolderId;
@@ -5588,7 +5452,7 @@ async function ensureClip(key) {
   let blob = await idbClip("get", projectId + ":" + key);
   if (!blob && clip.driveId && driveConfigured() && driveLinked()) {
     try {
-      blob = await driveFetch(DRIVE_API + "/files/" + encodeURIComponent(clip.driveId) + "?alt=media", {}, "blob");
+      blob = await driveApi.leer(clip.driveId, "blob");
       blob = new Blob([blob], { type: clip.mime });
       idbClip("put", projectId + ":" + key, blob);
     } catch (error) {
@@ -5802,7 +5666,7 @@ async function refBlob(photo) {
     let blob = await idbClip("get", refKey(projectId, photo.id));
     if (!blob && photo.drive && driveConfigured() && driveLinked()) {
       try {
-        blob = new Blob([await driveFetch(DRIVE_API + "/files/" + encodeURIComponent(photo.drive) + "?alt=media", {}, "blob")], { type: photo.mime });
+        blob = new Blob([await driveApi.leer(photo.drive, "blob")], { type: photo.mime });
         await idbClip("put", refKey(projectId, photo.id), blob);
       } catch (error) {
         if (error instanceof DriveAuthError) noteDriveFailure(error);
@@ -6221,7 +6085,7 @@ async function fetchCutImage(projectId, index, record, ask = false) {
         const found = await driveList("appProperties has { key='contraplanoId' and value=" + driveQuote(projectId) + " } and appProperties has { key='contraplanoMedia' and value=" + driveQuote("image:" + index) + " }", "files(id,name,createdTime)", "createdTime desc");
         id = found.find(file => file.name === record.file || record.file.endsWith("-" + file.name))?.id;
       }
-      if (id) return { blob: await driveFetch(DRIVE_API + "/files/" + encodeURIComponent(id) + "?alt=media", {}, "blob"), from: "drive" };
+      if (id) return { blob: await driveApi.leer(id, "blob"), from: "drive" };
     } catch (error) {
       if (error instanceof DriveAuthError) noteDriveFailure(error);
     }
@@ -6271,7 +6135,7 @@ async function loadCutImage(index) {
     }
     if (file.drive && driveConfigured() && driveLinked()) {
       try {
-        return await driveFetch(DRIVE_API + "/files/" + encodeURIComponent(file.drive) + "?alt=media", {}, "blob");
+        return await driveApi.leer(file.drive, "blob");
       } catch (error) {
         if (error instanceof DriveAuthError) noteDriveFailure(error);
       }
@@ -7065,7 +6929,7 @@ async function loadRefLib() {
   const files = await driveList(driveQuote(folder) + " in parents and appProperties has { key='contraplanoLibItem' and value='1' }", "files(id,name,modifiedTime,appProperties)");
   const items = await Promise.all(files.map(async file => {
     try {
-      return cleanLibItem(JSON.parse(await driveFetch(DRIVE_API + "/files/" + encodeURIComponent(file.id) + "?alt=media", {}, "text")), file.id);
+      return cleanLibItem(JSON.parse(await driveApi.leer(file.id, "text")), file.id);
     } catch (error) {
       if (error instanceof DriveAuthError) throw error;
       return null;
@@ -7162,7 +7026,7 @@ async function libThumb(entry) {
   const photo = entry.photos.find(other => other.role === "face") || entry.photos.find(other => other.role === "view") || entry.photos[0];
   if (!photo) return "";
   if (refLib.thumbs.has(photo.drive)) return refLib.thumbs.get(photo.drive);
-  const job = driveFetch(DRIVE_API + "/files/" + encodeURIComponent(photo.drive) + "?alt=media", {}, "blob").then(blob => URL.createObjectURL(blob)).catch(() => "");
+  const job = driveApi.leer(photo.drive, "blob").then(blob => URL.createObjectURL(blob)).catch(() => "");
   refLib.thumbs.set(photo.drive, job);
   return job;
 }
@@ -7233,12 +7097,12 @@ function libDraftFrom(entry, type) {
 
 function libDriveUrl(driveId) {
   if (!refLib.thumbs.has(driveId)) {
-    refLib.thumbs.set(driveId, driveFetch(DRIVE_API + "/files/" + encodeURIComponent(driveId) + "?alt=media", {}, "blob").then(blob => URL.createObjectURL(blob)).catch(() => ""));
+    refLib.thumbs.set(driveId, driveApi.leer(driveId, "blob").then(blob => URL.createObjectURL(blob)).catch(() => ""));
   }
   return refLib.thumbs.get(driveId);
 }
 
-const libDriveBlob = (driveId) => driveFetch(DRIVE_API + "/files/" + encodeURIComponent(driveId) + "?alt=media", {}, "blob");
+const libDriveBlob = (driveId) => driveApi.leer(driveId, "blob");
 const libPhotoUrl = (photo) => photo.url ? Promise.resolve(photo.url) : photo.drive ? libDriveUrl(photo.drive) : Promise.resolve("");
 const libFileName = (draft, role, look, mime) => refSlug(draft.name || REF_TYPES[draft.type].label) + "-" + REF_ROLES[role].file +
   (role === "body" && draft.looks.length > 1 ? "-" + look : "") + (mime === "image/png" ? ".png" : ".jpg");
@@ -9133,20 +8997,7 @@ async function uploadGeneratedToDrive(item) {
   }, item.blob);
 }
 
-// Sube a Drive y comprueba que el tamaño coincide; si no, borra la copia y lo intenta una vez más.
-async function driveUploadVerified(metadata, blob) {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      const id = await driveUploadFile(metadata, blob);
-      const info = await driveFetch(DRIVE_API + "/files/" + encodeURIComponent(id) + "?fields=size");
-      if (Number(info?.size) === blob.size) return id;
-      await driveTrash(id);
-      if (attempt) throw new Error("La copia en Google Drive quedó incompleta.");
-    } catch (error) {
-      if (attempt || error instanceof DriveAuthError || error.message === "offline") throw error;
-    }
-  }
-}
+const driveUploadVerified = driveApi.subirVerificado;
 
 function noteDriveFailure(error) {
   if (error instanceof DriveAuthError) drive.state = "auth";
@@ -16057,7 +15908,7 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
         }
       } catch { /* Se intenta con Drive. */ }
     }
-    if (take.video.drive && driveConfigured() && driveLinked()) return driveFetch(DRIVE_API + "/files/" + encodeURIComponent(take.video.drive) + "?alt=media", {}, "blob");
+    if (take.video.drive && driveConfigured() && driveLinked()) return driveApi.leer(take.video.drive, "blob");
     throw new Error("No encuentro la toma entera (" + file + ") en este equipo ni en Google Drive.");
   }
 
