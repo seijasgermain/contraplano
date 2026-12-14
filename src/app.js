@@ -1,5 +1,5 @@
 import { aiPrice, aiTokens } from "../compartido/precios.js";
-import { sesion } from "./equipo.js";
+import { borradores, proyectoActual, sesion } from "./equipo.js";
 import { almacen, nombreBD, cuentaEnDireccion } from "./proveedores/almacen.js";
 import "./proveedores/recorte-mp4.js";
 import { crearIA } from "./proveedores/ia.js";
@@ -28,8 +28,6 @@ import { looseSchema, modelEffort, modelProfile } from "./proveedores/ia-formato
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const MODEL_ID = /^[A-Za-z0-9._-]{1,80}$/;
-const PROJECT_PREFIX = "contraplano:project:";
-const ACTIVE_PROJECT = "contraplano:active";
 const DURATIONS = [60, 300, 480, 600];
 const FORMATS = ["16:9", "9:16"];
 const SVG_PATHS = {
@@ -391,14 +389,16 @@ function openAiUsage() {
 }
 
 function restoreProject() {
-  const id = fromStorage(ACTIVE_PROJECT);
+  const id = borradores.activo();
   if (id) {
-    try { return projectFrom(JSON.parse(fromStorage(PROJECT_PREFIX + id))); } catch { /* Open an empty project when the active file is unusable. */ }
+    try { return projectFrom(borradores.leer(id)); } catch { /* Open an empty project when the active file is unusable. */ }
   }
   return emptyProject();
 }
 
 let state;
+// El proyecto abierto vive en casos/proyecto-actual.js; `state` es su reflejo para el resto de este archivo.
+proyectoActual.al("abierto", (proyecto) => { state = proyecto; });
 let stage = "reference";
 let busy = false;
 let proposalProvider = fromStorage("contraplano:provider");
@@ -461,24 +461,23 @@ function setLocalStatus(message, error = false) {
 function keepDraft({ disk = true, touch = true } = {}) {
   if (touch) state.updated = isoDate();
   if (disk && rootWritable) state.folder ||= folderName(state);
-  try {
-    almacen.setItem(PROJECT_PREFIX + state.id, JSON.stringify(state));
-    almacen.setItem(ACTIVE_PROJECT, state.id);
-    browserSaved = true;
-    if (rootFolder) setLocalStatus("Borrador en este navegador · " + rootFolder.name);
-    else if (folderForReading) setLocalStatus("Borrador en este navegador · " + folderForReading.name + " (solo lectura)");
-    else setLocalStatus("Borrador guardado en este navegador");
-  } catch {
-    browserSaved = false;
-    setLocalStatus("No se pudo guardar en este navegador. Guarda el proyecto en una carpeta.", true);
-  }
   if (disk && rootWritable) {
     pendingSave = { project: snapshot(), root: rootFolder };
     clearTimeout(diskTimer);
     diskTimer = setTimeout(checkpointInFolder, 550);
   }
-  if (touch) queueDriveSave(snapshot());
+  proyectoActual.guardar({ cambio: touch });
 }
+
+// Cada guardado del borrador: se dice dónde quedó y, si fue un cambio de la persona, se copia a Drive.
+proyectoActual.al("guardado", ({ ok, cambio }) => {
+  browserSaved = ok;
+  if (!ok) setLocalStatus("No se pudo guardar en este navegador. Guarda el proyecto en una carpeta.", true);
+  else if (rootFolder) setLocalStatus("Borrador en este navegador · " + rootFolder.name);
+  else if (folderForReading) setLocalStatus("Borrador en este navegador · " + folderForReading.name + " (solo lectura)");
+  else setLocalStatus("Borrador guardado en este navegador");
+  if (cambio) queueDriveSave(snapshot());
+});
 
 const clockTime = new Intl.DateTimeFormat("es-PE", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const shortDay = new Intl.DateTimeFormat("es-PE", { day: "numeric", month: "short" });
@@ -718,7 +717,7 @@ function initializeProject(project, next = "reference", saveNew = false) {
   else for (const key of ["song", "vocal"]) {
     if (!sameAudio(audioFiles[key]?.info, project.music[key])) audioFiles[key] = null;
   }
-  state = project;
+  proyectoActual.abrir(project);
   resetAudioStore(state.id);
   $("#project-name").value = state.name;
   $("#reference-url").value = state.url;
@@ -2383,15 +2382,12 @@ function downloadBlob(blob, filename) {
 
 function browserProjects() {
   const projects = [];
-  try {
-    for (const key of almacen.claves()) {
-      if (!key.startsWith(PROJECT_PREFIX)) continue;
-      try {
-        const entry = projectFrom(JSON.parse(almacen.getItem(key)));
-        if (entry.id !== state.id && (entry.story || entry.name || entry.reference || entry.url || entry.referenceDraft || entry.music.song || entry.music.vocal)) projects.push(entry);
-      } catch { /* A damaged browser draft should not hide the others. */ }
-    }
-  } catch { /* Opening a local JSON also works when browser storage is unavailable. */ }
+  for (const saved of borradores.todos()) {
+    try {
+      const entry = projectFrom(saved);
+      if (entry.id !== state.id && (entry.story || entry.name || entry.reference || entry.url || entry.referenceDraft || entry.music.song || entry.music.vocal)) projects.push(entry);
+    } catch { /* A damaged browser draft should not hide the others. */ }
+  }
   return projects;
 }
 
@@ -4151,7 +4147,7 @@ function queueAudioUpload(projectId, key, decoded, replaces = "") {
 
 function storedProject(projectId) {
   if (state?.id === projectId) return state;
-  try { return JSON.parse(fromStorage(PROJECT_PREFIX + projectId) || "null"); } catch { return null; }
+  return borradores.leer(projectId);
 }
 
 function rememberAudioDrive(projectId, key, info, driveId) {
@@ -4166,7 +4162,7 @@ function rememberAudioDrive(projectId, key, info, driveId) {
   const project = storedProject(projectId);
   if (!project?.music?.[key] || !sameAudio(project.music[key], info)) return false;
   project.music[key].driveId = driveId;
-  try { almacen.setItem(PROJECT_PREFIX + projectId, JSON.stringify(project)); } catch { /* Se intentará de nuevo al abrirlo. */ }
+  borradores.guardar(project); // Se intentará de nuevo al abrirlo.
   queueDriveSave(projectFrom(project));
   return true;
 }
@@ -4842,7 +4838,7 @@ async function resolveDriveConflict(choice) {
 }
 
 function keepDraftOf(project) {
-  try { almacen.setItem(PROJECT_PREFIX + project.id, JSON.stringify(project)); } catch { /* Drive keeps the copy. */ }
+  borradores.guardar(project); // Drive keeps the copy.
 }
 
 async function driveProjects() {
@@ -5400,7 +5396,7 @@ function rememberClipDrive(job, driveId) {
   const clip = project?.audio?.clips?.[job.key];
   if (!clip || clip.at !== job.at) return false;
   clip.driveId = driveId;
-  try { almacen.setItem(PROJECT_PREFIX + job.projectId, JSON.stringify(project)); } catch { /* Se reintenta al abrirlo. */ }
+  borradores.guardar(project); // Se reintenta al abrirlo.
   queueDriveSave(projectFrom(project));
   return true;
 }
@@ -9042,7 +9038,7 @@ function rememberDriveCopy(item, driveId) {
   }
   const project = storedProject(item.projectId);
   if (!project || !mark(project.promptLog)) return;
-  try { almacen.setItem(PROJECT_PREFIX + item.projectId, JSON.stringify(project)); } catch { /* Se marca la próxima vez. */ }
+  borradores.guardar(project); // Se marca la próxima vez.
   queueDriveSave(projectFrom(project));
 }
 
