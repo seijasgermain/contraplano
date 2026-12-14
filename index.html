@@ -11189,8 +11189,9 @@ const WAVE_TALK_MODELS = {
     note: "Gestos y expresión muy naturales. Procesa hasta 120 segundos de audio. Usa el prompt de video como guía.",
   },
   sync: {
-    name: "Sync Lipsync 3 Avatar", path: "/api/v3/sync/lipsync-3/avatar", prices: { orig: 0.135 }, resolution: "orig", minBill: 1, max: 300,
-    note: "Boca muy precisa sobre una cara clara y de frente. Mantiene la resolución de la imagen. No usa prompt.",
+    name: "Sync Lipsync 3 Avatar · solo boca y cara", path: "/api/v3/sync/lipsync-3/avatar", prices: { orig: 0.135 }, resolution: "orig", minBill: 1, max: 300,
+    // WaveSpeed y fal lo describen como animar la cara para que la boca siga el audio; no usa prompt (revisado el 13-dic-2026).
+    note: "Solo mueve la boca y la cara para seguir el audio: el resto de la imagen queda quieto, sin gestos, cuerpo ni cámara. No usa prompt. Boca muy precisa sobre una cara clara y de frente; mantiene la resolución de la imagen. Para que la persona también se mueva, usa InfiniteTalk o Seedance, o elige «Animar normal» y después haz el lipsync sobre ese video.",
   },
 };
 // Lo que suman las fotos de referencia según la tarifa de WaveSpeed (12-dic-2026).
