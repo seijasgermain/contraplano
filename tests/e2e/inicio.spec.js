@@ -75,3 +75,16 @@ test("los pasos muestran su dato: la idea dice cuánto falta", async ({ page }) 
   await expect(page.locator('[data-badge="idea"]')).toHaveText(/falta/);
   await expect(page.locator("#project-title-kind")).toHaveText(/^Paso 1 de \d · Idea$/);
 });
+
+test("Idea: cada parte es una fila con su resumen y se abre de a una", async ({ page }) => {
+  await apisFalsas(page);
+  await page.goto("/");
+  await expect(page.locator("#project-card")).toHaveAttribute("data-folded", "false");
+  await expect(page.locator("#reference-card")).toHaveAttribute("data-folded", "true");
+  await expect(page.locator("#reference-card .idea-summary")).toHaveText("Falta el video o la tabla de cortes");
+  await expect(page.locator("#reference-url")).toBeHidden();
+  await page.locator("#reference-card > .card-heading").click();
+  await expect(page.locator("#reference-url")).toBeVisible();
+  await expect(page.locator("#project-card")).toHaveAttribute("data-folded", "true");
+  await expect(page.locator("#project-card .idea-summary")).toContainText("Sin nombre · Narrativo");
+});

@@ -6,6 +6,7 @@ import { insigniasDePasos, lineaDelPaso, PASO_DE_ETAPA } from "./zonas/pasos.js"
 import { pintarReparto } from "./zonas/reparto.js";
 import { pintarCortes, vistaCortes } from "./zonas/cortes.js";
 import { estadoPieza } from "./zonas/cortes-datos.js";
+import { plegarIdea } from "./zonas/idea.js";
 
 "use strict";
 
@@ -669,6 +670,26 @@ function refreshNavigation() {
   refreshProposeButton();
   renderProjectTitle();
   renderHistory();
+  if (prepare) foldIdea();
+}
+
+// Paso 1 · Idea: cada tarjeta plegada con su resumen de una línea (src/zonas/idea.js).
+function foldIdea() {
+  const musical = state.kind === "music";
+  const short = (text, max = 60) => { const clean = plain(text).replace(/\s+/g, " "); return clean.length > max ? clean.slice(0, max - 1).trimEnd() + "…" : clean; };
+  const song = state.music.song;
+  const fixed = state.refs.items.filter(item => ["character", "location"].includes(item.type)).length;
+  const length = musical ? (state.music.clip ? "fragmento" : "canción completa") : timecode(state.duration);
+  plegarIdea([
+    { id: "project-card", listo: Boolean(state.name.trim()), resumen: [state.name.trim() || "Sin nombre", musical ? "Videoclip" : "Narrativo", length, state.format].join(" · ") },
+    { id: "music-card", listo: Boolean(song && state.music.vocal && state.music.analysis),
+      resumen: !song ? "Falta la canción" : !state.music.vocal ? "Falta la voz aislada" : !state.music.analysis ? "Falta analizarla" : [stripExtension(song.name), state.music.bpm && Math.round(state.music.bpm) + " BPM", timecode(song.duration)].filter(Boolean).join(" · ") },
+    { id: "reference-card", listo: Boolean(state.reference), opcional: musical,
+      resumen: state.reference ? (state.reference.kind === "imported" ? "Tabla de cortes importada" : "Video analizado") : musical ? "Opcional · videoclips con tu BPM" : "Falta el video o la tabla de cortes" },
+    { id: "story-card", listo: Boolean(state.story.trim()), opcional: musical, resumen: state.story.trim() ? short(state.story) : musical ? "Opcional" : "Falta tu historia" },
+    { id: "lib-card", listo: fixed > 0, opcional: true, resumen: fixed ? fixed + (fixed === 1 ? " fijo" : " fijos") : "Opcional" },
+    { id: "style-card", listo: Boolean(state.style.visual), resumen: state.style.visual || "Falta el estilo visual" },
+  ], state.id);
 }
 
 // Cortes listos: imagen y video marcados como usados (hechos por fuera o en la app).
@@ -1265,6 +1286,7 @@ function renderStyle() {
     styleInput("style-avoid", "Evitar", style.avoid, "Ej. sin texto en pantalla, sin logos", value => { style.avoid = value; styleChanged(); })));
   card.append(more);
   drawIcons(card);
+  if (stage === "reference" || stage === "story") queueMicrotask(foldIdea);
   renderLibCard();
 }
 
@@ -8748,6 +8770,7 @@ function renderLibCard() {
   }
   card.append(el("div", "button-row", action("Elegir de la biblioteca", "compact", "plus", () => openRefLib())));
   drawIcons(card);
+  if (stage === "reference" || stage === "story") queueMicrotask(foldIdea);
 }
 
 // ---------- Paso 04: fichas de referencia ----------

@@ -165,3 +165,27 @@ body[data-format="16:9"] .cut-thumb { aspect-ratio: 16 / 11; }
   .cut-groups.grid .cut-rows { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 #cut-screen-title:focus, #prompts-title:focus, #cast-title:focus { outline: none; }
+
+/* ---------- Paso 1 · Idea: filas plegadas con su resumen ---------- */
+body[data-stage="reference"] .layout, body[data-stage="story"] .layout { grid-template-columns: minmax(0, 760px); justify-content: center; }
+body[data-stage="reference"] .sidebar, body[data-stage="story"] .sidebar { position: static; order: 0; max-width: none; }
+body[data-stage="reference"] #history-preview, body[data-stage="story"] #history-preview { display: none; }
+.idea-row > .card-heading { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; margin: 0; cursor: pointer; border-radius: 9px; }
+.idea-row > .card-heading > div p { display: none; }
+.idea-row > .card-heading h2 { font-size: 18px; margin: 0; }
+.idea-row > .card-heading::after { content: "›"; grid-column: 3; grid-row: 1; color: var(--muted); font-size: 20px; transition: rotate .15s; }
+.idea-row[data-folded="false"] > .card-heading::after { rotate: 90deg; }
+.idea-row[data-folded="false"] > .card-heading { margin-bottom: 14px; }
+.idea-row[data-folded="false"] > .card-heading > div p { display: block; }
+.idea-summary { grid-column: 2; color: var(--muted); font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.idea-summary[data-tone="done"] { color: var(--green); }
+.idea-summary[data-tone="warn"] { color: var(--amber); }
+.idea-row[data-folded="false"] .idea-summary { display: none; }
+.idea-row[data-folded="true"] > :not(.card-heading) { display: none !important; }
+.idea-row[data-folded="true"] { padding-block: 12px; }
+.idea-row .section-icon { width: 36px; height: 36px; }
+.idea-row > .card-heading:focus-visible { outline: 2px solid var(--accent-line-strong); outline-offset: 3px; }
+#prepare { gap: 10px; }
+.card.idea-row > .card-heading h2 { font-size: 18px; line-height: 1.25; }
+.card.idea-row[data-folded="true"] { padding-block: 10px; }
+.card.idea-row[data-folded="true"] > .card-heading .section-icon { width: 32px; height: 32px; }
