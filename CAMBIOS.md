@@ -1,3 +1,7 @@
+# Arreglo: la nota de la ventana del corte decía que lo generado solo se ve con la ventana abierta (14-dic-2026)
+
+- Ya no era cierto. Ahora dice que cada archivo se guarda en tu carpeta (o se descarga) y se copia en Google Drive, que los videos se ven con ▷ «Ver video» y que la última imagen de cada corte queda en este navegador. Si Drive no está configurado, no lo menciona.
+
 # Reproductor del video: la canción con cada corte en su lugar (14-dic-2026)
 
 - **Botón ▷ «Ver video» arriba, en todos los pasos, y en la ventana de cada corte** (junto a cerrar). Abre `reproductor.html` en otra pestaña (archivo aparte, no suma líneas a la app). Desde la ventana de un corte, empieza en ese corte.

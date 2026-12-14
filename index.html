@@ -15894,7 +15894,10 @@ function renderMedia() {
   if (cut.lipsync && !oneStep) sections.push(lipsyncSection(cut));
   const close = action("Cerrar", "ghost", "close", () => $("#media-dialog").close());
   body.replaceChildren(...top, ...sections,
-    el("p", "help", "Lo que generes aquí no se queda en la app: se ve solo mientras la ventana esté abierta. Cada archivo se guarda en tu carpeta al terminar y se comprueba que quedó completo. Si no se puede escribir ahí, se descarga para que no se pierda. El prompt queda marcado como usado. Los precios son aproximados según la tarifa publicada por WaveSpeed."),
+    el("p", "help", "Al terminar, cada archivo se guarda en tu carpeta y se comprueba que quedó completo (si no se puede escribir ahí, se descarga)" +
+      (driveConfigured() ? " y se copia en la carpeta del proyecto en Google Drive" : "") +
+      ". Los videos no quedan en la app: los ves con ▷ «Ver video», que los trae de tu carpeta" + (driveConfigured() ? " o de Drive" : "") +
+      ". La última imagen de cada corte sí queda en este navegador. El prompt queda marcado como usado. Los precios son aproximados según la tarifa publicada por WaveSpeed."),
     el("div", "button-row", close));
   drawIcons(body);
 }
