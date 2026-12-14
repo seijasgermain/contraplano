@@ -139,3 +139,7 @@ Sesión: cookie `cp_sesion` (HttpOnly, Secure, SameSite=Lax) de 30 días que se 
 El gasto de texto (Gemini, Claude, OpenAI) lo mide la nube con los tokens de cada respuesta (`compartido/precios.js`). Imágenes, videos y audio los informa la app al terminar. Al pasar el límite del mes (hora de Lima), las llamadas que cuestan responden 402 con un mensaje claro; lo gratis sigue funcionando.
 
 Pruebas: `tests/worker/cuentas.test.js` (nube con SQLite en memoria) y `tests/nube/` (app + Worker real con D1 local vía `wrangler dev`).
+
+## Worker de ensayo (staging)
+
+`contraplano-staging` publica esta rama sin tocar producción. En Cloudflare: Deploy command `npx wrangler deploy --env staging --name contraplano-staging`, Branch control en la rama del refactor, y en Variables and Secrets `ADMIN_EMAIL` (Text), `TOKEN_KEY` y `GOOGLE_CLIENT_SECRET` (Secret). En Google Cloud, redirecciones `/api/auth/google/vuelta` y `/api/drive/callback` con el dominio de staging. `/api/estado` debe mostrar `"cuentas":{"activas":true…}`.
