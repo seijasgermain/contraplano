@@ -145,3 +145,23 @@ test("Administración › Llaves de gasto: renovar pide la huella y queda en el 
   await expect(panel.locator(".status")).toContainText("Renovada por 30 días");
   await expect(panel.locator("#llaves-historial")).toContainText("renovó 30 días");
 });
+
+test("Administración › Claves de servicios: registrar una clave y borrarla, con huella", async ({ page }) => {
+  await entrar(page);
+  await activarDispositivo(page);
+  await page.locator("#cuenta-menu").click();
+  await page.getByRole("button", { name: "Administración" }).click();
+  await page.locator("#abrir-claves").click();
+  const panel = page.locator("#claves-panel");
+  const gemini = panel.locator('.clave-fila[data-servicio="gemini"]');
+  await gemini.getByRole("button", { name: /Registrar clave|Cambiar clave/ }).click();
+  await gemini.getByLabel("Clave nueva de Gemini").fill("AIzaSimulada-clave-1234");
+  await gemini.getByRole("button", { name: "Probar y guardar" }).click();
+  await expect(panel.locator(".status").first()).toContainText("Ya se usa");
+  await expect(panel.locator('.clave-fila[data-servicio="gemini"]')).toContainText("…1234");
+  await expect(panel.locator('.clave-fila[data-servicio="gemini"]')).toContainText("Funciona");
+  await panel.locator('.clave-fila[data-servicio="gemini"]').getByRole("button", { name: "Borrar" }).click();
+  await expect(page.locator("#llave-dialog")).toContainText("Confirma el cambio");
+  await page.locator("#llave-confirmar").click();
+  await expect(panel.locator('.clave-fila[data-servicio="gemini"]')).toContainText("Sin clave");
+});

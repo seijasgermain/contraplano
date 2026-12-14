@@ -69,5 +69,8 @@ export function crearLlave({ nube, recuerdo, usuario }) {
     llaves: () => nube.llaves(),
     seguridad: () => nube.seguridad(),
     accion: (datos) => nube.accion(datos),
+    // Claves de los servicios de IA (Administración › Claves de servicios).
+    claves: () => nube.claves(),
+    accionClave: (datos) => nube.accionClave(datos),
   };
 }

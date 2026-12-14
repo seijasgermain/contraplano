@@ -4,6 +4,9 @@ import { registrarGasto, sobreLimite } from "../casos/gastos.js";
 import { handleCuentas } from "./rutas-cuentas.js";
 import { errorDeLlave, handleLlaves, rutaDeLlaves } from "./rutas-llaves.js";
 import { autorizarGasto } from "../casos/llaves.js";
+import { anotarEstado, conClavesGuardadas } from "../casos/claves-servicio.js";
+import { descifrar } from "../proveedores/cifrado.js";
+import { handleClaves } from "./rutas-claves.js";
 import { costoEstimado, gasta } from "../dominio/llaves.js";
 import { handleGoogle } from "./rutas-google.js";
 import { driveReady, handleDrive } from "./rutas-drive.js";
@@ -76,6 +79,10 @@ export async function handleApi(request, env, ctx, url) {
     if (denied) return json({ error: { message: denied } }, 401);
     const sesion = await leerSesion(request, env);
     if (rutaDeLlaves(url.pathname)) return handleLlaves(request, env, url, sesion);
+    if (url.pathname === "/api/admin/claves") {
+      if (sesion?.usuario?.rol !== "admin") return json({ error: { message: "Solo quien administra Contraplano puede hacer esto." } }, sesion ? 403 : 401);
+      return handleClaves(request, env, url, sesion);
+    }
     return handleCuentas(request, env, url, { accesoOk: accesoExigido(env), sesion });
   }
 
@@ -83,7 +90,9 @@ export async function handleApi(request, env, ctx, url) {
   if (denied) return json({ error: { message: denied } }, 401);
   const sesion = cuentas ? await leerSesion(request, env) : null;
   if (cuentas && !sesion) return json(SIN_SESION, 401);
-  return renovarSesion(await proxyApi(request, env, ctx, url, sesion), sesion);
+  // Las claves registradas desde la app (Administración › Claves de servicios) reemplazan a las de Cloudflare.
+  const envConClaves = cuentas ? await conClavesGuardadas(env, descifrar) : env;
+  return renovarSesion(await proxyApi(request, envConClaves, ctx, url, sesion), sesion);
 }
 
 // Costo estimado antes de llamar: la nube lo calcula con el pedido y la app puede declarar el suyo (X-Contraplano-Costo).
@@ -119,5 +128,11 @@ async function proxyApi(request, env, ctx, url, sesion) {
     if (limite) return json({ error: { message: limite, code: "limite" } }, 402);
   }
   const alGastar = usuario ? (gasto) => registrarGasto(env, usuario.id, gasto) : null;
-  return forward(request, env, ctx, url, match, upstream, method, alGastar);
+  const respuesta = await forward(request, env, ctx, url, match, upstream, method, alGastar);
+  // Si el servicio rechaza la clave, Administración › Claves de servicios lo muestra sin esperar a «Revisar».
+  if (usuario && (respuesta.status === 401 || respuesta.status === 403) && match[1] !== "deezer") {
+    const anotar = anotarEstado(env, match[1], "rechazada").catch(() => {});
+    if (ctx?.waitUntil) ctx.waitUntil(anotar);
+  }
+  return respuesta;
 }

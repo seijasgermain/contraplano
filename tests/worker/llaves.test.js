@@ -1,64 +1,15 @@
 // Llave del dispositivo para gastar: crear con huella, permiso de 30 días, gasto grande con huella al momento,
 // aprobación de equipos nuevos y control de la administración (renovar, quitar, quitar todas, bloquear todo).
 import { afterEach, describe, expect, it, vi } from "vitest";
-import worker from "../../worker/index.js";
-import { d1Falso } from "./d1-falso.js";
 import { crearAutenticador } from "./autenticador-falso.js";
-import { ORIGIN, appRequest, makeCtx, makeEnv, mockUpstream } from "./helpers.js";
+import { ORIGIN, makeEnv, mockUpstream } from "./helpers.js";
+import { ANDROID, CLAVE, activar, crearAdmin, cuentasEnv, huella, invitada, navegador } from "./navegador.js";
 import { activaAlCrear, costoEstimado, estadoDeLlave, gasta, nombreDeEquipo } from "../../worker/dominio/llaves.js";
 
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
-
-const CLAVE = "una-clave-larga-1";
-const ANDROID = "Mozilla/5.0 (Linux; Android 15; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36";
-const call = async (request, env) => worker.fetch(request, env, makeCtx());
-const cuentasEnv = (extra = {}) => makeEnv({ DB: d1Falso(), GOOGLE_CLIENT_SECRET: "", ...extra });
-
-// Un "navegador": guarda sus cookies (sesión y permiso de gasto) como lo haría el de verdad.
-function navegador(env) {
-  const cookies = new Map();
-  const guardar = (response) => {
-    for (const linea of response.headers.getSetCookie?.() || [response.headers.get("Set-Cookie")].filter(Boolean)) {
-      const [par, ...resto] = linea.split(";");
-      const [nombre, valor] = par.split("=");
-      if (/Max-Age=0/.test(resto.join(";")) || !valor) cookies.delete(nombre.trim());
-      else cookies.set(nombre.trim(), valor);
-    }
-    return response;
-  };
-  const pedir = async (path, { headers = {}, ...opciones } = {}) => {
-    const cookie = [...cookies].map(([n, v]) => n + "=" + v).join("; ");
-    return guardar(await call(await appRequest(path, { ...opciones, headers: { "User-Agent": ANDROID, ...headers, ...(cookie ? { Cookie: cookie } : {}) } }), env));
-  };
-  return { cookies, pedir, guardar };
-}
-
-async function crearAdmin(env) {
-  const nav = navegador(env);
-  expect((await nav.pedir("/api/auth/primer-admin", { method: "POST", body: { email: "belkis@example.com", nombre: "Belkis", clave: CLAVE } })).status).toBe(200);
-  return nav;
-}
-
-async function invitada(env, admin, email = "ana@example.com") {
-  const datos = await (await admin.pedir("/api/admin/invitar", { method: "POST", body: { email } })).json();
-  const nav = navegador(env);
-  const token = new URL(datos.enlace).searchParams.get("enlace");
-  expect((await nav.pedir("/api/auth/enlace", { method: "POST", body: { token, clave: CLAVE } })).status).toBe(200);
-  return nav;
-}
-
-async function activar(nav, autenticador) {
-  const opciones = await (await nav.pedir("/api/auth/llave/registro-opciones", { method: "POST", body: {} })).json();
-  return (await nav.pedir("/api/auth/llave/registro", { method: "POST", body: { respuesta: await autenticador.registrar(opciones) } })).json();
-}
-
-async function huella(nav, autenticador) {
-  const opciones = await (await nav.pedir("/api/auth/llave/firma-opciones", { method: "POST", body: {} })).json();
-  return nav.pedir("/api/auth/llave/firma", { method: "POST", body: { respuesta: await autenticador.firmar(opciones) } });
-}
 
 const gemini = (nav) => nav.pedir("/api/ai/gemini/v1beta/models/gemini-3.6-flash:generateContent", { method: "POST", body: { contents: [] } });
 const videoLargo = (nav) => nav.pedir("/api/ai/wavespeed/api/v3/bytedance/seedance-2.5-flash/image-to-video", { method: "POST", body: { image: "x", prompt: "p", duration: 15, resolution: "720p" } });

@@ -46,3 +46,4 @@
 .llaves-historial { display: grid; gap: 4px; max-height: 260px; overflow: auto; }
 .llaves-historial p { margin: 0; }
 .button.danger { color: #ffb7c4; border-color: #6b4651; }
+.claves-form input { flex: 1 1 200px; width: auto; }

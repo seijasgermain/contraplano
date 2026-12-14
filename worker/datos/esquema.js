@@ -2,7 +2,7 @@
 // El esquema se crea solo la primera vez: no hace falta correr comandos en Cloudflare.
 // Si el Worker no tiene base de datos, las cuentas quedan apagadas y la app funciona como antes.
 
-export const ESQUEMA_VERSION = 3;
+export const ESQUEMA_VERSION = 4;
 
 const ESQUEMA = [
   `CREATE TABLE IF NOT EXISTS esquema (version INTEGER NOT NULL)`,
@@ -98,6 +98,19 @@ const MIGRACIONES = {
       detalle TEXT NOT NULL DEFAULT ''
     )`,
     `CREATE INDEX IF NOT EXISTS auditoria_en ON auditoria (en)`,
+  ],
+  // 4: claves de los servicios de IA manejadas desde la app (cifradas con TOKEN_KEY; nunca vuelven al navegador).
+  4: [
+    `CREATE TABLE IF NOT EXISTS claves_servicio (
+      servicio TEXT PRIMARY KEY,
+      cifrada TEXT NOT NULL DEFAULT '',
+      final4 TEXT NOT NULL DEFAULT '',
+      estado TEXT NOT NULL DEFAULT 'sin-probar',
+      apagada INTEGER NOT NULL DEFAULT 0,
+      cambiada_en INTEGER,
+      cambiada_por TEXT,
+      revisada_en INTEGER
+    )`,
   ],
 };
 

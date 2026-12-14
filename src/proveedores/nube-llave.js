@@ -41,5 +41,7 @@ export function crearNubeLlave(pedir = (...argumentos) => fetch(...argumentos)) 
     llaves: () => api("/api/admin/llaves"),
     accion: (datos) => api("/api/admin/llaves", { metodo: "POST", datos }),
     seguridad: () => api("/api/admin/seguridad"),
+    claves: () => api("/api/admin/claves"),
+    accionClave: (datos) => api("/api/admin/claves", { metodo: "POST", datos }),
   };
 }

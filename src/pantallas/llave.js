@@ -142,7 +142,7 @@ export function seccionDispositivo() {
 
 // ---------- Administración › Llaves de gasto ----------
 // Cada cambio pide la huella de quien administra (la nube lo exige): si falta, se pide y se repite.
-async function conHuella(tarea) {
+export async function conHuella(tarea) {
   try {
     return await tarea();
   } catch (error) {
@@ -230,6 +230,7 @@ export async function abrirLlaves() {
         "llave-creada": "creó una llave (espera aprobación)", "llave-creada-activa": "activó su primer dispositivo", "llave-aprobada": "aprobó",
         "llave-renovada": "renovó 30 días", "llave-renovada-huella": "renovó con su huella", "llave-quitada": "quitó", "llaves-quitadas": "quitó todas las llaves de",
         "gasto-bloqueado": "bloqueó todo el gasto", "gasto-grande": "confirmó un gasto grande",
+        "clave-guardada": "registró la clave de", "clave-borrada": "borró la clave de", "clave-cloudflare": "volvió a usar la de Cloudflare para",
       };
       historial.replaceChildren(...(eventos.length ? eventos.slice(0, 60).map((evento) => nodo("p", { class: "help" },
         fecha(evento.en) + " · " + (evento.email || "") + " " + (textos[evento.accion] || evento.accion) + (evento.detalle ? " · " + evento.detalle : ""))) : [nodo("p", { class: "help" }, "Sin cambios todavía.")]));
@@ -245,6 +246,9 @@ export async function abrirLlaves() {
   }
   cargarHistorial();
 }
+
+/** La llave del dispositivo (para otras pantallas de seguridad, como Claves de servicios). */
+export const casoLlave = () => llave;
 
 // ---------- Arranque ----------
 export function iniciarLlave(llaveDeLaApp) {

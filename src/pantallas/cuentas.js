@@ -3,6 +3,7 @@
 // Si la nube no tiene cuentas activadas, nada de esto aparece y la app funciona como antes.
 import { usaClave } from "../dominio/cuentas.js";
 import { abrirLlaves, seccionDispositivo } from "./llave.js";
+import { abrirClaves } from "./claves.js";
 
 /** @type {ReturnType<typeof import("../casos/sesion.js").crearSesion>} */
 let sesion;
@@ -247,7 +248,8 @@ async function abrirAdministracion() {
     });
   });
   dialogoSimple("admin-panel", "Administración",
-    nodo("div", { class: "cuenta-acciones" }, nodo("button", { type: "button", class: "button", id: "abrir-llaves", onclick: abrirLlaves }, "🔒 Llaves de gasto")),
+    nodo("div", { class: "cuenta-acciones" }, nodo("button", { type: "button", class: "button", id: "abrir-llaves", onclick: abrirLlaves }, "🔒 Llaves de gasto"),
+      nodo("button", { type: "button", class: "button", id: "abrir-claves", onclick: abrirClaves }, "🔑 Claves de servicios")),
     nodo("h3", {}, "Cuentas"), lista, resultado, invitar);
 
   async function cargar() {

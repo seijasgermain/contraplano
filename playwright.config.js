@@ -27,7 +27,7 @@ export default defineConfig({
     // LLAVE_ADMIN_LIBRE: cada prueba abre un navegador nuevo (otro "dispositivo") y la administración lo activa sola.
     // Se entra por localhost porque la huella (WebAuthn) no acepta una IP como sitio.
     {
-      command: "rm -rf .wrangler/simulado && npx wrangler dev --env staging --port 8789 --ip 127.0.0.1 --persist-to .wrangler/simulado --var ADMIN_EMAIL:belkis@example.com --var LLAVE_ADMIN_LIBRE:si",
+      command: "rm -rf .wrangler/simulado && npx wrangler dev --env staging --port 8789 --ip 127.0.0.1 --persist-to .wrangler/simulado --var ADMIN_EMAIL:belkis@example.com --var LLAVE_ADMIN_LIBRE:si --var TOKEN_KEY:clave-de-prueba-para-cifrar",
       url: "http://127.0.0.1:8789/",
       env: { WRANGLER_SEND_METRICS: "false" },
       timeout: 120_000,
