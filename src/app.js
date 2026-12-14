@@ -20,6 +20,7 @@ import { REF_ROLES, SHEET_ROLES, SHEET_STYLES, bodyPhoto, facePhoto, refHasPhoto
 import { addLookWardrobe, garmentName, lookSpans, lookSwaps, lookTerms, nextLookId, sameGarment, scriptWardrobe, suggestedLookName, suggestedLookWardrobe, wardrobeCheck, wardrobeFixReport, wardrobeFixRules, wardrobeIssue } from "./dominio/vestuario.js";
 import { ARTIST_GENRES, ARTIST_TYPES, ARTIST_WHO, BPM_TOLERANCE, DRIVE_FILE_ID, LIB_ID, LOOK_ID, MAX_CUT_VERSIONS, MAX_LOOKS, MAX_REF_ITEMS, MAX_REF_PHOTOS, PHOTO_ID, REF_TYPES, STYLE_PALETTES, STYLE_TONES, STYLE_VISUALS, emptyArtist, emptyAudio, emptyMusic, emptyRefs, emptyStyle, isDateText, isoDate, normalizeFormat, parseVideoURL, planKeyOf, restoreAiUsage, restoreArtist, restoreAudio, restoreCutPins, restoreCutTimes, restoreHistory, restoreMusic, restorePromptLog, restoreRefs, restoreStyle, safeMusicReference, songSignature, tempoSource, validEdgeUnits, validRange, validatePlan, validateReference, voiceTrimValue } from "./dominio/proyecto.js";
 import { anotarAccion, anotarGasto, gastoDeElevenLabs, gastoDeIA, gastoDeWaveSpeed } from "./dominio/registro.js";
+import { alternarUsado, estadoDelPrompt, limpiarEntrada, marcarCopiado } from "./dominio/prompts-usados.js";
 import { cutRange, gapWarning, savedVideoText, secondsText, sectionColor } from "./dominio/cortes.js";
 import { looseSchema, modelEffort, modelProfile } from "./proveedores/ia-formatos.js";
 
@@ -1672,10 +1673,7 @@ const cutLabel = (cut, kind) => "Corte " + String(cut.index).padStart(2, "0") + 
 
 function promptState(cut, kind, project = state) {
   const entry = project.promptLog?.[promptKey(cut, kind)];
-  if (!entry?.status) return "pending";
-  const same = entry.hash === hashText(promptText(project, cut, kind));
-  if (entry.status === "used") return same ? "used" : "stale";
-  return same ? "copied" : "pending";
+  return entry?.status ? estadoDelPrompt(entry, hashText(promptText(project, cut, kind))) : "pending";
 }
 
 function promptCounts() {
@@ -1696,18 +1694,11 @@ function promptEntry(cut, kind) {
 }
 
 function cleanEntry(cut, kind) {
-  const key = promptKey(cut, kind);
-  const entry = state.promptLog[key];
-  if (entry && !entry.status && !entry.note && !entry.files?.length) delete state.promptLog[key];
+  limpiarEntrada(state.promptLog, promptKey(cut, kind));
 }
 
 function markCopied(cut, kind) {
-  const current = promptState(cut, kind);
-  if (current === "used") return;
-  const entry = promptEntry(cut, kind);
-  entry.status = "copied";
-  entry.copiedAt = isoDate();
-  entry.hash = hashText(promptText(state, cut, kind));
+  if (!marcarCopiado(state.promptLog, promptKey(cut, kind), hashText(promptText(state, cut, kind)), isoDate())) return;
   logAction(cutLabel(cut, kind) + " copiado");
   rerenderPrompts();
 }
@@ -1715,22 +1706,14 @@ function markCopied(cut, kind) {
 function toggleUsed(cut, kind) {
   if (busy) return;
   const key = promptKey(cut, kind);
-  const before = state.promptLog[key] ? { ...state.promptLog[key] } : null;
-  const current = promptState(cut, kind);
-  const entry = promptEntry(cut, kind);
-  if (current === "used") {
-    entry.status = entry.copiedAt ? "copied" : "";
-    delete entry.usedAt;
-    cleanEntry(cut, kind);
+  const { usado, deshacer } = alternarUsado(state.promptLog, key, hashText(promptText(state, cut, kind)), isoDate());
+  if (!usado) {
     logAction(cutLabel(cut, kind) + " desmarcado como usado");
     toast(cutLabel(cut, kind) + " vuelve a pendiente.");
   } else {
-    entry.status = "used";
-    entry.usedAt = isoDate();
-    entry.hash = hashText(promptText(state, cut, kind));
     logAction(cutLabel(cut, kind) + " marcado como usado");
     toast(cutLabel(cut, kind) + " marcado como usado.", () => {
-      if (before) state.promptLog[key] = before; else delete state.promptLog[key];
+      deshacer();
       logAction(cutLabel(cut, kind) + ": se deshizo la marca de usado");
       rerenderPrompts(key);
     });
