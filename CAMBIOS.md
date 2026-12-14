@@ -1,3 +1,11 @@
+# Reproductor: volver al inicio y cambio de corte sin trabarse (14-dic-2026)
+
+- **Volver al inicio:** botón nuevo a la izquierda de «Corte anterior», también en la vista grande. Si está sonando, sigue sonando desde el principio. En la línea de tiempo, las teclas Inicio y Fin hacen lo mismo con el teclado.
+- **El cambio de corte ya no se traba:** mientras se ve un corte, el video del corte siguiente queda cargado y listo en su primer cuadro, sin verse. Al llegar el cambio aparece al instante y empieza a correr justo antes, para ir a tiempo con la canción.
+- **El video sigue a la canción sin saltos:** si se atrasa o se adelanta un poco, acelera o frena levemente hasta alcanzarla. Antes saltaba de golpe, y en el teléfono cada salto lo trababa. Solo salta si se fue más de medio segundo.
+- Si un video termina de cargar con el reproductor en pausa, ya queda en el cuadro correcto. Antes empezaba desde su segundo 0 al darle ▶ y tenía que saltar.
+- Los videos de los cortes siguientes se traen de Drive apenas termina el anterior, sin esperar a darle ▶.
+
 # El lipsync dura lo mismo que el corte (14-dic-2026)
 
 - **Antes**, si el corte terminaba en medio de una frase, la app alargaba sola el audio del lipsync hasta la pausa (hasta 1,2 s antes y 3 s después), y el video con lipsync salía más largo que el corte.
