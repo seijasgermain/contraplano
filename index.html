@@ -1664,7 +1664,7 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
   <div id="media-body"></div>
 </dialog>
 <dialog id="cuts-dialog" class="media-gen cutbar-dialog" aria-labelledby="cuts-heading">
-  <div class="dialog-head"><h2 id="cuts-heading">Cortes de audio</h2><div id="cutbar-head-tools" class="cutbar-head-tools"></div><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
+  <div class="dialog-head"><h2 id="cuts-heading">Cortes de audio</h2><div id="cutbar-head-tools" class="cutbar-head-tools"></div><button type="button" class="button ghost icon-button" id="cuts-close" aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
   <div id="cuts-body"></div>
 </dialog>
 <dialog id="photo-viewer" class="photo-viewer" aria-labelledby="photo-viewer-title">
@@ -12412,6 +12412,7 @@ function openCutBar(index = null) {
   if (cutBar.project !== state.id) Object.assign(cutBar, { project: state.id, time: 0, pps: 0 });
   cutBar.selected = index && planCutOf(index) ? index : null;
   cutBar.mode = "";
+  cutBar.leaveAsked = "";
   cutBar.notice = "";
   cutBar.noticeTone = "";
   cutBar.time = Math.min(cutBar.time, cutBarLength());
@@ -13677,6 +13678,7 @@ function cutEditPanel() {
   const wide = action("Con los vecinos", "compact ghost", "play", () => listenCut(true));
   wide.id = "cutbar-listen-wide";
   const open = action("Abrir el corte", "compact ghost", "image", () => {
+    if (holdCutBarLeave("open")) return;
     const cut = planCutOf(number);
     $("#cuts-dialog").close();
     openMedia(cut, cut.lipsync ? "lipsync" : "image");
@@ -13833,6 +13835,21 @@ function helpPanel() {
   return lines;
 }
 
+// Cerrar con cambios sin aplicar: la primera vez se muestra el resumen con «Aplicar los cambios»; la segunda, se cierra
+// y el borrador queda guardado en este equipo (sin aplicar no cuenta para el lipsync, el video ni los prompts).
+function holdCutBarLeave(what) {
+  if (!cutBarReady() || !draftPending() || cutBar.leaveAsked === what) return false;
+  setCutBarMode("apply");
+  cutBar.leaveAsked = what;
+  cutBarNotice(what === "open"
+    ? "Tienes cambios sin aplicar: si abres el corte ahora, se genera con los tiempos de antes. Aplícalos, o toca otra vez «Abrir el corte» para abrirlo igual."
+    : "Tienes cambios sin aplicar: no cuentan para el lipsync, el video ni los prompts hasta que los apliques. Aplícalos, o cierra otra vez y quedan guardados sin aplicar.", "warn");
+  return true;
+}
+$("#cuts-close").addEventListener("click", () => { if (!holdCutBarLeave("close")) $("#cuts-dialog").close(); });
+// Esc o el botón Atrás del teléfono.
+$("#cuts-dialog").addEventListener("cancel", event => { if (holdCutBarLeave("close")) event.preventDefault(); });
+
 // Atajos mientras la línea está abierta (en document: un botón que se desactiva deja el foco fuera de la ventana).
 document.addEventListener("keydown", event => {
   if (!$("#cuts-dialog")?.open || event.defaultPrevented) return;
@@ -13850,6 +13867,7 @@ document.addEventListener("keydown", event => {
 });
 
 $("#cuts-dialog").addEventListener("close", () => {
+  saveCutDraft();
   stopCutBar();
   if (cutBar.drag) endCutDrag();
   cutBar.pan = null;
@@ -13937,10 +13955,42 @@ function cutDraft() {
     }
     return draft;
   }
-  cutBar.draft = { project: state.id, key, base, edges: base.slice(), lipBase, lips: lipBase.slice(), loaded: "", undo: [], redo: [] };
+  // Lo que quedó sin aplicar antes de recargar la página (en el teléfono se recarga sola al cambiar de app).
+  const saved = savedCutDraft(key, base);
+  const lips = saved && saved.lipBase.length === lipBase.length ? saved.lips.map((value, index) => saved.lipBase[index] === lipBase[index] ? value : lipBase[index]) : lipBase.slice();
+  cutBar.draft = { project: state.id, key, base, edges: saved ? saved.edges.slice() : base.slice(), lipBase, lips, loaded: saved?.loaded || "", undo: [], redo: [] };
   cutBar.mode = "";
   return cutBar.draft;
 }
+
+// El borrador sin aplicar se guarda en este equipo, para no perderlo si la página se recarga. Se borra al aplicar o descartar.
+const CUT_DRAFT_PREFIX = "contraplano:cutdraft:";
+function saveCutDraft() {
+  const draft = cutBar.draft;
+  if (!draft?.project) return;
+  const changed = !sameUnits(draft.edges, draft.base) || !sameUnits(draft.lips, draft.lipBase);
+  try {
+    if (changed) localStorage.setItem(CUT_DRAFT_PREFIX + draft.project, JSON.stringify({ key: draft.key, base: draft.base, edges: draft.edges, lipBase: draft.lipBase, lips: draft.lips, loaded: draft.loaded, at: isoDate() }));
+    else localStorage.removeItem(CUT_DRAFT_PREFIX + draft.project);
+  } catch { /* Sin espacio: queda solo en memoria. */ }
+}
+function forgetCutDraft(projectId = state.id) {
+  try { localStorage.removeItem(CUT_DRAFT_PREFIX + projectId); } catch { /* Nada que borrar. */ }
+}
+// Solo vale para la misma propuesta y los mismos tiempos aplicados de los que partió.
+function savedCutDraft(key, base) {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(CUT_DRAFT_PREFIX + state.id) || "null"); } catch { return null; }
+  const end = tenths(state.plan.cuts.at(-1).end);
+  const units = (list) => Array.isArray(list) && list.every(Number.isInteger);
+  const flags = (list) => Array.isArray(list) && list.every(value => typeof value === "boolean");
+  if (!saved || saved.key !== key || !units(saved.base) || !sameUnits(saved.base, base) || !units(saved.edges) || saved.edges.length !== base.length ||
+      !saved.edges.every((value, index) => value > (index ? saved.edges[index - 1] : 0) && value < end) || !flags(saved.lips) || !flags(saved.lipBase) ||
+      saved.lips.length !== saved.lipBase.length) return null;
+  return { ...saved, loaded: typeof saved.loaded === "string" ? saved.loaded.slice(0, 120) : "" };
+}
+addEventListener("pagehide", saveCutDraft);
+document.addEventListener("visibilitychange", () => { if (document.hidden) saveCutDraft(); });
 
 const draftChanged = () => {
   if (!state.plan) return false;
@@ -13948,8 +13998,12 @@ const draftChanged = () => {
   return !sameUnits(draft.edges, draft.base) || !sameUnits(draft.lips, draft.lipBase);
 };
 // Sin crear un borrador nuevo: ¿hay cambios sin aplicar para esta propuesta?
-const draftPending = () => Boolean(cutBar.draft && state.plan?.music && cutBar.draft.project === state.id && cutBar.draft.key === planKey() &&
-  sameUnits(cutBar.draft.base, planEdgeUnits()) && draftChanged());
+const draftPending = () => {
+  if (!state.plan?.music) return false;
+  const draft = cutBar.draft;
+  if (!draft || draft.project !== state.id) return Boolean(savedCutDraft(planKey(), planEdgeUnits())) && draftChanged();
+  return draft.key === planKey() && sameUnits(draft.base, planEdgeUnits()) && draftChanged();
+};
 
 // Los cortes tal como quedan con el borrador (los que no cambian son los mismos objetos del plan).
 function barCuts() {
@@ -14262,6 +14316,7 @@ function applyCutDraft() {
   logAction("Cortes ajustados en la línea de tiempo: " + done.join("; "), { save: false });
   cutBar.draft = null;
   cutBar.mode = "";
+  forgetCutDraft();
   keepDraft();
   autoExport();
   if (stage === "proposal") renderProposal();
@@ -14323,6 +14378,10 @@ function cutBarNotice(text, tone = "") {
 // Tras un cambio del borrador: marcas, posiciones, panel, leyenda y pie. Con light (mientras se mantiene un botón) no
 // recalcula las marcas.
 function afterDraftChange(light = false) {
+  if (!light) {
+    saveCutDraft();
+    cutBar.leaveAsked = "";
+  }
   if (!$("#cuts-dialog")?.open || !cutBarReady()) return;
   if (!light) computeCutMarks();
   placeCutBar();
@@ -14628,6 +14687,8 @@ function refreshPromptViews(cuts) {
 // Para la ventana del corte: avisos del prompt y del video, y el enlace a la barra.
 function mediaTimingBlocks(cut) {
   const blocks = [];
+  const pending = cutDraftBlock(cut, "media-cutdraft-video");
+  if (pending) blocks.push(pending);
   if (videoPromptStale(cut)) blocks.push(promptTimingBlock(cut, "media"));
   const video = videoTimingChange(cut);
   if (video) {
@@ -14636,6 +14697,24 @@ function mediaTimingBlocks(cut) {
     blocks.push(warn);
   }
   return blocks;
+}
+
+// Aviso en la ventana del corte: en la línea de cortes este corte cambió pero no se aplicó.
+function cutDraftBlock(cut, id) {
+  if (!state.plan?.music || !draftPending()) return null;
+  const next = barCuts()[cut.index - 1];
+  if (!next || next === cut) return null;
+  const parts = [];
+  if (cutMoved(next)) parts.push(cutClock(tenths(cut.start)) + "–" + cutClock(tenths(cut.end)) + " → " + cutClock(tenths(next.start)) + "–" + cutClock(tenths(next.end)));
+  if (cutLipChanged(next)) parts.push(next.lipsync ? "lipsync: sí" : "lipsync: no");
+  const review = action("Revisar y aplicar", "compact", "wave", () => {
+    $("#media-dialog").close();
+    openCutBar(cut.index);
+    setCutBarMode("apply");
+  });
+  const box = el("div", "audio-warn media-cutdraft", el("p", "", "En la línea de cortes cambiaste este corte (" + parts.join(" · ") + ") pero no lo aplicaste: lo que generes aquí usa los tiempos de antes."), review);
+  box.id = id;
+  return box;
 }
 
 function cutBarLink(cut) {
@@ -14687,6 +14766,12 @@ function openMedia(cut, focus = "image") {
 // Al cerrar se olvida lo generado en pantalla (ya quedó guardado en la carpeta).
 function closeMediaSession() {
   media.session += 1;
+  // Revocar la dirección no para un video que ya está sonando: se pausa y se suelta.
+  for (const node of $$("#media-dialog video, #media-dialog audio")) {
+    node.pause();
+    node.removeAttribute("src");
+    node.load();
+  }
   for (const key of [...progressJobs.keys()]) if (typeof key === "string" && key.startsWith("media-")) progressJobs.delete(key);
   progressTick();
   for (const item of [media.image, media.source, media.video, media.audio, media.audioFile, media.lipVideo, media.lip, media.talk, media.prev, ...media.refs]) if (item?.url) URL.revokeObjectURL(item.url);
@@ -14984,6 +15069,8 @@ function lipsyncSection(cut) {
   const section = el("section", "media-step");
   section.id = "media-lipsync";
   section.append(el("h3", "", el("span", "media-num", "3"), "Lipsync sobre el video"));
+  const pendingLip = cutDraftBlock(cut, "media-cutdraft-lip");
+  if (pendingLip) section.append(pendingLip);
   const source = media.video || media.lipVideo;
   const from = el("div", "media-source");
   from.append(icon("video"), el("p", "", media.video ? "Se sincroniza el video que acabas de animar (" + media.video.saved.file + ")." :
@@ -15681,6 +15768,8 @@ function renderMedia() {
   balance.id = "media-balance";
   top.push(el("p", "help media-cut", cut.shot + " · " + sec(cut.duration) + " · " + plan.format), balance, mediaDestination());
   if (plan.music) top.push(el("div", "inline-actions media-cutbar", cutBarLink(cut)));
+  const pendingTop = cutDraftBlock(cut, "media-cutdraft");
+  if (pendingTop) top.push(pendingTop);
 
   // 1 · Imagen
   const imageModel = WAVE_IMAGE_MODELS[media.imageModel];
