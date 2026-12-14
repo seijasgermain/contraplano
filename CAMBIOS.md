@@ -6,6 +6,13 @@
 - La línea de cortes ya no dice que el audio se alarga; dice que el lipsync sale exacto y que, para terminar la frase, se mueve el borde con «A la pausa».
 - Los lipsync ya generados no cambian: para que queden exactos, hay que volver a hacerlos.
 
+# Los cambios sin aplicar de la línea de cortes ya no se pierden (14-dic-2026)
+
+- **Se guardan en este equipo.** Lo que cambias en «Cortes de audio» y todavía no aplicaste sigue ahí aunque la página se recargue. En el teléfono la página se recarga sola al cambiar de app o abrir otra pestaña. Se borra al aplicar o descartar.
+- **Al cerrar la línea con cambios sin aplicar** (con la ✕, Esc o Atrás del teléfono) primero aparece el resumen «Antes de aplicar», con «Aplicar los cambios» y un aviso. Si cierras otra vez, se cierra y los cambios quedan guardados sin aplicar. Con «Abrir el corte» pasa igual.
+- **La ventana del corte avisa** si en la línea cambiaste ese corte sin aplicarlo («lo que generes aquí usa los tiempos de antes»), arriba, junto a animar y en el lipsync. El aviso trae **Revisar y aplicar**.
+- **Arreglo:** al cerrar la ventana del corte, el video o el audio que estaba sonando se detiene.
+
 # Arreglo: la nota de la ventana del corte decía que lo generado solo se ve con la ventana abierta (14-dic-2026)
 
 - Ya no era cierto. Ahora dice que cada archivo se guarda en tu carpeta (o se descarga) y se copia en Google Drive, que los videos se ven con ▷ «Ver video» y que la última imagen de cada corte queda en este navegador. Si Drive no está configurado, no lo menciona.
