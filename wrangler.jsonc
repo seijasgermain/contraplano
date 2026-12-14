@@ -19,5 +19,19 @@
   // Base de datos de cuentas (usuarios, sesiones, invitaciones, gastos). Cloudflare la crea sola al publicar.
   // Con ella se encienden las cuentas propias; las tablas se crean solas la primera vez.
   "d1_databases": [{ "binding": "DB", "database_name": "contraplano-db" }],
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // Worker de ensayo (contraplano-ensayo): misma app, con su propia base y su propio almacenamiento, sin Access.
+  // Se publica con «npx wrangler deploy --env ensayo»; nunca toca el Worker de producción.
+  // ADMIN_EMAIL (correo de la administradora) se pone en el panel, en Variables and Secrets.
+  "env": {
+    "ensayo": {
+      "name": "contraplano-ensayo",
+      "vars": {
+        "GOOGLE_CLIENT_ID": "848350396885-r5k1ha0j3p5e74k9dj568fht5hm1n3nk.apps.googleusercontent.com",
+        "CLOUDFLARE_ACCESS": "no"
+      },
+      "kv_namespaces": [{ "binding": "CONTRAPLANO" }],
+      "d1_databases": [{ "binding": "DB", "database_name": "contraplano-ensayo-db" }]
+    }
+  }
 }
