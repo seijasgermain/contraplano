@@ -8222,9 +8222,11 @@ const SHEET_EN = { "angle-front": "from the front", "angle-34": "in three-quarte
   "expr-neutral": "with a neutral expression", "expr-happy": "happy", "expr-sad": "sad", "expr-angry": "angry", "expr-surprise": "surprised", "expr-talking": "talking or singing" };
 
 // Texto que se antepone al prompt: dice qué es cada imagen y copia la descripción fija de cada personaje. Sin IA.
-function refPromptBlock(list, refs, lang = state.promptLang) {
+function refPromptBlock(list, refs, cut = null, lang = state.promptLang) {
   if (!list.length && !refs.chars.length) return "";
   const en = lang !== "es";
+  // Número de la foto de cara de cada personaje: la única de donde sale su cara.
+  const faceOf = (item) => list.findIndex(other => other.kind === "face" && other.item === item) + 1;
   const lines = list.map((entry, index) => {
     const n = index + 1;
     const item = entry.item;
@@ -8232,8 +8234,10 @@ function refPromptBlock(list, refs, lang = state.promptLang) {
     switch (entry.kind) {
       case "face": return en ? "Image " + n + " is " + item.name + " (character " + item.id + "): keep exactly this person's face, hair, skin tone, age and features." :
         "La imagen " + n + " es " + item.name + " (personaje " + item.id + "): mantén exactamente su cara, cabello, tono de piel, edad y rasgos.";
-      case "body": return en ? "Image " + n + " shows the outfit of " + item.name + look + ": keep this wardrobe exactly." :
-        "La imagen " + n + " muestra el vestuario de " + item.name + look + ": mantén exactamente esta ropa.";
+      // La foto del look también trae una cara (a veces distinta): solo vale la ropa.
+      case "body": return (en ? "Image " + n + " shows the outfit of " + item.name + look + ": keep this wardrobe exactly. Take only the clothes, shoes and accessories from it, never the face or hair" :
+        "La imagen " + n + " muestra el vestuario de " + item.name + look + ": mantén exactamente esta ropa. Toma de ella solo la ropa, el calzado y los accesorios, nunca la cara ni el cabello") +
+        (faceOf(item) ? (en ? ": " + item.name + "'s face and hair come only from Image " + faceOf(item) + "." : ": la cara y el cabello de " + item.name + " salen solo de la imagen " + faceOf(item) + ".") : ".");
       case "sheet": return en ? "Image " + n + " is " + item.name + " (" + item.id + ") " + SHEET_EN[entry.photo.role] + ": the same person, use it only for the angle or expression." :
         "La imagen " + n + " es " + item.name + " (" + item.id + ") " + REF_ROLES[entry.photo.role].short + ": la misma persona; úsala solo para el ángulo o la expresión.";
       case "location": return (en ? "Image " + n + " is the setting " + item.id + ", " + item.name + ": keep its architecture, materials and atmosphere." :
@@ -8242,8 +8246,8 @@ function refPromptBlock(list, refs, lang = state.promptLang) {
       case "location-extra": return entry.photo?.role === "aerial" ?
         (en ? "Image " + n + " is an aerial view of the setting " + item.id + ": keep its layout and surroundings." : "La imagen " + n + " es una vista aérea del escenario " + item.id + ": mantén su distribución y su entorno.") :
         (en ? "Image " + n + " is another view or detail of the setting " + item.id + "." : "La imagen " + n + " es otra vista o un detalle del escenario " + item.id + ".");
-      case "prev": return en ? "Image " + n + " is the previous shot (cut " + pad2(entry.cutIndex) + "): keep continuity of lighting, positions and wardrobe." :
-        "La imagen " + n + " es el plano anterior (corte " + pad2(entry.cutIndex) + "): mantén la continuidad de luz, posiciones y vestuario.";
+      case "prev": return en ? "Image " + n + " is the previous shot (cut " + pad2(entry.cutIndex) + "): keep continuity of lighting, positions and wardrobe." + (refs.chars.length ? " Do not copy faces from it: each face comes only from that person's face photo." : "") :
+        "La imagen " + n + " es el plano anterior (corte " + pad2(entry.cutIndex) + "): mantén la continuidad de luz, posiciones y vestuario." + (refs.chars.length ? " No copies las caras de ella: cada cara sale solo de la foto de cara de esa persona." : "");
       case "object": return (en ? "Image " + n + " shows the object " + item.id + ", " + item.name + ": keep its shape, color and details." :
         "La imagen " + n + " muestra el objeto " + item.id + ", " + item.name + ": mantén su forma, color y detalles.") +
         (plain(item.measures) ? (en ? " Real size: " + plain(item.measures) + "." : " Tamaño real: " + plain(item.measures) + ".") : "");
@@ -8255,6 +8259,15 @@ function refPromptBlock(list, refs, lang = state.promptLang) {
   const people = refs.chars.map(({ item, look }) => item.name + " (" + item.id + ")" + (item.description ? ": " + item.description.replace(/\s+/g, " ").replace(/[.\s]+$/, "") : "") +
     (plain(item.measures) ? (en ? "; height: " : "; estatura: ") + plain(item.measures).replace(/[.\s]+$/, "") : "") +
     (look?.wardrobe ? (en ? "; wardrobe: " : "; vestuario: ") + look.wardrobe.replace(/\s+/g, " ").replace(/[.\s]+$/, "") : "") + ".");
+  // En planos abiertos la cara sale pequeña y el modelo tiende a inventar una cara genérica: se le pide igual de exacta.
+  const faces = refs.chars.filter(({ item }) => faceOf(item));
+  const joinAs = (words, word) => words.length > 1 ? words.slice(0, -1).join(", ") + " " + word + " " + words.at(-1) : words[0] || "";
+  const many = faces.length > 1;
+  const wide = cut && faces.length && !CLOSE_SHOT.test(nameKey([cut.shot, cut.camera, cut.action].join(" "))) ?
+    (en ? "Even if " + joinAs(faces.map(({ item }) => item.name), "and") + (many ? " look" : " looks") + " small in the frame, " + (many ? "each face" : "the face") + " must be exactly the person in " +
+      joinAs(faces.map(({ item }) => "Image " + faceOf(item)), "and") + ": same eye shape, eyebrows, nose, lips, jawline, skin tone and hair, sharp and recognizable, never a generic face." :
+      "Aunque " + joinAs(faces.map(({ item }) => item.name), "y") + (many ? " ocupen" : " ocupe") + " poco espacio en el encuadre, " + (many ? "cada cara" : "la cara") + " debe ser exactamente la persona de " +
+      joinAs(faces.map(({ item }) => "la imagen " + faceOf(item)), "y") + ": la misma forma de ojos, cejas, nariz, labios, mandíbula, tono de piel y cabello, nítida y reconocible, nunca una cara genérica.") : "";
   // El escenario sin foto en esta generación igual da su escala.
   const place = refs.location && plain(refs.location.measures) && !list.some(entry => entry.kind === "location") ?
     (en ? "Setting " + refs.location.id + ", " + refs.location.name + " · real size: " : "Escenario " + refs.location.id + ", " + refs.location.name + " · medidas reales: ") + plain(refs.location.measures) + "." : "";
@@ -8264,6 +8277,7 @@ function refPromptBlock(list, refs, lang = state.promptLang) {
     people.length ? (en ? "Characters (keep their appearance identical to the references):" : "Personajes (mantén su apariencia idéntica a las referencias):") : "",
     ...people,
     refs.chars.length > 1 ? (en ? "Each person appears once; never mix or swap their faces." : "Cada persona aparece una sola vez; nunca mezcles ni intercambies sus caras.") : "",
+    wide,
     place,
     people.length && (plain(refs.location?.measures) || refs.chars.some(({ item }) => plain(item.measures))) ? (en ? "Keep these real heights and sizes so the proportions between people and the place stay correct." : "Respeta estas estaturas y medidas reales para que las proporciones entre personas y lugar sean correctas.") : "",
   ].filter(Boolean).join("\n");
@@ -9193,7 +9207,7 @@ function refsMediaBlock(cut, model) {
   tools.append(action("Copiar con referencias", "compact ghost", "copy", () => copyWithRefs(cut, model)));
   box.append(tools);
   if (media.prevStatus) box.append(el("p", "help", media.prevStatus));
-  const text = refPromptBlock(list, refs);
+  const text = refPromptBlock(list, refs, cut);
   if (text) {
     const preview = el("details", "refs-preview");
     preview.append(el("summary", "", "Texto que se añade delante del prompt"), el("pre", "", text));
@@ -9388,7 +9402,7 @@ function preCreateBlock(cut) {
 async function copyWithRefs(cut, model) {
   const { list, refs, block } = assembleRefs(cut, model.refPath ? model : WAVE_IMAGE_MODELS["nano-banana"]);
   if (block && !/todavía no recibe/.test(block)) return toast(block);
-  const text = [refPromptBlock(list, refs), media.imagePrompt.trim()].filter(Boolean).join("\n\n");
+  const text = [refPromptBlock(list, refs, cut), media.imagePrompt.trim()].filter(Boolean).join("\n\n");
   try {
     await navigator.clipboard.writeText(text);
   } catch {
@@ -11863,7 +11877,7 @@ function sheetPrompt(adapter, gen, target) {
     "Style: " + (sheetStyleText(gen) || SHEET_STYLES.photo.prompt),
     SHEET_PROMPTS[target.role],
     outfit ? "Outfit: exactly the clothes, shoes and accessories worn in the second reference image" + (plain(look?.wardrobe) ? " (" + plain(look.wardrobe).replace(/[.\s]+$/, "") + ")" : "") +
-      ", with the same garment type, cut, length, color and fabric, the whole outfit visible. Take only the clothes from that image: ignore its background, furniture, pose, framing and lighting." :
+      ", with the same garment type, cut, length, color and fabric, the whole outfit visible. Take only the clothes from that image: ignore its background, furniture, pose, framing and lighting, and the face and hair of whoever wears them. The face and hair come only from the first reference image." :
     target.role === "body" ? (plain(look?.wardrobe) ? "Outfit: " + plain(look.wardrobe) + "." : "Same outfit as in the reference image.") : "Same clothing as in the reference image.",
     "Plain light-gray seamless background, soft even light, sharp focus. Only this one character, no text, no watermark.",
   ].filter(Boolean).join("\n");
@@ -15910,7 +15924,7 @@ async function runImage() {
     }
     const label = "Imagen con " + model.name.split(" · ")[0];
     show(label + "…");
-    const labels = refPromptBlock(assembled.list, assembled.refs);
+    const labels = refPromptBlock(assembled.list, assembled.refs, cut);
     const body = { prompt: [labels, prompt].filter(Boolean).join("\n\n"), aspect_ratio: state.plan.format, resolution, output_format: "png" };
     if (refs.length) body.images = refs;
     const result = await waveRun(refs.length ? model.refPath : model.path, body, { onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase), "busy"), limit: 300000 });
