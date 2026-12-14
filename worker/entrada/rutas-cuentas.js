@@ -77,14 +77,14 @@ export async function handleCuentas(request, env, url, contexto) {
   // Enlace de invitación o de cambio de contraseña: ver de qué se trata y usarlo.
   if (ruta === "/api/auth/enlace" && metodo === "GET") {
     const enlace = await leerEnlace(env, url.searchParams.get("token"));
-    if (!enlace) return json({ error: { message: "Este enlace ya se usó o venció. Pide uno nuevo a la administradora." } }, 404);
+    if (!enlace) return json({ error: { message: "Este enlace ya se usó o venció. Pide uno nuevo a quien administra Contraplano." } }, 404);
     const rol = enlace.tipo === "invitacion" ? enlace.rol : (await usuarioPorId(env, enlace.usuario_id))?.rol;
     return json({ tipo: enlace.tipo, email: enlace.email, google: googleListo(env), clave: clavePermitida(env, rol) });
   }
   if (ruta === "/api/auth/enlace" && metodo === "POST") {
     const datos = await cuerpo(request);
     const enlace = await leerEnlace(env, datos.token);
-    if (!enlace) return json({ error: { message: "Este enlace ya se usó o venció. Pide uno nuevo a la administradora." } }, 404);
+    if (!enlace) return json({ error: { message: "Este enlace ya se usó o venció. Pide uno nuevo a quien administra Contraplano." } }, 404);
     const problema = problemaClave(datos.clave);
     if (problema) return json({ error: { message: problema } }, 400);
     const rolDelEnlace = enlace.tipo === "invitacion" ? enlace.rol : (await usuarioPorId(env, enlace.usuario_id))?.rol;
@@ -146,7 +146,7 @@ export async function handleCuentas(request, env, url, contexto) {
 
   // ---------- Administración ----------
   if (!ruta.startsWith("/api/admin/")) return json({ error: { message: "Ruta no permitida." } }, 404);
-  if (usuario.rol !== "admin") return json({ error: { message: "Solo la administradora puede hacer esto." } }, 403);
+  if (usuario.rol !== "admin") return json({ error: { message: "Solo quien administra Contraplano puede hacer esto." } }, 403);
 
   if (ruta === "/api/admin/usuarios" && metodo === "GET") {
     const mes = url.searchParams.get("mes") || "";
@@ -182,7 +182,7 @@ export async function handleCuentas(request, env, url, contexto) {
     const destino = await usuarioPorId(env, String(datos.usuario_id || ""));
     if (!destino) return json({ error: { message: "No existe esa cuenta." } }, 404);
     const propio = destino.id === usuario.id;
-    if (propio && (datos.activo === false || datos.rol === "usuario")) return json({ error: { message: "No puedes quitarte el acceso ni el rol de administradora a ti misma." } }, 400);
+    if (propio && (datos.activo === false || datos.rol === "usuario")) return json({ error: { message: "No puedes quitarte el acceso ni el rol de administración a tu propia cuenta." } }, 400);
     if ("limite_usd" in datos && !limiteValido(datos.limite_usd)) return json({ error: { message: "El límite debe ser un monto en dólares, o vacío para sin límite." } }, 400);
     const cambios = {
       limite_usd: "limite_usd" in datos ? datos.limite_usd : destino.limite_usd,

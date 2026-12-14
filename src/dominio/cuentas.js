@@ -2,9 +2,9 @@
 
 /** Mensajes para los códigos que manda la nube al volver de Google (?google=…). */
 export const MOTIVOS_GOOGLE = {
-  "sin-invitacion": "Esa cuenta de Google no tiene acceso a Contraplano. Pide a la administradora una invitación para ese mismo correo.",
+  "sin-invitacion": "Esa cuenta de Google no tiene acceso a Contraplano. Pide una invitación a quien administra Contraplano para ese mismo correo.",
   "sin-permiso": "Solo la dueña de la app puede crear la primera cuenta.",
-  desactivada: "Esta cuenta está desactivada. Habla con la administradora.",
+  desactivada: "Esta cuenta está desactivada. Habla con quien administra Contraplano.",
   "otra-google": "Ese correo ya está unido a otra cuenta de Google. Entra con esa cuenta.",
   cancelado: "No se completó la entrada con Google. Puedes intentarlo otra vez.",
   fallo: "Google no pudo confirmar quién eres. Vuelve a intentarlo.",

@@ -35,5 +35,5 @@ export async function sobreLimite(env, usuario) {
   if (!usuario || usuario.limite_usd === null || usuario.limite_usd === undefined) return "";
   const gastado = await gastoDelMes(env, usuario.id);
   if (gastado < usuario.limite_usd) return "";
-  return "Llegaste a tu límite de US$ " + Number(usuario.limite_usd).toFixed(2) + " de este mes (llevas US$ " + gastado.toFixed(2) + "). Pide a la administradora que lo amplíe.";
+  return "Llegaste a tu límite de US$ " + Number(usuario.limite_usd).toFixed(2) + " de este mes (llevas US$ " + gastado.toFixed(2) + "). Pide a quien administra Contraplano que lo amplíe.";
 }

@@ -1066,3 +1066,5 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
 @supports (padding: env(safe-area-inset-top)) {
   .topbar { padding-top: env(safe-area-inset-top); }
 }
+/* La cabecera de cada ventana (título y X) queda fija arriba al desplazar su contenido. */
+dialog:not(#cuts-dialog) > .dialog-head { position: sticky; top: -23px; z-index: 4; margin: -23px -23px 13px; padding: 23px 23px 0; background: var(--surface); }

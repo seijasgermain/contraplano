@@ -118,7 +118,7 @@ export async function comprobarClave(env, email, clave) {
     await env.DB.prepare("UPDATE usuarios SET fallos = ?, bloqueado_hasta = ? WHERE id = ?").bind(bloqueo ? 0 : fallos, bloqueo, usuario.id).run();
     return { error: bloqueo ? "Demasiados intentos. Espera unos minutos y vuelve a intentarlo." : "Correo o contraseña incorrectos." };
   }
-  if (!usuario.activo) return { error: "Esta cuenta está desactivada. Habla con la administradora." };
+  if (!usuario.activo) return { error: "Esta cuenta está desactivada. Habla con quien administra Contraplano." };
   await env.DB.prepare("UPDATE usuarios SET fallos = 0, bloqueado_hasta = 0, ultimo_acceso = ? WHERE id = ?").bind(ahora(), usuario.id).run();
   return { usuario };
 }

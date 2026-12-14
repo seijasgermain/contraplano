@@ -74,7 +74,7 @@ function formularioEntrar(mensaje = "") {
     campo("cuenta-clave", "Contraseña", { type: "password", autocomplete: "current-password", required: true, maxlength: 200 }),
     nodo("button", { type: "submit", class: google ? "button" : "button primary" }, "Entrar"),
     google ? null : estado,
-    nodo("p", { class: "help" }, "¿Olvidaste tu contraseña? Pide a la administradora un enlace para crear una nueva."));
+    nodo("p", { class: "help" }, "¿Olvidaste tu contraseña? Pide un enlace a quien administra Contraplano para crear una nueva."));
   formulario.addEventListener("submit", (evento) => {
     evento.preventDefault();
     enviar(formulario, estado, () => sesion.entrar(formulario.querySelector("#cuenta-email").value, formulario.querySelector("#cuenta-clave").value));
@@ -86,14 +86,14 @@ function formularioEntrar(mensaje = "") {
     nodo("p", { class: "help" }, "Entra con la cuenta de Google (Gmail) a la que te invitaron."),
     botonGoogle(),
     estado,
-    nodo("details", { class: "cuenta-plegado" }, nodo("summary", {}, "Entrar con contraseña (administradora)"), formulario));
+    nodo("details", { class: "cuenta-plegado" }, nodo("summary", {}, "Entrar con contraseña (administración)"), formulario));
 }
 
 function formularioPrimerAdmin(mensaje = "") {
   const estado = nodo("p", { class: "status", role: "status" });
   if (mensaje) aviso(estado, mensaje, "error");
   const formulario = nodo("form", { class: "cuenta-form" },
-    sesion.google() ? null : nodo("h2", { id: "cuenta-titulo" }, "Crea tu cuenta de administradora"),
+    sesion.google() ? null : nodo("h2", { id: "cuenta-titulo" }, "Crea tu cuenta de administración"),
     sesion.google() ? null : nodo("p", { class: "help" }, "Es la primera vez que se usan cuentas en Contraplano. Esta cuenta podrá invitar a otras personas. Tu conexión con Google Drive pasa a esta cuenta."),
     campo("cuenta-nombre", "Nombre", { autocomplete: "name", maxlength: 80 }),
     campo("cuenta-email", "Correo", { type: "email", autocomplete: "username", required: true, maxlength: 200 }),
@@ -108,7 +108,7 @@ function formularioPrimerAdmin(mensaje = "") {
   });
   if (!sesion.google()) return formulario;
   return nodo("div", { class: "cuenta-form" },
-    nodo("h2", { id: "cuenta-titulo" }, "Crea tu cuenta de administradora"),
+    nodo("h2", { id: "cuenta-titulo" }, "Crea tu cuenta de administración"),
     nodo("p", { class: "help" }, "Es la primera vez que se usan cuentas en Contraplano. Entra con tu Gmail: esta cuenta podrá invitar a otras personas y tu conexión con Google Drive pasa a ella."),
     botonGoogle("Crear mi cuenta con Google"),
     estado,
@@ -202,7 +202,7 @@ async function abrirCuenta(usuario) {
   const gasto = nodo("p", { class: "help" }, "Calculando tu gasto del mes…");
   const formas = [usuario.google ? "Google" : "", usuario.clave ? "contraseña" : ""].filter(Boolean).join(" y ");
   dialogoSimple("cuenta-panel", usuario.nombre || "Tu cuenta",
-    nodo("p", {}, usuario.email + (usuario.rol === "admin" ? " · administradora" : "")),
+    nodo("p", {}, usuario.email + (usuario.rol === "admin" ? " · administración" : "")),
     formas ? nodo("p", { class: "help" }, "Entras con " + formas + ".") : null,
     gasto,
     usuario.rol === "admin" ? nodo("button", { type: "button", class: "button primary", onclick: abrirAdministracion }, "Administración") : null,
@@ -230,7 +230,7 @@ async function abrirAdministracion() {
     campo("invitar-email", sesion.google() ? "Correo de Google (Gmail)" : "Correo", { type: "email", required: true, maxlength: 200 }),
     campo("invitar-limite", "Límite de gasto al mes (US$, vacío = sin límite)", { type: "number", min: "0", step: "0.5", value: "10" }),
     nodo("div", {}, nodo("label", { for: "invitar-rol", class: "field-label" }, "Rol"),
-      nodo("select", { id: "invitar-rol" }, nodo("option", { value: "usuario" }, "Usuario"), nodo("option", { value: "admin" }, "Administradora"))),
+      nodo("select", { id: "invitar-rol" }, nodo("option", { value: "usuario" }, "Usuario"), nodo("option", { value: "admin" }, "Administración"))),
     nodo("button", { type: "submit", class: "button primary" }, "Crear enlace de invitación"),
     estado);
   invitar.addEventListener("submit", (evento) => {
@@ -271,7 +271,7 @@ function filaUsuario(usuario, recargar, resultado) {
   };
   const formas = [usuario.google ? "Google" : "", usuario.clave ? "contraseña" : ""].filter(Boolean).join(" + ") || "aún no entra";
   return nodo("div", { class: "cuenta-fila" + (usuario.activo ? "" : " inactiva") },
-    nodo("div", {}, nodo("b", {}, usuario.nombre || usuario.email), " ", nodo("span", { class: "help" }, usuario.email + " · " + (usuario.rol === "admin" ? "administradora" : "usuario") + " · " + formas + (usuario.activo ? "" : " · desactivada"))),
+    nodo("div", {}, nodo("b", {}, usuario.nombre || usuario.email), " ", nodo("span", { class: "help" }, usuario.email + " · " + (usuario.rol === "admin" ? "administración" : "usuario") + " · " + formas + (usuario.activo ? "" : " · desactivada"))),
     nodo("p", { class: "help" }, "Este mes: " + usd(usuario.gasto_mes) + (usuario.limite_usd === null ? " · sin límite" : " de " + usd(usuario.limite_usd)) + " · último acceso: " + fecha(usuario.ultimo_acceso)),
     nodo("div", { class: "cuenta-acciones" },
       limite,

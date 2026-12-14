@@ -25,7 +25,7 @@ async function entrar(page, { email, clave }) {
 
 test("la primera vez pide crear la cuenta de administradora y luego abre la app", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Crea tu cuenta de administradora" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Crea tu cuenta de administración" })).toBeVisible();
   // Sin cuenta, la app no arranca detrás (solo se ve el HTML de fondo, tapado).
   expect(await appArrancada(page)).toBe(false);
   // Algo guardado en este navegador antes de las cuentas: debe pasar a la cuenta de la administradora.
@@ -57,7 +57,7 @@ test("una contraseña equivocada muestra un mensaje y no entra", async ({ page }
 test("la administradora invita a Ana desde Administración", async ({ page }) => {
   await entrar(page, ADMIN);
   await page.locator("#cuenta-menu").click();
-  await expect(page.locator("#cuenta-panel")).toContainText("administradora");
+  await expect(page.locator("#cuenta-panel")).toContainText("administración");
   await page.getByRole("button", { name: "Administración" }).click();
   await expect(page.locator("#admin-panel")).toContainText(ADMIN.email);
   await page.locator("dialog[open]").getByLabel("Correo", { exact: true }).fill(ANA.email);

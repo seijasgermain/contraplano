@@ -15,7 +15,7 @@ test("entrar con Google es el botón principal y la contraseña queda plegada", 
   await expect(dialogo.getByRole("heading", { name: "Entrar" })).toBeVisible();
   await expect(dialogo.getByRole("button", { name: "Entrar con Google" })).toBeVisible();
   await expect(dialogo.getByLabel("Contraseña")).toBeHidden();
-  await dialogo.getByText("Entrar con contraseña (administradora)").click();
+  await dialogo.getByText("Entrar con contraseña (administración)").click();
   await expect(dialogo.getByLabel("Contraseña")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("entrar-google.png") });
   await dialogo.getByRole("button", { name: "Entrar con Google" }).click();
@@ -25,13 +25,13 @@ test("entrar con Google es el botón principal y la contraseña queda plegada", 
 test("al volver de Google sin invitación, explica qué hacer y limpia la dirección", async ({ page }) => {
   await apisFalsas(page, { cuentas: SIN_SESION });
   await page.goto("/?google=sin-invitacion");
-  await expect(page.locator("#cuenta-dialog .status")).toContainText("Pide a la administradora una invitación");
+  await expect(page.locator("#cuenta-dialog .status")).toContainText("Pide una invitación a quien administra Contraplano");
   await expect(page).toHaveURL(/\/$/);
 });
 
 test("la primera administradora puede crear su cuenta con Google", async ({ page }) => {
   await apisFalsas(page, { cuentas: { ...SIN_SESION, primerAdmin: true } });
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Crea tu cuenta de administradora" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Crea tu cuenta de administración" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Crear mi cuenta con Google" })).toBeVisible();
 });
