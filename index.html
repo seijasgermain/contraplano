@@ -5027,8 +5027,8 @@ async function loadMusicAudio(file, key) {
 }
 
 // ---------- Tramo de voz de cada corte ----------
-// El tramo sale del guion (inicio y fin del corte). Si ahí la voz sigue sonando, se alarga hasta la pausa más cercana
-// para no cortar una frase; y la autora puede ajustarlo a mano (empezar antes o después, terminar antes o después).
+// El tramo es exacto al corte (inicio y fin del guion). Si ahí la voz sigue sonando, se avisa y se sugiere la pausa más
+// cercana; la autora puede alargarlo o ajustarlo a mano (empezar antes o después, terminar antes o después).
 const VOICE_EDGE = { before: 1.2, after: 3, frame: 0.02, quiet: 0.16, min: -3, max: 6 };
 const voiceTrimValue = (value) => Math.round(Math.min(VOICE_EDGE.max, Math.max(VOICE_EDGE.min, value)) * 10) / 10;
 const voiceTrimKey = (cut) => cut.index + "@" + Number(cut.start).toFixed(2);
@@ -5087,8 +5087,10 @@ function voiceRange(cut) {
   const to = cut.end + clipStartOf() - state.music.offset;
   const manual = state.music.voiceTrim?.[voiceTrimKey(cut)];
   if (manual) return { from: from - manual.before, to: Math.max(from - manual.before + 0.5, to + manual.after), base: { from, to }, before: manual.before, after: manual.after, manual: true };
+  // Sin ajuste a mano, el audio del lipsync es exacto al corte: el video dura lo mismo que el corte (pedido de Belkis,
+  // 14-dic-2026). La pausa más cercana solo se sugiere (suggest) para alargarlo a mano si se quiere.
   const auto = audioFiles.vocal ? autoVoiceEdges(audioFiles.vocal.buffer, from, to) : { before: 0, after: 0 };
-  return { from: from - auto.before, to: to + auto.after, base: { from, to }, before: auto.before, after: auto.after, openStart: auto.openStart, openEnd: auto.openEnd };
+  return { from, to, base: { from, to }, before: 0, after: 0, suggest: { before: auto.before, after: auto.after }, openStart: auto.openStart, openEnd: auto.openEnd };
 }
 
 function setVoiceTrim(cut, before, after) {
@@ -5105,18 +5107,26 @@ function voiceTrimBlock(cut) {
   const box = el("div", "voice-trim");
   const seconds = (value) => new Intl.NumberFormat("es-PE", { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(Math.abs(value)) + " s";
   box.append(el("strong", "", "Tramo de la voz"));
-  const notes = [];
-  if (range.manual) notes.push("Ajustado a mano.");
-  else {
-    if (range.before > 0) notes.push("Empieza " + seconds(range.before) + " antes que el corte para no cortar el comienzo de la frase.");
-    if (range.after > 0) notes.push("Termina " + seconds(range.after) + " después que el corte para no cortar la frase.");
-    if (!range.before && !range.after && !range.openStart && !range.openEnd) notes.push("El corte empieza y termina en pausas de la voz.");
-  }
-  if (notes.length) box.append(el("p", "help", notes.join(" ")));
-  if (!range.manual && (range.openStart || range.openEnd)) {
-    const warn = el("p", "audio-warn", range.openEnd ? "La voz sigue sonando al final y no encontré una pausa cerca: escúchalo y alárgalo abajo si la frase queda cortada." : "La voz ya suena al empezar el corte y no encontré una pausa cerca: escúchalo y empieza antes si hace falta.");
-    warn.id = "media-voice-open";
-    box.append(warn);
+  const cutLength = range.base.to - range.base.from;
+  const extra = Math.round((range.to - range.from - cutLength) * 10) / 10;
+  const note = el("p", "help");
+  note.id = "media-voice-note";
+  if (range.manual) note.textContent = "Ajustado a mano: " + (extra > 0.05 ? "el video con lipsync durará " + seconds(range.to - range.from) + ", " + seconds(extra) + " más que el corte (" + seconds(cutLength) + ")." :
+    extra < -0.05 ? "el video con lipsync durará " + seconds(range.to - range.from) + ", menos que el corte (" + seconds(cutLength) + ")." : "dura lo mismo que el corte (" + seconds(cutLength) + ").");
+  else note.textContent = "Exacto al corte: el video con lipsync dura lo mismo que el corte (" + seconds(cutLength) + ").";
+  box.append(note);
+  const suggest = range.suggest || { before: 0, after: 0 };
+  if (!range.manual) {
+    const phrase = [suggest.before > 0 && "empieza " + seconds(suggest.before) + " antes", suggest.after > 0 && "termina " + seconds(suggest.after) + " después"].filter(Boolean);
+    const cuts = [phrase.length && "la frase " + phrase.join(" y ") + " del corte",
+      !(suggest.before > 0) && range.openStart && "la voz ya viene sonando al empezar el corte",
+      !(suggest.after > 0) && range.openEnd && "la voz sigue sonando al final del corte"].filter(Boolean);
+    if (cuts.length) {
+      const split = el("p", "help", "Ojo: " + cuts.join(" y ") + ". La boca se corta ahí, igual que la voz en tu video." +
+        (suggest.before > 0 || suggest.after > 0 ? " Si prefieres que la boca siga hasta la pausa, toca «Alargar hasta la pausa»: el video durará " + seconds(suggest.before + suggest.after) + " más que el corte." : ""));
+      split.id = "media-voice-open";
+      box.append(split);
+    }
   }
   const field = (id, text, value, onChange) => {
     // Texto con teclado numérico: acepta «1.5» y «1,5» (en el teléfono, el teclado puede traer coma).
@@ -5139,11 +5149,16 @@ function voiceTrimBlock(cut) {
     field("media-voice-before", "Empezar antes (segundos)", range.before, value => setVoiceTrim(cut, value, range.after)),
     field("media-voice-after", "Terminar después (segundos)", range.after, value => setVoiceTrim(cut, range.before, value))));
   const quick = el("div", "inline-actions");
+  if (!range.manual && (suggest.before > 0 || suggest.after > 0)) {
+    const pause = action("Alargar hasta la pausa (+" + seconds(suggest.before + suggest.after) + ")", "compact ghost", "plus", () => { setVoiceTrim(cut, suggest.before, suggest.after); renderMedia(); $("#media-voice-reset")?.focus(); });
+    pause.id = "media-voice-pause";
+    quick.append(pause);
+  }
   const more = action("+0.5 s al final", "compact ghost", "plus", () => { setVoiceTrim(cut, range.before, range.after + 0.5); renderMedia(); $("#media-voice-more")?.focus(); });
   more.id = "media-voice-more";
   quick.append(more);
   if (range.manual) {
-    const reset = action("Volver al ajuste automático", "compact ghost", "back", () => { setVoiceTrim(cut, null); renderMedia(); $("#media-voice-before")?.focus(); });
+    const reset = action("Volver al tramo exacto del corte", "compact ghost", "back", () => { setVoiceTrim(cut, null); renderMedia(); $("#media-voice-before")?.focus(); });
     reset.id = "media-voice-reset";
     quick.append(reset);
   }
@@ -6131,7 +6146,7 @@ function vocalClipForCut(cut) {
   const range = voiceRange(cut);
   const start = range.from;
   const end = range.to;
-  if (range.before || range.after) wrap.append(el("p", "help", (range.manual ? "Con tu ajuste: " : "Para no cortar la frase: ") + "empieza " + sec(range.before) + " antes y termina " + sec(range.after) + " después que el corte."));
+  if (range.before || range.after) wrap.append(el("p", "help", "Con tu ajuste: empieza " + sec(range.before) + " antes y termina " + sec(range.after) + " después que el corte."));
   if (end <= 0 || start >= buffer.duration) {
     wrap.append(el("p", "help", "Este corte queda fuera de la pista vocal. Revisa su inicio en la canción."));
     return wrap;
@@ -13743,10 +13758,8 @@ function cutFlags(cut) {
       "El final parte una frase: la frase termina " + secondsText(split.after) + " después del corte."]);
     if (!split.start && !split.end) flags.push(["ok", "Empieza y termina en pausas de la voz: el audio del lipsync no corta ninguna frase."]);
     const range = voiceRange(cut);
-    if (range.manual) flags.push(["", moved ? "El ajuste a mano del tramo de voz de este corte se quitará al aplicar." : "En la ventana del corte el tramo de voz está ajustado a mano."]);
-    else if (range.before > 0 || range.after > 0) flags.push(["", (moved ? "Con estos tiempos" : "Hoy") + ", para no cortar la frase, el audio del lipsync se alarga " +
-      [range.before > 0 && secondsText(range.before) + " al inicio", range.after > 0 && secondsText(range.after) + " al final"].filter(Boolean).join(" y ") +
-      ", así que el video con lipsync durará " + secondsText(range.before + range.after) + " más que el corte."]);
+    if (range.manual) flags.push(["", moved ? "El ajuste a mano del tramo de voz de este corte se quitará al aplicar." : "En la ventana del corte el tramo de voz está ajustado a mano: el lipsync no dura lo mismo que el corte."]);
+    else if (split.start || split.end) flags.push(["", "El lipsync sale exacto al corte: la boca se corta donde se corta la voz. Para que termine la frase, mueve el borde con «A la pausa»."]);
   } else {
     const split = cutVoiceSplit(cut, true);
     const parts = [split?.start && "el inicio", split?.end && "el final"].filter(Boolean);
@@ -14810,7 +14823,7 @@ function lipAudioInfo(cut) {
     }
     const startAt = cut.start + clipStartOf() - state.music.offset;
     if (cut.end + clipStartOf() - state.music.offset <= 0 || startAt >= audioFiles.vocal.buffer.duration) return { key: "vocal", label, missing: "Este corte queda fuera de la pista vocal. Revisa su inicio en la canción o elige un audio tuyo." };
-    // Con el tramo real que se envía (alargado para no cortar la frase o ajustado a mano).
+    // Con el tramo real que se envía (exacto al corte o ajustado a mano).
     const range = voiceRange(cut);
     return { key: "vocal", ready: true, label: "Voz aislada · " + timecode(Math.max(0, range.from + state.music.offset)) + "–" + timecode(range.to + state.music.offset) + " en la canción" };
   }
@@ -14852,7 +14865,7 @@ async function lipAudio(cut) {
   return media.audio;
 }
 
-// En qué segundo del lipsync empieza el corte (para el reproductor): la voz aislada se alarga hasta la pausa de antes.
+// En qué segundo del lipsync empieza el corte (para el reproductor): 0 si es exacto; con ajuste a mano, lo que empieza antes.
 const lipLead = (cut, audio) => audio.key === "vocal" ? voiceRange(cut).before : audio.key.startsWith("narr:") ? 0 : undefined;
 
 // Guarda el audio del corte junto a sus imágenes y videos (corte-07-voz.wav) para poder hacer el lipsync también por fuera.
