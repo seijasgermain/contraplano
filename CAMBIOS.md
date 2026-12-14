@@ -1,3 +1,11 @@
+# El lipsync dura lo mismo que el corte (14-dic-2026)
+
+- **Antes**, si el corte terminaba en medio de una frase, la app alargaba sola el audio del lipsync hasta la pausa (hasta 1,2 s antes y 3 s después), y el video con lipsync salía más largo que el corte.
+- **Ahora el audio es exacto al corte**: el video con lipsync dura lo mismo que el corte y empieza en su primer segundo. «Tramo de la voz» lo dice («Exacto al corte…») y avisa si la frase sigue antes o después («Ojo: la frase termina 1.6 s después del corte…»).
+- **Alargar es opcional:** «Alargar hasta la pausa (+N s)» pone ese ajuste a mano y dice cuánto más durará el video. «Volver al tramo exacto del corte» lo quita. Los ajustes a mano que ya tenías se respetan.
+- La línea de cortes ya no dice que el audio se alarga; dice que el lipsync sale exacto y que, para terminar la frase, se mueve el borde con «A la pausa».
+- Los lipsync ya generados no cambian: para que queden exactos, hay que volver a hacerlos.
+
 # Liberar espacio en Google Drive, a mano, por proyecto (14-dic-2026)
 
 - **En «Abrir proyecto»**, cada proyecto de Drive tiene el botón **Liberar espacio**. Nada se borra solo: tú decides cuándo.
