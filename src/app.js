@@ -21,6 +21,7 @@ import { addLookWardrobe, garmentName, lookSpans, lookSwaps, lookTerms, nextLook
 import { ARTIST_GENRES, ARTIST_TYPES, ARTIST_WHO, BPM_TOLERANCE, DRIVE_FILE_ID, LIB_ID, LOOK_ID, MAX_CUT_VERSIONS, MAX_LOOKS, MAX_REF_ITEMS, MAX_REF_PHOTOS, PHOTO_ID, REF_TYPES, STYLE_PALETTES, STYLE_TONES, STYLE_VISUALS, isDateText, isoDate, parseVideoURL, planKeyOf, safeMusicReference, songSignature, tempoSource, validEdgeUnits, validRange, validatePlan, validateReference, voiceTrimValue } from "./dominio/proyecto.js";
 import { anotarAccion, anotarGasto, gastoDeElevenLabs, gastoDeIA, gastoDeWaveSpeed } from "./dominio/registro.js";
 import { alternarUsado, estadoDelPrompt, limpiarEntrada, marcarCopiado } from "./dominio/prompts-usados.js";
+import { cambioEnOtroLado, esConflicto } from "./dominio/sincronia.js";
 import { cutRange, gapWarning, savedVideoText, secondsText, sectionColor } from "./dominio/cortes.js";
 import { looseSchema, modelEffort, modelProfile } from "./proveedores/ia-formatos.js";
 import { MODEL_ID, emptyProject, newId, readProject } from "./dominio/archivo.js";
@@ -4015,14 +4016,11 @@ async function driveSaveProject(project, { exports = false, force = false } = {}
   const remote = byName.get("proyecto.json");
   const known = driveSyncInfo()[project.id];
   if (remote && !force) {
-    const changedElsewhere = known?.version ? String(remote.version) !== String(known.version) : true;
-    if (changedElsewhere) {
+    if (cambioEnOtroLado(remote, known)) {
       const other = await driveReadProject(remote.id).catch(() => null);
-      const differs = other && JSON.stringify({ ...other, updated: "" }) !== JSON.stringify({ ...projectFrom(project), updated: "" });
-      // Drive sube el número de versión también por cambios internos suyos. Solo hay conflicto si lo que está en Drive
-      // no es lo último que este dispositivo guardó o abrió (se reconoce por la fecha "updated" del proyecto).
-      const ours = known?.updated ? other?.updated === known.updated : other && other.updated <= project.updated;
-      if (differs && !ours && (known?.version || other.updated > project.updated)) {
+      const differs = Boolean(other) && JSON.stringify({ ...other, updated: "" }) !== JSON.stringify({ ...projectFrom(project), updated: "" });
+      // Reglas en dominio/sincronia.js: solo es conflicto si lo de Drive no es lo último que este dispositivo guardó o abrió.
+      if (esConflicto({ otro: other, proyecto: project, conocido: known, distinto: differs })) {
         throw Object.assign(new Error("conflict"), { conflict: { project, remote: other, fileId: remote.id } });
       }
     }
