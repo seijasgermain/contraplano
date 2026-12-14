@@ -488,6 +488,8 @@ function buildModel(p) {
     for (const f of p.promptLog?.[cut.index + ":" + kind]?.files || []) {
       if (typeof f.file !== "string" || !MEDIA_EXT.test(f.file)) continue;
       addVersion(cut, { name: baseName(f.file, model.folder), at: f.at, model: f.model, driveId: f.drive, range: f.range, lead: Number.isFinite(f.lead) ? f.lead : undefined, dur: Number.isFinite(f.dur) ? f.dur : undefined, logged: true });
+      // El video entero de uno recortado al corte («-completo»): sirve para elegir otra parte.
+      if (typeof f.full === "string" && MEDIA_EXT.test(f.full)) addVersion(cut, { name: baseName(f.full, model.folder), at: f.at, model: f.model, driveId: f.fullDrive, range: f.range, lead: Number.isFinite(f.fullLead) ? f.fullLead : undefined, dur: Number.isFinite(f.fullDur) ? f.fullDur : undefined, logged: true });
     }
   }
   for (const item of found) { const cut = cuts.find(c => c.index === item.index); if (cut) addVersion(cut, item.info); }
@@ -499,7 +501,7 @@ function addVersion(cut, info) {
   v ||= cut.versions.find(x => x.name === info.name && (!x.driveId || !info.driveId));
   if (!v) {
     const dup = cut.versions.some(x => x.name === info.name);
-    v = { id: dup ? info.name + "#" + info.driveId : info.name, name: info.name, kind: VIDEO_RE.test(info.name) ? "video" : "image", lipsync: /-lipsync/i.test(info.name), at: info.at || "" };
+    v = { id: dup ? info.name + "#" + info.driveId : info.name, name: info.name, kind: VIDEO_RE.test(info.name) ? "video" : "image", lipsync: /-lipsync/i.test(info.name), full: /-completo\./i.test(info.name), at: info.at || "" };
     cut.versions.push(v);
   }
   for (const [key, value] of Object.entries(info)) if (value !== undefined && value !== null && value !== "" && (v[key] === undefined || key === "driveId" || key === "blob" || key === "local")) v[key] = value;
@@ -548,7 +550,8 @@ function shownVersion(cut) {
   const chosen = cut.versions.find(v => v.id === c.version);
   if (chosen) return chosen;
   const newest = (test) => [...cut.versions].reverse().find(test);
-  return newest(v => v.lipsync) || newest(v => v.kind === "video") || newest(v => v.kind === "image") || null;
+  // Primero el exacto al corte; el «-completo» solo si no hay otro.
+  return newest(v => v.lipsync && !v.full) || newest(v => v.kind === "video" && !v.full) || newest(v => v.lipsync) || newest(v => v.kind === "video") || newest(v => v.kind === "image") || null;
 }
 const syncOf = (v) => v.lipsync && Number.isFinite(v.lead) ? Math.max(0, v.lead) : null;
 function offsetOf(cut, v = shownVersion(cut)) {
@@ -1026,6 +1029,7 @@ function renderPanel() {
       if (extra > 0.05) state.append("Entra del " + num(off) + " al " + num(off + cutDur(cut)) + " s.");
       else if (extra < -0.05) state.append(el("span", "warn", "Le faltan " + sec(-extra) + ": al final se ve el último cuadro."));
       else state.append("Entra completo.");
+      if (!v.full && extra <= 0.05 && cut.versions.some(x => x.full && x.kind === "video" && x.lipsync === v.lipsync)) state.append(" Es el recortado exacto al corte: para elegir otra parte, elige en «Se ve» el «-completo».");
     }
     if (v.lipsync && syncOf(v) === null) { state.append(" "); state.append(el("span", "warn", "No sé en qué segundo de este lipsync empieza el corte (se hizo antes de que la app lo anotara): ajústalo mirando la boca.")); }
     else if (v.lipsync && Math.abs(off - syncOf(v)) > 0.05) { state.append(" "); state.append(el("span", "warn", "La boca no coincide con la canción (corrido " + sec(Math.abs(off - syncOf(v))) + ").")); }
@@ -1288,7 +1292,7 @@ new ResizeObserver(() => { fitScreen(); renderStage(); }).observe($("#stage"));
 // Solo cuenta lo que se ve aquí: título, formato, canción, secciones, tiempos y archivos de cada corte.
 const projectSig = (p) => JSON.stringify([p?.name, p?.kind, p?.folder, p?.plan?.format, p?.plan?.duration, p?.plan?.music?.sections, p?.plan?.music?.clip, p?.music?.song,
   (p?.plan?.cuts || []).map(c => [c.index, c.start, c.end, c.shot, c.action, c.lipsync]),
-  Object.entries(p?.promptLog || {}).filter(([k]) => /:(image|animation)$/.test(k)).map(([k, e]) => [k, (e.files || []).map(f => [f.file, f.drive, f.dur, f.lead, f.range])])]);
+  Object.entries(p?.promptLog || {}).filter(([k]) => /:(image|animation)$/.test(k)).map(([k, e]) => [k, (e.files || []).map(f => [f.file, f.drive, f.dur, f.lead, f.range, f.full, f.fullDrive, f.fullDur, f.fullLead])])]);
 let pendingProject = null;
 function applyProject(raw) {
   pendingProject = null;
