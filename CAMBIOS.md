@@ -1,3 +1,14 @@
+# Cada video se guarda exacto al corte, y lo generado se recupera si recargas (14-dic-2026)
+
+- **Videos exactos:** al guardar un video, un lipsync o un video con lipsync, la app lo recorta al tramo exacto de su corte, sin volver a codificarlo (no pierde calidad y tarda menos de un segundo). Ese es el `corte-NN.mp4` o `corte-NN-lipsync.mp4` de siempre.
+- **El original no se pierde:** si el modelo entregó más (por ejemplo 4 s para un corte de 2,5 s), el video entero se guarda también como `corte-NN-completo.mp4` o `corte-NN-lipsync-completo.mp4`, en tu carpeta y en Drive. En el teléfono, el completo va solo a Drive (y se descarga únicamente si no se pudo copiar), porque dos descargas seguidas hacen que el navegador pregunte si permite descargar varios archivos.
+- **Lipsync alargado a mano:** el audio que se envía puede empezar antes o terminar después del corte para que la boca tenga contexto, pero el video se guarda igual exacto al corte. «Tramo de la voz» y la ventana del corte lo dicen.
+- **Segundos del video:** por defecto se piden los segundos del corte redondeados hacia arriba (antes se redondeaba al más cercano y podía quedar corto). Si eliges menos, avisa que el video quedará corto.
+- **Si no se puede recortar** (un formato raro, por ejemplo un video fragmentado), se guarda el original como antes y el aviso lo dice.
+- **Reproductor:** muestra el exacto. El «-completo» aparece en «Se ve» para elegir otra parte del video.
+- **Recargar mientras genera:** si hay una imagen, un video o un lipsync en curso, el navegador pregunta antes de recargar o cerrar la página. Si recargas igual, al volver a abrir el proyecto la app espera a que WaveSpeed termine, lo descarga y lo guarda como si nada (en tu carpeta si tiene permiso, si no en Descargas y Drive), y anota el gasto una sola vez. Lo que lleva más de 7 días sin recuperarse se descarta; si WaveSpeed dice que ya no existe, avisa.
+- Si la espera de WaveSpeed vence o se corta la conexión, la app sigue intentando recuperarlo sola, en vez de darlo por perdido.
+
 # Reproductor: volver al inicio y cambio de corte sin trabarse (14-dic-2026)
 
 - **Volver al inicio:** botón nuevo a la izquierda de «Corte anterior», también en la vista grande. Si está sonando, sigue sonando desde el principio. En la línea de tiempo, las teclas Inicio y Fin hacen lo mismo con el teclado.

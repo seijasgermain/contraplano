@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111115">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://accounts.google.com/gsi/client; style-src 'unsafe-inline' https://accounts.google.com/gsi/style; font-src data:; img-src 'self' data: blob:; manifest-src 'self'; frame-src https://accounts.google.com/gsi/; media-src blob: data: https://storage.googleapis.com; connect-src 'self' https://generativelanguage.googleapis.com https://api.anthropic.com https://api.openai.com https://www.googleapis.com https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client; style-src 'unsafe-inline' https://accounts.google.com/gsi/style; font-src data:; img-src 'self' data: blob:; manifest-src 'self'; frame-src https://accounts.google.com/gsi/; media-src blob: data: https://storage.googleapis.com; connect-src 'self' https://generativelanguage.googleapis.com https://api.anthropic.com https://api.openai.com https://www.googleapis.com https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -1690,6 +1690,7 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
 </dialog>
 <div class="toast" id="toast" role="status" hidden></div>
 <button type="button" class="activity-pill" id="activity-pill" hidden><span class="spinner" aria-hidden="true"></span><span class="activity-text"></span><span class="status-elapsed" aria-hidden="true"></span></button>
+<script src="recorte-mp4.js"></script>
 <script>
 "use strict";
 
@@ -2053,6 +2054,11 @@ function restorePromptLog(raw) {
         if (validRange(file.range)) clean.range = file.range.slice();
         if (Number.isFinite(file.dur) && file.dur > 0 && file.dur <= 900) clean.dur = Math.round(file.dur * 100) / 100;
         if (Number.isFinite(file.lead) && file.lead >= -30 && file.lead <= 60) clean.lead = Math.round(file.lead * 100) / 100;
+        // Copia entera de un video recortado al corte.
+        if (typeof file.full === "string" && file.full) clean.full = file.full.slice(0, 200);
+        if (clean.full && typeof file.fullDrive === "string" && DRIVE_FILE_ID.test(file.fullDrive)) clean.fullDrive = file.fullDrive;
+        if (clean.full && Number.isFinite(file.fullDur) && file.fullDur > 0 && file.fullDur <= 900) clean.fullDur = Math.round(file.fullDur * 100) / 100;
+        if (clean.full && Number.isFinite(file.fullLead) && file.fullLead >= -30 && file.fullLead <= 60) clean.fullLead = Math.round(file.fullLead * 100) / 100;
         return clean;
       }) : [];
     if (!PROMPT_STATUSES.includes(entry.status) && !(typeof entry.note === "string" && entry.note.trim()) && !files.length) continue;
@@ -2464,6 +2470,7 @@ function initializeProject(project, next = "reference", saveNew = false) {
   keepDraft({ disk: saveNew, touch: saveNew });
   setStage(next);
   syncAudio();
+  setTimeout(resumeWave, 0);
 }
 
 function updateStoryCount() {
@@ -3349,6 +3356,7 @@ async function loadCloudKeys() {
     const found = await response.json();
     cloudKeys = Object.fromEntries(["gemini", "claude", "openai", "youtube", "getsongbpm", "deezer", "elevenlabs", "wavespeed"].map(name => [name, found?.[name] === true]));
     refreshNavigation();
+    resumeWave();
     if (stage === "audio") enterAudioStage();
     if ($("#settings-dialog").open) renderCloudKeys();
   } catch { /* Without the cloud helper, keys are pasted in Settings. */ }
@@ -5128,9 +5136,9 @@ function voiceTrimBlock(cut) {
   const extra = Math.round((range.to - range.from - cutLength) * 10) / 10;
   const note = el("p", "help");
   note.id = "media-voice-note";
-  if (range.manual) note.textContent = "Ajustado a mano: " + (extra > 0.05 ? "el video con lipsync durará " + seconds(range.to - range.from) + ", " + seconds(extra) + " más que el corte (" + seconds(cutLength) + ")." :
-    extra < -0.05 ? "el video con lipsync durará " + seconds(range.to - range.from) + ", menos que el corte (" + seconds(cutLength) + ")." : "dura lo mismo que el corte (" + seconds(cutLength) + ").");
-  else note.textContent = "Exacto al corte: el video con lipsync dura lo mismo que el corte (" + seconds(cutLength) + ").";
+  if (range.manual) note.textContent = "Ajustado a mano: " + (extra > 0.05 ? "el audio que se envía dura " + seconds(range.to - range.from) + ", " + seconds(extra) + " más que el corte (" + seconds(cutLength) + "). Así la boca arranca con contexto; el video se guarda igual exacto al corte, y entero como «-completo»." :
+    extra < -0.05 ? "el audio que se envía dura " + seconds(range.to - range.from) + ", menos que el corte (" + seconds(cutLength) + "): el video con lipsync quedará corto." : "dura lo mismo que el corte (" + seconds(cutLength) + ").");
+  else note.textContent = "Exacto al corte: el audio que se envía y el video con lipsync duran lo mismo que el corte (" + seconds(cutLength) + ").";
   box.append(note);
   const suggest = range.suggest || { before: 0, after: 0 };
   if (!range.manual) {
@@ -5140,7 +5148,7 @@ function voiceTrimBlock(cut) {
       !(suggest.after > 0) && range.openEnd && "la voz sigue sonando al final del corte"].filter(Boolean);
     if (cuts.length) {
       const split = el("p", "help", "Ojo: " + cuts.join(" y ") + ". La boca se corta ahí, igual que la voz en tu video." +
-        (suggest.before > 0 || suggest.after > 0 ? " Si prefieres que la boca siga hasta la pausa, toca «Alargar hasta la pausa»: el video durará " + seconds(suggest.before + suggest.after) + " más que el corte." : ""));
+        (suggest.before > 0 || suggest.after > 0 ? " Si prefieres que la boca tenga la frase completa, toca «Alargar hasta la pausa»: se envían " + seconds(suggest.before + suggest.after) + " más de audio y el video se guarda igual exacto al corte, y entero como «-completo»." : ""));
       split.id = "media-voice-open";
       box.append(split);
     }
@@ -11550,30 +11558,44 @@ async function waveJson(path, options) {
 const waitMs = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
 // Envía el trabajo y consulta el resultado hasta que termina.
-async function waveRun(path, body, { onTick, limit }) {
-  const id = (await waveJson(path, { method: "POST", body }))?.id;
-  if (!WAVE_ID.test(id || "")) throw new Error("WaveSpeed no devolvió un identificador de trabajo.");
+// Trabajos de WaveSpeed en curso en esta página: mientras haya alguno, se avisa antes de recargar o cerrar.
+let waveActive = 0;
+async function waveRun(path, body, { onTick, limit, onId }) {
+  waveActive++;
+  try {
+    const id = (await waveJson(path, { method: "POST", body }))?.id;
+    if (!WAVE_ID.test(id || "")) throw new Error("WaveSpeed no devolvió un identificador de trabajo.");
+    await onId?.(id);
+    return await waveWait(id, { onTick, limit });
+  } finally {
+    waveActive--;
+  }
+}
+
+// Espera a que WaveSpeed termine un trabajo ya pedido. Un error con final = true quiere decir que no va a terminar.
+async function waveWait(id, { onTick, limit }) {
   const started = Date.now();
   let phase = "created";
   onTick?.(0, phase);
   for (;;) {
     await waitMs(Date.now() - started < 20000 ? 1500 : 3000);
-    if (Date.now() - started > limit) throw new Error("WaveSpeed sigue trabajando después de " + Math.round(limit / 60000) + " minutos. Si termina, el resultado aparecerá en tu panel de WaveSpeed.");
+    if (Date.now() - started > limit) throw new Error("WaveSpeed sigue trabajando después de " + Math.round(limit / 60000) + " minutos.");
     let data;
     try {
       data = await waveJson("/api/v3/predictions/" + id + "/result", { timeout: 30000 });
     } catch (error) {
       if (/conectar|tardó/.test(error.message)) continue;
+      if (/not found|no encontr|404/i.test(error.message)) error.final = true;
       throw error;
     }
     if (typeof data.status === "string" && data.status) phase = data.status;
     onTick?.(Math.round((Date.now() - started) / 1000), phase);
     if (data.status === "completed") {
       const outputs = (Array.isArray(data.outputs) ? data.outputs : []).filter(url => typeof url === "string" && /^https:\/\//.test(url));
-      if (!outputs.length) throw new Error("WaveSpeed terminó sin entregar el archivo.");
+      if (!outputs.length) throw Object.assign(new Error("WaveSpeed terminó sin entregar el archivo."), { final: true });
       return { id, remote: outputs[0] };
     }
-    if (["failed", "cancelled", "timeout", "deleted"].includes(data.status)) throw new Error(waveError(0, { message: data.error || "el trabajo terminó como " + data.status }));
+    if (["failed", "cancelled", "timeout", "deleted"].includes(data.status)) throw Object.assign(new Error(waveError(0, { message: data.error || "el trabajo terminó como " + data.status })), { final: true });
   }
 }
 
@@ -11653,6 +11675,197 @@ function mediaMeta(blob, tag) {
   });
 }
 
+// ---------- Videos exactos al corte ----------
+// Los modelos entregan videos de 3 a 5 s como mínimo, y el lipsync con un ajuste a mano empieza antes del corte. Al
+// guardar, el video se recorta al tramo exacto del corte sin volver a codificar (recorte-mp4.js), y se guarda también
+// entero como «-completo», para poder elegir otra parte en el reproductor o en el editor.
+const cutSpan = (cut) => Math.round((cut.end - cut.start) * 1000) / 1000;
+
+async function exactVideo(blob, start, length) {
+  const tool = window.recorteMp4;
+  if (!tool) return { reason: "no se pudo cargar el recortador de video" };
+  let buffer, info;
+  try {
+    buffer = await blob.arrayBuffer();
+    info = tool.info(buffer);
+  } catch (error) {
+    return { reason: "no pude leer el video (" + error.message + ")" };
+  }
+  const full = info.duration;
+  if (start <= 0.005 && full <= length + 0.005) return { same: true, dur: full, short: full < length - 0.05 };
+  const end = Math.min(start + length, full);
+  if (end - start < 0.1) return { reason: "el video dura " + secondsText(full) + " y el corte empieza en su segundo " + secondsText(start), dur: full };
+  try {
+    const out = tool.trim(buffer, start, end - start);
+    const exact = new Blob([out.bytes], { type: /^video\//.test(blob.type) ? blob.type : "video/mp4" });
+    // Se comprueba que el navegador lo lee y que dura lo pedido; si no, se guarda el original. Si el navegador tampoco
+    // lee el original (un formato que no reproduce), vale la comprobación que ya hizo el recortador.
+    const meta = await mediaMeta(exact, "video");
+    if ((!meta.width || Math.abs(meta.duration - out.duration) > 0.15) && (await mediaMeta(blob, "video")).width) return { reason: "el navegador no pudo leer el video recortado", dur: full };
+    return { blob: exact, dur: out.duration, full, short: end - start < length - 0.05 };
+  } catch (error) {
+    return { reason: error.message, dur: full };
+  }
+}
+
+// Texto del aviso al guardar un video o lipsync.
+function savedVideoText(what, saved) {
+  if (saved.full) return what + " guardado como " + saved.file + ", exacto al corte (" + secondsText(saved.dur) + ")." +
+    (saved.short ? " Ojo: el video no alcanzaba para todo el corte." : "") + " El completo (" + secondsText(saved.full.dur) + ") quedó como " + saved.full.file + ".";
+  if (saved.trimNote) return what + " guardado como " + saved.file + ", sin recortar: " + saved.trimNote + ". Recórtalo al editar.";
+  return what + " guardado como " + saved.file + "." + (saved.short ? " Ojo: dura " + secondsText(saved.dur) + ", menos que el corte." : "");
+}
+
+// ---------- Lo que se genera sigue aunque se recargue la página ----------
+// WaveSpeed termina (y cobra) un trabajo aunque se cierre la app. Mientras haya uno en curso se avisa antes de recargar
+// o cerrar; si se recarga igual, el trabajo queda anotado en este navegador y, al volver a abrir ese proyecto, la app
+// espera a WaveSpeed, lo descarga y lo guarda como si no se hubiera recargado. Lo anotado vence a los 7 días.
+const WAVE_PENDING = "contraplano:wave-pending";
+const WAVE_PENDING_DAYS = 7;
+const waveHolds = new Map();
+const waveResume = { busy: false, timer: 0 };
+
+function wavePendingList() {
+  let list;
+  try { list = JSON.parse(localStorage.getItem(WAVE_PENDING) || "[]"); } catch { list = []; }
+  const limit = Date.now() - WAVE_PENDING_DAYS * 86400000;
+  return (Array.isArray(list) ? list : []).filter(task => task && WAVE_ID.test(task.id || "") && task.at > limit && task.projectId &&
+    Number.isInteger(task.cutIndex) && ["image", "video", "lipsync"].includes(task.kind));
+}
+
+function wavePendingSave(list) {
+  try {
+    if (list.length) localStorage.setItem(WAVE_PENDING, JSON.stringify(list.slice(-30)));
+    else localStorage.removeItem(WAVE_PENDING);
+  } catch { /* Sin espacio: el trabajo sigue en curso en esta página. */ }
+}
+
+const wavePendingPut = (task) => wavePendingSave([...wavePendingList().filter(item => item.id !== task.id), task]);
+const wavePendingDrop = (id) => wavePendingSave(wavePendingList().filter(item => item.id !== id));
+
+// Lo que hace falta para terminar el trabajo después de recargar (sin la carpeta, que se vuelve a pedir).
+function waveTask(job, fields) {
+  return { at: Date.now(), projectId: job.projectId, cutIndex: job.cutIndex, kind: job.kind, suffix: job.suffix || "", folder: job.folder, name: job.name, ...fields };
+}
+
+// Al recibir el id de WaveSpeed: se anota y esta pestaña lo reserva, para que otra pestaña no lo guarde también.
+function waveClaim(task, id) {
+  task.id = id;
+  wavePendingPut(task);
+  if (waveHolds.has(id)) return;
+  let release = () => {};
+  const done = new Promise(resolve => { release = resolve; });
+  waveHolds.set(id, release);
+  navigator.locks?.request("contraplano-wave-" + id, () => done).catch(() => {});
+}
+
+function waveRelease(id) {
+  waveHolds.get(id)?.();
+  waveHolds.delete(id);
+}
+
+// Cuando un trabajo en vivo falla: si WaveSpeed dijo que no va a terminar se olvida; si no (la espera venció o se
+// cortó la conexión), queda anotado y la app vuelve a intentarlo sola.
+function waveSettle(task, error) {
+  if (!task.id) return error.message;
+  waveRelease(task.id);
+  if (error.final) {
+    wavePendingDrop(task.id);
+    return error.message;
+  }
+  clearTimeout(waveResume.timer);
+  waveResume.timer = setTimeout(resumeWave, 20000);
+  return error.message + " Si WaveSpeed lo termina, la app lo recuperará y lo guardará.";
+}
+
+// Paso común al terminar, en vivo o al recuperar: gasto, guardado (exacto al corte) y registro en el corte.
+async function finishWave(task, job, blob) {
+  if (!task.billed) {
+    recordWaveUsage(job, task.usage);
+    task.billed = true;
+    if (task.id) wavePendingPut(task);
+  }
+  if (task.refsLog && state.id === job.projectId) logAction(task.refsLog);
+  const saved = await saveGenerated(job, blob, task.span || null);
+  const at = isoDate();
+  // La imagen queda también en este navegador como la imagen del corte (antes de registrarla, para que la lista ya la tenga).
+  if (task.kind === "image" && state.id === job.projectId) keepCutImage(job.projectId, job.cutIndex, { file: saved.file.slice(0, 200), at }, blob);
+  rememberGenerated(job, saved, task.model, at, task.extra || {});
+  if (task.id) wavePendingDrop(task.id);
+  return saved;
+}
+
+function waveLocked(id, run) {
+  if (!navigator.locks) return run();
+  return navigator.locks.request("contraplano-wave-" + id, { ifAvailable: true }, lock => lock ? run() : null).catch(() => {});
+}
+
+// Retoma los trabajos anotados del proyecto abierto (al cargar la app, al abrir el proyecto y al volver la conexión).
+async function resumeWave() {
+  if (waveResume.busy || !cloudKeys.wavespeed || !state?.id || !navigator.onLine) return;
+  const mine = wavePendingList().filter(task => task.projectId === state.id && !waveHolds.has(task.id));
+  if (!mine.length) return;
+  waveResume.busy = true;
+  try {
+    for (const task of mine) await waveLocked(task.id, () => resumeTask(task));
+  } finally {
+    waveResume.busy = false;
+  }
+}
+
+async function resumeTask(task) {
+  const current = wavePendingList().find(item => item.id === task.id);
+  if (!current || state?.id !== current.projectId) return;
+  const label = current.what + " del corte " + pad2(current.cutIndex);
+  toast(label + ": lo pediste antes de recargar. La app espera a WaveSpeed y lo guarda en cuanto termine.");
+  try {
+    const result = await waveWait(current.id, { limit: 900000 });
+    const blob = await waveDownload(result.id, 600000);
+    if (state?.id !== current.projectId) return; // Se cambió de proyecto: se guarda al volver a abrirlo.
+    const root = rootFolder && rootWritable ? rootFolder : null;
+    const job = { kind: current.kind, suffix: current.suffix, root, session: -1, projectId: current.projectId, cutIndex: current.cutIndex, folder: current.folder, name: current.name };
+    const saved = await finishWave(current, job, blob);
+    showRecovered(current, saved, blob, result);
+    toast(label + " recuperado. " + (current.kind === "image" ? "Imagen guardada como " + saved.file + "." : savedVideoText(current.what, saved)));
+    loadWaveBalance();
+  } catch (error) {
+    if (error.final) {
+      wavePendingDrop(current.id);
+      toast(label + ": WaveSpeed no lo terminó. " + error.message);
+      return;
+    }
+    current.tries = (current.tries || 0) + 1;
+    if (current.tries < 4) return wavePendingPut(current);
+    wavePendingDrop(current.id);
+    toast(label + ": no pude recuperarlo (" + error.message + "). Búscalo en tu historial de WaveSpeed.");
+  }
+}
+
+// Si la ventana de ese corte está abierta, se muestra lo recuperado.
+function showRecovered(task, saved, blob, result) {
+  if (!$("#media-dialog").open || media.projectId !== task.projectId || media.cut !== task.cutIndex) return;
+  const shown = saved.blob || blob;
+  if (task.slot === "image") {
+    if (media.image?.url) URL.revokeObjectURL(media.image.url);
+    if (media.source?.url) URL.revokeObjectURL(media.source.url);
+    media.image = { url: URL.createObjectURL(blob), remote: result.remote, saved, blob };
+    media.source = null;
+  } else if (task.slot === "video") {
+    if (media.video?.url) URL.revokeObjectURL(media.video.url);
+    media.video = { url: URL.createObjectURL(shown), saved, blob: shown, remote: result.remote, duration: task.extra?.dur || saved.dur || 0, res: task.res || "" };
+  } else if (task.slot === "lip" || task.slot === "talk") {
+    if (media[task.slot]?.url) URL.revokeObjectURL(media[task.slot].url);
+    media[task.slot] = { url: URL.createObjectURL(shown), saved, blob: shown };
+  }
+  renderMedia();
+}
+
+window.addEventListener("beforeunload", (event) => {
+  if (!waveActive && !waveResume.busy && !Object.values(media.jobs).some(Boolean)) return;
+  event.preventDefault();
+  event.returnValue = "";
+});
+
 // ---------- Guardado en la carpeta del proyecto ----------
 const mediaExt = (type, kind) => /png/.test(type) ? "png" : /jpe?g/.test(type) ? "jpg" : /webp/.test(type) ? "webp" :
   kind === "audio" ? (/mpeg|mp3/.test(type) ? "mp3" : /mp4|m4a|aac/.test(type) ? "m4a" : /ogg|opus/.test(type) ? "ogg" : "wav") :
@@ -11687,18 +11900,36 @@ async function mediaJob(kind, suffix = "") {
   };
 }
 
-async function saveGenerated(job, blob) {
+// Guarda lo generado. Un video o lipsync con su tramo (span = { start, length, lead }) se guarda exacto al corte y,
+// si hubo que recortarlo, también entero como «-completo».
+async function saveGenerated(job, blob, span = null) {
+  const trim = span && (job.kind === "video" || job.kind === "lipsync") ? await exactVideo(blob, span.start, span.length) : null;
+  if (!trim?.blob) {
+    const saved = await saveGeneratedFile(job, blob);
+    return trim ? { ...saved, dur: trim.dur, short: Boolean(trim.short), trimNote: trim.reason || "" } : saved;
+  }
+  const saved = await saveGeneratedFile(job, trim.blob);
+  // Sin carpeta (el teléfono), el completo va a Google Drive y solo se descarga si no se pudo copiar: dos descargas
+  // seguidas hacen que el navegador pregunte si permite descargar varios archivos.
+  const full = await saveGeneratedFile(job, blob, { base: saved.base + "-completo", skipProject: true, driveFirst: true });
+  return {
+    ...saved, blob: trim.blob, dur: trim.dur, short: trim.short,
+    full: { file: full.file, where: full.where, ok: full.ok, drive: full.drive, dur: trim.full, lead: span.lead },
+  };
+}
+
+async function saveGeneratedFile(job, blob, { base: fixedBase = "", skipProject = false, driveFirst = false } = {}) {
   const ext = mediaExt(blob.type, job.kind);
-  const base = "corte-" + pad2(job.cutIndex) + (job.suffix || "");
+  const base = fixedBase || "corte-" + pad2(job.cutIndex) + (job.suffix || "");
   if (job.root) {
     try {
-      const ready = state.id === job.projectId ? await saveInFolder(snapshot(), { quiet: true, root: job.root }) : true;
+      const ready = skipProject ? true : state.id === job.projectId ? await saveInFolder(snapshot(), { quiet: true, root: job.root }) : true;
       if (ready) {
         const directory = await job.root.getDirectoryHandle(job.folder, { create: true });
         // El audio del corte es siempre el mismo: si ya está guardado igual, no se duplica.
         if (job.kind === "audio") {
           const existing = await findEntry(directory.getFileHandle(base + "." + ext)).catch(() => null);
-          if (existing && (await existing.getFile()).size === blob.size) return { file: base + "." + ext, where: job.root.name + "/" + job.folder, ok: true };
+          if (existing && (await existing.getFile()).size === blob.size) return { file: base + "." + ext, base, where: job.root.name + "/" + job.folder, ok: true };
         }
         const name = await freeName(directory, base, ext);
         // La app no guarda la imagen ni el video: se comprueba que el archivo quedó completo en la carpeta (un reintento).
@@ -11708,7 +11939,7 @@ async function saveGenerated(job, blob) {
           if (written && (await written.getFile()).size === blob.size) {
             // También en Drive, para seguir el proyecto desde otro equipo.
             const copy = await copyGeneratedToDrive(job, name, name, blob);
-            return { file: name, where: job.root.name + "/" + job.folder + copy.note, ok: true, drive: copy.drive };
+            return { file: name, base: name.slice(0, -(ext.length + 1)), where: job.root.name + "/" + job.folder + copy.note, ok: true, drive: copy.drive };
           }
         }
         await directory.removeEntry(name).catch(() => {});
@@ -11719,12 +11950,24 @@ async function saveGenerated(job, blob) {
   const kind = MEDIA_PROMPT[job.kind];
   const count = state.id === job.projectId && kind ?
     generatedFiles(job.cutIndex, kind).filter(item => job.suffix ? item.file.includes(job.suffix) : !item.file.includes("-lipsync")).length : 0;
-  const name = base + (count ? "-" + (count + 1) : "") + "." + ext;
+  const stem = fixedBase || base + (count ? "-" + (count + 1) : "");
+  const name = stem + "." + ext;
+  if (driveFirst && !failedFolder && driveConfigured() && driveLinked() && navigator.onLine) {
+    const item = {
+      projectId: job.projectId, kind: job.kind, cutIndex: job.cutIndex, logKind: MEDIA_PROMPT[job.kind] || "",
+      media: (MEDIA_PROMPT[job.kind] || job.kind) + ":" + job.cutIndex, name, logFile: job.folder + "-" + name, blob, at: isoDate(),
+    };
+    try {
+      return { file: job.folder + "-" + name, base: stem, where: "Google Drive", ok: true, drive: await uploadGeneratedToDrive(item) };
+    } catch (error) {
+      noteDriveFailure(error);
+    }
+  }
   downloadBlob(blob, job.folder + "-" + name);
   const copy = await copyGeneratedToDrive(job, name, job.folder + "-" + name, blob);
   let where = "Descargas" + copy.note;
   if (failedFolder) where += ". No se pudo escribir en tu carpeta de proyectos: revisa el permiso o el espacio y vuelve a intentarlo";
-  return { file: job.folder + "-" + name, where, ok: !failedFolder, drive: copy.drive };
+  return { file: job.folder + "-" + name, base: stem, where, ok: !failedFolder, drive: copy.drive };
 }
 
 // ---------- Copia en Google Drive de lo generado ----------
@@ -11797,9 +12040,13 @@ async function copyGeneratedToDrive(job, name, logFile, blob) {
 
 function rememberDriveCopy(item, driveId) {
   const mark = log => {
-    const file = log?.[item.cutIndex + ":" + item.logKind]?.files?.find(entry => entry.file === item.logFile && !entry.drive);
-    if (file) file.drive = driveId;
-    return Boolean(file);
+    const files = log?.[item.cutIndex + ":" + item.logKind]?.files || [];
+    const file = files.find(entry => entry.file === item.logFile && !entry.drive);
+    if (file) { file.drive = driveId; return true; }
+    // La copia entera («-completo») de un video recortado al corte.
+    const whole = files.find(entry => entry.full === item.logFile && !entry.fullDrive);
+    if (whole) whole.fullDrive = driveId;
+    return Boolean(whole);
   };
   if (!item.logKind) return;
   if (state?.id === item.projectId) {
@@ -11847,15 +12094,27 @@ function rememberGenerated(job, saved, model, at = isoDate(), extra = {}) {
   const file = { file: saved.file.slice(0, 200), where: saved.where.slice(0, 300), model, at };
   if (saved.drive) file.drive = saved.drive;
   // Para el reproductor: cuánto dura el video y, en un lipsync, en qué segundo del video empieza el corte.
-  if (Number.isFinite(extra.dur) && extra.dur > 0) file.dur = Math.round(extra.dur * 100) / 100;
-  if (Number.isFinite(extra.lead)) file.lead = Math.round(extra.lead * 100) / 100;
+  const round2 = (value) => Math.round(value * 100) / 100;
+  if (saved.full) {
+    // Recortado al corte: el corte empieza en su segundo 0. El completo anota su duración y dónde empieza el corte.
+    file.dur = round2(saved.dur);
+    file.lead = 0;
+    file.full = saved.full.file.slice(0, 200);
+    if (saved.full.drive) file.fullDrive = saved.full.drive;
+    if (Number.isFinite(saved.full.dur) && saved.full.dur > 0) file.fullDur = round2(saved.full.dur);
+    if (Number.isFinite(saved.full.lead)) file.fullLead = round2(saved.full.lead);
+  } else {
+    const dur = Number.isFinite(saved.dur) && saved.dur > 0 ? saved.dur : extra.dur;
+    if (Number.isFinite(dur) && dur > 0) file.dur = round2(dur);
+    if (Number.isFinite(extra.lead)) file.lead = round2(extra.lead);
+  }
   // El tramo del corte cuando se generó: si después se mueve en la barra de cortes, se avisa.
-  if (kind === "animation") file.range = unitsRange(cut);
+  if (kind === "animation") file.range = extra.range || unitsRange(cut);
   entry.files = [...(entry.files || []), file].slice(-20);
   entry.status = "used";
   entry.usedAt = isoDate();
   entry.hash = hashText(promptText(state, cut, kind));
-  logAction(cutLabel(cut, kind) + " generado con " + model + " · " + saved.file);
+  logAction(cutLabel(cut, kind) + " generado con " + model + " · " + saved.file + (saved.full ? " (exacto al corte) y " + saved.full.file + " (completo)" : ""));
   rerenderPrompts();
 }
 
@@ -15010,6 +15269,9 @@ function cutBarLink(cut) {
   return link;
 }
 
+// Segundos que se piden: los del corte redondeados hacia arriba (el video nunca queda más corto), dentro de lo que acepta el modelo.
+const videoSeconds = (cut, model) => Math.min(model.max, Math.max(model.min, Math.ceil(cut.duration - 0.001) || 5));
+
 // ---------- Ventana ----------
 function openMedia(cut, focus = "image") {
   closeMediaSession();
@@ -15018,7 +15280,7 @@ function openMedia(cut, focus = "image") {
   media.imagePrompt = promptText(state, cut, "image");
   media.videoPrompt = promptText(state, cut, "animation");
   const model = WAVE_VIDEO_MODELS[media.videoModel];
-  media.duration = Math.min(model.max, Math.max(model.min, Math.round(cut.duration) || 5));
+  media.duration = videoSeconds(cut, model);
   media.status = { image: ["", ""], video: ["", ""], lip: ["", ""], talk: ["", ""], audio: ["", ""] };
   media.lipSearch = "";
   renderMedia();
@@ -15221,6 +15483,10 @@ async function lipAudio(cut) {
   return media.audio;
 }
 
+// Qué se guarda de un lipsync: WaveSpeed lo entrega con lo que dura el audio y la app lo guarda exacto al corte.
+const lipKeepText = (cut, seconds) => "WaveSpeed lo entrega con lo que dura el audio (" + secondsText(seconds) + ") y la app lo guarda exacto al corte (" + secondsText(cut.duration) + ")" +
+  (seconds > cut.duration + 0.05 ? ", con el video entero aparte como «-completo»." : ".");
+
 // En qué segundo del lipsync empieza el corte (para el reproductor): 0 si es exacto; con ajuste a mano, lo que empieza antes.
 const lipLead = (cut, audio) => audio.key === "vocal" ? voiceRange(cut).before : audio.key.startsWith("narr:") ? 0 : undefined;
 
@@ -15412,7 +15678,7 @@ function lipsyncSection(cut) {
   status.id = "media-lip-status";
   paintStatus(status, media.status.lip[0], media.status.lip[1]);
   status.setAttribute("role", "status");
-  section.append(el("p", "help", "El resultado dura lo mismo que el audio (" + secondsText(seconds) + "). Se cobra por segundo de audio" + (model.minBill > 1 ? ", con un mínimo de " + model.minBill + " s." : ".")),
+  section.append(el("p", "help", lipKeepText(cut, seconds) + " Se cobra por segundo de audio" + (model.minBill > 1 ? ", con un mínimo de " + model.minBill + " s." : ".")),
     el("div", "button-row", go), status);
   if (media.lip) section.append(resultVideo(media.lip, "Video con lipsync del corte " + pad2(cut.index)));
   return section;
@@ -15424,6 +15690,7 @@ async function runLipsync() {
   const cut = planCutOf(media.cut);
   if (!cut) return;
   const job = await mediaJob("lipsync", "-lipsync");
+  const task = waveTask(job, {});
   const model = WAVE_LIPSYNC_MODELS[media.lipModel];
   const resolution = media.lipRes;
   const name = model.name.split(" · ")[0];
@@ -15449,22 +15716,27 @@ async function runLipsync() {
     show(label + "…");
     const body = { video: source.remote, audio: audio.remote, ...(model.extra || {}) };
     if (Object.keys(model.prices).length > 1) body.resolution = resolution;
-    const result = await waveRun(model.path, body, { onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase) + (phase === "created" && elapsed >= 60 ? ". WaveSpeed tiene cola: el tiempo de espera depende de ellos, no de la app." : ""), "busy"), limit: 900000 });
+    const lead = lipLead(cut, audio);
+    Object.assign(task, {
+      what: "Lipsync", slot: "lip", model: name,
+      usage: { model: name, purpose: "Lipsync del corte " + pad2(job.cutIndex), units: seconds, unit: "segundos", cost: model.prices[resolution] * seconds },
+      span: { start: Math.max(0, lead || 0), length: cutSpan(cut), lead: lead || 0 }, extra: { dur: audio.duration, lead },
+    });
+    const result = await waveRun(model.path, body, { onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase) + (phase === "created" && elapsed >= 60 ? ". WaveSpeed tiene cola: el tiempo de espera depende de ellos, no de la app." : ""), "busy"), limit: 900000, onId: id => waveClaim(task, id) });
     show("Guardando el video…");
     const blob = await waveDownload(result.id, 600000);
-    recordWaveUsage(job, { model: name, purpose: "Lipsync del corte " + pad2(job.cutIndex), units: seconds, unit: "segundos", cost: model.prices[resolution] * seconds });
-    const saved = await saveGenerated(job, blob);
-    rememberGenerated(job, saved, name, undefined, { dur: audio.duration, lead: lipLead(cut, audio) });
+    const saved = await finishWave(task, job, blob);
     if (job.session === media.session) {
       if (media.lip?.url) URL.revokeObjectURL(media.lip.url);
-      media.lip = { url: URL.createObjectURL(blob), saved, blob };
+      media.lip = { url: URL.createObjectURL(saved.blob || blob), saved, blob: saved.blob || blob };
     }
     show("");
-    toast("Lipsync guardado como " + saved.file + ".");
+    toast(savedVideoText("Lipsync", saved));
     loadWaveBalance();
   } catch (error) {
-    show(error.message, "error");
+    show(waveSettle(task, error), "error");
   } finally {
+    if (task.id) waveRelease(task.id);
     if (media.jobs.lip === job.session) media.jobs.lip = 0;
     if (job.session === media.session) renderMedia();
   }
@@ -15477,6 +15749,7 @@ async function runTalk() {
   if (!cut) return;
   if (videoPromptStale(cut)) return mediaStatus("talk", media.session, STALE_VIDEO_TEXT, "error");
   const job = await mediaJob("lipsync", "-lipsync");
+  const task = waveTask(job, {});
   const model = WAVE_TALK_MODELS[media.talkModel];
   const resolution = media.talkRes;
   const name = model.name.split(" · ")[0];
@@ -15502,22 +15775,27 @@ async function runTalk() {
     const body = { image: source.remote, audio: audio.remote };
     if (model.prompt && prompt) body.prompt = prompt;
     if (Object.keys(model.prices).length > 1) body.resolution = resolution;
-    const result = await waveRun(model.path, body, { onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase) + (phase === "created" && elapsed >= 60 ? ". WaveSpeed tiene cola: el tiempo de espera depende de ellos, no de la app." : ""), "busy"), limit: 900000 });
+    const lead = lipLead(cut, audio);
+    Object.assign(task, {
+      what: "Video con lipsync", slot: "talk", model: name,
+      usage: { model: name, purpose: "Video con lipsync del corte " + pad2(job.cutIndex), units: seconds, unit: "segundos", cost: model.prices[resolution] * seconds },
+      span: { start: Math.max(0, lead || 0), length: cutSpan(cut), lead: lead || 0 }, extra: { dur: audio.duration, lead },
+    });
+    const result = await waveRun(model.path, body, { onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase) + (phase === "created" && elapsed >= 60 ? ". WaveSpeed tiene cola: el tiempo de espera depende de ellos, no de la app." : ""), "busy"), limit: 900000, onId: id => waveClaim(task, id) });
     show("Guardando el video…");
     const blob = await waveDownload(result.id, 600000);
-    recordWaveUsage(job, { model: name, purpose: "Video con lipsync del corte " + pad2(job.cutIndex), units: seconds, unit: "segundos", cost: model.prices[resolution] * seconds });
-    const saved = await saveGenerated(job, blob);
-    rememberGenerated(job, saved, name, undefined, { dur: audio.duration, lead: lipLead(cut, audio) });
+    const saved = await finishWave(task, job, blob);
     if (job.session === media.session) {
       if (media.talk?.url) URL.revokeObjectURL(media.talk.url);
-      media.talk = { url: URL.createObjectURL(blob), saved, blob };
+      media.talk = { url: URL.createObjectURL(saved.blob || blob), saved, blob: saved.blob || blob };
     }
     show("");
-    toast("Video con lipsync guardado como " + saved.file + ".");
+    toast(savedVideoText("Video con lipsync", saved));
     loadWaveBalance();
   } catch (error) {
-    show(error.message, "error");
+    show(waveSettle(task, error), "error");
   } finally {
+    if (task.id) waveRelease(task.id);
     if (media.jobs.talk === job.session) media.jobs.talk = 0;
     if (job.session === media.session) renderMedia();
   }
@@ -16211,7 +16489,7 @@ function renderMedia() {
     talkStatus.id = "media-talk-status";
     paintStatus(talkStatus, media.status.talk[0], media.status.talk[1]);
     talkStatus.setAttribute("role", "status");
-    videoSection.append(el("p", "help", "El video dura lo mismo que el audio (" + secondsText(seconds) + "). Se cobra por segundo de audio" + (talkModel.minBill > 1 ? ", con un mínimo de " + talkModel.minBill + " s." : ".")),
+    videoSection.append(el("p", "help", lipKeepText(cut, seconds) + " Se cobra por segundo de audio" + (talkModel.minBill > 1 ? ", con un mínimo de " + talkModel.minBill + " s." : ".")),
       el("div", "button-row", talkGo), talkStatus);
     if (media.talk) videoSection.append(resultVideo(media.talk, "Video con lipsync generado para el corte " + pad2(cut.index)), videoSummaryBlock(cut, media.talk));
   } else {
@@ -16230,6 +16508,7 @@ function renderMedia() {
       labeled("media-video-model", "Modelo de video", choiceSelect("media-video-model", WAVE_VIDEO_MODELS, media.videoModel, value => {
         media.videoModel = value;
         media.videoRes = WAVE_VIDEO_MODELS[value].prices[media.videoRes] ? media.videoRes : WAVE_VIDEO_MODELS[value].resolution;
+        media.duration = Math.min(WAVE_VIDEO_MODELS[value].max, Math.max(WAVE_VIDEO_MODELS[value].min, media.duration));
         remember("video", value);
         renderMedia();
       })),
@@ -16239,7 +16518,11 @@ function renderMedia() {
         renderMedia();
       }, (key, price) => RES_LABEL[key] + " · " + usd(price) + "/s")),
       labeled("media-duration", "Segundos (corte: " + sec(cut.duration) + ")", duration));
-    videoSection.append(start, labeled("media-video-prompt", "Prompt de video", videoPrompt), videoControls, el("p", "help", videoModel.note));
+    const exactNote = media.duration + 0.001 < cut.duration ?
+      el("p", "audio-warn", "Ojo: " + media.duration + " s no alcanzan para el corte (" + secondsText(cut.duration) + "). Sube los segundos o el video quedará corto.") :
+      el("p", "help", "Se guarda exacto al corte (" + secondsText(cut.duration) + ")" + (media.duration > cut.duration + 0.05 ? ", y el video entero también, como «-completo»." : "."));
+    exactNote.id = "media-video-exact";
+    videoSection.append(start, labeled("media-video-prompt", "Prompt de video", videoPrompt), videoControls, exactNote, el("p", "help", videoModel.note));
     if (videoModel.audio === "option") {
       const check = el("input", "");
       check.type = "checkbox";
@@ -16280,6 +16563,7 @@ async function runImage() {
   const cut = planCutOf(media.cut);
   if (!cut) return;
   const job = await mediaJob("image");
+  const task = waveTask(job, {});
   const model = WAVE_IMAGE_MODELS[media.imageModel];
   const resolution = media.imageRes;
   const prompt = media.imagePrompt.trim();
@@ -16307,16 +16591,15 @@ async function runImage() {
     const labels = refPromptBlock(assembled.list, assembled.refs);
     const body = { prompt: [labels, prompt].filter(Boolean).join("\n\n"), aspect_ratio: state.plan.format, resolution, output_format: "png" };
     if (refs.length) body.images = refs;
-    const result = await waveRun(refs.length ? model.refPath : model.path, body, { onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase), "busy"), limit: 300000 });
+    Object.assign(task, {
+      what: "Imagen", slot: "image", model: model.name.split(" · ")[0],
+      usage: { model: model.name.split(" · ")[0], purpose: "Imagen del corte " + pad2(job.cutIndex), units: 1, unit: "imágenes", cost: model.prices[resolution] + refCost(model, refs.length) },
+      refsLog: assembled.list.length ? "Corte " + pad2(job.cutIndex) + " generado con referencias: " + assembled.list.map(entry => entry.item ? entry.item.id + (entry.kind === "face" ? " cara" : entry.kind === "body" ? " vestuario" : "") : entry.kind === "prev" ? "corte " + pad2(entry.cutIndex) : "extra").join(", ") : "",
+    });
+    const result = await waveRun(refs.length ? model.refPath : model.path, body, { onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase), "busy"), limit: 300000, onId: id => waveClaim(task, id) });
     show("Guardando la imagen…");
     const blob = await waveDownload(result.id, 120000);
-    recordWaveUsage(job, { model: model.name.split(" · ")[0], purpose: "Imagen del corte " + pad2(job.cutIndex), units: 1, unit: "imágenes", cost: model.prices[resolution] + refCost(model, refs.length) });
-    if (assembled.list.length) logAction("Corte " + pad2(job.cutIndex) + " generado con referencias: " + assembled.list.map(entry => entry.item ? entry.item.id + (entry.kind === "face" ? " cara" : entry.kind === "body" ? " vestuario" : "") : entry.kind === "prev" ? "corte " + pad2(entry.cutIndex) : "extra").join(", "));
-    const saved = await saveGenerated(job, blob);
-    // Queda también en este navegador como la imagen del corte (antes de registrarla, para que la lista ya la tenga).
-    const at = isoDate();
-    if (state.id === job.projectId) keepCutImage(job.projectId, job.cutIndex, { file: saved.file.slice(0, 200), at }, blob);
-    rememberGenerated(job, saved, model.name.split(" · ")[0], at);
+    const saved = await finishWave(task, job, blob);
     if (job.session === media.session) {
       if (media.image?.url) URL.revokeObjectURL(media.image.url);
       if (media.source?.url) URL.revokeObjectURL(media.source.url);
@@ -16327,8 +16610,9 @@ async function runImage() {
     toast("Imagen guardada como " + saved.file + ".");
     loadWaveBalance();
   } catch (error) {
-    show(error.message, "error");
+    show(waveSettle(task, error), "error");
   } finally {
+    if (task.id) waveRelease(task.id);
     if (media.jobs.image === job.session) media.jobs.image = 0;
     if (job.session === media.session) renderMedia();
   }
@@ -16340,6 +16624,7 @@ async function runVideo() {
   if (!cut) return;
   if (videoPromptStale(cut)) return mediaStatus("video", media.session, STALE_VIDEO_TEXT, "error");
   const job = await mediaJob("video");
+  const task = waveTask(job, {});
   const model = WAVE_VIDEO_MODELS[media.videoModel];
   const resolution = media.videoRes;
   const seconds = media.duration;
@@ -16361,22 +16646,28 @@ async function runVideo() {
     if (Object.keys(model.prices).length > 1) body.resolution = resolution;
     if (model.aspect) body.aspect_ratio = state.plan.format;
     if (model.audio === "option") body.generate_audio = media.videoAudio;
-    const result = await waveRun(model.path, body, { onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase) + (phase === "created" && elapsed >= 60 ? ". WaveSpeed tiene cola: el tiempo de espera depende de ellos, no de la app." : ""), "busy"), limit: 900000 });
+    const res = Object.keys(model.prices).length > 1 ? resolution : "1080p";
+    Object.assign(task, {
+      what: "Video", slot: "video", model: model.name.split(" · ")[0], res,
+      usage: { model: model.name.split(" · ")[0], purpose: "Video del corte " + pad2(job.cutIndex), units: seconds, unit: "segundos", cost: model.prices[resolution] * seconds },
+      span: { start: 0, length: cutSpan(cut), lead: 0 }, extra: { dur: seconds, range: unitsRange(cut) },
+    });
+    const result = await waveRun(model.path, body, { onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase) + (phase === "created" && elapsed >= 60 ? ". WaveSpeed tiene cola: el tiempo de espera depende de ellos, no de la app." : ""), "busy"), limit: 900000, onId: id => waveClaim(task, id) });
     show("Guardando el video…");
     const blob = await waveDownload(result.id, 600000);
-    recordWaveUsage(job, { model: model.name.split(" · ")[0], purpose: "Video del corte " + pad2(job.cutIndex), units: seconds, unit: "segundos", cost: model.prices[resolution] * seconds });
-    const saved = await saveGenerated(job, blob);
-    rememberGenerated(job, saved, model.name.split(" · ")[0], undefined, { dur: seconds });
+    const saved = await finishWave(task, job, blob);
     if (job.session === media.session) {
       if (media.video?.url) URL.revokeObjectURL(media.video.url);
-      media.video = { url: URL.createObjectURL(blob), saved, blob, remote: result.remote, duration: seconds, res: Object.keys(model.prices).length > 1 ? resolution : "1080p" };
+      // Se muestra el exacto; para el lipsync se usa el original que ya está en WaveSpeed (empieza igual).
+      media.video = { url: URL.createObjectURL(saved.blob || blob), saved, blob: saved.blob || blob, remote: result.remote, duration: seconds, res };
     }
     show("");
-    toast("Video guardado como " + saved.file + ".");
+    toast(savedVideoText("Video", saved));
     loadWaveBalance();
   } catch (error) {
-    show(error.message, "error");
+    show(waveSettle(task, error), "error");
   } finally {
+    if (task.id) waveRelease(task.id);
     if (media.jobs.video === job.session) media.jobs.video = 0;
     if (job.session === media.session) renderMedia();
   }
@@ -17370,6 +17661,7 @@ $("#prompter-dialog").addEventListener("close", () => {
 });
 window.addEventListener("online", syncAudioClips);
 window.addEventListener("online", syncPendingMedia);
+window.addEventListener("online", () => resumeWave());
 window.addEventListener("online", syncRefPhotos);
 
 function measureStickyBars() {
