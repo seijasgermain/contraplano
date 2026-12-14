@@ -3,7 +3,9 @@
    cuánto dura lo que se ve. Así el video dura exactamente lo que el corte, sin perder calidad y en milisegundos.
    Con cuadros B, para poder decodificar el último cuadro del tramo se guardan 1 o 2 cuadros más, que la lista de
    edición oculta. Un programa que ignore la lista de edición los mostraría al final (unos 0,08 s).
-   Uso: recorteMp4.trim(arrayBuffer, desde, duracion) → { bytes, duration, source }; recorteMp4.info(arrayBuffer). */
+   Uso: recorteMp4.trim(arrayBuffer, desde, duracion) → { bytes, duration, source }; recorteMp4.info(arrayBuffer).
+   Para las tomas: recorteMp4.frames(arrayBuffer) da los cuadros para decodificarlos y recorteMp4.rebuild(…) arma un tramo
+   con el video vuelto a codificar en el navegador. */
 (function (root) {
   "use strict";
 
@@ -329,8 +331,18 @@
         case "stts": {
           const list = runs(t.delta, a, b);
           parts.push(fullBox("stts", 0, 0, words([list.length, ...list.flat()])));
+          // Video vuelto a codificar: si el original no traía ctts o stss y el nuevo los necesita, van aquí.
+          if (t.synthetic && !t.hasCtts && t.cto.some(v => v)) { const c = runs(t.cto, a, b); parts.push(fullBox("ctts", 1, 0, words([c.length, ...c.flat()], true))); }
+          if (t.synthetic && !t.hasStss && !t.sync.every(v => v)) {
+            const keys = [];
+            for (let i = a; i < b; i++) if (t.sync[i]) keys.push(i - a + 1);
+            parts.push(fullBox("stss", 0, 0, words([keys.length, ...keys])));
+          }
           break;
         }
+        case "stsd":
+          parts.push(t.stsd || copyOf(file, child));
+          break;
         case "ctts": {
           // Los desplazamientos pueden ser negativos (versión 1): se escriben con signo.
           const list = runs(t.cto, a, b);
@@ -338,6 +350,7 @@
           break;
         }
         case "stss": case "stps": {
+          if (t.synthetic && child.type === "stps") break;
           const marks = child.type === "stss" ? t.sync : t.partial;
           const list = [];
           for (let i = a; i < b; i++) if (marks[i]) list.push(i - a + 1);
@@ -345,6 +358,7 @@
           break;
         }
         case "sdtp": {
+          if (t.synthetic) break;   // Datos por cuadro del original: no valen para los cuadros nuevos.
           const have = child.end - (child.body + 4);
           const out = new Uint8Array(b - a);
           for (let i = a; i < b; i++) out[i - a] = i < have ? u8[child.body + 4 + i] : 0;
@@ -352,6 +366,7 @@
           break;
         }
         case "sbgp": {
+          if (t.synthetic) break;
           const v = u8[child.body];
           const head = v === 1 ? 8 : 4;
           room(child, child.body + 4, head + 4);
@@ -418,13 +433,13 @@
     return box(container.type, parts);
   }
 
-  function moovBox(movie, plans, chunksOf, base, wide, movieDuration) {
+  function moovBox(movie, tracks, plans, chunksOf, base, wide, movieDuration) {
     const { file } = movie;
     return rebuildContainer(file, movie.moov, (child) => {
       if (child.type === "mvhd") return patchTime(file, child, 16, 24, movieDuration);
       if (child.type !== "trak") return undefined;
-      const k = movie.tracks.findIndex(t => t.trak.start === child.start);
-      const t = movie.tracks[k], r = plans[k];
+      const k = tracks.findIndex(t => t.trak.start === child.start);
+      const t = tracks[k], r = plans[k];
       const hasEdts = kids(file, child).some(b => b.type === "edts");
       return rebuildContainer(file, child, (part) => {
         // La lista de edición nueva reemplaza la que había o va justo después de tkhd.
@@ -449,16 +464,11 @@
     return { duration, tracks: movie.tracks.map(t => ({ handler: t.handler, samples: t.count, start: t.start, end: t.end })) };
   }
 
-  function trim(input, from, length) {
-    if (!(from >= 0) || !(length > 0)) fail("tramo inválido");
-    const movie = parse(input);
-    const { file, movieScale, tracks } = movie;
-    const to = from + length;
-    const plans = tracks.map(t => plan(t, from, to, movieScale));
-
-    // Datos nuevos: las muestras que se quedan, en el mismo orden en que estaban en el archivo.
+  // Arma el archivo nuevo con las muestras elegidas de cada pista. bytesOf(k, i) da los datos de una muestra y orderOf(k, i)
+  // su lugar en el archivo (las muestras se escriben en ese orden).
+  function assemble(movie, tracks, plans, bytesOf, orderOf) {
     const keep = [];
-    tracks.forEach((t, k) => { for (let i = plans[k].a; i < plans[k].b; i++) keep.push([t.offset[i], k, i]); });
+    tracks.forEach((t, k) => { for (let i = plans[k].a; i < plans[k].b; i++) keep.push([orderOf(k, i), k, i]); });
     keep.sort((x, y) => x[0] - y[0] || x[1] - y[1] || x[2] - y[2]);
     let total = 0;
     const pos = tracks.map((t, k) => new Float64Array(plans[k].b - plans[k].a));
@@ -474,16 +484,17 @@
       return list;
     });
 
+    const { file, movieScale } = movie;
     const ftyp = find(movie.top, "ftyp");
     const head = ftyp ? copyOf(file, ftyp) : new Uint8Array(0);
     const bigData = total + 8 > 0xFFFFFFFF;
     const mdatHead = bigData ? 16 : 8;
     const movieDuration = Math.max(...plans.map(r => r.empty + r.segment));
     const guessWide = head.length + total + 1e6 > 0xFFFFFFFF;
-    const first = moovBox(movie, plans, chunksOf, 0, guessWide, movieDuration);
+    const first = moovBox(movie, tracks, plans, chunksOf, 0, guessWide, movieDuration);
     const base = head.length + first.length + mdatHead;
     const wide = base + total > 0xFFFFFFFF;
-    const moov = wide === guessWide ? moovBox(movie, plans, chunksOf, base, wide, movieDuration) : fail("archivo demasiado grande");
+    const moov = wide === guessWide ? moovBox(movie, tracks, plans, chunksOf, base, wide, movieDuration) : fail("archivo demasiado grande");
     if (moov.length !== first.length) fail("error interno al armar el archivo");
 
     const out = new Uint8Array(head.length + moov.length + mdatHead + total);
@@ -495,21 +506,129 @@
     else { odv.setUint32(at, total + 8); out.set([109, 100, 97, 116], at + 4); }
     at += mdatHead;
     for (const [, k, i] of keep) {
-      const t = tracks[k], src = t.offset[i];
-      out.set(file.u8.subarray(src, src + t.sizes[i]), at + pos[k][i - plans[k].a]);
+      const data = bytesOf(k, i);
+      if (data.length !== tracks[k].sizes[i]) fail("error interno: una muestra cambió de tamaño");
+      out.set(data, at + pos[k][i - plans[k].a]);
     }
 
     // Comprobación: el archivo nuevo se vuelve a leer y cada pista tiene sus muestras dentro del archivo.
     const check = parse(out);
     check.tracks.forEach((t, k) => { if (t.count !== plans[k].b - plans[k].a) fail("error interno: faltan muestras"); });
-    const duration = movieDuration / movieScale;
+    return { bytes: out, duration: movieDuration / movieScale };
+  }
+
+  function trim(input, from, length) {
+    if (!(from >= 0) || !(length > 0)) fail("tramo inválido");
+    const movie = parse(input);
+    const { file, movieScale, tracks } = movie;
+    const plans = tracks.map(t => plan(t, from, from + length, movieScale));
+    const out = assemble(movie, tracks, plans, (k, i) => file.u8.subarray(tracks[k].offset[i], tracks[k].offset[i] + tracks[k].sizes[i]), (k, i) => tracks[k].offset[i]);
     return {
-      bytes: out, duration, source: Math.max(...tracks.map(t => t.end)),
+      ...out, source: Math.max(...tracks.map(t => t.end)),
       tracks: tracks.map((t, k) => ({ handler: t.handler, kept: plans[k].b - plans[k].a, of: t.count })),
     };
   }
 
-  const api = { trim, info, TrimError };
+  // ---------- Para volver a codificar un tramo en el navegador (tomas de varios planos) ----------
+  // Un tramo que empieza a mitad de la toma no tiene un cuadro clave propio: recortarlo sin codificar obliga a guardar
+  // desde el cuadro clave anterior (otro plano), que la lista de edición oculta pero algún editor podría mostrar. Por eso
+  // ese tramo se vuelve a codificar (WebCodecs) y aquí solo se leen las muestras y se arma el archivo.
+  const hex2 = (n) => n.toString(16).padStart(2, "0");
+
+  function avcEntry(file, t) {
+    const stsd = need(t.stblList, "stsd");
+    room(stsd, stsd.body, 8);
+    const entry = boxes(file, stsd.body + 8, stsd.end)[0];
+    if (!entry || !/^avc[13]$/.test(entry.type)) return null;
+    room(entry, entry.body, 78);
+    const avcC = find(boxes(file, entry.body + 78, entry.end), "avcC");
+    if (!avcC || avcC.end - avcC.body < 7) return null;
+    const description = file.u8.slice(avcC.body, avcC.end);
+    return {
+      entry, description, codec: "avc1." + hex2(description[1]) + hex2(description[2]) + hex2(description[3]),
+      width: file.dv.getUint16(entry.body + 24), height: file.dv.getUint16(entry.body + 26),
+    };
+  }
+
+  // Cuadros del video (en orden de decodificación) con su tiempo de presentación en segundos del video.
+  function frames(input) {
+    const movie = parse(input);
+    const duration = Math.max(...movie.tracks.map(t => t.end));
+    const t = movie.tracks.find(x => x.handler === "vide");
+    if (!t) return { duration, video: null };
+    const avc = avcEntry(movie.file, t);
+    if (!avc) return { duration, video: null };
+    const { u8 } = movie.file;
+    const list = [];
+    for (let i = 0; i < t.count; i++) {
+      list.push({
+        data: u8.subarray(t.offset[i], t.offset[i] + t.sizes[i]), key: Boolean(t.sync[i]),
+        time: t.start + (t.dts[i] + t.cto[i] - t.mediaTime) / t.scale, dur: t.shown[i] / t.scale,
+      });
+    }
+    const bytes = list.reduce((sum, f) => sum + f.data.length, 0);
+    return {
+      duration, audio: movie.tracks.some(x => x.handler === "soun"),
+      video: { codec: avc.codec, description: avc.description, width: avc.width, height: avc.height, start: t.start, end: t.end, frames: list, bitrate: bytes * 8 / Math.max(0.1, t.end - t.start) },
+    };
+  }
+
+  // Arma el tramo [from, from + length) con el video vuelto a codificar y las demás pistas (el sonido) recortadas sin tocar.
+  // encoded = { description (avcC nuevo), first (segundo del original donde está el primer cuadro nuevo),
+  //             frames: [{ data, pts (segundos desde el primer cuadro), dur, key }] en orden de decodificación }.
+  function rebuild(input, from, length, encoded) {
+    if (!(from >= 0) || !(length > 0)) fail("tramo inválido");
+    const movie = parse(input);
+    const { file, movieScale, tracks } = movie;
+    const vi = tracks.findIndex(t => t.handler === "vide");
+    if (vi < 0) fail("el video no tiene imagen");
+    const src = tracks[vi];
+    const avc = avcEntry(file, src) || fail("el video no es H.264");
+    const list = encoded.frames;
+    const n = list.length;
+    if (!n || !list[0].key) fail("el video nuevo no empieza con un cuadro clave");
+    const scale = src.scale;
+    const pts = list.map(f => Math.round(f.pts * scale));
+    const sorted = [...pts].sort((x, y) => x - y);
+    let reorder = 0;
+    for (let i = 0; i < n; i++) reorder = Math.max(reorder, sorted[i] - pts[i]);
+    const delta = new Uint32Array(n), cto = new Int32Array(n), sizes = new Uint32Array(n), sync = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      const next = i + 1 < n ? sorted[i + 1] - sorted[i] : Math.round(list[n - 1].dur * scale);
+      if (!(next > 0)) fail("el video nuevo tiene dos cuadros en el mismo instante");
+      delta[i] = next;
+      cto[i] = pts[i] - (sorted[i] - sorted[0]) - sorted[0] + reorder;
+      sizes[i] = list[i].data.length;
+      sync[i] = list[i].key ? 1 : 0;
+    }
+    // Lo que se ve: desde "from" (dentro del primer cuadro) y como mucho hasta el final del último cuadro.
+    const skip = Math.max(0, Math.round((from - encoded.first) * scale));
+    const shownEnd = Math.max(...pts.map((p, i) => p + Math.round(list[i].dur * scale))) - sorted[0];
+    const visible = Math.min(length, (shownEnd - skip) / scale);
+    if (visible <= 0) fail("el video nuevo no cubre el tramo");
+    let mediaDuration = 0;
+    for (let i = 0; i < n; i++) mediaDuration += delta[i];
+    const avc1 = box("avc1", [file.u8.slice(avc.entry.body, avc.entry.body + 78), box("avcC", [encoded.description]),
+      ...boxes(file, avc.entry.body + 78, avc.entry.end).filter(b => b.type !== "avcC" && b.type !== "btrt").map(b => copyOf(file, b))]);
+    const video = {
+      ...src, synthetic: true, count: n, sizes, constSize: 0, delta, cto, sync, partial: null, desc: new Uint32Array(n).fill(1),
+      hasStss: Boolean(find(src.stblList, "stss")), stsd: fullBox("stsd", 0, 0, concat([words([1]), avc1])),
+    };
+    const plans = tracks.map((t, k) => k === vi ?
+      { a: 0, b: n, mediaTime: reorder + skip, empty: 0, segment: Math.round(visible * movieScale), mediaDuration } :
+      plan(t, from, from + visible, movieScale));
+    const all = tracks.map((t, k) => k === vi ? video : t);
+    const dts = new Float64Array(n);
+    for (let i = 1; i < n; i++) dts[i] = dts[i - 1] + delta[i - 1];
+    // Imagen y sonido intercalados por tiempo, para que el archivo se pueda reproducir mientras se lee.
+    const out = assemble(movie, all, plans,
+      (k, i) => k === vi ? list[i].data : file.u8.subarray(t0(k).offset[i], t0(k).offset[i] + t0(k).sizes[i]),
+      (k, i) => k === vi ? dts[i] / scale : (t0(k).dts[i] - t0(k).dts[plans[k].a]) / t0(k).scale);
+    function t0(k) { return tracks[k]; }
+    return { ...out, frames: n };
+  }
+
+  const api = { trim, info, frames, rebuild, TrimError };
   root.recorteMp4 = api;
   if (typeof module === "object" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

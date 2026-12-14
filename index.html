@@ -1691,6 +1691,7 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
 <div class="toast" id="toast" role="status" hidden></div>
 <button type="button" class="activity-pill" id="activity-pill" hidden><span class="spinner" aria-hidden="true"></span><span class="activity-text"></span><span class="status-elapsed" aria-hidden="true"></span></button>
 <script src="recorte-mp4.js"></script>
+<script src="tomas.js"></script>
 <script>
 "use strict";
 
@@ -1970,7 +1971,7 @@ const emptyMusic = () => ({ song: null, vocal: null, bpm: 0, bpmSource: "", temp
 const emptyProject = () => ({
   version: 1, id: newId(), name: "", url: "", story: "", referenceDraft: "", duration: 60, format: "16:9",
   reference: null, plan: null, approved: false, prompts: null, demo: false, revision: 0, revisionNotes: "",
-  folder: "", updated: isoDate(), kind: "narrative", music: emptyMusic(), promptLog: {}, history: [], aiUsage: [], audio: emptyAudio(), promptLang: "en", style: emptyStyle(), artist: emptyArtist(), promptStyle: "", promptModel: "", refs: emptyRefs(), cutTimes: null, cutPins: null,
+  folder: "", updated: isoDate(), kind: "narrative", music: emptyMusic(), promptLog: {}, history: [], aiUsage: [], audio: emptyAudio(), promptLang: "en", style: emptyStyle(), artist: emptyArtist(), promptStyle: "", promptModel: "", refs: emptyRefs(), cutTimes: null, cutPins: null, takes: null,
 });
 const titleOf = (project) => project.name.trim() || "Proyecto sin título";
 
@@ -2022,6 +2023,8 @@ function projectFrom(file) {
     if (file.prompts && project.approved) project.prompts = restorePrompts(file.prompts, plan);
     project.cutTimes = restoreCutTimes(file.cutTimes, plan);
     project.cutPins = restoreCutPins(file.cutPins, plan);
+    // Tomas largas (tomas.js): varios cortes animados en un solo video.
+    project.takes = window.tomas ? tomas.restore(file.takes, plan) : null;
   }
   project.promptLang = file.promptLang === "es" ? "es" : "en";
   project.style = restoreStyle(file.style);
@@ -3513,6 +3516,7 @@ async function generateProposal(notes = "", button = $("#propose")) {
     state.plan = validatePlan(demoPlan, state.duration, state.format, state.revision);
     state.cutTimes = null;
     state.cutPins = null;
+    state.takes = null;
     state.approved = false;
     state.prompts = null;
     logAction("Propuesta de ejemplo cargada · " + state.plan.cuts.length + " cortes", { save: false });
@@ -3535,6 +3539,7 @@ async function generateProposal(notes = "", button = $("#propose")) {
     state.plan = validatePlan(raw, duration, state.format, state.revision, music);
     state.cutTimes = null;
     state.cutPins = null;
+    state.takes = null;
     state.approved = false;
     state.prompts = null;
     state.demo = false;
@@ -3932,6 +3937,8 @@ function promptBox(plan, cut, kind) {
     }
   }
   if (stale) box.append(promptTimingBlock(cut, "prompt"));
+  const takeLine = kind === "animation" ? window.tomas?.cutLine(cut) : null;
+  if (takeLine) box.append(takeLine);
   // La imagen ya generada: a la vista en el prompt de imagen y, en pequeño, en el de video (es la que se anima).
   const imageSlot = cutImageSlot(cut, kind);
   if (imageSlot) box.append(imageSlot);
@@ -4062,6 +4069,8 @@ function renderPrompts(preferredKind = "image", preserveOpen = false) {
     el("div", "result-heading", title, el("span", "badge green", "Propuesta aprobada")));
   card.append(promptWriterBar());
   if (plan.music) card.append(cutBarEntry());
+  const takesBar = window.tomas?.entry();
+  if (takesBar) card.append(takesBar);
   const staleBar = plan.music ? videoStaleBar() : null;
   if (staleBar) card.append(staleBar);
   const controls = el("div", "prompt-switch");
@@ -11710,6 +11719,7 @@ async function exactVideo(blob, start, length) {
 
 // Texto del aviso al guardar un video o lipsync.
 function savedVideoText(what, saved) {
+  if (saved.takeText) return saved.takeText;
   if (saved.full) return what + " guardado como " + saved.file + ", exacto al corte (" + secondsText(saved.dur) + ")." +
     (saved.short ? " Ojo: el video no alcanzaba para todo el corte." : "") + " El completo (" + secondsText(saved.full.dur) + ") quedó como " + saved.full.file + ".";
   if (saved.trimNote) return what + " guardado como " + saved.file + ", sin recortar: " + saved.trimNote + ". Recórtalo al editar.";
@@ -11785,6 +11795,8 @@ async function finishWave(task, job, blob) {
     task.billed = true;
     if (task.id) wavePendingPut(task);
   }
+  // Una toma de varios cortes (tomas.js) se corta en sus cortes y se guarda allí.
+  if (task.take && window.tomas) return tomas.finish(task, job, blob);
   if (task.refsLog && state.id === job.projectId) logAction(task.refsLog);
   const saved = await saveGenerated(job, blob, task.span || null);
   const at = isoDate();
@@ -11816,7 +11828,7 @@ async function resumeWave() {
 async function resumeTask(task) {
   const current = wavePendingList().find(item => item.id === task.id);
   if (!current || state?.id !== current.projectId) return;
-  const label = current.what + " del corte " + pad2(current.cutIndex);
+  const label = current.what + (current.take ? " de los cortes " + current.take.cuts.map(pad2).join(", ") : " del corte " + pad2(current.cutIndex));
   toast(label + ": lo pediste antes de recargar. La app espera a WaveSpeed y lo guarda en cuanto termine.");
   try {
     const result = await waveWait(current.id, { limit: 900000 });

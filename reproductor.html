@@ -501,7 +501,7 @@ function addVersion(cut, info) {
   v ||= cut.versions.find(x => x.name === info.name && (!x.driveId || !info.driveId));
   if (!v) {
     const dup = cut.versions.some(x => x.name === info.name);
-    v = { id: dup ? info.name + "#" + info.driveId : info.name, name: info.name, kind: VIDEO_RE.test(info.name) ? "video" : "image", lipsync: /-lipsync/i.test(info.name), full: /-completo\./i.test(info.name), at: info.at || "" };
+    v = { id: dup ? info.name + "#" + info.driveId : info.name, name: info.name, kind: VIDEO_RE.test(info.name) ? "video" : "image", lipsync: /-lipsync/i.test(info.name), full: /-completo\./i.test(info.name) || /(^|-)toma-\d/i.test(info.name), take: /(^|-)toma-\d/i.test(info.name), at: info.at || "" };
     cut.versions.push(v);
   }
   for (const [key, value] of Object.entries(info)) if (value !== undefined && value !== null && value !== "" && (v[key] === undefined || key === "driveId" || key === "blob" || key === "local")) v[key] = value;
@@ -557,7 +557,8 @@ const syncOf = (v) => v.lipsync && Number.isFinite(v.lead) ? Math.max(0, v.lead)
 function offsetOf(cut, v = shownVersion(cut)) {
   if (!v || v.kind !== "video") return 0;
   const saved = data.cuts[cut.index]?.offsets?.[v.id];
-  const off = Number.isFinite(saved) ? saved : syncOf(v) ?? 0;
+  // Una toma de varios cortes (toma-03-05.mp4) anota en qué segundo empieza este corte.
+  const off = Number.isFinite(saved) ? saved : syncOf(v) ?? (v.take && Number.isFinite(v.lead) ? Math.max(0, v.lead) : 0);
   const room = Number.isFinite(v.dur) ? Math.max(0, tenth(v.dur - cutDur(cut))) : off;
   return Math.min(Math.max(0, off), room);
 }
@@ -1029,7 +1030,8 @@ function renderPanel() {
       if (extra > 0.05) state.append("Entra del " + num(off) + " al " + num(off + cutDur(cut)) + " s.");
       else if (extra < -0.05) state.append(el("span", "warn", "Le faltan " + sec(-extra) + ": al final se ve el último cuadro."));
       else state.append("Entra completo.");
-      if (!v.full && extra <= 0.05 && cut.versions.some(x => x.full && x.kind === "video" && x.lipsync === v.lipsync)) state.append(" Es el recortado exacto al corte: para elegir otra parte, elige en «Se ve» el «-completo».");
+      const whole = !v.full && extra <= 0.05 ? cut.versions.find(x => x.full && x.kind === "video" && x.lipsync === v.lipsync) : null;
+      if (whole) state.append(" Es el recortado exacto al corte: para elegir otra parte, elige en «Se ve» " + (whole.take ? "la toma entera (" + whole.name + ")." : "el «-completo»."));
     }
     if (v.lipsync && syncOf(v) === null) { state.append(" "); state.append(el("span", "warn", "No sé en qué segundo de este lipsync empieza el corte (se hizo antes de que la app lo anotara): ajústalo mirando la boca.")); }
     else if (v.lipsync && Math.abs(off - syncOf(v)) > 0.05) { state.append(" "); state.append(el("span", "warn", "La boca no coincide con la canción (corrido " + sec(Math.abs(off - syncOf(v))) + ").")); }
