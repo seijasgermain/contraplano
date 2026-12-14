@@ -1,3 +1,9 @@
+# Arreglo: la ficha decía «✓ Lista» aunque a un look le faltara su foto (14-dic-2026)
+
+- La etiqueta del personaje solo revisaba la foto de la cara. Ahora, si un look que llevan los cortes no tiene foto de cuerpo entero, dice **«Falta foto de «Vestido gris»»** (o «Faltan N fotos de looks»).
+- En el hueco de esa foto se dice qué cortes llevan el look y cómo crearla: en «Crear la ficha con IA», desde la imagen de un corte que ya tenga esa ropa, o subiendo una foto propia.
+- Un look que ningún corte usa puede seguir sin foto: no cambia la etiqueta.
+
 # Arreglo: «Poner la ropa del look en ese prompt» no hacía nada en algunos cortes (13-dic-2026)
 
 - **Causa:** en planos cerrados o de detalle (el celular, las manos) la IA de los prompts devolvía el prompt sin la ropa. El aviso quedaba igual y solo salía un mensaje que se iba en segundos, así que parecía que el botón no hacía nada.

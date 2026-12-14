@@ -10130,8 +10130,23 @@ function refreshRefsUi() {
   if ($("#refs-dialog")?.open) renderRefReview();
 }
 
+// Cortes que llevan cada look de un personaje (los que todavía no tienen look elegido no cuentan).
+function lookCuts(item) {
+  const out = new Map();
+  for (const cut of state.plan?.cuts || []) {
+    for (const entry of cutRefs(cut).chars) if (entry.item === item && entry.look) out.set(entry.look.id, [...(out.get(entry.look.id) || []), cut]);
+  }
+  return out;
+}
+
 function refStatus(item) {
-  if (item.type === "character") return facePhoto(item) ? "" : "Falta foto de cara";
+  if (item.type === "character") {
+    if (!facePhoto(item)) return "Falta foto de cara";
+    // Un look que llevan los cortes sin su foto de cuerpo entero: esos cortes no se generan hasta crearla, así que no está lista.
+    const used = lookCuts(item);
+    const bare = item.looks.filter(look => used.has(look.id) && !bodyPhoto(item, look));
+    return bare.length === 1 ? "Falta foto de «" + bare[0].name + "»" : bare.length ? "Faltan " + bare.length + " fotos de looks" : "";
+  }
   if (item.type === "location") return viewPhoto(item) ? "" : "Sin foto";
   return viewPhoto(item) ? "" : "Sin foto";
 }
@@ -10173,7 +10188,12 @@ function refPhotoSlot(item, role, look) {
     remove.setAttribute("aria-label", "Quitar " + label.toLowerCase() + " de " + item.name);
     buttons.append(remove);
   }
-  const missing = photo && refStore.missing.has(photo.id) ? el("p", "audio-warn", "No está en este equipo ni en Drive. Súbela otra vez.") : "";
+  // Cuerpo entero de un look que llevan los cortes y no tiene foto: decir cuáles y cómo crearla.
+  const usedBy = role === "body" && !photo ? lookCuts(item).get(look?.id || "a") || [] : [];
+  const missing = photo && refStore.missing.has(photo.id) ? el("p", "audio-warn", "No está en este equipo ni en Drive. Súbela otra vez.") :
+    usedBy.length ? el("p", "audio-warn", "Falta: la llevan " + (usedBy.length === 1 ? "el corte " : "los cortes ") + joinWords(usedBy.map(cut => pad2(cut.index))) +
+      ". Créala en «Crear la ficha con IA» (abajo) o desde la imagen de un corte que ya tenga esta ropa, o sube una foto tuya.") : "";
+  if (usedBy.length) missing.id = id + "-falta";
   slot.append(thumb, el("div", "ref-slot-body", el("span", "ref-slot-label", label), buttons, missing));
   return slot;
 }
