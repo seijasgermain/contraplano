@@ -1,0 +1,1454 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob: data:; connect-src 'self' https://www.googleapis.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#121216">
+<title>Ver video · Contraplano</title>
+<link rel="icon" href="icons/icon-192.png">
+<!--
+  Reproductor de Contraplano: la canción con cada corte en su lugar, según su estado (sin generar, imagen o video),
+  y la parte de cada video que entra en su corte. Va aparte de index.html. Lee el proyecto que Contraplano guarda en
+  este navegador y los archivos de la carpeta local o de Google Drive. Lo que se elige aquí se guarda aparte
+  (localStorage contraplano:player:<id> y reproductor.json en la carpeta del proyecto en Drive): no cambia el proyecto.
+  Con ?demo muestra un ejemplo con datos de muestra.
+-->
+<style>
+:root {
+  color-scheme: dark;
+  --page: #121216; --bar: #151519; --surface: #1b1b20; --surface-2: #23232a; --line: #303038;
+  --ink: #f5f2f3; --text: #dedbe1; --muted: #a6a3af; --faint: #8d8998;
+  --accent: #ff7892; --accent-ink: #24141c; --accent-tint: #35242e;
+  --amber: #f2ca8d; --amber-tint: #3a2f1f; --green: #a6d8ba; --blue: #9cc3ff; --blue-tint: #1f2a3a;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; background: var(--page); color: var(--text); }
+body { font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; overflow: hidden; }
+button, select, input { font: inherit; color: inherit; }
+svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.app { height: 100vh; height: 100dvh; display: flex; flex-direction: column; max-width: 1100px; margin: 0 auto; padding-top: env(safe-area-inset-top); }
+
+header { display: flex; align-items: center; gap: 2px; padding: 6px 6px 2px 4px; flex: none; }
+.brand { flex: 1; min-width: 0; padding-left: 2px; }
+.brand strong { display: block; color: var(--ink); font-size: 16.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.proto { display: block; font-size: 12px; color: var(--amber); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.icon-btn { width: 44px; height: 44px; border-radius: 12px; border: 0; background: transparent; display: inline-grid; place-items: center; cursor: pointer; padding: 0; flex: none; }
+.icon-btn:hover { background: var(--surface-2); }
+.icon-btn:disabled { opacity: .3; cursor: default; background: transparent; }
+
+/* Pantalla */
+.stage { flex: 1 1 0; min-height: 150px; display: grid; place-items: center; padding: 4px 12px; position: relative; overflow: hidden; }
+.screen { position: relative; background: #000; border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px #26262d; }
+.screen > img, .screen > video, .screen > canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; background: #000; }
+/* El video que espera su turno: cargado en su primer cuadro, pero sin verse. */
+.screen > video.spare { opacity: 0; pointer-events: none; }
+.empty-shot { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 14% 12%; text-align: center; color: #cfccd6; font-size: 13px; line-height: 1.35; }
+.empty-shot b { color: #fff; font-size: 14px; }
+.empty-shot .what { color: #9e9aa8; font-size: 12px; }
+.badge { position: absolute; left: 8px; top: 8px; display: flex; gap: 5px; align-items: center; z-index: 2; pointer-events: none; }
+.badge span { background: rgba(0,0,0,.62); color: #fff; font-size: 12px; font-weight: 600; padding: 2px 7px; border-radius: 7px; white-space: nowrap; }
+.badge .k-video { color: var(--blue); }
+.badge .k-load { color: var(--amber); } .badge .k-image { color: var(--green); } .badge .k-none { color: #c9c5d0; } .badge .k-lip { color: var(--amber); }
+.freeze { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 2; background: rgba(58,47,31,.92); color: var(--amber); font-size: 12px; padding: 4px 8px; border-radius: 8px; text-align: center; pointer-events: none; }
+.big-btn { position: absolute; right: 6px; top: 4px; z-index: 3; width: 40px; height: 40px; border-radius: 10px; border: 0; background: rgba(0,0,0,.5); color: #fff; display: grid; place-items: center; cursor: pointer; }
+.big-btn svg { width: 20px; height: 20px; }
+body.big .stage { position: fixed; inset: 0; z-index: 50; background: #000; padding: 0; }
+body.big .screen { border-radius: 0; box-shadow: none; }
+.big-ctl { position: fixed; left: 0; right: 0; bottom: 0; z-index: 51; display: flex; align-items: center; gap: 12px; padding: 12px 16px calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgba(0,0,0,.8)); color: #fff; }
+.big-ctl .t { flex: 1; font-variant-numeric: tabular-nums; font-size: 15px; }
+
+/* Reproducción */
+.transport { display: flex; align-items: center; gap: 4px; padding: 2px 8px 6px 8px; flex: none; }
+.play { width: 52px; height: 52px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; cursor: pointer; flex: none; }
+.play svg { width: 24px; height: 24px; }
+.clock { flex: 1; min-width: 0; padding-left: 4px; }
+#now { font-size: 20px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.total { color: var(--faint); font-size: 14px; font-variant-numeric: tabular-nums; }
+#now-cut { display: block; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Línea de tiempo */
+.tl { position: relative; height: 152px; flex: none; background: #0d0d10; border-block: 1px solid var(--line); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#wave { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+.scroller { position: absolute; inset: 0; z-index: 1; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; touch-action: pan-x; overscroll-behavior: contain; }
+.scroller::-webkit-scrollbar { display: none; }
+.track { position: relative; height: 100%; }
+.sec { position: absolute; top: 20px; height: 20px; border-radius: 5px; padding: 1px 7px; font-size: 12px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); background: color-mix(in srgb, var(--c) 28%, transparent); border-left: 3px solid var(--c); }
+.cut { position: absolute; top: 90px; height: 56px; border-radius: 8px; border: 1px solid #3a3a44; background: #1e1e25; padding: 0; overflow: hidden; cursor: pointer; text-align: left; touch-action: pan-x; }
+.cut .thumb { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .55; }
+.cut .lbl { position: relative; display: flex; flex-direction: column; justify-content: space-between; height: 100%; padding: 4px 6px 3px 7px; }
+.cut .num { font-weight: 700; color: var(--ink); font-size: 14px; line-height: 16px; text-shadow: 0 1px 2px #000; display: flex; gap: 4px; align-items: center; }
+.cut .num svg { width: 14px; height: 14px; stroke-width: 2.4; }
+.cut .sub { font-size: 11.5px; color: #e6e3ea; line-height: 14px; white-space: nowrap; text-shadow: 0 1px 2px #000; }
+.cut.k-none { background: #141418; border-style: dashed; border-color: #4a4752; }
+.cut.k-none .sub { color: var(--muted); }
+.cut.k-image { border-color: #4f7a62; }
+.cut.k-video { border-color: #4f6e9c; }
+.cut.lip .num svg.mic { color: var(--amber); }
+.cut .extra { position: absolute; right: 3px; bottom: 3px; font-size: 11px; font-weight: 700; padding: 0 4px; border-radius: 5px; background: var(--blue-tint); color: var(--blue); line-height: 15px; }
+.cut .extra.short { background: var(--amber-tint); color: var(--amber); }
+.cut.cur { box-shadow: inset 0 0 0 2px var(--accent); }
+.cut.narrow .sub, .cut.narrow .extra { display: none; }
+.cut.tiny .lbl { display: none; }
+.playhead { position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; background: #fff; z-index: 4; pointer-events: none; box-shadow: 0 0 0 1px rgba(0,0,0,.45); }
+.playhead::before { content: ""; position: absolute; top: 0; left: -5px; border: 6px solid transparent; border-top: 8px solid #fff; border-bottom: 0; }
+
+.legend { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 12px; padding: 5px 12px; font-size: 12px; color: var(--muted); flex: none; }
+.legend span { display: inline-flex; align-items: center; gap: 4px; }
+.legend i { width: 12px; height: 10px; border-radius: 3px; display: inline-block; }
+.legend .zoom { margin-left: auto; display: flex; gap: 0; }
+.legend .zoom .icon-btn { width: 40px; height: 36px; }
+.legend .zoom svg { width: 19px; height: 19px; }
+
+/* Panel del corte */
+.panel { flex: none; max-height: 32vh; overflow-y: auto; padding: 4px 12px calc(10px + env(safe-area-inset-bottom)); }
+.cut-title { display: flex; align-items: baseline; gap: 8px; }
+.cut-title strong { color: var(--ink); font-size: 15.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
+.cut-title span { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cut-state { margin: 2px 0 0; font-size: 13px; color: var(--text); }
+.cut-state .warn { color: var(--amber); }
+.cut-action { margin: 3px 0 0; font-size: 13px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.btn { min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); padding: 0 14px; cursor: pointer; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+.btn:hover { background: var(--surface-2); }
+.btn svg { width: 18px; height: 18px; }
+.btn.icon { width: 44px; padding: 0; justify-content: center; flex: none; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn:disabled { opacity: .4; cursor: default; }
+.pick { flex: 1 1 150px; min-width: 0; }
+.pick select { width: 100%; text-overflow: ellipsis; }
+.field select, .pick select { min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); padding: 0 10px; color: var(--ink); }
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Elegir la parte del video */
+.trim { flex: none; padding: 6px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bar); }
+.trim h2 { margin: 0; font-size: 15.5px; color: var(--ink); }
+.trim .read { margin: 2px 0 8px; font-size: 13.5px; color: var(--text); font-variant-numeric: tabular-nums; }
+.strip { position: relative; height: 78px; border-radius: 10px; background: #0b0b0e; overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.strip:active { cursor: grabbing; }
+.film { position: absolute; top: 9px; height: 60px; display: flex; will-change: transform; }
+.film canvas, .film img { height: 60px; display: block; flex: none; }
+.shade { position: absolute; top: 0; bottom: 0; background: rgba(11,11,14,.72); pointer-events: none; }
+.win { position: absolute; top: 3px; bottom: 3px; border: 3px solid var(--accent); border-radius: 9px; pointer-events: none; box-shadow: 0 0 0 1px rgba(0,0,0,.6); }
+.win span { position: absolute; left: 50%; bottom: -1px; transform: translate(-50%, 50%); background: var(--accent); color: var(--accent-ink); font-size: 11.5px; font-weight: 700; padding: 0 6px; border-radius: 6px; white-space: nowrap; }
+.film-end { position: absolute; top: 9px; height: 60px; width: 2px; background: var(--amber); pointer-events: none; }
+.trim .tools { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 12px; }
+.trim .tools .btn { justify-content: center; padding: 0 4px; font-size: 13.5px; }
+.trim .note { margin: 8px 0 0; font-size: 12.5px; color: var(--muted); }
+.trim .note.warn { color: var(--amber); }
+.trim .foot { display: flex; gap: 8px; margin-top: 10px; }
+.trim .foot .btn { flex: 1; justify-content: center; }
+
+.toast { position: fixed; left: 50%; top: calc(56px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 60; background: #2a2a31; color: var(--ink); border: 1px solid #45434c; padding: 9px 14px; border-radius: 12px; font-size: 13.5px; max-width: calc(100vw - 24px); box-shadow: 0 6px 20px rgba(0,0,0,.5); }
+
+dialog { border: 1px solid #45434c; border-radius: 16px; background: var(--surface); color: var(--text); max-width: min(520px, calc(100vw - 24px)); padding: 16px 18px; }
+dialog::backdrop { background: rgba(0,0,0,.6); }
+dialog h2 { margin: 0 0 6px; font-size: 17px; color: var(--ink); }
+dialog ul { margin: 8px 0; padding-left: 18px; font-size: 14px; }
+dialog li { margin: 6px 0; }
+dialog b { color: var(--ink); }
+dialog textarea { width: 100%; min-height: 200px; border-radius: 10px; border: 1px solid var(--line); background: var(--page); color: var(--ink); font: 12.5px/1.45 ui-monospace, monospace; padding: 8px; }
+
+@media (min-width: 900px) {
+  .app { display: grid; grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: auto minmax(0, 1fr) auto auto auto; }
+  header { grid-column: 1 / -1; }
+  .stage { grid-column: 1; grid-row: 2; }
+  .side { grid-column: 2; grid-row: 2 / 4; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); }
+  .transport { grid-column: 1; grid-row: 3; }
+  .tl { grid-column: 1 / -1; grid-row: 4; }
+  .legend { grid-column: 1 / -1; grid-row: 5; }
+  .panel { max-height: none; flex: 1; }
+  .trim { border-top: 0; }
+}
+
+.notice { flex: none; margin: 0 12px 4px; padding: 7px 10px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); font-size: 13px; color: var(--text); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.notice.warn { border-color: #6b5634; background: var(--amber-tint); color: var(--amber); }
+.notice p { margin: 0; flex: 1 1 200px; }
+.notice .btn { min-height: 38px; font-size: 13.5px; padding: 0 12px; }
+.missing { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; }
+.missing div { max-width: 420px; }
+.missing h1 { font-size: 18px; color: var(--ink); margin: 0 0 8px; }
+.missing p { margin: 0 0 14px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <button class="icon-btn" id="back" aria-label="Volver a Contraplano" title="Volver a Contraplano"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="brand">
+      <strong id="title">A las 8 no contesto</strong>
+      <span class="proto" id="subtitle">Reproductor</span>
+    </div>
+    <button class="icon-btn" id="copy-list" aria-label="Copiar la lista de tramos para tu editor" title="Copiar la lista de tramos para tu editor"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
+    <button class="icon-btn" id="help-btn" aria-label="Cómo se usa" title="Cómo se usa"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.6v.4M12 17h.01"/></svg></button>
+  </header>
+
+  <div class="notice" id="notice" role="status" aria-live="polite" hidden></div>
+
+  <div class="stage" id="stage">
+    <div class="screen" id="screen">
+      <canvas id="st-cv" hidden></canvas>
+      <img id="st-img" alt="" hidden>
+      <video id="st-vid" muted playsinline preload="auto" hidden></video>
+      <video id="st-vid2" muted playsinline preload="auto" hidden aria-hidden="true"></video>
+      <div class="empty-shot" id="st-empty" hidden></div>
+      <div class="badge" id="st-badge"></div>
+      <div class="freeze" id="st-freeze" hidden></div>
+      <button class="big-btn" id="big" aria-label="Ver en grande" title="Ver en grande"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    </div>
+  </div>
+  <div class="big-ctl" id="big-ctl" hidden>
+    <button class="icon-btn" id="big-restart" aria-label="Volver al inicio" title="Volver al inicio"><svg viewBox="0 0 24 24"><path d="M5 5v14"/><path d="M13 6l-7 6 7 6z"/><path d="M20 6l-7 6 7 6z"/></svg></button>
+    <button class="play" id="big-play" aria-label="Reproducir"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg></button>
+    <span class="t" id="big-time">0:00,0</span>
+    <button class="icon-btn" id="big-close" aria-label="Salir de la vista grande" title="Salir de la vista grande"><svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
+  </div>
+
+  <div class="transport">
+    <button class="icon-btn" id="restart" aria-label="Volver al inicio" title="Volver al inicio"><svg viewBox="0 0 24 24"><path d="M5 5v14"/><path d="M13 6l-7 6 7 6z"/><path d="M20 6l-7 6 7 6z"/></svg></button>
+    <button class="icon-btn" id="prev" aria-label="Corte anterior" title="Corte anterior"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5l-9 7 9 7z"/></svg></button>
+    <button class="play" id="play" aria-label="Reproducir"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg></button>
+    <button class="icon-btn" id="next" aria-label="Corte siguiente" title="Corte siguiente"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l9 7-9 7z"/></svg></button>
+    <div class="clock" aria-live="off">
+      <span><span id="now">0:00,0</span> <span class="total" id="total">/ 0:00,0</span></span>
+      <span id="now-cut"></span>
+    </div>
+  </div>
+
+  <div class="tl" id="tl">
+    <canvas id="wave" aria-hidden="true"></canvas>
+    <div class="scroller" id="scroller" tabindex="0" aria-label="Línea de tiempo: desliza para moverte; la línea blanca marca dónde estás">
+      <div class="track" id="track"></div>
+    </div>
+    <div class="playhead" aria-hidden="true"></div>
+  </div>
+  <div class="legend" id="legend">
+    <span><i style="background:#141418;border:1px dashed #6a6672"></i>Sin generar</span>
+    <span><i style="background:#2c4a3a"></i>Imagen</span>
+    <span><i style="background:#2c3d5c"></i>Video</span>
+    <span><svg viewBox="0 0 24 24" style="width:14px;height:14px;color:var(--amber)"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Lipsync</span>
+    <div class="zoom">
+      <button class="icon-btn" id="zoom-out" aria-label="Alejar" title="Alejar"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6M8 11h6"/></svg></button>
+      <button class="icon-btn" id="zoom-in" aria-label="Acercar" title="Acercar"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6M11 8v6M8 11h6"/></svg></button>
+    </div>
+  </div>
+
+  <div class="side">
+    <section class="panel" id="panel" aria-labelledby="cut-name"></section>
+    <section class="trim" id="trim" hidden aria-labelledby="trim-title">
+      <h2 id="trim-title">Qué parte del video entra</h2>
+      <p class="read" id="trim-read"></p>
+      <div class="strip" id="strip" role="slider" tabindex="0" aria-labelledby="trim-title">
+        <div class="film" id="film"></div>
+        <div class="shade" id="shade-l"></div>
+        <div class="shade" id="shade-r"></div>
+        <div class="film-end" id="film-end" hidden></div>
+        <div class="win" id="win"><span id="win-lbl"></span></div>
+      </div>
+      <div class="tools">
+        <button class="btn" id="t-back" aria-label="Correr una décima antes">−0,1 s</button>
+        <button class="btn" id="t-fwd" aria-label="Correr una décima después">+0,1 s</button>
+        <button class="btn" id="t-start">Inicio</button>
+        <button class="btn" id="t-end">Final</button>
+      </div>
+      <p class="note" id="trim-note"></p>
+      <div class="foot">
+        <button class="btn" id="t-play"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg>Ver el corte</button>
+        <button class="btn primary" id="t-done">Listo</button>
+      </div>
+    </section>
+  </div>
+</div>
+
+<input type="file" id="file-in" accept="image/*,video/*" class="visually-hidden" tabindex="-1" aria-hidden="true">
+<input type="file" id="song-in" accept="audio/*" class="visually-hidden" tabindex="-1" aria-hidden="true">
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<dialog id="help" aria-labelledby="help-title">
+  <h2 id="help-title">Cómo se usa</h2>
+  <ul>
+    <li><b>Ver el video:</b> ▶ suena la canción y cada corte aparece en su momento. La línea blanca marca dónde estás; desliza la línea con el dedo para moverte. El primer botón de abajo vuelve al inicio; los de los lados de ▶ van al corte anterior y al siguiente.</li>
+    <li><b>Sin generar:</b> pantalla negra con lo que pasa en ese corte. <b>Imagen:</b> se ve fija todo el corte. <b>Video:</b> se ve hasta el final del corte, aunque el video dure más.</li>
+    <li><b>+1,6 s</b> en un corte quiere decir que su video trae 1,6 s más de lo que entra. Toca <b>Elegir la parte del video</b> y desliza el video bajo el marco: el marco no cambia de tamaño, porque el largo del corte no se toca aquí.</li>
+    <li><b>Lipsync:</b> su video ya viene a tiempo con la canción. Si lo corres, la boca deja de coincidir y te lo aviso.</li>
+    <li><b>Copiar tramos</b> (arriba): la lista de qué parte de cada video va en cada momento, para armarlo igual en tu editor.</li>
+    <li><b>Subir:</b> si hiciste la imagen o el video por fuera, súbelo en su corte: se guarda en la carpeta del proyecto en Google Drive y se ve también en tus otros equipos.</li>
+    <li>Se abre con el botón <b>Ver video</b> de la barra de arriba, en cualquier paso. Lo que eliges aquí (qué se ve y qué parte del video entra) se guarda en el proyecto, en Drive, y no cambia los cortes ni los prompts.</li>
+  </ul>
+  <form method="dialog"><button class="btn primary" style="width:100%">Entendido</button></form>
+</dialog>
+
+<dialog id="list-dlg" aria-labelledby="list-title">
+  <h2 id="list-title">Tramos para tu editor</h2>
+  <p style="margin:0 0 8px;font-size:13.5px;color:var(--muted)">Ya está copiado. Si el navegador no dejó copiar, selecciona el texto.</p>
+  <textarea id="list-text" readonly aria-labelledby="list-title"></textarea>
+  <form method="dialog"><button class="btn primary" style="width:100%;margin-top:8px">Cerrar</button></form>
+</dialog>
+
+<script>
+"use strict";
+{
+const $ = (s) => document.querySelector(s);
+const el = (tag, cls, ...kids) => { const n = document.createElement(tag); if (cls) n.className = cls; for (const k of kids) n.append(k); return n; };
+const ICON = {
+  play: '<svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg>',
+  pause: '<svg viewBox="0 0 24 24"><path d="M7 4h4v16H7zM13 4h4v16h-4z" fill="currentColor"/></svg>',
+  mic: '<svg class="mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
+  film: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M3 15h18M8 5v4M16 5v4M8 15v4M16 15v4"/></svg>',
+  image: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 17-5-5-9 8"/></svg>',
+  scissors: '<svg viewBox="0 0 24 24"><circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.6 8.6 20 18M8.6 15.4 20 6"/></svg>',
+  upload: '<svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>',
+};
+const fmt = (t) => { t = Math.max(0, t); const m = Math.floor(t / 60); const s = t - m * 60; return m + ":" + (s < 9.95 ? "0" : "") + s.toFixed(1).replace(".", ","); };
+const num = (t) => (Math.round(t * 10) / 10).toFixed(1).replace(".", ",");
+const sec = (t) => num(t) + " s";
+const nn = (i) => String(i).padStart(2, "0");
+const tenth = (t) => Math.round(t * 10) / 10;
+const iso = () => new Date().toISOString();
+const mb = (bytes) => (bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0).replace(".", ",") + " MB";
+
+const params = new URLSearchParams(location.search);
+const DEMO = params.has("demo");
+const PROJECT_PREFIX = "contraplano:project:", ACTIVE_PROJECT = "contraplano:active", DRIVE_SYNC = "contraplano:drive:sync";
+const DRIVE_API = "https://www.googleapis.com/drive/v3", DRIVE_UPLOAD = "https://www.googleapis.com/upload/drive/v3";
+const FOLDER_MIME = "application/vnd.google-apps.folder";
+// Archivos de cada corte en la carpeta del proyecto: corte-07.png, corte-07-2.mp4, corte-07-lipsync.mp4, corte-07-subido-x1.mov…
+const MEDIA_RE = /^corte-(\d{1,3})(?:-[^/]*)?\.(png|jpe?g|webp|gif|mp4|mov|m4v|webm)$/i;
+const VIDEO_RE = /\.(mp4|mov|m4v|webm)$/i, MEDIA_EXT = /\.(png|jpe?g|webp|gif|mp4|mov|m4v|webm)$/i;
+const COLORS = ["#7d68a8", "#b0607a", "#5d7299", "#4f8f7c", "#9a8350", "#a0694f"];
+function sectionColor(name, chapter) {
+  const key = String(name || "").toLowerCase().replace(/[\d\s.#-]+/g, "");
+  let hash = 0;
+  for (const char of key || String(chapter)) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return COLORS[hash % COLORS.length];
+}
+// Con cuentas, cada persona tiene sus datos aparte en este navegador: la app pasa su cuenta en la dirección (&u=).
+const CUENTA = /^[\w-]{1,80}$/.test(params.get("u") || "") ? params.get("u") : "";
+const PREFIJO = CUENTA ? "u:" + CUENTA + ":" : "", SUFIJO_BD = CUENTA ? ":" + CUENTA : "";
+const store = (key, value) => { try { if (value === undefined) return localStorage.getItem(PREFIJO + key); localStorage.setItem(PREFIJO + key, value); return true; } catch { return null; } };
+
+/* ---------- IndexedDB (las mismas bases que usa Contraplano) ---------- */
+function idb(name, storeName) {
+  return new Promise(resolve => {
+    try {
+      const request = indexedDB.open(name + SUFIJO_BD, 1);
+      request.onupgradeneeded = () => { if (!request.result.objectStoreNames.contains(storeName)) request.result.createObjectStore(storeName); };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => resolve(null);
+    } catch { resolve(null); }
+  });
+}
+async function idbDo(name, storeName, mode, key, value) {
+  const db = await idb(name, storeName);
+  if (!db) return null;
+  return new Promise(resolve => {
+    try {
+      const tx = db.transaction(storeName, mode === "get" ? "readonly" : "readwrite");
+      const st = tx.objectStore(storeName);
+      const request = mode === "get" ? st.get(key) : st.put(value, key);
+      request.onsuccess = () => resolve(mode === "get" ? request.result ?? null : true);
+      request.onerror = () => resolve(null);
+      tx.oncomplete = () => db.close();
+    } catch { resolve(null); }
+  });
+}
+const clipGet = (key) => idbDo("contraplano-audio", "clips", "get", key);
+const clipPut = (key, value) => idbDo("contraplano-audio", "clips", "put", key, value);
+
+/* ---------- Google Drive (el permiso lo guarda la nube de Contraplano) ---------- */
+const drive = { token: "", expires: 0, ok: null, folder: "", playerFile: null };
+async function driveToken() {
+  if (drive.token && Date.now() < drive.expires) return drive.token;
+  try {
+    const response = await fetch("/api/drive/token", { method: "POST", headers: { "X-Contraplano": "1" }, credentials: "same-origin", redirect: "manual" });
+    const data = await response.json().catch(() => ({}));
+    if (response.ok && data.access_token) {
+      drive.token = data.access_token;
+      drive.expires = Date.now() + (Number(data.expires_in) || 3600) * 1000 - 60000;
+      drive.ok = true;
+      return drive.token;
+    }
+  } catch { /* Sin red o sin la nube: se usa solo lo de este equipo. */ }
+  drive.ok = false;
+  return "";
+}
+async function dfetch(url, options = {}, kind = "json", retried = false) {
+  const token = await driveToken();
+  if (!token) throw new Error("Google Drive no está conectado.");
+  const headers = new Headers(options.headers || {});
+  headers.set("Authorization", "Bearer " + token);
+  const response = await fetch(url, { ...options, headers });
+  if (response.status === 401 && !retried) { drive.token = ""; return dfetch(url, options, kind, true); }
+  if (!response.ok) {
+    let detail = "";
+    try { detail = (await response.json()).error?.message || ""; } catch { /* Solo el código. */ }
+    throw Object.assign(new Error("Google Drive · " + (detail || "error " + response.status)), { status: response.status });
+  }
+  return kind === "response" ? response : kind === "text" ? response.text() : response.json();
+}
+const quote = (value) => "'" + String(value).replaceAll("\\", "\\\\").replaceAll("'", "\\'") + "'";
+async function dlist(query, fields) {
+  const params = new URLSearchParams({ q: query + " and trashed=false", fields: "nextPageToken," + fields, pageSize: "200", spaces: "drive" });
+  const files = [];
+  let page = "";
+  do {
+    if (page) params.set("pageToken", page);
+    const data = await dfetch(DRIVE_API + "/files?" + params);
+    files.push(...(data.files || []));
+    page = data.nextPageToken || "";
+  } while (page && files.length < 1000);
+  return files;
+}
+async function driveFolder(projectId) {
+  if (drive.folder) return drive.folder;
+  let known = "";
+  try { known = JSON.parse(store(DRIVE_SYNC) || "{}")?.[projectId]?.folderId || ""; } catch { /* Se busca. */ }
+  if (!known) {
+    const roots = await dlist("mimeType=" + quote(FOLDER_MIME) + " and appProperties has { key='contraplanoRoot' and value='1' }", "files(id)");
+    for (const root of roots) {
+      const found = await dlist("mimeType=" + quote(FOLDER_MIME) + " and " + quote(root.id) + " in parents and appProperties has { key='contraplanoId' and value=" + quote(projectId) + " }", "files(id)");
+      if (found[0]) { known = found[0].id; break; }
+    }
+  }
+  drive.folder = known;
+  return known;
+}
+// Descarga con avance visible (la canción o un video pueden pesar decenas de MB).
+async function driveBlob(id, what, size = 0) {
+  let response;
+  try {
+    response = await dfetch(DRIVE_API + "/files/" + encodeURIComponent(id) + "?alt=media", {}, "response");
+  } catch (error) {
+    // Se quitó de Drive (por ejemplo con «Liberar espacio», después de vaciar la papelera) o se borró a mano.
+    if (error.status === 404) throw new Error("Ya no está en Google Drive. Si lo tienes en tu carpeta o en Descargas, súbelo con el botón de la flecha hacia arriba.");
+    throw error;
+  }
+  const total = Number(response.headers.get("Content-Length")) || size || 0;
+  if (!response.body?.getReader) return response.blob();
+  const reader = response.body.getReader(), chunks = [];
+  let got = 0, last = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value); got += value.length;
+    if (what && Date.now() - last > 300) { last = Date.now(); progress(what, got, total); }
+  }
+  if (what) progress(what, 0, 0);
+  return new Blob(chunks, { type: response.headers.get("Content-Type") || "" });
+}
+const loads = new Map();
+function progress(what, got, total) {
+  if (got) loads.set(what, total ? "Trayendo " + what + " de Google Drive… " + mb(got) + " de " + mb(total) : "Trayendo " + what + " de Google Drive… " + mb(got));
+  else loads.delete(what);
+  renderNotice();
+}
+// Sube un archivo a la carpeta del proyecto con su avance (fetch no lo da: XMLHttpRequest).
+async function driveUploadFile(metadata, blob, fileId = "", onProgress = null) {
+  const token = await driveToken();
+  if (!token) throw new Error("Google Drive no está conectado.");
+  const boundary = "contraplano" + Math.random().toString(16).slice(2);
+  const body = new Blob(["--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify(metadata) + "\r\n--" + boundary + "\r\nContent-Type: " + (metadata.mimeType || blob.type || "application/octet-stream") + "\r\n\r\n", blob, "\r\n--" + boundary + "--"]);
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(fileId ? "PATCH" : "POST", DRIVE_UPLOAD + "/files" + (fileId ? "/" + encodeURIComponent(fileId) : "") + "?uploadType=multipart&fields=id,name,createdTime,modifiedTime");
+    xhr.setRequestHeader("Authorization", "Bearer " + token);
+    xhr.setRequestHeader("Content-Type", "multipart/related; boundary=" + boundary);
+    if (onProgress) xhr.upload.onprogress = (e) => onProgress(e.loaded, e.total);
+    xhr.onload = () => { if (xhr.status >= 200 && xhr.status < 300) { try { resolve(JSON.parse(xhr.responseText)); } catch { reject(new Error("Google Drive no respondió bien.")); } } else reject(new Error("Google Drive no guardó el archivo (" + xhr.status + ").")); };
+    xhr.onerror = () => reject(new Error("Sin conexión con Google Drive."));
+    xhr.send(body);
+  });
+}
+
+/* ---------- El proyecto ---------- */
+let P = null;          // modelo: título, formato, duración, secciones y cortes con sus versiones
+let project = null;    // proyecto guardado por Contraplano en este navegador
+const found = [];      // archivos encontrados (Drive, carpeta, este navegador, subidos): se vuelven a aplicar si el proyecto cambia
+const baseName = (file, folder) => folder && file.startsWith(folder + "-") ? file.slice(folder.length + 1) : file;
+function folderName(p) {
+  const name = ((p.name || "").trim() || "Proyecto sin título").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 65).replace(/-$/, "");
+  return (name || "proyecto") + "-" + String(p.id).slice(0, 8);
+}
+function buildModel(p) {
+  const plan = p?.plan;
+  if (!plan || !Array.isArray(plan.cuts) || !plan.cuts.length) return null;
+  const [a, b] = String(plan.format || "16:9").split(":").map(Number);
+  const cuts = plan.cuts.filter(c => Number.isFinite(c.start) && Number.isFinite(c.end) && c.end > c.start)
+    .map(c => ({ index: c.index, start: c.start, end: c.end, shot: String(c.shot || ""), action: String(c.action || ""), lipsync: Boolean(c.lipsync), versions: [] }));
+  if (!cuts.length) return null;
+  const duration = Math.max(Number(plan.duration) || 0, cuts[cuts.length - 1].end);
+  const sections = (plan.music?.sections || []).filter(s => Number.isFinite(s.start) && Number.isFinite(s.end))
+    .map((s, i) => ({ name: s.name || "Sección " + (i + 1), start: s.start, end: s.end, c: sectionColor(s.name, i) }));
+  const model = {
+    id: p.id, title: (p.name || "").trim() || "Proyecto sin título", format: [a > 0 ? a : 16, b > 0 ? b : 9], duration, sections, cuts,
+    clipStart: Number(plan.music?.clip?.start) || 0, folder: p.folder || folderName(p),
+    song: p.kind === "music" && p.music?.song?.name ? p.music.song : null,
+  };
+  for (const cut of cuts) for (const kind of ["image", "animation"]) {
+    for (const f of p.promptLog?.[cut.index + ":" + kind]?.files || []) {
+      if (typeof f.file !== "string" || !MEDIA_EXT.test(f.file)) continue;
+      addVersion(cut, { name: baseName(f.file, model.folder), at: f.at, model: f.model, driveId: f.drive, range: f.range, lead: Number.isFinite(f.lead) ? f.lead : undefined, dur: Number.isFinite(f.dur) ? f.dur : undefined, logged: true });
+      // El video entero de uno recortado al corte («-completo»): sirve para elegir otra parte.
+      if (typeof f.full === "string" && MEDIA_EXT.test(f.full)) addVersion(cut, { name: baseName(f.full, model.folder), at: f.at, model: f.model, driveId: f.fullDrive, range: f.range, lead: Number.isFinite(f.fullLead) ? f.fullLead : undefined, dur: Number.isFinite(f.fullDur) ? f.fullDur : undefined, logged: true });
+    }
+  }
+  for (const item of found) { const cut = cuts.find(c => c.index === item.index); if (cut) addVersion(cut, item.info); }
+  for (const cut of cuts) cut.versions.sort((x, y) => String(x.at).localeCompare(String(y.at)));
+  return model;
+}
+function addVersion(cut, info) {
+  let v = info.driveId ? cut.versions.find(x => x.driveId === info.driveId) : null;
+  v ||= cut.versions.find(x => x.name === info.name && (!x.driveId || !info.driveId));
+  if (!v) {
+    const dup = cut.versions.some(x => x.name === info.name);
+    v = { id: dup ? info.name + "#" + info.driveId : info.name, name: info.name, kind: VIDEO_RE.test(info.name) ? "video" : "image", lipsync: /-lipsync/i.test(info.name), full: /-completo\./i.test(info.name) || /(^|-)toma-\d/i.test(info.name), take: /(^|-)toma-\d/i.test(info.name), at: info.at || "" };
+    cut.versions.push(v);
+  }
+  for (const [key, value] of Object.entries(info)) if (value !== undefined && value !== null && value !== "" && (v[key] === undefined || key === "driveId" || key === "blob" || key === "local")) v[key] = value;
+  return v;
+}
+function remember(index, info) {
+  found.push({ index, info });
+  const cut = P?.cuts.find(c => c.index === index);
+  if (cut) { const v = addVersion(cut, info); cut.versions.sort((x, y) => String(x.at).localeCompare(String(y.at))); return v; }
+  return null;
+}
+
+/* ---------- Lo que eliges en el reproductor (se guarda aparte: no toca el proyecto) ---------- */
+let data = { v: 1, updated: "", cuts: {} };
+const dataKey = () => "contraplano:player:" + P.id;
+function loadLocalData() {
+  try { const saved = JSON.parse(store(dataKey()) || "null"); if (saved?.cuts) data = saved; } catch { /* Se empieza vacío. */ }
+}
+let driveSaveTimer = 0;
+function saveData() {
+  data.updated = iso();
+  store(dataKey(), JSON.stringify(data));
+  if (DEMO || drive.ok === false) return;
+  clearTimeout(driveSaveTimer);
+  driveSaveTimer = setTimeout(saveDataDrive, 1500);
+}
+async function saveDataDrive() {
+  try {
+    const folder = await driveFolder(P.id);
+    if (!folder) return;
+    const blob = new Blob([JSON.stringify(data)], { type: "application/json" });
+    const meta = drive.playerFile ? { name: "reproductor.json" } : { name: "reproductor.json", parents: [folder], mimeType: "application/json", appProperties: { contraplanoPlayer: P.id } };
+    const saved = await driveUploadFile(meta, blob, drive.playerFile?.id || "");
+    drive.playerFile = { id: saved.id, modifiedTime: saved.modifiedTime };
+  } catch { /* Queda en este navegador; se reintenta en el próximo cambio. */ }
+}
+function choiceOf(cut) { return data.cuts[cut.index] || (data.cuts[cut.index] = {}); }
+
+/* ---------- Estado ---------- */
+const S = { t: 0, playing: false, pps: 32, cur: null, until: null, trimFor: null, clock: null, song: "none", local: null, localState: "" };
+const cutDur = (cut) => tenth(cut.end - cut.start);
+const cutAt = (t) => P.cuts.find(c => t >= c.start && t < c.end) || (t >= P.duration ? P.cuts[P.cuts.length - 1] : P.cuts.find(c => c.start > t) || P.cuts[0]);
+function shownVersion(cut) {
+  const c = data.cuts[cut.index] || {};
+  if (c.version === "none") return null;
+  const chosen = cut.versions.find(v => v.id === c.version);
+  if (chosen) return chosen;
+  const newest = (test) => [...cut.versions].reverse().find(test);
+  // Primero el exacto al corte; el «-completo» solo si no hay otro.
+  return newest(v => v.lipsync && !v.full) || newest(v => v.kind === "video" && !v.full) || newest(v => v.lipsync) || newest(v => v.kind === "video") || newest(v => v.kind === "image") || null;
+}
+const syncOf = (v) => v.lipsync && Number.isFinite(v.lead) ? Math.max(0, v.lead) : null;
+function offsetOf(cut, v = shownVersion(cut)) {
+  if (!v || v.kind !== "video") return 0;
+  const saved = data.cuts[cut.index]?.offsets?.[v.id];
+  // Una toma de varios cortes (toma-03-05.mp4) anota en qué segundo empieza este corte.
+  const off = Number.isFinite(saved) ? saved : syncOf(v) ?? (v.take && Number.isFinite(v.lead) ? Math.max(0, v.lead) : 0);
+  const room = Number.isFinite(v.dur) ? Math.max(0, tenth(v.dur - cutDur(cut))) : off;
+  return Math.min(Math.max(0, off), room);
+}
+function setOffset(cut, v, off) {
+  const c = choiceOf(cut);
+  c.offsets ||= {};
+  c.offsets[v.id] = tenth(Math.min(Math.max(0, off), Math.max(0, (v.dur || 0) - cutDur(cut))));
+  saveData();
+}
+
+/* ---------- Archivos: este navegador, la carpeta local y Drive ---------- */
+const urls = [];       // últimas cargadas (se sueltan las viejas para no llenar la memoria)
+const loading = new Map();
+function keepUrl(v) {
+  urls.push(v);
+  if (urls.length <= 8) return;
+  const i = urls.findIndex(old => old !== v && !isNeeded(old));
+  if (i < 0) return;
+  const [old] = urls.splice(i, 1);
+  URL.revokeObjectURL(old.url); old.url = "";
+}
+function isNeeded(v) {
+  if (!P) return false;
+  const i = P.cuts.indexOf(cutAt(S.t));
+  return (S.trimFor && shownVersion(S.trimFor) === v) || P.cuts.slice(Math.max(0, i), i + 3).some(cut => shownVersion(cut) === v);
+}
+function ensureLoaded(cut, v) {
+  if (!v || v.url) return Promise.resolve(v?.url || "");
+  if (loading.has(v)) return loading.get(v);
+  const job = (async () => {
+    let blob = v.blob || v.cached || null;
+    if (!blob && v.local && S.local) {
+      try { blob = await (await S.local.getFileHandle(v.name)).getFile(); } catch { /* Se busca en Drive. */ }
+    }
+    if (!blob && v.driveId && drive.ok !== false) {
+      try { blob = await driveBlob(v.driveId, v.name, v.size); } catch (error) { v.error = error.message; }
+    }
+    if (!blob) { v.error ||= "No encuentro " + v.name + " en este equipo ni en Google Drive."; return ""; }
+    v.error = "";
+    v.url = URL.createObjectURL(blob);
+    keepUrl(v);
+    // La duración real del archivo manda (la anotada al generarlo es la pedida).
+    if (v.kind === "video") {
+      const real = await new Promise(r => { const t = document.createElement("video"); t.preload = "metadata"; t.muted = true; t.onloadedmetadata = () => r(tenth(t.duration || 0)); t.onerror = () => r(0); t.src = v.url; });
+      if (real > 0 && Number.isFinite(real)) v.dur = real;
+    }
+    if (!v.thumb) makeThumb(cut, v, v.kind === "image" ? blob : null);
+    return v.url;
+  })().finally(() => { loading.delete(v); refreshCut(cut, true); prefetch(); });
+  loading.set(v, job);
+  return job;
+}
+// Precarga el corte actual y los dos siguientes: así no se espera al llegar.
+function prefetch() {
+  if (!P) return;
+  const i = P.cuts.indexOf(cutAt(S.t));
+  for (const cut of P.cuts.slice(Math.max(0, i), i + 3)) { const v = shownVersion(cut); if (v && !v.url && !v.error && !v.demo && loading.size < 2) ensureLoaded(cut, v); }
+}
+async function makeThumb(cut, v, src = null) {
+  try {
+    const c = document.createElement("canvas"); c.width = 72; c.height = Math.round(72 * P.format[1] / P.format[0]);
+    const g = c.getContext("2d");
+    if (v.kind === "image") {
+      src ||= v.cached || v.blob;
+      if (!src) return;
+      const bmp = await createImageBitmap(src);
+      const k = Math.max(c.width / bmp.width, c.height / bmp.height);
+      g.drawImage(bmp, (c.width - bmp.width * k) / 2, (c.height - bmp.height * k) / 2, bmp.width * k, bmp.height * k);
+      bmp.close?.();
+    } else {
+      if (!v.url) return;
+      await grabInto(v.url, offsetOf(cut, v) + 0.1, c);
+    }
+    v.thumb = c.toDataURL("image/jpeg", 0.7);
+    refreshCut(cut, true);
+  } catch { /* Sin miniatura: queda el color. */ }
+}
+async function scanCache() {
+  for (const cut of P.cuts) {
+    const rec = await clipGet("gen:" + P.id + ":" + cut.index);
+    if (rec?.blob && rec.file) {
+      const v = remember(cut.index, { name: baseName(rec.file, P.folder), at: rec.at, cached: rec.blob });
+      if (v && !v.thumb) await makeThumb(cut, v, rec.blob);
+    }
+  }
+}
+async function localFolder(ask) {
+  if (!("showDirectoryPicker" in window)) return null;
+  const root = await idbDo("contraplano", "handles", "get", "root");
+  if (!root?.queryPermission) return null;
+  let perm = await root.queryPermission({ mode: "read" }).catch(() => "denied");
+  if (perm === "prompt" && ask) perm = await root.requestPermission({ mode: "read" }).catch(() => "denied");
+  if (perm !== "granted") { S.localState = perm === "prompt" ? "prompt" : ""; return null; }
+  try { return await root.getDirectoryHandle(P.folder); } catch { S.localState = ""; return null; }
+}
+async function scanLocal(ask = false) {
+  const dir = await localFolder(ask);
+  if (!dir) { renderNotice(); return; }
+  S.local = dir; S.localState = "on";
+  for await (const [name, handle] of dir.entries()) {
+    if (handle.kind !== "file") continue;
+    const m = MEDIA_RE.exec(name);
+    if (!m) continue;
+    let at = "";
+    try { at = new Date((await handle.getFile()).lastModified).toISOString(); } catch { /* Sin fecha. */ }
+    remember(Number(m[1]), { name, local: true, at });
+  }
+  renderAll(); renderNotice();
+}
+async function scanDrive() {
+  if (!(await driveToken())) { renderNotice(); return; }
+  try {
+    const folder = await driveFolder(P.id);
+    if (!folder) { renderNotice(); return; }
+    const files = await dlist(quote(folder) + " in parents", "files(id,name,size,createdTime,modifiedTime,appProperties,videoMediaMetadata(durationMillis))");
+    for (const f of files) {
+      if (f.name === "reproductor.json") { drive.playerFile = f; continue; }
+      const m = MEDIA_RE.exec(f.name);
+      if (!m) continue;
+      const ms = Number(f.videoMediaMetadata?.durationMillis);
+      remember(Number(m[1]), { name: f.name, driveId: f.id, at: f.createdTime, size: Number(f.size) || 0, dur: ms > 0 ? tenth(ms / 1000) : undefined, own: String(f.appProperties?.contraplanoMedia || "").startsWith("upload:") });
+    }
+    // Lo elegido en otro equipo, si es más nuevo que lo de este.
+    if (drive.playerFile && (!data.updated || drive.playerFile.modifiedTime > data.updated)) {
+      try {
+        const remote = JSON.parse(await dfetch(DRIVE_API + "/files/" + encodeURIComponent(drive.playerFile.id) + "?alt=media", {}, "text"));
+        if (remote?.cuts && (!data.updated || remote.updated > data.updated)) { data = remote; store(dataKey(), JSON.stringify(data)); }
+      } catch { /* Se queda lo de este equipo. */ }
+    }
+  } catch (error) { drive.error = error.message; }
+  renderAll(); renderNotice();
+}
+
+/* ---------- La canción ---------- */
+const audio = new Audio();
+audio.preload = "auto";
+let peaks = null;      // nivel de la canción cada 1/100 s (en tiempo de la canción)
+const songSig = (song) => song.signature || song.name + ":" + (song.size || "");
+async function loadSong() {
+  if (!P.song) { S.song = "none"; renderNotice(); return; }
+  S.song = "loading"; renderNotice();
+  const key = P.id + ":player-song";
+  let blob = null;
+  const cached = await clipGet(key);
+  if (cached?.sig === songSig(P.song) && cached.blob) blob = cached.blob;
+  if (!blob && P.song.driveId && await driveToken()) {
+    try { blob = await driveBlob(P.song.driveId, "la canción", P.song.size); clipPut(key, { sig: songSig(P.song), blob }); } catch (error) { S.songError = error.message; }
+  }
+  if (!blob) { S.song = "missing"; renderNotice(); return; }
+  useSong(blob);
+}
+async function useSong(blob) {
+  audio.src = URL.createObjectURL(blob);
+  S.song = "ready"; renderNotice();
+  const key = P.id + ":player-peaks";
+  const cached = DEMO ? null : await clipGet(key);
+  if (cached?.sig === songSig(P.song || { name: "", size: blob.size }) && cached.peaks) { peaks = cached.peaks; drawWave(); return; }
+  try {
+    // Se decodifica a 8 kHz: alcanza para la forma de onda y gasta poca memoria en el teléfono.
+    const ctx = new OfflineAudioContext(1, 8000, 8000);
+    const buffer = await ctx.decodeAudioData(await blob.arrayBuffer());
+    const n = Math.ceil(buffer.duration * 100), out = new Uint8Array(n), step = buffer.sampleRate / 100;
+    const chans = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
+    let top = 0.0001;
+    const raw = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      let m = 0;
+      for (const d of chans) for (let j = Math.floor(i * step), e = Math.min(d.length, Math.floor((i + 1) * step)); j < e; j++) { const a = d[j] < 0 ? -d[j] : d[j]; if (a > m) m = a; }
+      raw[i] = m; if (m > top) top = m;
+    }
+    for (let i = 0; i < n; i++) out[i] = Math.round(Math.min(1, raw[i] / top) * 255);
+    peaks = out;
+    if (P.song && !DEMO) clipPut(key, { sig: songSig(P.song), peaks: out });
+    drawWave();
+  } catch { /* Sin forma de onda: la música suena igual. */ }
+}
+$("#song-in")?.addEventListener("change", (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) { clipPut(P.id + ":player-song", { sig: songSig(P.song), blob: f }); useSong(f); } });
+
+/* ---------- Avisos de arriba ---------- */
+function renderNotice() {
+  const box = $("#notice");
+  box.replaceChildren();
+  let warn = false;
+  const add = (text, button) => { const p = el("p", "", text); box.append(p); if (button) box.append(button); };
+  if (!P) { box.hidden = true; return; }
+  for (const text of loads.values()) add(text);
+  if (S.song === "loading" && !loads.size) add("Preparando la canción…");
+  if (S.song === "missing") {
+    warn = true;
+    const b = el("button", "btn"); b.type = "button"; b.textContent = "Elegir la canción";
+    b.addEventListener("click", () => $("#song-in").click());
+    add("La canción «" + P.song.name + "» no está en este equipo" + (P.song.driveId ? (drive.ok === false ? " y Google Drive no está conectado." : " y no se pudo traer de Google Drive.") : " ni en Google Drive.") + " Elígela para escucharla.", b);
+  }
+  if (S.song === "none" && !P.song) add("Este proyecto no tiene canción: se reproduce sin sonido, con el tiempo de cada corte.");
+  if (S.localState === "prompt") {
+    const b = el("button", "btn"); b.type = "button"; b.textContent = "Usar mi carpeta";
+    b.addEventListener("click", () => scanLocal(true));
+    add("Tu carpeta de proyectos está en este equipo: con permiso, los videos se abren desde ahí, sin descargarlos.", b);
+  }
+  if (drive.ok === false && !DEMO) { warn = true; add("Google Drive no está conectado: solo se ve lo que está en este equipo."); }
+  box.className = "notice" + (warn ? " warn" : "");
+  box.hidden = !box.childElementCount;
+  fitScreen();
+}
+
+/* ---------- Pantalla ---------- */
+const scr = $("#screen"), cv = $("#st-cv"), img = $("#st-img");
+// Dos videos: mientras uno se ve, el otro deja listo el del corte siguiente en su primer cuadro. Así el cambio de corte
+// es inmediato y el video no arranca tarde ni tiene que saltar para alcanzar a la canción.
+const vids = [$("#st-vid"), $("#st-vid2")];
+let vid = vids[0];   // el que se ve (o el último que se vio)
+const vidWith = (url) => vids.find(x => x.dataset.src === url);
+function vidLoad(x, url) {
+  if (x.dataset.src !== url) { x.src = url; x.dataset.src = url; x.playbackRate = 1; }
+  x.hidden = false;
+}
+// Cuando un video termina de abrir, se pone en su sitio aunque esté en pausa.
+for (const x of vids) for (const ev of ["loadedmetadata", "loadeddata"]) x.addEventListener(ev, () => { if (P) renderStage(); });
+let shownKey = "";
+function fitScreen() {
+  if (!P) return;
+  const box = $("#stage").getBoundingClientRect();
+  const big = document.body.classList.contains("big");
+  const W = box.width - (big ? 0 : 24), H = box.height - (big ? 0 : 8);
+  const [a, b] = P.format; let w = W, h = W * b / a;
+  if (h > H) { h = H; w = H * a / b; }
+  scr.style.width = Math.max(60, Math.floor(w)) + "px"; scr.style.height = Math.max(60, Math.floor(h)) + "px";
+  cv.width = Math.floor(w * Math.min(2, devicePixelRatio)); cv.height = Math.floor(h * Math.min(2, devicePixelRatio));
+  shownKey = "";
+}
+function emptyShot(cut, line) {
+  const box = $("#st-empty"); box.hidden = false; box.replaceChildren();
+  box.append(el("b", "", "Corte " + nn(cut.index) + " · " + cut.shot), el("span", "", cut.action), el("span", "what", line));
+}
+function renderStage() {
+  if (!P) return;
+  const cut = cutAt(S.t), v = shownVersion(cut);
+  const local = Math.max(0, S.t - cut.start);
+  if (v && !v.url && !v.error && !v.demo) ensureLoaded(cut, v);
+  const ready = !v || v.demo || v.url;
+  const key = cut.index + ":" + (v ? v.id + ":" + (v.url ? "u" : v.error ? "e" : "l") : "none");
+  const badge = $("#st-badge");
+  if (key !== shownKey) {
+    shownKey = key;
+    cv.hidden = img.hidden = $("#st-empty").hidden = true;
+    let show = null;
+    if (!v) emptyShot(cut, "Sin generar todavía · " + sec(cutDur(cut)));
+    else if (!ready) emptyShot(cut, v.error ? v.error : "Cargando " + v.name + "…");
+    else if (v.kind === "image") { img.hidden = false; img.src = v.url || demoImageUrl(cut, v, 540); img.alt = "Imagen del corte " + nn(cut.index); }
+    else if (v.url) { show = vidWith(v.url) || vids.find(x => x !== vid) || vid; vidLoad(show, v.url); }
+    else cv.hidden = false;
+    // El que deja de verse se pausa y queda para el corte siguiente.
+    for (const x of vids) {
+      x.classList.toggle("spare", x !== show);
+      if (x !== show && !x.paused) x.pause();
+    }
+    if (show) vid = show;
+    badge.replaceChildren(el("span", "", nn(cut.index)));
+    const k = !v ? ["k-none", "Sin generar"] : !ready ? ["k-load", v.error ? "No está" : "Cargando"] : v.kind === "image" ? ["k-image", "Imagen"] : v.lipsync ? ["k-lip", "Lipsync"] : ["k-video", "Video"];
+    badge.append(el("span", k[0], k[1]));
+  }
+  const freeze = $("#st-freeze");
+  if (v && v.kind === "video" && ready) {
+    const off = offsetOf(cut, v), vt = off + local;
+    const dur = Number.isFinite(v.dur) ? v.dur : (vid.duration || Infinity);
+    const over = vt > dur;
+    freeze.hidden = !over;
+    if (over) freeze.textContent = "El video terminó: se ve su último cuadro (" + sec(cutDur(cut) - (dur - off)) + ")";
+    if (v.url) syncVideo(Math.min(vt, Math.max(0, (vid.duration || dur) - 0.05)), over);
+    else drawDemo(cv.getContext("2d"), cv.width, cv.height, v, cut, Math.min(vt, v.dur));
+  } else { freeze.hidden = true; if (!vid.paused) vid.pause(); }
+  readyNext(cut);
+}
+// Deja el video del corte siguiente cargado y en su primer cuadro, sin verse. Justo antes del cambio empieza a correr,
+// para que al aparecer ya vaya a tiempo con la canción.
+function readyNext(cut) {
+  const next = P.cuts[P.cuts.indexOf(cut) + 1], nv = next && shownVersion(next);
+  if (!nv || nv.kind !== "video" || !nv.url) return;
+  let x = vidWith(nv.url);
+  if (x && !x.classList.contains("spare")) return;
+  if (!x) {
+    x = vids.find(y => y !== vid);
+    if (!x.classList.contains("spare")) return;
+    vidLoad(x, nv.url);
+  }
+  if (x.readyState < 1) return;
+  const at = offsetOf(next, nv), soon = next.start - S.t;
+  if (S.playing && soon > 0 && soon < 0.12 && x.readyState >= 2) {
+    if (x.paused) { x.playbackRate = 1; x.play().catch(() => {}); }
+    return;
+  }
+  if (!x.paused) x.pause();
+  if (!x.seeking && Math.abs(x.currentTime - at) > 0.04) x.currentTime = at;
+}
+// Mientras suena, el video sigue a la canción cambiando un poco su velocidad (sin saltos, que en el teléfono lo traban).
+// Solo salta si se fue lejos, y entonces apunta un poco más adelante para compensar lo que tarda el salto.
+function syncVideo(target, over) {
+  if (vid.readyState < 1) return;
+  if (S.playing && !over) {
+    if (vid.paused) vid.play().catch(() => {});
+    if (vid.seeking) return;
+    const drift = vid.currentTime - target, now = performance.now();
+    if (Math.abs(drift) > 0.5 && now - (vid.seekAt || 0) > 1000) {
+      vid.seekAt = now;
+      vid.playbackRate = 1;
+      vid.currentTime = Math.min(target + 0.15, Math.max(0, (vid.duration || target) - 0.05));
+      return;
+    }
+    let rate = vid.playbackRate;
+    if (Math.abs(drift) < 0.02) rate = 1;
+    else if (drift < -0.06) rate = 1.12;
+    else if (drift > 0.06) rate = 0.9;
+    if (vid.playbackRate !== rate) vid.playbackRate = rate;
+  } else {
+    if (!vid.paused) vid.pause();
+    if (vid.playbackRate !== 1) vid.playbackRate = 1;
+    if (!vid.seeking && Math.abs(vid.currentTime - target) > 0.04) vid.currentTime = target;
+  }
+}
+
+/* ---------- Reproducción (el reloj es la canción; sin canción, el del navegador) ---------- */
+const hasSong = () => S.song === "ready";
+function setPlaying(on) {
+  if (on === S.playing) return;
+  if (on && S.song === "loading") { toast("Un momento: todavía se está trayendo la canción."); return; }
+  S.playing = on;
+  for (const b of [$("#play"), $("#big-play")]) { b.innerHTML = on ? ICON.pause : ICON.play; b.setAttribute("aria-label", on ? "Pausar" : "Reproducir"); }
+  if (on) {
+    if (S.t >= P.duration - 0.05) S.t = 0;
+    if (hasSong()) {
+      audio.currentTime = S.t + P.clipStart;
+      audio.play().catch(() => { S.playing = false; for (const b of [$("#play"), $("#big-play")]) { b.innerHTML = ICON.play; b.setAttribute("aria-label", "Reproducir"); } toast("El navegador no dejó reproducir: toca ▶ otra vez."); });
+    } else S.clock = { at: performance.now(), t: S.t };
+  } else { audio.pause(); S.until = null; S.clock = null; for (const x of vids) if (!x.paused) x.pause(); }
+  renderStage();
+}
+function seek(t, follow = true) {
+  S.t = Math.min(Math.max(0, t), P.duration);
+  if (S.playing) { if (hasSong()) audio.currentTime = S.t + P.clipStart; else S.clock = { at: performance.now(), t: S.t }; }
+  if (follow) scrollToTime();
+  onTime();
+}
+function frame() {
+  if (S.playing && P) {
+    S.t = hasSong() ? audio.currentTime - P.clipStart : S.clock.t + (performance.now() - S.clock.at) / 1000;
+    if (S.until != null && S.t >= S.until) { S.t = S.until - 0.001; setPlaying(false); }
+    if ((hasSong() && audio.ended) || S.t >= P.duration) { S.t = Math.min(S.t, P.duration); setPlaying(false); }
+    scrollToTime();
+    onTime();
+  }
+  requestAnimationFrame(frame);
+}
+let lastPrefetch = 0;
+function onTime() {
+  $("#now").textContent = fmt(S.t);
+  $("#big-time").textContent = fmt(S.t) + " / " + fmt(P.duration);
+  const cut = cutAt(S.t);
+  if (S.cur !== cut) { S.cur = cut; renderCutMarks(); if (!S.trimFor) renderPanel(); }
+  $("#now-cut").textContent = "Corte " + nn(cut.index) + " · " + cut.shot;
+  renderStage();
+  drawWave();
+  if (performance.now() - lastPrefetch > 500) { lastPrefetch = performance.now(); prefetch(); }
+}
+
+/* ---------- Línea de tiempo ---------- */
+const sc = $("#scroller"), track = $("#track");
+const ZOOMS = [2, 4, 6, 10, 16, 24, 32, 48, 64, 96, 128];
+let autoScroll = -1;
+const pad = () => sc.clientWidth / 2;
+function buildTrack() {
+  track.replaceChildren();
+  track.style.width = (P.duration * S.pps + 2 * pad()) + "px";
+  for (const s of P.sections) {
+    const n = el("div", "sec", s.name); n.style.setProperty("--c", s.c);
+    n.style.left = (pad() + s.start * S.pps) + "px"; n.style.width = Math.max(4, (s.end - s.start) * S.pps - 2) + "px";
+    track.append(n);
+  }
+  for (const cut of P.cuts) {
+    const b = el("button", "cut"); b.type = "button"; b.dataset.i = cut.index;
+    b.style.left = (pad() + cut.start * S.pps + 1) + "px";
+    const w = cutDur(cut) * S.pps - 2; b.style.width = Math.max(2, w) + "px";
+    if (w < 46) b.classList.add("narrow"); if (w < 16) b.classList.add("tiny");
+    fillCut(b, cut);
+    b.addEventListener("click", () => { setPlaying(false); seek(cut.start + 0.001); });
+    track.append(b);
+  }
+  scrollToTime(); renderCutMarks(); drawWave();
+}
+function fillCut(b, cut) {
+  const v = shownVersion(cut);
+  b.classList.remove("k-none", "k-image", "k-video", "lip");
+  b.classList.add(!v ? "k-none" : v.kind === "image" ? "k-image" : "k-video");
+  if (v?.lipsync) b.classList.add("lip");
+  b.replaceChildren();
+  const thumb = v ? v.thumb || (v.demo ? demoImageUrl(cut, v, 120) : "") : "";
+  if (thumb) { const t = el("img", "thumb"); t.alt = ""; t.src = thumb; b.append(t); }
+  const lbl = el("span", "lbl");
+  const top = el("span", "num"); top.innerHTML = (v?.lipsync ? ICON.mic : v?.kind === "video" ? ICON.film : v ? ICON.image : "");
+  top.prepend(nn(cut.index));
+  const extra = v?.kind === "video" && Number.isFinite(v.dur) ? tenth(v.dur - cutDur(cut)) : 0;
+  lbl.append(top, el("span", "sub", sec(cutDur(cut))));
+  b.append(lbl);
+  if (Math.abs(extra) >= 0.1) b.append(el("span", "extra" + (extra < 0 ? " short" : ""), (extra > 0 ? "+" : "−") + num(Math.abs(extra)) + " s"));
+  const kind = !v ? "sin generar" : v.kind === "image" ? "imagen" : v.lipsync ? "video con lipsync" : "video";
+  b.setAttribute("aria-label", "Corte " + nn(cut.index) + ", " + fmt(cut.start) + " a " + fmt(cut.end) + ", " + kind + (extra > 0.05 ? ", el video trae " + sec(extra) + " de más" : extra < -0.05 ? ", al video le faltan " + sec(-extra) : ""));
+}
+function renderCutMarks() { for (const b of track.querySelectorAll(".cut")) b.classList.toggle("cur", Number(b.dataset.i) === S.cur?.index); }
+function scrollToTime() { const x = Math.round(S.t * S.pps); autoScroll = x; sc.scrollLeft = x; }
+sc.addEventListener("scroll", () => {
+  if (!P || Math.abs(sc.scrollLeft - autoScroll) <= 1) return;
+  autoScroll = -1;
+  if (S.playing) setPlaying(false);
+  seek(sc.scrollLeft / S.pps, false);
+}, { passive: true });
+for (const ev of ["pointerdown", "wheel", "touchstart"]) sc.addEventListener(ev, () => { if (S.playing) setPlaying(false); }, { passive: true });
+sc.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); setPlaying(false); seek(S.t + (e.key === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 1 : 0.1)); }
+  if (e.key === "Home" || e.key === "End") { e.preventDefault(); setPlaying(false); seek(e.key === "Home" ? 0 : P.duration); }
+});
+function setZoom(p) { S.pps = p; buildTrack(); $("#zoom-in").disabled = p >= ZOOMS[ZOOMS.length - 1]; $("#zoom-out").disabled = p <= ZOOMS[0]; }
+$("#zoom-in").addEventListener("click", () => setZoom(ZOOMS.find(z => z > S.pps) || S.pps));
+$("#zoom-out").addEventListener("click", () => setZoom([...ZOOMS].reverse().find(z => z < S.pps) || S.pps));
+function drawWave() {
+  const c = $("#wave"), r = Math.min(2, devicePixelRatio), w = c.clientWidth, h = c.clientHeight;
+  if (!w || !P) return;
+  if (c.width !== Math.round(w * r)) { c.width = Math.round(w * r); c.height = Math.round(h * r); }
+  const g = c.getContext("2d"); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h);
+  const t0 = S.t - w / 2 / S.pps, x = (t) => (t - t0) * S.pps;
+  const step = S.pps >= 48 ? 1 : S.pps >= 16 ? 2 : S.pps >= 6 ? 5 : 15;
+  g.fillStyle = "#6f6b78"; g.font = "11px system-ui, sans-serif"; g.textAlign = "left";
+  for (let t = Math.max(0, Math.floor(t0 / step) * step); t <= Math.min(P.duration, t0 + w / S.pps); t += step) {
+    g.fillRect(x(t), 0, 1, t % (step * 2) === 0 ? 8 : 5);
+    if (t % (step * 2) === 0) g.fillText(fmt(t).replace(",0", ""), x(t) + 3, 11);
+  }
+  if (!peaks) return;
+  const mid = 64, amp = 20, scale = peaks instanceof Uint8Array ? 255 : 1;
+  for (let px = Math.max(0, x(0)); px < Math.min(w, x(P.duration)); px += 2) {
+    const ta = t0 + px / S.pps;
+    const a = Math.floor((ta + P.clipStart) * 100), b = Math.max(a + 1, Math.floor((t0 + (px + 2) / S.pps + P.clipStart) * 100));
+    let m = 0; for (let i = Math.max(0, a); i < Math.min(peaks.length, b); i++) if (peaks[i] > m) m = peaks[i];
+    const hh = Math.max(1, m / scale * amp);
+    g.fillStyle = ta < S.t ? "#7d6a74" : "#45424e";
+    g.fillRect(px, mid - hh, 1.4, hh * 2);
+  }
+}
+
+/* ---------- Panel del corte ---------- */
+function rangeNote(cut, v) {
+  if (!Array.isArray(v.range)) return "";
+  const now = [Math.round(cut.start * 10), Math.round(cut.end * 10)];
+  return v.range[0] === now[0] && v.range[1] === now[1] ? "" : " Se hizo para " + fmt(v.range[0] / 10) + "–" + fmt(v.range[1] / 10) + ": el corte se movió después.";
+}
+function renderPanel() {
+  const cut = S.cur || cutAt(S.t), v = shownVersion(cut), panel = $("#panel");
+  panel.replaceChildren();
+  const title = el("div", "cut-title"); const strong = el("strong", "", "Corte " + nn(cut.index) + " · " + cut.shot); strong.id = "cut-name";
+  title.append(strong, el("span", "", fmt(cut.start) + "–" + fmt(cut.end) + " · " + sec(cutDur(cut))));
+  panel.append(title);
+  const state = el("p", "cut-state");
+  if (!v) state.append(cut.versions.length ? "Elegiste no mostrar nada: se ve pantalla negra con lo que pasa." : "Sin generar: en el video se ve pantalla negra con lo que pasa.");
+  else if (v.error) state.append(el("span", "warn", v.error));
+  else if (v.kind === "image") state.append("Imagen fija los " + sec(cutDur(cut)) + " del corte · " + v.name);
+  else {
+    const off = offsetOf(cut, v);
+    state.append((v.lipsync ? "Lipsync" : "Video") + (Number.isFinite(v.dur) ? " de " + sec(v.dur) : "") + " · " + v.name + ". ");
+    if (!Number.isFinite(v.dur)) state.append(v.url ? "" : "Su duración se sabe al cargarlo.");
+    else {
+      const extra = tenth(v.dur - cutDur(cut));
+      if (extra > 0.05) state.append("Entra del " + num(off) + " al " + num(off + cutDur(cut)) + " s.");
+      else if (extra < -0.05) state.append(el("span", "warn", "Le faltan " + sec(-extra) + ": al final se ve el último cuadro."));
+      else state.append("Entra completo.");
+      const whole = !v.full && extra <= 0.05 ? cut.versions.find(x => x.full && x.kind === "video" && x.lipsync === v.lipsync) : null;
+      if (whole) state.append(" Es el recortado exacto al corte: para elegir otra parte, elige en «Se ve» " + (whole.take ? "la toma entera (" + whole.name + ")." : "el «-completo»."));
+    }
+    if (v.lipsync && syncOf(v) === null) { state.append(" "); state.append(el("span", "warn", "No sé en qué segundo de este lipsync empieza el corte (se hizo antes de que la app lo anotara): ajústalo mirando la boca.")); }
+    else if (v.lipsync && Math.abs(off - syncOf(v)) > 0.05) { state.append(" "); state.append(el("span", "warn", "La boca no coincide con la canción (corrido " + sec(Math.abs(off - syncOf(v))) + ").")); }
+    const moved = rangeNote(cut, v);
+    if (moved) { state.append(" "); state.append(el("span", "warn", moved.trim())); }
+  }
+  panel.append(state, el("p", "cut-action", cut.action));
+  const row = el("div", "row");
+  if (v?.kind === "video" && Number.isFinite(v.dur) && v.dur - cutDur(cut) > 0.05) {
+    const b = el("button", "btn primary"); b.type = "button"; b.innerHTML = ICON.scissors; b.append("Elegir la parte del video"); b.id = "trim-open";
+    b.disabled = !v.url && !v.demo;
+    if (b.disabled) b.title = "Espera a que cargue el video";
+    b.addEventListener("click", () => openTrim(cut)); row.append(b);
+  }
+  if (cut.versions.length) {
+    const sel = el("select"); sel.id = "version-" + cut.index; sel.setAttribute("aria-label", "Qué se ve en este corte");
+    sel.append(new Option("Se ve: lo más reciente", ""));
+    for (const ver of [...cut.versions].reverse()) sel.append(new Option("Se ve: " + (ver.lipsync ? "lipsync · " : ver.kind === "video" ? "video · " : "imagen · ") + ver.name + (Number.isFinite(ver.dur) ? " (" + sec(ver.dur) + ")" : ""), ver.id));
+    sel.append(new Option("Se ve: nada (pantalla negra)", "none"));
+    sel.value = data.cuts[cut.index]?.version || "";
+    if (sel.selectedIndex < 0) sel.value = "";
+    sel.addEventListener("change", () => { choiceOf(cut).version = sel.value || undefined; saveData(); refreshCut(cut); $("#version-" + cut.index)?.focus(); });
+    row.append(el("span", "pick", sel));
+  }
+  const up = el("button", v ? "btn icon" : "btn"); up.type = "button"; up.innerHTML = ICON.upload; up.id = "upload-" + cut.index;
+  if (v) { up.setAttribute("aria-label", "Subir una imagen o un video tuyo para este corte"); up.title = "Subir una imagen o un video tuyo"; } else up.append("Subir imagen o video");
+  up.addEventListener("click", () => { $("#file-in").dataset.cut = cut.index; $("#file-in").click(); });
+  row.append(up);
+  panel.append(row);
+}
+function refreshCut(cut, quiet = false) {
+  if (!P) return;
+  const b = track.querySelector(`.cut[data-i="${cut.index}"]`); if (b) fillCut(b, cut);
+  shownKey = "";
+  if (!S.trimFor && (!quiet || S.cur === cut) && !document.activeElement?.closest?.("#panel select")) renderPanel();
+  renderStage(); renderCutMarks();
+}
+function renderAll() { if (!P) return; buildTrack(); if (!S.trimFor) renderPanel(); shownKey = ""; renderStage(); prefetch(); }
+
+/* ---------- Elegir la parte del video (el largo del corte no cambia) ---------- */
+const strip = $("#strip"), film = $("#film");
+let geo = null;
+function openTrim(cut) {
+  setPlaying(false);
+  S.trimFor = cut;
+  seek(cut.start + 0.001);
+  $("#tl").hidden = $("#legend").hidden = $("#panel").hidden = true;
+  $("#trim").hidden = false;
+  fitScreen();
+  buildFilm();
+  strip.focus({ preventScroll: true });
+}
+function closeTrim() {
+  const cut = S.trimFor; S.trimFor = null; geo = null;
+  $("#tl").hidden = $("#legend").hidden = $("#panel").hidden = false;
+  $("#trim").hidden = true;
+  fitScreen(); buildTrack(); if (cut) refreshCut(cut);
+  if (pendingProject) applyProject(pendingProject);
+  $("#trim-open")?.focus();
+}
+function buildFilm() {
+  const cut = S.trimFor, v = shownVersion(cut);
+  if (!v || !Number.isFinite(v.dur)) return closeTrim();
+  const W = strip.clientWidth, win = Math.round(Math.min(W * 0.56, 260));
+  const s = win / cutDur(cut);
+  const fh = 60, fw = Math.max(20, Math.round(fh * P.format[0] / P.format[1]));
+  geo = { W, win, s, left: Math.round((W - win) / 2), cut, v };
+  film.replaceChildren();
+  grabQueue.length = 0;
+  const total = v.dur * s, count = Math.max(1, Math.min(60, Math.ceil(total / fw)));
+  const each = total / count;
+  for (let i = 0; i < count; i++) {
+    const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(each * 2)); c.height = fh * 2; c.style.width = each + "px";
+    const t = Math.min(v.dur, (i + 0.5) * each / s);
+    const g = c.getContext("2d");
+    if (v.url) { g.fillStyle = "#222"; g.fillRect(0, 0, c.width, c.height); grabFrame(v.url, t, c); }
+    else drawDemo(g, c.width, c.height, v, cut, t);
+    film.append(c);
+  }
+  film.style.width = total + "px";
+  const winEl = $("#win"); winEl.style.left = geo.left + "px"; winEl.style.width = win + "px";
+  $("#win-lbl").textContent = sec(cutDur(cut)) + " · fijo";
+  $("#shade-l").style.left = "0px"; $("#shade-l").style.width = geo.left + "px";
+  $("#shade-r").style.left = (geo.left + win) + "px"; $("#shade-r").style.right = "0px";
+  placeFilm();
+}
+function placeFilm() {
+  const { cut, v, s, left } = geo, off = offsetOf(cut, v);
+  film.style.transform = `translateX(${left - off * s}px)`;
+  const end = off + cutDur(cut);
+  $("#trim-read").textContent = "Del " + num(off) + " al " + num(end) + " s del video · dura " + sec(v.dur);
+  strip.setAttribute("aria-valuemin", "0"); strip.setAttribute("aria-valuemax", String(tenth(v.dur - cutDur(cut))));
+  strip.setAttribute("aria-valuenow", String(off)); strip.setAttribute("aria-valuetext", "Del " + num(off) + " al " + num(end) + " segundos");
+  const note = $("#trim-note"), sync = syncOf(v);
+  if (v.lipsync && sync !== null && Math.abs(off - sync) > 0.05) {
+    note.className = "note warn"; note.replaceChildren("Así la boca no coincide con la canción (corrido " + sec(Math.abs(off - sync)) + "). ");
+    const b = el("button", "btn"); b.type = "button"; b.textContent = "Volver a la sincronía"; b.style.marginTop = "6px";
+    b.addEventListener("click", () => { setOffset(cut, v, sync); placeFilm(); seek(cut.start + 0.001); });
+    note.append(b);
+  } else if (v.lipsync && sync === null) {
+    note.className = "note warn"; note.textContent = "Este lipsync se hizo antes de que la app anotara dónde empieza la voz: ajústalo mirando la boca con «Ver el corte».";
+  } else {
+    note.className = "note";
+    note.textContent = v.lipsync ? "Está en la sincronía con la canción: la boca coincide." : "Desliza el video bajo el marco. El marco mide lo que dura el corte y no cambia.";
+  }
+  $("#t-back").disabled = off <= 0; $("#t-start").disabled = off <= 0;
+  const room = tenth(v.dur - cutDur(cut)); $("#t-fwd").disabled = off >= room; $("#t-end").disabled = off >= room;
+  shownKey = ""; renderStage();
+}
+function nudge(to) {
+  const { cut, v } = geo, before = offsetOf(cut, v);
+  setOffset(cut, v, to);
+  if (offsetOf(cut, v) === before && navigator.vibrate) navigator.vibrate(12);
+  placeFilm();
+}
+let drag = null;
+strip.addEventListener("pointerdown", (e) => {
+  if (!geo) return;
+  strip.setPointerCapture(e.pointerId);
+  drag = { x: e.clientX, off: offsetOf(geo.cut, geo.v), edge: false };
+});
+strip.addEventListener("pointermove", (e) => {
+  if (!drag || !geo) return;
+  const room = Math.max(0, geo.v.dur - cutDur(geo.cut));
+  const raw = drag.off - (e.clientX - drag.x) / geo.s;
+  const hit = raw <= 0 || raw >= room;
+  if (hit && !drag.edge && navigator.vibrate) navigator.vibrate(12);
+  drag.edge = hit;
+  const c = choiceOf(geo.cut); c.offsets ||= {}; c.offsets[geo.v.id] = tenth(Math.min(Math.max(0, raw), room));
+  placeFilm();
+});
+const endDrag = () => { if (drag) saveData(); drag = null; };
+strip.addEventListener("pointerup", endDrag); strip.addEventListener("pointercancel", endDrag);
+strip.addEventListener("keydown", (e) => {
+  if (!geo) return;
+  const off = offsetOf(geo.cut, geo.v), room = tenth(geo.v.dur - cutDur(geo.cut));
+  const map = { ArrowLeft: off - 0.1, ArrowDown: off - 0.1, ArrowRight: off + 0.1, ArrowUp: off + 0.1, PageDown: off - 1, PageUp: off + 1, Home: 0, End: room };
+  if (e.key in map) { e.preventDefault(); nudge(map[e.key]); }
+});
+$("#t-back").addEventListener("click", () => nudge(offsetOf(geo.cut, geo.v) - 0.1));
+$("#t-fwd").addEventListener("click", () => nudge(offsetOf(geo.cut, geo.v) + 0.1));
+$("#t-start").addEventListener("click", () => nudge(0));
+$("#t-end").addEventListener("click", () => nudge(geo.v.dur));
+$("#t-play").addEventListener("click", () => { const cut = S.trimFor; setPlaying(false); seek(cut.start + 0.001); setPlaying(true); if (S.playing) S.until = cut.end; });
+$("#t-done").addEventListener("click", () => { setPlaying(false); saveData(); closeTrim(); toast("Guardado: el corte usa esa parte del video."); });
+
+// Cuadros de un video para la tira y las miniaturas.
+const grabQueue = [];
+let grabbing = false;
+function grabFrame(url, t, canvas) { grabQueue.push({ url, t, canvas }); if (!grabbing) runGrab(); }
+function grabInto(url, t, canvas) { return new Promise(resolve => { grabQueue.unshift({ url, t, canvas, done: resolve }); if (!grabbing) runGrab(); }); }
+async function runGrab() {
+  grabbing = true;
+  const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.preload = "auto";
+  while (grabQueue.length) {
+    const job = grabQueue.shift();
+    try {
+      if (v.dataset.src !== job.url) { v.dataset.src = job.url; v.src = job.url; await new Promise(r => { v.onloadeddata = r; v.onerror = r; setTimeout(r, 8000); }); }
+      await new Promise(r => { v.onseeked = r; v.currentTime = Math.min(job.t, Math.max(0, (v.duration || job.t) - 0.05)); setTimeout(r, 1500); });
+      const g = job.canvas.getContext("2d"), cw = job.canvas.width, ch = job.canvas.height;
+      const vw = v.videoWidth || 1, vh = v.videoHeight || 1, k = Math.max(cw / vw, ch / vh);
+      g.drawImage(v, (cw - vw * k) / 2, (ch - vh * k) / 2, vw * k, vh * k);
+    } catch { /* Ese cuadro queda en gris. */ }
+    job.done?.();
+  }
+  v.removeAttribute("src"); v.load(); grabbing = false;
+}
+
+/* ---------- Subir un archivo propio a un corte (va a la carpeta del proyecto en Drive) ---------- */
+$("#file-in").addEventListener("change", async (e) => {
+  const file = e.target.files?.[0]; e.target.value = "";
+  const cut = P?.cuts.find(c => c.index === Number(e.target.dataset.cut));
+  if (!file || !cut) return;
+  const isVideo = file.type.startsWith("video/") || VIDEO_RE.test(file.name);
+  if (!isVideo && !file.type.startsWith("image/")) return toast("Ese archivo no es una imagen ni un video.");
+  const ext = ((file.name.match(/\.([a-z0-9]{2,5})$/i) || [])[1] || (isVideo ? "mp4" : "png")).toLowerCase();
+  const name = "corte-" + nn(cut.index) + "-subido-" + Date.now().toString(36).slice(-5) + "." + ext;
+  let dur;
+  if (isVideo) {
+    const probe = URL.createObjectURL(file);
+    dur = await new Promise(r => { const t = document.createElement("video"); t.preload = "metadata"; t.onloadedmetadata = () => r(tenth(t.duration || 0)); t.onerror = () => r(0); t.src = probe; });
+    URL.revokeObjectURL(probe);
+    if (!dur) return toast("Este navegador no puede leer ese video. Prueba con un MP4.");
+  }
+  const info = { name, at: iso(), blob: file, dur, own: true };
+  let where = "";
+  if (!DEMO && await driveToken()) {
+    try {
+      const folder = await driveFolder(P.id);
+      if (!folder) throw new Error("No encuentro la carpeta del proyecto en Google Drive.");
+      loads.set("subida", "Subiendo " + file.name + " a Google Drive…"); renderNotice();
+      const saved = await driveUploadFile({ name, parents: [folder], mimeType: file.type || (isVideo ? "video/mp4" : "image/png"), appProperties: { contraplanoId: P.id, contraplanoMedia: "upload:" + cut.index } }, file, "", (got, total) => {
+        loads.set("subida", "Subiendo " + file.name + " a Google Drive… " + mb(got) + " de " + mb(total)); renderNotice();
+      });
+      info.driveId = saved.id;
+      where = " Quedó en Google Drive como " + name + ".";
+    } catch (error) { where = " No se pudo guardar en Drive (" + error.message + "): solo se ve en esta pestaña."; }
+    loads.delete("subida"); renderNotice();
+  } else if (!DEMO) where = " Google Drive no está conectado: solo se ve en esta pestaña.";
+  const v = remember(cut.index, info);
+  choiceOf(cut).version = v.id; saveData();
+  refreshCut(cut);
+  toast((isVideo ? "Video" : "Imagen") + " puesto en el corte " + nn(cut.index) + "." + where);
+});
+
+/* ---------- Lista de tramos para el editor ---------- */
+$("#copy-list").addEventListener("click", async () => {
+  if (!P) return;
+  const lines = [P.title + " · " + fmt(P.duration), ""];
+  for (const cut of P.cuts) {
+    const v = shownVersion(cut), at = fmt(cut.start) + "–" + fmt(cut.end);
+    if (!v) lines.push("Corte " + nn(cut.index) + " · " + at + " · sin generar");
+    else if (v.kind === "image") lines.push("Corte " + nn(cut.index) + " · " + at + " · " + v.name + " · imagen fija " + sec(cutDur(cut)));
+    else {
+      const off = offsetOf(cut, v);
+      const short = Number.isFinite(v.dur) && v.dur - off < cutDur(cut) - 0.05;
+      lines.push("Corte " + nn(cut.index) + " · " + at + " · " + v.name + " · usar del " + num(off) + " al " + num(Number.isFinite(v.dur) ? Math.min(v.dur, off + cutDur(cut)) : off + cutDur(cut)) + " s" + (short ? " y congelar el último cuadro " + sec(cutDur(cut) - (v.dur - off)) : ""));
+    }
+  }
+  const text = lines.join("\n");
+  $("#list-text").value = text;
+  try { await navigator.clipboard.writeText(text); } catch { /* Queda el texto para copiarlo a mano. */ }
+  $("#list-dlg").showModal();
+});
+
+/* ---------- Vista grande ---------- */
+function setBig(on) {
+  document.body.classList.toggle("big", on);
+  $("#big-ctl").hidden = !on; $("#big").hidden = on;
+  fitScreen(); renderStage();
+  if (on && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+  if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  (on ? $("#big-play") : $("#big")).focus();
+}
+$("#big").addEventListener("click", () => setBig(true));
+$("#big-close").addEventListener("click", () => setBig(false));
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && document.body.classList.contains("big")) setBig(false); });
+
+/* ---------- Varios ---------- */
+let toastTimer = 0;
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 4200); }
+$("#play").addEventListener("click", () => setPlaying(!S.playing));
+$("#big-play").addEventListener("click", () => setPlaying(!S.playing));
+for (const id of ["#restart", "#big-restart"]) $(id).addEventListener("click", () => { if (P) seek(0); });
+$("#prev").addEventListener("click", () => { const c = cutAt(S.t); const i = P.cuts.indexOf(c); const to = S.t - c.start > 0.4 ? c : P.cuts[Math.max(0, i - 1)]; seek(to.start + 0.001); });
+$("#next").addEventListener("click", () => { const i = P.cuts.indexOf(cutAt(S.t)); if (i < P.cuts.length - 1) seek(P.cuts[i + 1].start + 0.001); });
+$("#help-btn").addEventListener("click", () => $("#help").showModal());
+$("#back").addEventListener("click", () => {
+  setPlaying(false);
+  if (window.opener && !window.opener.closed) { try { window.opener.focus(); } catch { /* Otra pestaña. */ } window.close(); }
+  setTimeout(() => { location.href = "./"; }, 150);
+});
+document.addEventListener("keydown", (e) => {
+  if (!P || e.target.closest("input, select, textarea, dialog, #strip, #scroller, button")) return;
+  if (e.code === "Space") { e.preventDefault(); setPlaying(!S.playing); }
+});
+window.addEventListener("resize", () => { if (!P) return; if (S.trimFor) buildFilm(); else buildTrack(); });
+new ResizeObserver(() => { fitScreen(); renderStage(); }).observe($("#stage"));
+// Si cambias el proyecto en la otra pestaña (tiempos, cortes, archivos nuevos), aquí se actualiza solo.
+// Solo cuenta lo que se ve aquí: título, formato, canción, secciones, tiempos y archivos de cada corte.
+const projectSig = (p) => JSON.stringify([p?.name, p?.kind, p?.folder, p?.plan?.format, p?.plan?.duration, p?.plan?.music?.sections, p?.plan?.music?.clip, p?.music?.song,
+  (p?.plan?.cuts || []).map(c => [c.index, c.start, c.end, c.shot, c.action, c.lipsync]),
+  Object.entries(p?.promptLog || {}).filter(([k]) => /:(image|animation)$/.test(k)).map(([k, e]) => [k, (e.files || []).map(f => [f.file, f.drive, f.dur, f.lead, f.range, f.full, f.fullDrive, f.fullDur, f.fullLead])])]);
+let pendingProject = null;
+function applyProject(raw) {
+  pendingProject = null;
+  let saved;
+  try { saved = JSON.parse(raw); } catch { return; }
+  if (projectSig(saved) === projectSig(project)) { project = saved; return; }
+  const next = buildModel(saved);
+  if (!next) return;
+  project = saved;
+  // Lo ya cargado pasa al modelo nuevo (si no, se soltaría al llenar la memoria).
+  const old = new Map(P.cuts.flatMap(c => c.versions.map(v => [c.index + ":" + v.id, v])));
+  const moved = new Map();
+  for (const cut of next.cuts) for (const v of cut.versions) {
+    const was = old.get(cut.index + ":" + v.id);
+    if (!was) continue;
+    Object.assign(v, { url: was.url, thumb: was.thumb, dur: Number.isFinite(was.dur) && was.url ? was.dur : v.dur ?? was.dur, cached: v.cached || was.cached, error: was.error });
+    moved.set(was, v);
+  }
+  for (let i = urls.length - 1; i >= 0; i--) {
+    const v = moved.get(urls[i]);
+    if (v) urls[i] = v;
+    else { URL.revokeObjectURL(urls[i].url); urls.splice(i, 1); }
+  }
+  P = next; S.cur = null;
+  $("#title").textContent = P.title; $("#total").textContent = "/ " + fmt(P.duration);
+  if (S.t > P.duration) S.t = P.duration;
+  renderAll(); onTime();
+}
+window.addEventListener("storage", (e) => {
+  if (DEMO || !P || e.key !== PROJECT_PREFIX + P.id || !e.newValue) return;
+  // Mientras eliges la parte de un video no se mueve nada: se aplica al tocar «Listo».
+  if (S.trimFor) { pendingProject = e.newValue; return; }
+  applyProject(e.newValue);
+});
+
+/* ---------- Ejemplo (?demo): datos de muestra, sin Drive ---------- */
+const BPM = 140, BAR = 4 * 60 / BPM;
+function demoModel() {
+  const b = (n) => tenth(n * BAR);
+  const sections = [["Intro", 0, 4], ["Verso", 4, 12], ["Coro", 12, 20], ["Final", 20, 24]].map(([name, s, e], i) => ({ name, start: b(s), end: b(e), c: sectionColor(name, i) }));
+  const rows = [
+    [0, 2, "Plano general", "Samira despierta en el sofá de la sala; la lámpara de pie apenas ilumina.", "image"],
+    [2, 4, "Plano detalle", "El celular vibra sobre la mesa: «Mamá» en la pantalla.", "video", 5.0],
+    [4, 6, "Plano medio", "Samira canta mirando a cámara, todavía con la manta encima.", "lip", 4.6, 0.6],
+    [6, 8, "Primer plano", "Mira el celular y lo voltea boca abajo.", "none"],
+    [8, 10, "Plano medio", "Se levanta y camina hacia el balcón.", "video", 5.0],
+    [10, 12, "Plano detalle", "La mano abre la puerta del balcón; entra el aire de la noche.", "image"],
+    [12, 14, "Plano general", "En el balcón con los geranios, baila con la taza en la mano.", "video", 3.0],
+    [14, 16, "Plano medio", "Canta el coro de cara a la ciudad.", "lip", 4.2, 0.5],
+    [16, 18, "Plano cenital", "Desde arriba: Samira gira entre las macetas.", "none"],
+    [18, 20, "Primer plano", "Sonríe; las luces de Barranco detrás, desenfocadas.", "image"],
+    [20, 22, "Plano general", "Vuelve adentro y apaga la lámpara.", "video", 6.0],
+    [22, 24, "Plano detalle", "El celular queda boca abajo en la mesa a oscuras.", "none"],
+  ];
+  const cuts = rows.map(([s, e, shot, action, kind, dur, lead], i) => {
+    const cut = { index: i + 1, start: b(s), end: b(e), shot, action, lipsync: kind === "lip", versions: [] };
+    const file = "corte-" + nn(i + 1), hue = (i * 47) % 360;
+    if (kind !== "none") cut.versions.push({ id: file + ".png", name: file + ".png", kind: "image", demo: true, hue, at: "1" });
+    if (kind === "video" || kind === "lip") cut.versions.push({ id: file + ".mp4", name: file + ".mp4", kind: "video", demo: true, dur: kind === "lip" ? 5.0 : dur, hue, at: "2" });
+    if (kind === "lip") cut.versions.push({ id: file + "-lipsync.mp4", name: file + "-lipsync.mp4", kind: "video", lipsync: true, lead, demo: true, dur, hue, at: "3" });
+    return cut;
+  });
+  return { id: "demo", title: "A las 8 no contesto", format: [9, 16], duration: b(24), sections, cuts, clipStart: 0, folder: "", song: null };
+}
+const imgCache = new Map();
+function drawDemo(ctx, w, h, v, cut, vt) {
+  const hue = v.hue || 0, moving = v.kind === "video";
+  const g = ctx.createLinearGradient(0, 0, w * (moving ? 0.6 + 0.4 * Math.sin(vt) : 1), h);
+  g.addColorStop(0, `hsl(${hue + (moving ? vt * 25 : 0)} 45% 22%)`); g.addColorStop(1, `hsl(${hue + 50} 40% 9%)`);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  const x = moving ? w * (0.2 + 0.6 * ((vt / Math.max(1, v.dur)) % 1)) : w * 0.5;
+  ctx.fillStyle = `hsl(${hue + 20} 50% 62% / .85)`;
+  ctx.beginPath(); ctx.arc(x, h * 0.42, w * 0.11, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(x, h * 0.66, w * 0.17, h * 0.16, 0, 0, Math.PI * 2); ctx.fill();
+  if (v.lipsync) { const open = Math.abs(Math.sin(vt * Math.PI * BPM / 60)) * w * 0.035 + 2; ctx.fillStyle = "#2a0e14"; ctx.beginPath(); ctx.ellipse(x, h * 0.45, w * 0.035, open, 0, 0, Math.PI * 2); ctx.fill(); }
+  ctx.fillStyle = "rgba(255,255,255,.92)"; ctx.textAlign = "center";
+  ctx.font = `700 ${Math.round(w * 0.075)}px system-ui, sans-serif`;
+  ctx.fillText((v.lipsync ? "Lipsync" : moving ? "Video" : "Imagen") + " del corte " + nn(cut.index), w / 2, h * 0.24);
+  if (moving) { ctx.font = `700 ${Math.round(w * 0.12)}px system-ui, sans-serif`; ctx.fillText(sec(vt), w / 2, h * 0.9); }
+  ctx.font = `${Math.round(w * 0.045)}px system-ui, sans-serif`; ctx.fillStyle = "rgba(255,255,255,.6)"; ctx.fillText("(muestra)", w / 2, h * 0.29);
+}
+function demoImageUrl(cut, v, w = 360) {
+  const key = cut.index + ":" + v.id + ":" + w;
+  if (imgCache.has(key)) return imgCache.get(key);
+  const c = document.createElement("canvas"); c.width = w; c.height = Math.round(w * P.format[1] / P.format[0]);
+  drawDemo(c.getContext("2d"), c.width, c.height, v, cut, 0);
+  const url = c.toDataURL("image/jpeg", 0.8); imgCache.set(key, url); return url;
+}
+async function demoSong() {
+  const rate = 22050, len = Math.ceil(P.duration * rate), ctx = new OfflineAudioContext(1, len, rate), beat = 60 / BPM, bass = [55, 55, 65.4, 49];
+  for (let i = 0; i * beat < P.duration; i++) {
+    const t = i * beat, intro = t < P.sections[1].start;
+    const k = ctx.createOscillator(), kg = ctx.createGain();
+    k.frequency.setValueAtTime(120, t); k.frequency.exponentialRampToValueAtTime(40, t + 0.18);
+    kg.gain.setValueAtTime(intro ? 0.35 : 0.8, t); kg.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+    k.connect(kg).connect(ctx.destination); k.start(t); k.stop(t + 0.3);
+    if (i % 2 === 0) {
+      const o = ctx.createOscillator(), g = ctx.createGain(); o.type = "triangle"; o.frequency.value = bass[Math.floor(i / 4) % 4];
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.28, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + beat * 1.8);
+      o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + beat * 2);
+    }
+  }
+  const d = (await ctx.startRendering()).getChannelData(0);
+  const buf = new ArrayBuffer(44 + d.length * 2), v = new DataView(buf), w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, "RIFF"); v.setUint32(4, 36 + d.length * 2, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, "data"); v.setUint32(40, d.length * 2, true);
+  for (let i = 0; i < d.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, d[i])) * 0x7fff, true);
+  P.song = { name: "muestra.wav", size: buf.byteLength, signature: "demo" };
+  useSong(new Blob([buf], { type: "audio/wav" }));
+}
+
+/* ---------- Inicio ---------- */
+function showMissing(title, text) {
+  const box = el("div", "missing"); const inner = el("div");
+  const back = el("button", "btn primary", "Volver a Contraplano"); back.type = "button"; back.addEventListener("click", () => { location.href = "./"; });
+  inner.append(el("h1", "", title), el("p", "", text), back); box.append(inner);
+  document.body.append(box);
+  document.querySelector(".app").hidden = true;
+}
+async function start() {
+  if (DEMO) {
+    P = demoModel();
+    $("#subtitle").textContent = "Ejemplo con datos de muestra · nada se guarda en Drive";
+  } else {
+    const id = params.get("p") || store(ACTIVE_PROJECT);
+    try { project = JSON.parse(store(PROJECT_PREFIX + id) || "null"); } catch { project = null; }
+    if (!project) return showMissing("No encuentro el proyecto", "Ábrelo primero en Contraplano en este equipo y vuelve a tocar «Ver video».");
+    P = buildModel(project);
+    if (!P) return showMissing("Todavía no hay cortes", "«" + ((project.name || "").trim() || "Proyecto sin título") + "» aún no tiene propuesta de cortes. Cuando la apruebes en el paso 03, aquí verás la canción con cada corte en su lugar.");
+    $("#subtitle").textContent = "Reproductor · " + P.cuts.length + " cortes";
+    loadLocalData();
+  }
+  document.title = "Ver video · " + P.title;
+  $("#title").textContent = P.title;
+  $("#total").textContent = "/ " + fmt(P.duration);
+  const startAt = Number(params.get("c"));
+  const first = P.cuts.find(c => c.index === startAt);
+  S.t = first ? first.start + 0.001 : 0;
+  fitScreen();
+  setZoom(innerWidth < 600 ? (P.duration > 120 ? 10 : 24) : (P.duration > 120 ? 24 : 48));
+  S.cur = cutAt(S.t); renderPanel(); onTime();
+  requestAnimationFrame(frame);
+  if (DEMO) { S.song = "loading"; demoSong(); return; }
+  renderNotice();
+  scanCache().then(() => renderAll());
+  scanLocal(false);
+  loadSong();
+  scanDrive();
+}
+start();
+}
+</script>
+</body>
+</html>

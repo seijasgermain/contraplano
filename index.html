@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#111115">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://accounts.google.com/gsi/client; style-src 'unsafe-inline' https://accounts.google.com/gsi/style; font-src data:; img-src 'self' data: blob:; manifest-src 'self'; frame-src https://accounts.google.com/gsi/; media-src blob: data: https://storage.googleapis.com; connect-src 'self' https://generativelanguage.googleapis.com https://api.anthropic.com https://api.openai.com https://www.googleapis.com https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client; style-src 'unsafe-inline' https://accounts.google.com/gsi/style; font-src data:; img-src 'self' data: blob:; manifest-src 'self'; frame-src https://accounts.google.com/gsi/; media-src blob: data: https://storage.googleapis.com; connect-src 'self' https://generativelanguage.googleapis.com https://api.anthropic.com https://api.openai.com https://www.googleapis.com https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -22,6 +22,7 @@
     <div class="project-title untitled" id="project-title" title="Proyecto sin título"><span class="project-title-kind" id="project-title-kind">Proyecto</span><span class="project-title-name" id="project-title-name">Proyecto sin título</span></div>
     <div class="nav-actions">
       <button type="button" class="button ghost drive-button" id="drive-button" hidden data-state="off"><i class="icon" data-icon="cloud"></i><span>Conectar Drive</span></button>
+      <button type="button" class="button ghost icon-button" id="open-player" title="Ver el video: la canción con cada corte en su lugar" aria-label="Ver video"><i class="icon" data-icon="play"></i></button>
       <button type="button" class="button ghost library-button" id="open-library" hidden title="Biblioteca: canciones, personajes y escenarios" aria-label="Biblioteca"><i class="icon" data-icon="user"></i><span>Biblioteca</span></button>
       <button type="button" class="button ghost" id="choose-root" title="Elegir la carpeta de proyectos" aria-label="Carpeta local"><i class="icon" data-icon="folder"></i><span>Carpeta local</span></button>
       <button type="button" class="button ghost icon-button" id="open-settings" aria-label="Ajustes de IA" title="Ajustes de IA"><i class="icon" data-icon="settings"></i></button>
@@ -382,6 +383,11 @@
     <button type="button" class="button primary" id="drive-use-remote">Cargar la versión de Drive</button>
   </div>
 </dialog>
+<dialog id="drive-free-dialog" aria-labelledby="drive-free-heading">
+  <div class="dialog-head"><h2 id="drive-free-heading">Liberar espacio en Drive</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
+  <p class="help" id="drive-free-project"></p>
+  <div id="drive-free-body"></div>
+</dialog>
 <dialog id="prompter-dialog" class="prompter" aria-labelledby="prompter-heading">
   <div class="dialog-head"><h2 id="prompter-heading">Teleprompter</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
   <div id="prompter-setup">
@@ -410,11 +416,11 @@
   <p id="prompter-status" class="status" role="status"></p>
 </dialog>
 <dialog id="media-dialog" class="media-gen" aria-labelledby="media-heading">
-  <div class="dialog-head"><h2 id="media-heading">Imagen y video</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
+  <div class="dialog-head"><h2 id="media-heading">Imagen y video</h2><span class="media-head-tools"><button type="button" class="button ghost icon-button" id="media-player" title="Ver este corte en el video, con la canción" aria-label="Ver este corte en el video"><i class="icon" data-icon="play"></i></button><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar" autofocus><i class="icon" data-icon="close"></i></button></span></div>
   <div id="media-body"></div>
 </dialog>
 <dialog id="cuts-dialog" class="media-gen cutbar-dialog" aria-labelledby="cuts-heading">
-  <div class="dialog-head"><h2 id="cuts-heading">Cortes de audio</h2><div id="cutbar-head-tools" class="cutbar-head-tools"></div><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
+  <div class="dialog-head"><h2 id="cuts-heading">Cortes de audio</h2><div id="cutbar-head-tools" class="cutbar-head-tools"></div><button type="button" class="button ghost icon-button" id="cuts-close" aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
   <div id="cuts-body"></div>
 </dialog>
 <dialog id="photo-viewer" class="photo-viewer" aria-labelledby="photo-viewer-title">

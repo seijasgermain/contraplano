@@ -4,12 +4,17 @@
 
 let prefijo = "";
 let sufijoBD = "";
+let cuenta = "";
 
 export function usarCuenta(usuario) {
   prefijo = usuario ? "u:" + usuario.id + ":" : "";
+  cuenta = usuario ? String(usuario.id) : "";
   sufijoBD = usuario ? ":" + usuario.id : "";
   if (usuario?.rol === "admin") adoptarDatosAnteriores();
 }
+
+// Para páginas aparte (reproductor.html): les dice de qué cuenta leer los datos de este navegador.
+export const cuentaEnDireccion = () => (cuenta ? "&u=" + encodeURIComponent(cuenta) : "");
 
 // Nombre de la base IndexedDB de la cuenta actual.
 export const nombreBD = (nombre) => nombre + sufijoBD;

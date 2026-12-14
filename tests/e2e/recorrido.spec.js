@@ -29,7 +29,11 @@ test("del ejemplo a los prompts escritos por la IA", async ({ page }) => {
   const total = await page.evaluate(() => app().state.plan.cuts.length);
   expect(total).toBeGreaterThan(0);
   await expect(page.locator(".filter-chip", { hasText: "Todos" })).toHaveText("Todos " + total);
-  expect(llamadas.filter((llamada) => llamada.ruta.startsWith("/api/ai/")).length).toBe(1);
+  // Una sola llamada escribe los prompts. Si a la IA se le olvida la ropa del look, la app pide una segunda
+  // solo para corregir la ropa (PR 60): el ejemplo falso no la trae, así que aquí hay dos.
+  const ia = llamadas.filter((llamada) => llamada.ruta.startsWith("/api/ai/"));
+  expect(ia.filter((llamada) => llamada.cuerpo.includes("Escribe los prompts finales")).length).toBe(1);
+  expect(ia.filter((llamada) => !llamada.cuerpo.includes("Escribe los prompts finales")).every((llamada) => llamada.cuerpo.includes("Corrige la ropa"))).toBe(true);
   const prompts = await page.evaluate(() => app().state.prompts.map((prompt) => prompt.image));
   expect(prompts[0]).toContain("Cinematic still for cut 1");
 });

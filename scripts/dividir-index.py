@@ -4,7 +4,9 @@
 Mientras main siga recibiendo arreglos en index.html (versión antigua), este script vuelve a
 partir ese archivo en index.html + src/fuentes.css + src/estilos.css + src/app.js y reaplica los
 cambios del refactor (imports, almacenamiento por usuario, gastos a la nube, acceso de pruebas).
-Uso: python3 scripts/dividir-index.py <index.html de main>
+Uso: python3 scripts/dividir-index.py <index.html de main> [<tomas.js de main>]
+recorte-mp4.js va en src/ (se importa) y reproductor.html en public/ (con la cuenta en la dirección).
+tomas.js usa funciones del archivo principal por su nombre: se agrega al final de src/app.js.
 Después: revisar el diff y correr las pruebas (npm run check).
 """
 import re
@@ -31,7 +33,9 @@ assert fin_fuentes + 1 == ini_estilos, "Entre los dos <style> apareció algo nue
 fuentes = "\n".join(origen[ini_fuentes + 1:fin_fuentes]) + "\n"
 estilos = "\n".join(origen[ini_estilos + 1:fin_estilos]) + "\n"
 script = "\n".join(origen[ini_script + 1:fin_script])
-html = origen[:ini_fuentes] + origen[fin_estilos + 1:ini_script] + ['<script type="module" src="/src/main.js"></script>'] + origen[fin_script + 1:]
+sueltos = ('<script src="recorte-mp4.js"></script>', '<script src="tomas.js"></script>')
+html = [l for l in origen[:ini_fuentes] + origen[fin_estilos + 1:ini_script] if l not in sueltos] + ['<script type="module" src="/src/main.js"></script>'] + origen[fin_script + 1:]
+tomas = open(sys.argv[2], encoding="utf-8").read() if len(sys.argv) > 2 else ""
 
 # ---- Cambios del refactor sobre el script ----
 def cambiar(texto, viejo, nuevo, veces=1):
@@ -58,9 +62,12 @@ script = cambiar(script, '''    cost: Number.isFinite(cost) ? Math.round(cost * 
   });
   reportarGasto({ proveedor: "elevenlabs", modelo: model, costo: cost, detalle: purpose });''')
 
+script = cambiar(script, 'window.open("reproductor.html?p=" + encodeURIComponent(state.id)', 'window.open("reproductor.html?p=" + encodeURIComponent(state.id) + cuentaEnDireccion()')
+
 cabecera = '''import { aiPrice, aiTokens } from "../compartido/precios.js";
 import { reportarGasto } from "./cuentas.js";
-import { almacen, nombreBD } from "./almacen.js";
+import { almacen, nombreBD, cuentaEnDireccion } from "./almacen.js";
+import "./recorte-mp4.js";
 
 '''
 gancho = '''
@@ -76,6 +83,10 @@ window.contraplano = Object.freeze({
 '''
 open("src/fuentes.css", "w", encoding="utf-8").write(fuentes)
 open("src/estilos.css", "w", encoding="utf-8").write(estilos)
-open("src/app.js", "w", encoding="utf-8").write(cabecera + script + gancho)
+if tomas:
+    tomas = tomas.replace("localStorage.", "almacen.").replace("indexedDB.open(", "indexedDB.open(nombreBD(")
+    assert "indexedDB.open(nombreBD(" not in tomas, "tomas.js abre IndexedDB: revisar a mano"
+    tomas = "\n\n// ---------- Tomas largas (antes tomas.js; usa funciones de este archivo por su nombre) ----------\n" + tomas
+open("src/app.js", "w", encoding="utf-8").write(cabecera + script + tomas + gancho)
 open("index.html", "w", encoding="utf-8").write("\n".join(html))
 print("Listo: index.html, src/fuentes.css, src/estilos.css y src/app.js actualizados desde", sys.argv[1])

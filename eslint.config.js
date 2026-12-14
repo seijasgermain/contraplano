@@ -17,9 +17,14 @@ export default [
   },
   {
     files: ["src/**/*.js"],
-    languageOptions: { ecmaVersion: 2024, sourceType: "module", globals: { ...globals.browser, google: "readonly" } },
+    languageOptions: { ecmaVersion: 2024, sourceType: "module", globals: { ...globals.browser, google: "readonly", tomas: "readonly", recorteMp4: "readonly" } },
     // Código heredado: estos avisos se limpian en las etapas 4 a 6, sin bloquear.
     rules: { "preserve-caught-error": "warn", "no-useless-assignment": "warn", "no-unused-vars": ["warn", { args: "none", caughtErrors: "none" }] },
+  },
+  {
+    // Funciona también en Node (pruebas del recorte): exporta con module.exports si existe.
+    files: ["src/recorte-mp4.js"],
+    languageOptions: { globals: { module: "readonly" } },
   },
   {
     files: ["tests/**/*.js", "*.config.js", "tests/e2e/servidor.mjs"],
