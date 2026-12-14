@@ -1,3 +1,12 @@
+# Llave del dispositivo para gastar (14-dic-2026)
+
+- **Para qué:** quien robe la contraseña o la sesión no puede gastar en IA. Cada dispositivo se activa una vez con la huella o la cara (llave de acceso, WebAuthn) y puede gastar 30 días sin pedir nada. Aprobado por Belkis con las 5 opciones recomendadas.
+- **Cómo:** el primer gasto en un dispositivo abre «Activa este dispositivo para gastar»; después el pedido sigue solo. Al vencer, un toque de huella lo renueva. Una operación de más de US$ 2 (por ejemplo, un video de 15 s o un lipsync largo) pide la huella en ese momento. El punto junto a la inicial es verde si el dispositivo puede gastar. En Tu cuenta › Este dispositivo se ve hasta cuándo.
+- **Aprobación:** el primer dispositivo de la administración queda activo al instante; cualquier otro (también los de personas invitadas) espera que la administración lo apruebe.
+- **Administración › Llaves de gasto:** aprobar, renovar 30 días (queda activa sin otra huella de esa persona), quitar (el siguiente gasto desde ese equipo ya falla), quitar todas las de una persona y «Bloquear todo el gasto» (queda solo el dispositivo desde el que se toca). Cada cambio pide la huella de quien administra y queda en el Historial de seguridad.
+- **En la nube:** la protección está en el Worker (`worker/casos/llaves.js`), no en la pantalla. Permiso en la cookie `cp_gasto` (HttpOnly), atado a la llave y a la sesión. La nube estima el costo antes de llamar (modelo, resolución y segundos; la app declara el de lipsync). Lo que no gasta (ver, editar, copiar prompts, subir fotos de referencia, Drive) no pide nada.
+- **Variables:** `LLAVE_GASTO="no"` la apaga. `LLAVE_ADMIN_LIBRE="si"` (solo para recuperarse si la administración pierde todos sus dispositivos) deja que la administración active un dispositivo sin aprobación; se quita después.
+
 # Rama del rediseño: al día con producción (14-dic-2026)
 
 - Trae a la rama del refactor todo lo de producción hasta el PR 74 (ropa del look, cara en planos abiertos, línea de cortes, lipsync exacto, liberar espacio, reproductor, videos exactos y tomas largas).

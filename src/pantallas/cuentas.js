@@ -2,6 +2,7 @@
 // Solo pintan y avisan: cada acción la hace el caso de uso «sesion» (src/casos/sesion.js), que llega desde main.js.
 // Si la nube no tiene cuentas activadas, nada de esto aparece y la app funciona como antes.
 import { usaClave } from "../dominio/cuentas.js";
+import { abrirLlaves, seccionDispositivo } from "./llave.js";
 
 /** @type {ReturnType<typeof import("../casos/sesion.js").crearSesion>} */
 let sesion;
@@ -206,6 +207,7 @@ async function abrirCuenta(usuario) {
     formas ? nodo("p", { class: "help" }, "Entras con " + formas + ".") : null,
     gasto,
     usuario.rol === "admin" ? nodo("button", { type: "button", class: "button primary", onclick: abrirAdministracion }, "Administración") : null,
+    seccionDispositivo(),
     formularioClave(usuario),
     nodo("div", { class: "cuenta-salir" },
       nodo("button", { type: "button", class: "button ghost", onclick: () => sesion.salir() }, "Salir"),
@@ -244,7 +246,9 @@ async function abrirAdministracion() {
       invitar.querySelector("button[type=submit]").disabled = false;
     });
   });
-  dialogoSimple("admin-panel", "Administración", nodo("h3", {}, "Cuentas"), lista, resultado, invitar);
+  dialogoSimple("admin-panel", "Administración",
+    nodo("div", { class: "cuenta-acciones" }, nodo("button", { type: "button", class: "button", id: "abrir-llaves", onclick: abrirLlaves }, "🔒 Llaves de gasto")),
+    nodo("h3", {}, "Cuentas"), lista, resultado, invitar);
 
   async function cargar() {
     try {

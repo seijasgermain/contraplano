@@ -4,10 +4,13 @@ import "./fuentes.css";
 import "./estilos.css";
 import "./pantallas/cuentas.css";
 import "./pantallas/zonas.css";
-import { sesion } from "./equipo.js";
+import { llave, sesion } from "./equipo.js";
 import { iniciarCuentas, mostrarMenuCuenta } from "./pantallas/cuentas.js";
+import { iniciarLlave } from "./pantallas/llave.js";
 
 if (await iniciarCuentas(sesion)) {
   await import("./app.js");
   mostrarMenuCuenta();
+  // Con cuenta abierta, cada gasto de IA pide la llave del dispositivo (la nube la exige).
+  if (sesion.usuario()) iniciarLlave(llave);
 }

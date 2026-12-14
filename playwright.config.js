@@ -24,8 +24,10 @@ export default defineConfig({
       reuseExistingServer: false,
     },
     // Staging en modo simulado (SIMULADO=si en env.staging): la IA y los medios responden con ejemplos.
+    // LLAVE_ADMIN_LIBRE: cada prueba abre un navegador nuevo (otro "dispositivo") y la administración lo activa sola.
+    // Se entra por localhost porque la huella (WebAuthn) no acepta una IP como sitio.
     {
-      command: "rm -rf .wrangler/simulado && npx wrangler dev --env staging --port 8789 --ip 127.0.0.1 --persist-to .wrangler/simulado --var ADMIN_EMAIL:belkis@example.com",
+      command: "rm -rf .wrangler/simulado && npx wrangler dev --env staging --port 8789 --ip 127.0.0.1 --persist-to .wrangler/simulado --var ADMIN_EMAIL:belkis@example.com --var LLAVE_ADMIN_LIBRE:si",
       url: "http://127.0.0.1:8789/",
       env: { WRANGLER_SEND_METRICS: "false" },
       timeout: 120_000,
@@ -35,7 +37,7 @@ export default defineConfig({
   projects: [
     { name: "escritorio", testDir: "tests/e2e", use: { ...devices["Desktop Chrome"], viewport: { width: 1366, height: 900 } } },
     { name: "telefono", testDir: "tests/e2e", use: { ...devices["Pixel 7"] } },
-    { name: "simulado", testDir: "tests/simulado", fullyParallel: false, use: { ...devices["Pixel 7"], baseURL: "http://127.0.0.1:8789" } },
+    { name: "simulado", testDir: "tests/simulado", fullyParallel: false, use: { ...devices["Pixel 7"], baseURL: "http://localhost:8789" } },
     { name: "cuentas", testDir: "tests/nube", fullyParallel: false, use: { ...devices["Desktop Chrome"], baseURL: "http://127.0.0.1:8788" } },
   ],
 });

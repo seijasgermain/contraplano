@@ -2,6 +2,9 @@ import { accessTeam, verifyAccess } from "../proveedores/acceso.js";
 import { cuentasActivas, leerSesion } from "../casos/cuentas.js";
 import { registrarGasto, sobreLimite } from "../casos/gastos.js";
 import { handleCuentas } from "./rutas-cuentas.js";
+import { errorDeLlave, handleLlaves, rutaDeLlaves } from "./rutas-llaves.js";
+import { autorizarGasto } from "../casos/llaves.js";
+import { costoEstimado, gasta } from "../dominio/llaves.js";
 import { handleGoogle } from "./rutas-google.js";
 import { driveReady, handleDrive } from "./rutas-drive.js";
 import { forward } from "../proveedores/proxy.js";
@@ -15,6 +18,8 @@ import { UPSTREAMS, routeMethod } from "../proveedores/servicios.js";
 const accesoExigido = (env) => String(env.CLOUDFLARE_ACCESS || "").toLowerCase() !== "no";
 const revisarAcceso = (request, env, ctx) => accesoExigido(env) ? verifyAccess(request, env, ctx) : Promise.resolve("");
 const SIN_SESION = { error: { message: "Tu sesión terminó. Vuelve a entrar.", code: "sin-sesion" } };
+// La llave del dispositivo se exige para gastar salvo que LLAVE_GASTO valga "no".
+const llaveExigida = (env) => String(env.LLAVE_GASTO || "").toLowerCase() !== "no";
 // Llamadas que cuestan dinero: se frenan cuando el usuario llegó a su límite del mes.
 const PAGADAS = new Set(["gemini", "claude", "openai", "elevenlabs", "wavespeed"]);
 
@@ -70,6 +75,7 @@ export async function handleApi(request, env, ctx, url) {
     const denied = await revisarAcceso(request, env, ctx);
     if (denied) return json({ error: { message: denied } }, 401);
     const sesion = await leerSesion(request, env);
+    if (rutaDeLlaves(url.pathname)) return handleLlaves(request, env, url, sesion);
     return handleCuentas(request, env, url, { accesoOk: accesoExigido(env), sesion });
   }
 
@@ -77,10 +83,18 @@ export async function handleApi(request, env, ctx, url) {
   if (denied) return json({ error: { message: denied } }, 401);
   const sesion = cuentas ? await leerSesion(request, env) : null;
   if (cuentas && !sesion) return json(SIN_SESION, 401);
-  return renovarSesion(await proxyApi(request, env, ctx, url, sesion?.usuario || null), sesion);
+  return renovarSesion(await proxyApi(request, env, ctx, url, sesion), sesion);
 }
 
-async function proxyApi(request, env, ctx, url, usuario) {
+// Costo estimado antes de llamar: la nube lo calcula con el pedido y la app puede declarar el suyo (X-Contraplano-Costo).
+async function costoDelPedido(request, servicio, ruta) {
+  let cuerpo = null;
+  if (servicio === "wavespeed") cuerpo = await request.clone().json().catch(() => null);
+  return costoEstimado(servicio, ruta, cuerpo, Number(request.headers.get("X-Contraplano-Costo")) || 0);
+}
+
+async function proxyApi(request, env, ctx, url, sesion) {
+  const usuario = sesion?.usuario || null;
   if (url.pathname === "/api/keys") {
     // En modo simulado todos los servicios «están», y la app lo sabe para avisarlo.
     if (simulado(env)) return json({ ...Object.fromEntries(Object.keys(UPSTREAMS).map((name) => [name, true])), simulado: true });
@@ -92,6 +106,12 @@ async function proxyApi(request, env, ctx, url, usuario) {
   const method = upstream && routeMethod(upstream, match[2]);
   if (!method) return json({ error: { message: "Ruta no permitida." } }, 404);
   if (request.method !== method) return json({ error: { message: "Método no permitido." } }, 405);
+  // Llave del dispositivo: sin un permiso de gasto vigente (o sin huella reciente en un gasto grande) no se gasta.
+  // También en modo simulado, para poder probar el recorrido completo sin gastar.
+  if (usuario && llaveExigida(env) && gasta(match[1], match[2], method)) {
+    const motivo = await autorizarGasto(request, env, sesion, await costoDelPedido(request, match[1], match[2]));
+    if (motivo) return errorDeLlave(motivo);
+  }
   // Modo simulado: nunca sale a un servicio de pago ni cuenta gasto.
   if (simulado(env)) return responderSimulado(request, env, url, match[1], match[2]);
   if (usuario && PAGADAS.has(match[1]) && method === "POST") {

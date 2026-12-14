@@ -12418,7 +12418,7 @@ async function runLipsync() {
       usage: { model: name, purpose: "Lipsync del corte " + pad2(job.cutIndex), units: seconds, unit: "segundos", cost: model.prices[resolution] * seconds },
       span: { start: Math.max(0, lead || 0), length: cutSpan(cut), lead: lead || 0 }, extra: { dur: audio.duration, lead },
     });
-    const result = await waveRun(model.path, body, { onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase) + (phase === "created" && elapsed >= 60 ? ". WaveSpeed tiene cola: el tiempo de espera depende de ellos, no de la app." : ""), "busy"), limit: 900000, onId: id => waveClaim(task, id) });
+    const result = await waveRun(model.path, body, { costo: model.prices[resolution] * seconds, onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase) + (phase === "created" && elapsed >= 60 ? ". WaveSpeed tiene cola: el tiempo de espera depende de ellos, no de la app." : ""), "busy"), limit: 900000, onId: id => waveClaim(task, id) });
     show("Guardando el video…");
     const blob = await waveDownload(result.id, 600000);
     const saved = await finishWave(task, job, blob);
@@ -12477,7 +12477,7 @@ async function runTalk() {
       usage: { model: name, purpose: "Video con lipsync del corte " + pad2(job.cutIndex), units: seconds, unit: "segundos", cost: model.prices[resolution] * seconds },
       span: { start: Math.max(0, lead || 0), length: cutSpan(cut), lead: lead || 0 }, extra: { dur: audio.duration, lead },
     });
-    const result = await waveRun(model.path, body, { onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase) + (phase === "created" && elapsed >= 60 ? ". WaveSpeed tiene cola: el tiempo de espera depende de ellos, no de la app." : ""), "busy"), limit: 900000, onId: id => waveClaim(task, id) });
+    const result = await waveRun(model.path, body, { costo: model.prices[resolution] * seconds, onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase) + (phase === "created" && elapsed >= 60 ? ". WaveSpeed tiene cola: el tiempo de espera depende de ellos, no de la app." : ""), "busy"), limit: 900000, onId: id => waveClaim(task, id) });
     show("Guardando el video…");
     const blob = await waveDownload(result.id, 600000);
     const saved = await finishWave(task, job, blob);
@@ -15840,7 +15840,7 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
         },
       });
       const label = "Lipsync de la toma con " + name;
-      const result = await waveRun(model.path, body, {
+      const result = await waveRun(model.path, body, { costo: model.prices[resolution] * seconds,
         onTick: (elapsed, phase) => show(waveProgress(label, elapsed, phase) + (phase === "created" && elapsed >= 60 ? ". WaveSpeed tiene cola: el tiempo de espera depende de ellos, no de la app." : ""), "busy"),
         limit: 1500000, onId: id => waveClaim(task, id),
       });

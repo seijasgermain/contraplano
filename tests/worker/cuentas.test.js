@@ -217,6 +217,7 @@ describe("administración", () => {
   });
 });
 
+// La llave del dispositivo se prueba en llaves.test.js; aquí se apaga para mirar solo el límite.
 describe("gasto y límite mensual", () => {
   async function anaConLimite(env, limite) {
     const admin = await crearAdmin(env);
@@ -230,7 +231,7 @@ describe("gasto y límite mensual", () => {
       { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 100000 } },
       { type: "message_stop" },
     ]));
-    const env = cuentasEnv();
+    const env = cuentasEnv({ LLAVE_GASTO: "no" });
     const { ana } = await anaConLimite(env, 50);
     const response = await call(await pedir("/api/ai/claude/v1/messages", { method: "POST", cookie: ana, body: { model: "claude-opus-5-5", messages: [] } }), env);
     await response.text();
@@ -241,7 +242,7 @@ describe("gasto y límite mensual", () => {
 
   it("al llegar al límite, las llamadas que cuestan se frenan con 402 y un mensaje claro", async () => {
     const { calls } = mockUpstream(() => jsonResponse({}));
-    const env = cuentasEnv();
+    const env = cuentasEnv({ LLAVE_GASTO: "no" });
     const { admin, ana } = await anaConLimite(env, 1);
     const gasto = await call(await pedir("/api/auth/gasto", { method: "POST", cookie: ana, body: { proveedor: "wavespeed", modelo: "MAGI-2", costo: 1.2, detalle: "Video del corte 03" } }), env);
     expect((await gasto.json()).mes).toBe(1.2);

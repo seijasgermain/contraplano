@@ -165,7 +165,7 @@ export async function leerSesion(request, env) {
     await env.DB.prepare("UPDATE sesiones SET vence = ? WHERE token_hash = ?").bind(momento + SESION_DIAS * DIA, hash).run();
     renovar = cookieSesion(token);
   }
-  return { usuario, renovar };
+  return { usuario, renovar, hash };
 }
 
 export async function cerrarSesion(request, env) {

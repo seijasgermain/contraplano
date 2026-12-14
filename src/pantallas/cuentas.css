@@ -26,3 +26,23 @@
 .cuenta-plegado summary { cursor: pointer; color: var(--muted); font-size: 14px; }
 .cuenta-plegado[open] summary { margin-bottom: 12px; }
 .cuenta-respaldo { margin-top: 0; }
+
+/* ---------- Llave del dispositivo ---------- */
+.cuenta-boton { position: relative; }
+.llave-candado { position: absolute; right: 1px; bottom: 1px; width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--bar); background: var(--amber); }
+.llave-candado[data-estado="activa"] { background: var(--green); }
+.llave-dialog { max-width: 420px; text-align: left; }
+.llave-icono { font-size: 30px; line-height: 1; margin-bottom: 6px; }
+.llave-mio { border-top: 1px solid var(--line-soft); padding-top: 12px; display: grid; gap: 8px; justify-items: start; }
+.llave-mio h3, .llave-mio p { margin: 0; }
+.llaves-persona { display: grid; gap: 8px; justify-items: start; }
+.llaves-persona > .cuenta-fila { justify-self: stretch; }
+.llave-chip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; border: 1px solid var(--line); }
+.llave-chip[data-estado="activa"] { color: var(--green); border-color: #3f554c; background: #242d2a; }
+.llave-chip[data-estado="vencida"] { color: var(--amber); border-color: #654b3b; background: #362e29; }
+.llave-chip[data-estado="pendiente"] { color: var(--ink); background: var(--input); }
+.llave-chip[data-estado="quitada"] { color: #ffb7c4; border-color: #6b4651; background: #30232c; }
+.llave-fila[data-estado="quitada"] { opacity: .6; }
+.llaves-historial { display: grid; gap: 4px; max-height: 260px; overflow: auto; }
+.llaves-historial p { margin: 0; }
+.button.danger { color: #ffb7c4; border-color: #6b4651; }

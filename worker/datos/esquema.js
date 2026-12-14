@@ -2,7 +2,7 @@
 // El esquema se crea solo la primera vez: no hace falta correr comandos en Cloudflare.
 // Si el Worker no tiene base de datos, las cuentas quedan apagadas y la app funciona como antes.
 
-export const ESQUEMA_VERSION = 2;
+export const ESQUEMA_VERSION = 3;
 
 const ESQUEMA = [
   `CREATE TABLE IF NOT EXISTS esquema (version INTEGER NOT NULL)`,
@@ -57,6 +57,47 @@ const MIGRACIONES = {
   2: [
     `ALTER TABLE usuarios ADD COLUMN google_sub TEXT`,
     `CREATE UNIQUE INDEX IF NOT EXISTS usuarios_google ON usuarios (google_sub) WHERE google_sub IS NOT NULL`,
+  ],
+  // 3: llave del dispositivo para gastar (WebAuthn), permisos de gasto, retos de un solo uso y registro de seguridad.
+  3: [
+    `CREATE TABLE IF NOT EXISTS llaves (
+      id TEXT PRIMARY KEY,
+      usuario_id TEXT NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+      clave_publica TEXT NOT NULL,
+      contador INTEGER NOT NULL DEFAULT 0,
+      transportes TEXT NOT NULL DEFAULT '',
+      nombre TEXT NOT NULL DEFAULT '',
+      estado TEXT NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente', 'activa', 'quitada')),
+      creada INTEGER NOT NULL,
+      aprobada_por TEXT,
+      aprobada_en INTEGER,
+      vence INTEGER NOT NULL DEFAULT 0,
+      ultimo_uso INTEGER
+    )`,
+    `CREATE INDEX IF NOT EXISTS llaves_usuario ON llaves (usuario_id)`,
+    `CREATE TABLE IF NOT EXISTS permisos_gasto (
+      token_hash TEXT PRIMARY KEY,
+      llave_id TEXT NOT NULL REFERENCES llaves(id) ON DELETE CASCADE,
+      usuario_id TEXT NOT NULL,
+      sesion_hash TEXT NOT NULL,
+      creado INTEGER NOT NULL,
+      firmado_en INTEGER NOT NULL
+    )`,
+    `CREATE INDEX IF NOT EXISTS permisos_llave ON permisos_gasto (llave_id)`,
+    `CREATE TABLE IF NOT EXISTS retos (
+      reto TEXT PRIMARY KEY,
+      usuario_id TEXT NOT NULL,
+      tipo TEXT NOT NULL,
+      vence INTEGER NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS auditoria (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      en INTEGER NOT NULL,
+      usuario_id TEXT NOT NULL,
+      accion TEXT NOT NULL,
+      detalle TEXT NOT NULL DEFAULT ''
+    )`,
+    `CREATE INDEX IF NOT EXISTS auditoria_en ON auditoria (en)`,
   ],
 };
 

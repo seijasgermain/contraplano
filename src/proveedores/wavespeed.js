@@ -29,13 +29,14 @@ const esperarMs = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export function crearWaveSpeed({ enNube, pedir = (...a) => fetch(...a), esperar = esperarMs, reloj = () => Date.now() }) {
   let activos = 0;
 
-  async function llamar(path, { method = "GET", body, form, timeout = 60000 } = {}) {
+  async function llamar(path, { method = "GET", body, form, timeout = 60000, costo = 0 } = {}) {
     if (!enNube()) throw new Error("Registra WAVESPEED_API_KEY como Secret en Cloudflare para generar con WaveSpeed.");
     let response;
     try {
       response = await pedir("/api/ai/wavespeed" + path, {
         method, credentials: "same-origin",
-        headers: { "X-Contraplano": "1", ...(body ? { "Content-Type": "application/json" } : {}) },
+        // El costo estimado ayuda a la nube a pedir la huella en un gasto grande (ella no sabe cuánto dura el audio).
+        headers: { "X-Contraplano": "1", ...(body ? { "Content-Type": "application/json" } : {}), ...(costo > 0 ? { "X-Contraplano-Costo": String(Math.round(costo * 10000) / 10000) } : {}) },
         body: form || (body ? JSON.stringify(body) : undefined),
         signal: AbortSignal.timeout(timeout),
       });
@@ -85,10 +86,10 @@ export function crearWaveSpeed({ enNube, pedir = (...a) => fetch(...a), esperar 
     /** Trabajos en curso en esta página (para avisar antes de recargar). */
     activos: () => activos,
     /** Envía el trabajo y espera el resultado. onId recibe el id apenas existe (para retomarlo tras recargar). */
-    async ejecutar(path, body, { onTick, limit, onId }) {
+    async ejecutar(path, body, { onTick, limit, onId, costo = 0 }) {
       activos++;
       try {
-        const id = (await json(path, { method: "POST", body }))?.id;
+        const id = (await json(path, { method: "POST", body, costo }))?.id;
         if (!WAVE_ID.test(id || "")) throw new Error("WaveSpeed no devolvió un identificador de trabajo.");
         await onId?.(id);
         return await esperarTrabajo(id, { onTick, limit });
