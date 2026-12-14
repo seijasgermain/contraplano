@@ -26,6 +26,7 @@ test.afterEach(async ({}, testInfo) => {
 
 test("la ventana del corte abre con su imagen, su video y el prompt para copiar", async ({ page }) => {
   await hastaPrompts(page);
+  await page.locator('.cut-row[data-cut-index="1"]').click();
   await page.getByRole("button", { name: "Generar imagen del corte 01" }).click();
   const ventana = page.locator("#media-dialog");
   await expect(ventana).toBeVisible();

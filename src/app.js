@@ -4,6 +4,8 @@ import { almacen, nombreBD, cuentaEnDireccion } from "./almacen.js";
 import "./recorte-mp4.js";
 import { insigniasDePasos, lineaDelPaso, PASO_DE_ETAPA } from "./zonas/pasos.js";
 import { pintarReparto } from "./zonas/reparto.js";
+import { pintarCortes, vistaCortes } from "./zonas/cortes.js";
+import { estadoPieza } from "./zonas/cortes-datos.js";
 
 "use strict";
 
@@ -71,6 +73,8 @@ const SVG_PATHS = {
   sliders: "M4 7H8M12 7H20M8 4V10M4 17H14M18 17H20M14 14V20",
   arrow: "M4 12H20M14 6L20 12L14 18",
   back: "M20 12H4M10 6L4 12L10 18",
+  grid: "M4 4H10V10H4ZM14 4H20V10H14ZM4 14H10V20H4ZM14 14H20V20H14Z",
+  list: "M4 6H20M4 12H20M4 18H20",
   save: "M5 3H17L21 7V19Q21 21 19 21H5Q3 21 3 19V5Q3 3 5 3ZM8 3V9H16V3M7 21V14H17V21",
   close: "M6 6L18 18M18 6L6 18",
   trash: "M4 7H20M9 7V4H15V7M6 7L7 20H17L18 7M10 11V16M14 11V16",
@@ -614,6 +618,7 @@ const isCurrentPlan = () => state.plan?.revision === state.revision;
 function refreshNavigation() {
   document.body.dataset.stage = stage;
   document.body.dataset.projectKind = state.kind;
+  document.body.dataset.format = state.plan?.format || state.format;
   const badges = insigniasDePasos(stepData());
   for (const tab of $$("[data-step]")) {
     const name = tab.dataset.step;
@@ -2166,7 +2171,6 @@ function toggleUsed(cut, kind) {
 }
 
 let promptKind = "image";
-let promptFilter = "all";
 function rerenderPrompts(focusKey) {
   renderProjectSummary(state.plan);
   refreshNavigation();
@@ -2380,121 +2384,71 @@ function renderPrompts(preferredKind = "image", preserveOpen = false) {
   const plan = state.plan;
   if (syncRefItems()) keepDraft();
   const view = $("#prompts-view");
-  const expanded = new Set(preserveOpen ? $$(".cut[open]", view).map(row => row.dataset.cutIndex) : []);
   stopVoicePreview();
-  const title = el("h2", "result-title", "Prompts por corte");
-  title.id = "prompts-title";
-  title.tabIndex = -1;
-  const card = el("section", "card",
-    el("div", "result-heading", title, el("span", "badge green", "Propuesta aprobada")));
-  card.append(promptWriterBar());
-  if (plan.music) card.append(cutBarEntry());
-  const takesBar = window.tomas?.entry();
-  if (takesBar) card.append(takesBar);
-  const staleBar = plan.music ? videoStaleBar() : null;
-  if (staleBar) card.append(staleBar);
-  const controls = el("div", "prompt-switch");
-  controls.setAttribute("role", "group");
-  controls.setAttribute("aria-label", "Tipo de prompt");
-  const help = el("p", "prompt-mode-help");
-  help.setAttribute("role", "status");
-  const list = el("div", "cut-list");
-  const counts = promptCounts();
-  const totalCuts = plan.cuts.length;
-  const progress = el("div", "prompt-progress", ...Object.entries(PROMPT_KINDS).map(([kind, type]) => {
-    const bar = el("span", "");
-    bar.style.width = (totalCuts ? Math.round(counts[kind] / totalCuts * 100) : 0) + "%";
-    const box = el("div", "progress-box", el("b", "", counts[kind] + "/" + totalCuts), (kind === "image" ? "imágenes usadas" : "videos usados"), el("div", "progress-bar", bar));
-    box.setAttribute("aria-label", counts[kind] + " de " + totalCuts + " prompts de " + type.name + " usados");
-    return box;
-  }));
-  const filters = el("div", "prompt-filter");
-  filters.setAttribute("role", "group");
-  filters.setAttribute("aria-label", "Filtrar cortes");
-  const empty = el("p", "filter-empty");
-  empty.hidden = true;
-  function applyFilter() {
-    let visible = 0;
-    for (const row of $$(".cut", list)) {
-      const cut = plan.cuts[Number(row.dataset.cutIndex) - 1];
-      const used = promptState(cut, promptKind) === "used";
-      const show = promptFilter === "all" || (promptFilter === "used" ? used : !used);
-      row.dataset.filtered = String(!show);
-      if (show) visible += 1;
-    }
-    const usedNow = plan.cuts.filter(cut => promptState(cut, promptKind) === "used").length;
-    const labels = { all: "Todos " + totalCuts, pending: "Pendientes " + (totalCuts - usedNow), used: "Usados " + usedNow };
-    for (const chip of $$(".filter-chip", filters)) {
-      chip.textContent = labels[chip.dataset.filter];
-      chip.setAttribute("aria-pressed", String(chip.dataset.filter === promptFilter));
-    }
-    empty.hidden = visible > 0;
-    empty.textContent = promptFilter === "used" ? "Aún no marcaste prompts de " + PROMPT_KINDS[promptKind].name + " como usados." : "Todos los prompts de " + PROMPT_KINDS[promptKind].name + " están usados.";
-  }
-  for (const name of ["all", "pending", "used"]) {
-    const chip = el("button", "filter-chip");
-    chip.type = "button";
-    chip.dataset.filter = name;
-    chip.addEventListener("click", () => { promptFilter = name; applyFilter(); });
-    filters.append(chip);
-  }
-  function setPromptKind(kind) {
-    if (kind === "image") stopVoicePreview();
-    promptKind = kind;
-    for (const button of $$(".button", controls)) button.setAttribute("aria-pressed", String(button.dataset.kind === kind));
-    for (const box of $$(".prompt-box", list)) box.hidden = box.dataset.kind !== kind;
-    help.textContent = PROMPT_KINDS[kind].help;
-    applyFilter();
-  }
-  for (const [kind, type] of Object.entries(PROMPT_KINDS)) {
-    const button = action(type.label, "", type.icon, () => setPromptKind(kind));
-    button.dataset.kind = kind;
-    controls.append(button);
-  }
-  plan.cuts.forEach((cut, index) => {
-    const row = buildCutRow(cut, () => el("div", "prompt-body", ...Object.keys(PROMPT_KINDS).map(kind => promptBox(plan, cut, kind))));
-    row.dataset.cutIndex = cut.index;
-    const summary = row.querySelector("summary");
-    summary.classList.add("has-status");
-    const dots = el("span", "status-dots", ...Object.keys(PROMPT_KINDS).map(kind => {
-      const current = promptState(cut, kind);
-      const mark = { used: "✓ ", stale: "! ", copied: "", pending: "" }[current];
-      const dot = el("span", "status-dot", mark + (kind === "image" ? "IMG" : "VID"));
-      dot.dataset.status = current;
-      dot.title = PROMPT_KINDS[kind].label + ": " + { used: "usado", stale: "cambió desde que se usó", copied: "copiado", pending: "pendiente" }[current];
-      return dot;
-    }));
-    if (refMissingFor(cut)) {
-      const flag = el("span", "status-dot", "! REF");
-      flag.dataset.status = "stale";
-      flag.title = "Referencias: faltan fotos de cara, falta elegir un look o hay personajes sin ficha";
-      dots.append(flag);
-    }
-    if (plan.music && (videoPromptStale(cut) || videoTimingChange(cut))) {
-      const flag = el("span", "status-dot", "! TIEMPOS");
-      flag.dataset.status = "stale";
-      flag.title = "Tiempos: el corte cambió en la barra de cortes después de escribir su prompt de video o de generar su video";
-      dots.append(flag);
-    }
-    dots.setAttribute("aria-label", $$(".status-dot", dots).map(dot => dot.title).join(" · "));
-    summary.insertBefore(dots, summary.lastElementChild);
-    row.open = preserveOpen ? expanded.has(row.dataset.cutIndex) : index === 0;
-    row.addEventListener("toggle", () => { if (row.open) fillCutImages(row); });
-    if (row.open) fillCutImages(row);
-    if (plan.music) row.addEventListener("toggle", () => {
-      if (!row.open && voicePreview && row.contains(voicePreview.player)) stopVoicePreview();
-    });
-    list.append(row);
+  if (!preserveOpen && ["image", "animation", "lipsync"].includes(preferredKind) && vistaCortes.abierto) vistaCortes.pestana = preferredKind;
+  pintarCortes(view, {
+    plan,
+    projectId: state.id,
+    wide: () => matchMedia("(min-width: 1100px)").matches,
+    status: cutStatus,
+    tools: () => [castReminder(), promptWriterFold(), plan.music ? cutBarEntry() : null, window.tomas?.entry() || null, plan.music ? videoStaleBar() : null],
+    rerender: ({ top = false } = {}) => {
+      const scroll = scrollY;
+      renderPrompts(promptKind, true);
+      if (top) {
+        const target = $("#cut-screen") || view;
+        const root = getComputedStyle(document.documentElement);
+        const covered = (parseFloat(root.getPropertyValue("--topbar-h")) || 60) + (parseFloat(root.getPropertyValue("--steps-h")) || 0);
+        scrollTo(0, Math.max(0, target.getBoundingClientRect().top + scrollY - covered - 8));
+      } else scrollTo(0, scroll);
+    },
+    promptBox: (cut, kind) => promptBox(plan, cut, kind),
+    promptState: (cut, kind) => promptState(cut, kind),
+    promptText: (cut, kind) => promptText(state, cut, kind),
+    refLine,
+    hasImage: (cut) => Boolean(lastImageFile(cut.index)),
+    thumb: (cut, node) => {
+      cutImage(cut.index).then(item => {
+        if (!item?.url || !node.isConnected) return;
+        const img = el("img", "");
+        img.alt = "";
+        img.src = item.url;
+        node.prepend(img);
+        node.dataset.filled = "1";
+      }).catch(() => {});
+    },
+    lipFiles: (cut) => generatedFiles(cut.index, "animation").filter(item => item.file.includes("-lipsync")),
+    lipHelp: plan.music ? "El lipsync usa la imagen o el video del corte y el tramo de la voz aislada." : "El lipsync usa la imagen o el video del corte y el diálogo.",
+    timecode, seconds: sec, range: rangeOf, icon,
+    action,
+    toCast: () => setStage("cast", true),
+    toAudio: state.kind !== "music" ? () => setStage("audio", true) : null,
   });
-  setPromptKind(preferredKind);
-  const backRow = el("div", "review-actions", action("Volver a la propuesta", "ghost", "back", () => setStage("proposal", true)));
-  if (state.kind !== "music") backRow.append(action("Siguiente: audio", "accent-outline", "mic", () => setStage("audio", true)));
-  card.append(controls, help, progress, filters, list, empty, backRow);
-  const castNote = castReminder();
-  if (castNote) card.insertBefore(castNote, controls);
-  view.replaceChildren(card);
+  promptKind = vistaCortes.pestana === "lipsync" ? "animation" : vistaCortes.pestana;
   drawIcons(view);
+  if ($("#cut-screen")) fillCutImages($("#cut-screen"));
   renderProjectSummary(plan);
+}
+
+// Estado de cada pieza del corte para la lista y las pestañas (src/zonas/cortes-datos.js).
+function cutStatus(cut) {
+  const videos = generatedFiles(cut.index, "animation");
+  return {
+    img: estadoPieza(promptState(cut, "image"), generatedFiles(cut.index, "image").length),
+    vid: estadoPieza(promptState(cut, "animation"), videos.filter(item => !item.file.includes("-lipsync")).length),
+    lip: cut.lipsync ? (videos.some(item => item.file.includes("-lipsync")) ? "made" : "pending") : "none",
+    ref: Boolean(refMissingFor(cut)),
+    timing: Boolean(state.plan.music && (videoPromptStale(cut) || videoTimingChange(cut))),
+  };
+}
+
+// Escribir/reescribir los prompts con IA: plegado cuando ya están al día (abierto si hay algo que hacer).
+function promptWriterFold() {
+  const bar = promptWriterBar();
+  if (bar.querySelector('[data-tone="warn"]')) return bar;
+  const fold = el("details", "fold tools-fold", el("summary", "", el("span", "fold-title", "Prompts con IA"),
+    el("span", "fold-data", (state.promptModel ? modelLabel(state.promptModel) + " · " : "") + PROMPT_LANGS[state.promptLang || "en"])), bar);
+  return fold;
 }
 
 // ---------- Paso 3: Reparto (personajes, looks, escenarios y «Antes de generar») ----------
@@ -16456,6 +16410,7 @@ $("#vocal-offset").addEventListener("change", event => {
 $$('[name="project-kind"]').forEach(input => input.addEventListener("change", () => {
   state.kind = input.value;
   document.body.dataset.projectKind = state.kind;
+  document.body.dataset.format = state.plan?.format || state.format;
   if (state.kind === "music") state.demo = false;
   markInputsChanged();
   renderMusic();
