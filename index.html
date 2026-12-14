@@ -1242,6 +1242,17 @@ img.zoomable:focus-visible { outline: 3px solid var(--amber); outline-offset: 2p
 .drive-box h3 .icon { width: 16px; height: 16px; color: var(--green); }
 .drive-box .project-list { margin: 10px 0 8px; }
 .drive-box .project-list:empty { display: none; }
+.drive-project-row { display: flex; gap: 6px; align-items: stretch; }
+.drive-project-row .project-entry { flex: 1 1 auto; min-width: 0; }
+.drive-project-row .drive-free-open { flex: 0 0 auto; white-space: nowrap; }
+@media (max-width: 520px) { .drive-project-row { flex-direction: column; gap: 0; } .drive-project-row .drive-free-open { align-self: flex-end; } }
+#drive-free-dialog .drive-free-keep { color: var(--muted); }
+#drive-free-dialog .drive-free-files { margin: 10px 0 0; }
+#drive-free-dialog .drive-free-files ul { margin: 8px 0 0; padding-left: 18px; max-height: 220px; overflow: auto; font-size: 13px; color: var(--muted); }
+#drive-free-dialog .drive-free-files li { overflow-wrap: anywhere; }
+#drive-free-dialog .drive-free-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+#drive-free-dialog .drive-free-actions .primary { margin-left: auto; }
+@media (max-width: 520px) { #drive-free-dialog .drive-free-actions .button { flex: 1 1 100%; justify-content: center; } #drive-free-dialog .drive-free-actions .primary { margin-left: 0; } }
 .cloud-keys-note { color: var(--green) !important; border: 1px solid #3f554c; background: #242d2a; border-radius: 8px; padding: 8px 10px; margin: 0 !important; }
 .cloud-keys-note[data-tone="warn"] { color: var(--amber) !important; border-color: #654b3b; background: #2d2620; }
 .check-row { display: flex; gap: 9px; align-items: flex-start; font-size: 13px; color: var(--ink); line-height: 1.45; }
@@ -1632,6 +1643,11 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
     <button type="button" class="button primary" id="drive-use-remote">Cargar la versión de Drive</button>
   </div>
 </dialog>
+<dialog id="drive-free-dialog" aria-labelledby="drive-free-heading">
+  <div class="dialog-head"><h2 id="drive-free-heading">Liberar espacio en Drive</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
+  <p class="help" id="drive-free-project"></p>
+  <div id="drive-free-body"></div>
+</dialog>
 <dialog id="prompter-dialog" class="prompter" aria-labelledby="prompter-heading">
   <div class="dialog-head"><h2 id="prompter-heading">Teleprompter</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
   <div id="prompter-setup">
@@ -1742,6 +1758,7 @@ const SVG_PATHS = {
   back: "M20 12H4M10 6L4 12L10 18",
   save: "M5 3H17L21 7V19Q21 21 19 21H5Q3 21 3 19V5Q3 3 5 3ZM8 3V9H16V3M7 21V14H17V21",
   close: "M6 6L18 18M18 6L6 18",
+  trash: "M4 7H20M9 7V4H15V7M6 7L7 20H17L18 7M10 11V16M14 11V16",
   download: "M4 15V20H20V15M12 3V15M8 11L12 15L16 11",
   upload: "M4 15V20H20V15M12 15V4M8 8L12 4L16 8",
   check: "M4 12L9 17L20 6",
@@ -7266,12 +7283,16 @@ async function listDriveProjects() {
     if (!$("#projects-dialog").open) return files;
     note.textContent = files.length ? "Carpeta Contraplano de tu Google Drive." : "Todavía no hay proyectos en tu Drive. Se guardarán allí automáticamente.";
     list.replaceChildren(...files.map(file => {
+      const title = file.appProperties?.title || "Proyecto sin título";
       const button = el("button", "button project-entry",
-        el("span", "", file.appProperties?.title || "Proyecto sin título"),
+        el("span", "", title),
         el("small", "", (file.appProperties?.kind === "music" ? "Videoclip · " : "") + formatWhen(file.modifiedTime)));
       button.type = "button";
       button.addEventListener("click", () => openDriveProject(file, button));
-      return button;
+      const free = action("Liberar espacio", "ghost compact drive-free-open", "trash", () => openDriveFree(file, free));
+      free.setAttribute("aria-label", "Liberar espacio en Drive: " + title);
+      drawIcons(free);
+      return el("div", "drive-project-row", button, free);
     }));
     return files;
   } catch (error) {
@@ -7279,6 +7300,256 @@ async function listDriveProjects() {
     note.textContent = error.message === "offline" ? "Sin conexión con Google Drive." : error.message;
     return [];
   }
+}
+
+// ---------- Liberar espacio en Drive (a mano, por proyecto) ----------
+// Quita de la carpeta del proyecto en Drive los archivos de los cortes: imágenes, videos, lipsync, el audio del corte
+// (corte-NN-voz.wav) y lo subido en el reproductor; es decir, solo lo que lleva appProperties.contraplanoMedia y el id
+// del proyecto. El proyecto, reproductor.json, las fotos de personajes y escenarios, la canción, la voz, la narración y
+// las bibliotecas no se tocan. Va a la papelera de Drive (se recupera 30 días). Pedido de Belkis, 13-dic-2026.
+const driveFree = { run: 0, file: null, projectId: "", folderId: "", folderName: "", title: "", files: [], pending: [], phase: "", error: "", stop: false, done: 0, failed: [], freed: 0, downloaded: null, opener: null };
+const DRIVE_FREE_MEDIA = /^(image|animation|video|lipsync|audio|upload):\d+$/;
+const DRIVE_FREE_KINDS = [["image", "imagen", "imágenes"], ["video", "video", "videos"], ["lipsync", "lipsync", "lipsync"], ["audio", "audio del corte", "audios del corte"], ["upload", "archivo subido en el reproductor", "archivos subidos en el reproductor"]];
+const driveFreeBytes = (files) => files.reduce((sum, file) => sum + (Number(file.size) || 0), 0);
+function sizeText(bytes) {
+  if (bytes >= 1e9) return new Intl.NumberFormat("es-PE", { maximumFractionDigits: 1 }).format(bytes / 1e9) + " GB";
+  return new Intl.NumberFormat("es-PE", { maximumFractionDigits: bytes < 1e7 ? 1 : 0 }).format(bytes / 1e6) + " MB";
+}
+function driveFreeKind(file) {
+  const media = String(file.appProperties?.contraplanoMedia || "").split(":")[0];
+  if (media === "upload" || media === "audio" || media === "image") return media;
+  return media === "lipsync" || /-lipsync/i.test(file.name) ? "lipsync" : "video";
+}
+const driveFreeError = (error) => error instanceof DriveAuthError ? "Reconecta Google Drive (ícono de la nube) e inténtalo otra vez." : error?.message === "offline" ? "Sin conexión con Google Drive." : error?.message || "No se pudo.";
+
+async function openDriveFree(file, opener) {
+  const run = ++driveFree.run;
+  Object.assign(driveFree, { file, opener, projectId: file.appProperties?.contraplanoId || "", folderId: file.parents?.[0] || "", folderName: "", title: file.appProperties?.title || "Proyecto sin título",
+    files: [], pending: [], phase: "loading", error: "", stop: false, done: 0, failed: [], freed: 0, downloaded: null });
+  $("#drive-free-project").textContent = "Proyecto «" + driveFree.title + "»";
+  const dialog = $("#drive-free-dialog");
+  if (!dialog.open) dialog.showModal();
+  renderDriveFree();
+  try {
+    if (!driveFree.projectId || !driveFree.folderId) throw new Error("No encuentro la carpeta de este proyecto en Google Drive.");
+    const [files, folder] = await Promise.all([
+      driveList(driveQuote(driveFree.folderId) + " in parents", "files(id,name,size,mimeType,appProperties)"),
+      driveFetch(DRIVE_API + "/files/" + encodeURIComponent(driveFree.folderId) + "?fields=name").catch(() => null),
+    ]);
+    const pending = await idbKeys(PENDING_MEDIA + driveFree.projectId + ":");
+    if (run !== driveFree.run) return;
+    driveFree.folderName = folder?.name || "";
+    driveFree.files = files.filter(item => item.mimeType !== DRIVE_FOLDER_MIME && item.appProperties?.contraplanoId === driveFree.projectId &&
+      DRIVE_FREE_MEDIA.test(item.appProperties?.contraplanoMedia || "")).sort((a, b) => a.name.localeCompare(b.name, "es", { numeric: true }));
+    driveFree.pending = pending;
+    driveFree.phase = "ready";
+  } catch (error) {
+    if (run !== driveFree.run) return;
+    if (error instanceof DriveAuthError) { drive.state = "auth"; refreshDriveUi(); }
+    driveFree.phase = "error";
+    driveFree.error = driveFreeError(error);
+  }
+  renderDriveFree();
+}
+
+function driveFreeSummary(files) {
+  const counts = new Map();
+  for (const file of files) counts.set(driveFreeKind(file), (counts.get(driveFreeKind(file)) || 0) + 1);
+  return DRIVE_FREE_KINDS.filter(([kind]) => counts.get(kind)).map(([kind, one, many]) => counts.get(kind) + " " + (counts.get(kind) === 1 ? one : many)).join(", ");
+}
+
+function renderDriveFree(focusId = "") {
+  const body = $("#drive-free-body");
+  if (!body) return;
+  const nodes = [];
+  const files = driveFree.files;
+  const count = files.length;
+  const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
+  const actions = el("div", "drive-free-actions");
+  if (driveFree.phase === "loading") {
+    const note = el("p", "status");
+    note.id = "drive-free-progress";
+    note.dataset.label = "Buscando los archivos de los cortes en Google Drive…";
+    nodes.push(note);
+  }
+  else if (driveFree.phase === "error") {
+    const note = el("p", "status");
+    paintStatus(note, driveFree.error, "error");
+    const retry = action("Intentar otra vez", "compact", "refresh", () => openDriveFree(driveFree.file, driveFree.opener));
+    retry.id = "drive-free-retry";
+    actions.append(retry);
+    nodes.push(note, actions);
+  } else if (driveFree.phase === "done") {
+    const moved = driveFree.done;
+    const lines = [];
+    if (moved) {
+      const ok = el("p", "status");
+      paintStatus(ok, "Listo: " + plural(moved, "archivo quedó", "archivos quedaron") + " en la papelera de Google Drive (" + sizeText(driveFree.freed) + ").", "success");
+      lines.push(ok, el("p", "help", "Google los borra solos a los 30 días. Mientras estén en la papelera siguen ocupando espacio: para liberarlo ya, abre la papelera de Drive y toca «Vaciar papelera». Si quitaste algo por error, desde ahí lo restauras."));
+    }
+    if (driveFree.cancelled) lines.push(el("p", "help", driveFree.cancelled === 1 ? "La copia que esperaba subirse desde este navegador ya no se subirá." : "Las " + driveFree.cancelled + " copias que esperaban subirse desde este navegador ya no se subirán."));
+    if (driveFree.failed.length) {
+      const bad = el("p", "status");
+      paintStatus(bad, (driveFree.failed.length === 1 ? "No se pudo mover 1 archivo: " : "No se pudieron mover " + driveFree.failed.length + " archivos: ") + driveFree.failed.slice(0, 5).map(item => item.name).join(", ") + (driveFree.failed.length > 5 ? "…" : "") + (driveFree.failedReason ? " · " + driveFree.failedReason : ""), "error");
+      lines.push(bad);
+      const retry = action("Intentar otra vez con " + plural(driveFree.failed.length, "archivo", "archivos"), "compact", "refresh", () => trashDriveFree(driveFree.failed));
+      retry.id = "drive-free-retry";
+      actions.append(retry);
+    }
+    const trash = el("a", "button compact", icon("trash"), el("span", "", "Abrir la papelera de Drive"));
+    trash.href = "https://drive.google.com/drive/trash";
+    trash.target = "_blank";
+    trash.rel = "noopener noreferrer";
+    trash.id = "drive-free-trash-link";
+    if (moved) actions.append(trash);
+    const close = action("Cerrar", "compact primary", "check", () => $("#drive-free-dialog").close());
+    close.id = "drive-free-close";
+    actions.append(close);
+    nodes.push(...lines, actions);
+  } else {
+    const working = driveFree.phase === "downloading" || driveFree.phase === "trashing";
+    if (!count && !driveFree.pending.length) {
+      nodes.push(el("p", "", "En la carpeta de Drive de este proyecto no hay archivos de cortes. No hay nada que quitar."));
+    } else {
+      const total = sizeText(driveFreeBytes(files));
+      const what = el("p", "");
+      what.id = "drive-free-what";
+      what.textContent = count ? "Se quitan " + plural(count, "archivo de los cortes", "archivos de los cortes") + " (" + total + "): " + driveFreeSummary(files) + "." : "No quedan archivos de cortes en Drive.";
+      nodes.push(what);
+      if (driveFree.pending.length) nodes.push(el("p", "help", driveFree.pending.length === 1 ? "Además, 1 copia espera en este navegador para subirse a Drive: se cancela y no se subirá. Va incluida en «Descargar»." :
+        "Además, " + driveFree.pending.length + " copias esperan en este navegador para subirse a Drive: se cancelan y no se subirán. Van incluidas en «Descargar»."));
+      const keep = el("p", "help drive-free-keep", "Se queda en Drive: el proyecto (cortes, prompts e historial), los personajes y escenarios con sus fotos, la canción, la voz, la narración y tus bibliotecas de canciones y de personajes y escenarios. Las copias en tu carpeta o en Descargas no se tocan.");
+      keep.id = "drive-free-keep";
+      nodes.push(keep, el("p", "help", "Van a la papelera de Drive: puedes recuperarlos durante 30 días. Mientras estén ahí siguen ocupando espacio; para liberarlo ya, vacía la papelera en Drive."));
+      if (count) {
+        const list = el("details", "drive-free-files", el("summary", "", "Ver los " + plural(count, "archivo", "archivos")));
+        list.append(el("ul", "", ...files.map(item => el("li", "", item.name + " · " + sizeText(Number(item.size) || 0)))));
+        nodes.push(list);
+      }
+      if (driveFree.downloaded) {
+        const note = el("p", "status");
+        paintStatus(note, driveFree.downloaded.text, driveFree.downloaded.tone);
+        note.id = "drive-free-downloaded";
+        nodes.push(note);
+      }
+      if (working) {
+        const label = driveFree.phase === "downloading" ? "Descargando " + Math.min(driveFree.done + 1, driveFree.total) + " de " + driveFree.total + (driveFree.current ? " · " + driveFree.current : "") + "…" :
+          "Moviendo a la papelera " + driveFree.done + " de " + driveFree.total + "…";
+        const note = el("p", "status");
+        note.id = "drive-free-progress";
+        note.dataset.label = label;
+        nodes.push(note);
+        const stop = action("Detener", "compact", "stop", () => { driveFree.stop = true; stop.disabled = true; });
+        stop.id = "drive-free-stop";
+        actions.append(stop);
+      } else {
+        const items = count + driveFree.pending.length;
+        const download = action("Descargar los " + plural(items, "archivo", "archivos"), "compact", "download", downloadDriveFree);
+        download.id = "drive-free-download";
+        const folder = el("a", "button compact", icon("folder"), el("span", "", "Abrir la carpeta en Drive"));
+        folder.href = "https://drive.google.com/drive/folders/" + encodeURIComponent(driveFree.folderId);
+        folder.target = "_blank";
+        folder.rel = "noopener noreferrer";
+        folder.id = "drive-free-folder";
+        const go = action(count ? "Mover " + plural(count, "archivo", "archivos") + " a la papelera" : "Cancelar las copias pendientes", "compact primary", "trash", () => trashDriveFree(files));
+        go.id = "drive-free-go";
+        actions.append(download, folder, go);
+      }
+      nodes.push(actions);
+    }
+    if (!count && !driveFree.pending.length) {
+      const close = action("Cerrar", "compact primary", "check", () => $("#drive-free-dialog").close());
+      close.id = "drive-free-close";
+      actions.append(close);
+      nodes.push(actions);
+    }
+  }
+  body.replaceChildren(...nodes);
+  drawIcons(body);
+  // El aviso en curso se pinta ya puesto en la ventana, para que su reloj y la línea de progreso lo sigan.
+  const progress = $("#drive-free-progress");
+  if (progress) paintStatus(progress, progress.dataset.label, "busy");
+  const target = focusId && $("#" + focusId);
+  if (target) target.focus();
+}
+
+async function downloadDriveFree() {
+  const run = driveFree.run;
+  const prefix = driveFree.folderName ? driveFree.folderName + "-" : "";
+  const items = [...driveFree.files.map(item => ({ name: item.name, id: item.id })), ...driveFree.pending.map(key => ({ key, name: key.split(":").slice(3).join(":") || "archivo" }))];
+  Object.assign(driveFree, { phase: "downloading", stop: false, done: 0, total: items.length, current: "", downloaded: null });
+  renderDriveFree("drive-free-stop");
+  const failed = [];
+  let stoppedBy = "";
+  for (const item of items) {
+    if (driveFree.stop || run !== driveFree.run) break;
+    driveFree.current = item.name;
+    paintStatus($("#drive-free-progress"), "Descargando " + (driveFree.done + failed.length + 1) + " de " + items.length + " · " + item.name + "…", "busy");
+    try {
+      let blob;
+      if (item.key) {
+        const kept = await idbClip("get", item.key);
+        blob = kept?.blob;
+        if (kept?.name) item.name = kept.name;
+        if (!blob) throw new Error("ya no está en este navegador");
+      } else blob = await driveFetch(DRIVE_API + "/files/" + encodeURIComponent(item.id) + "?alt=media", {}, "blob");
+      downloadBlob(blob, prefix + item.name);
+      driveFree.done += 1;
+      // Una pausa corta: el navegador pide permiso una vez para varias descargas y no las junta.
+      await new Promise(resolve => setTimeout(resolve, 350));
+    } catch (error) {
+      failed.push(item.name);
+      if (error instanceof DriveAuthError || error?.message === "offline") { stoppedBy = driveFreeError(error); break; }
+    }
+  }
+  if (run !== driveFree.run) return;
+  const done = driveFree.done;
+  driveFree.phase = "ready";
+  driveFree.current = "";
+  driveFree.downloaded = failed.length || stoppedBy || done < items.length ?
+    { tone: "error", text: "Descargados " + done + " de " + items.length + (failed.length ? ". No se pudieron descargar: " + failed.slice(0, 5).join(", ") + (failed.length > 5 ? "…" : "") : "") + (stoppedBy ? " · " + stoppedBy : driveFree.stop ? " (detenido)." : ".") } :
+    { tone: "success", text: "Descargados los " + done + " archivos en Descargas, con el nombre del proyecto delante. Revísalos antes de moverlos a la papelera." };
+  renderDriveFree("drive-free-download");
+}
+
+async function trashDriveFree(list) {
+  const run = driveFree.run;
+  const files = [...list];
+  Object.assign(driveFree, { phase: "trashing", stop: false, done: 0, total: files.length, failed: [], failedReason: "", freed: 0, cancelled: 0 });
+  renderDriveFree("drive-free-stop");
+  let next = 0;
+  const worker = async () => {
+    while (next < files.length && !driveFree.stop && run === driveFree.run) {
+      const item = files[next++];
+      try {
+        await driveFetch(DRIVE_API + "/files/" + encodeURIComponent(item.id) + "?fields=id,trashed", {
+          method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ trashed: true }),
+        });
+        driveFree.done += 1;
+        driveFree.freed += Number(item.size) || 0;
+      } catch (error) {
+        driveFree.failed.push(item);
+        driveFree.failedReason ||= driveFreeError(error);
+        if (error instanceof DriveAuthError || error?.message === "offline") driveFree.stop = true;
+      }
+      paintStatus($("#drive-free-progress"), "Moviendo a la papelera " + driveFree.done + " de " + files.length + "…", "busy");
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  if (run !== driveFree.run) return;
+  // Lo que no llegó a intentarse (al detener) cuenta como pendiente para «Intentar otra vez».
+  driveFree.failed.push(...files.slice(next));
+  if (driveFree.stop && next < files.length) driveFree.failedReason ||= "detenido";
+  const trashed = new Set(files.filter(item => !driveFree.failed.includes(item)).map(item => item.id));
+  driveFree.files = driveFree.files.filter(item => !trashed.has(item.id));
+  // Las copias que esperaban subirse a Drive desde este navegador ya no se suben (si no, volverían a llenar Drive).
+  if (!driveFree.stop) {
+    for (const key of driveFree.pending) if (await idbClip("delete", key) !== null) driveFree.cancelled += 1;
+    driveFree.pending = [];
+  }
+  if (driveFree.done && state?.id === driveFree.projectId) logAction("Espacio liberado en Google Drive: " + driveFree.done + " archivos de los cortes a la papelera (" + sizeText(driveFree.freed) + ")");
+  driveFree.phase = "done";
+  renderDriveFree(driveFree.failed.length ? "drive-free-retry" : "drive-free-close");
 }
 
 async function uploadDraftsToDrive() {
