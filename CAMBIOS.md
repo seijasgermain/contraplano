@@ -1,3 +1,8 @@
+# Arreglo: «Sync Lipsync 3 Avatar» no avisaba que solo mueve la boca (14-dic-2026)
+
+- En «Animar con lipsync en un paso», el modelo ahora se llama **Sync Lipsync 3 Avatar · solo boca y cara**. Su nota dice que el resto de la imagen queda quieto (sin gestos, cuerpo ni cámara) y que no usa prompt.
+- La nota explica qué usar para que la persona también se mueva: InfiniteTalk o Seedance, o «Animar normal» y después el lipsync sobre ese video.
+
 # Arreglo: la nota de la ventana del corte decía que lo generado solo se ve con la ventana abierta (14-dic-2026)
 
 - Ya no era cierto. Ahora dice que cada archivo se guarda en tu carpeta (o se descarga) y se copia en Google Drive, que los videos se ven con ▷ «Ver video» y que la última imagen de cada corte queda en este navegador. Si Drive no está configurado, no lo menciona.
