@@ -555,6 +555,7 @@ dialog { width: min(490px, calc(100% - 28px)); max-height: calc(100% - 36px); pa
 dialog::backdrop { background: #0a0a0ebd; }
 dialog h2 { font: 700 23px var(--display); letter-spacing: -.04em; }
 .dialog-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 13px; }
+.media-head-tools { display: flex; flex: none; gap: 2px; }
 dialog p { color: var(--muted); margin: 0 0 12px; }
 dialog form { display: grid; gap: 12px; }
 #settings-dialog { width: min(570px, calc(100% - 28px)); }
@@ -1270,6 +1271,7 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
     <div class="project-title untitled" id="project-title" title="Proyecto sin título"><span class="project-title-kind" id="project-title-kind">Proyecto</span><span class="project-title-name" id="project-title-name">Proyecto sin título</span></div>
     <div class="nav-actions">
       <button type="button" class="button ghost drive-button" id="drive-button" hidden data-state="off"><i class="icon" data-icon="cloud"></i><span>Conectar Drive</span></button>
+      <button type="button" class="button ghost icon-button" id="open-player" title="Ver el video: la canción con cada corte en su lugar" aria-label="Ver video"><i class="icon" data-icon="play"></i></button>
       <button type="button" class="button ghost library-button" id="open-library" hidden title="Biblioteca: canciones, personajes y escenarios" aria-label="Biblioteca"><i class="icon" data-icon="user"></i><span>Biblioteca</span></button>
       <button type="button" class="button ghost" id="choose-root" title="Elegir la carpeta de proyectos" aria-label="Carpeta local"><i class="icon" data-icon="folder"></i><span>Carpeta local</span></button>
       <button type="button" class="button ghost icon-button" id="open-settings" aria-label="Ajustes de IA" title="Ajustes de IA"><i class="icon" data-icon="settings"></i></button>
@@ -1658,7 +1660,7 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
   <p id="prompter-status" class="status" role="status"></p>
 </dialog>
 <dialog id="media-dialog" class="media-gen" aria-labelledby="media-heading">
-  <div class="dialog-head"><h2 id="media-heading">Imagen y video</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
+  <div class="dialog-head"><h2 id="media-heading">Imagen y video</h2><span class="media-head-tools"><button type="button" class="button ghost icon-button" id="media-player" title="Ver este corte en el video, con la canción" aria-label="Ver este corte en el video"><i class="icon" data-icon="play"></i></button><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar" autofocus><i class="icon" data-icon="close"></i></button></span></div>
   <div id="media-body"></div>
 </dialog>
 <dialog id="cuts-dialog" class="media-gen cutbar-dialog" aria-labelledby="cuts-heading">
@@ -2032,6 +2034,8 @@ function restorePromptLog(raw) {
         const clean = { file: file.file.slice(0, 200), where: String(file.where || "").slice(0, 300), model: String(file.model || "").slice(0, 60), at: file.at };
         if (typeof file.drive === "string" && DRIVE_FILE_ID.test(file.drive)) clean.drive = file.drive;
         if (validRange(file.range)) clean.range = file.range.slice();
+        if (Number.isFinite(file.dur) && file.dur > 0 && file.dur <= 900) clean.dur = Math.round(file.dur * 100) / 100;
+        if (Number.isFinite(file.lead) && file.lead >= -30 && file.lead <= 60) clean.lead = Math.round(file.lead * 100) / 100;
         return clean;
       }) : [];
     if (!PROMPT_STATUSES.includes(entry.status) && !(typeof entry.note === "string" && entry.note.trim()) && !files.length) continue;
@@ -7332,6 +7336,14 @@ function refreshDriveUi() {
 }
 
 $("#open-library").addEventListener("click", () => openMainLibrary());
+// El reproductor va en reproductor.html (aparte): lee este proyecto del navegador, así que primero se guarda.
+function openPlayer(cut = 0) {
+  keepDraft({ touch: false });
+  window.open("reproductor.html?p=" + encodeURIComponent(state.id) + (cut ? "&c=" + cut : ""), "contraplano-reproductor");
+}
+$("#open-player").addEventListener("click", () => openPlayer());
+// Desde la ventana del corte: abre el reproductor en ese corte.
+$("#media-player").addEventListener("click", () => openPlayer(media.cut));
 $("#drive-button").addEventListener("click", () => {
   if (driveLinked()) openProjects();
   else connectDrive();
@@ -11540,7 +11552,7 @@ async function syncPendingMedia() {
   if (done) toast(done === 1 ? "Se copió en Google Drive un archivo generado que estaba pendiente." : "Se copiaron en Google Drive " + done + " archivos generados que estaban pendientes.");
 }
 
-function rememberGenerated(job, saved, model, at = isoDate()) {
+function rememberGenerated(job, saved, model, at = isoDate(), extra = {}) {
   if (state.id !== job.projectId) return;
   const cut = planCutOf(job.cutIndex);
   const kind = MEDIA_PROMPT[job.kind];
@@ -11548,6 +11560,9 @@ function rememberGenerated(job, saved, model, at = isoDate()) {
   const entry = promptEntry(cut, kind);
   const file = { file: saved.file.slice(0, 200), where: saved.where.slice(0, 300), model, at };
   if (saved.drive) file.drive = saved.drive;
+  // Para el reproductor: cuánto dura el video y, en un lipsync, en qué segundo del video empieza el corte.
+  if (Number.isFinite(extra.dur) && extra.dur > 0) file.dur = Math.round(extra.dur * 100) / 100;
+  if (Number.isFinite(extra.lead)) file.lead = Math.round(extra.lead * 100) / 100;
   // El tramo del corte cuando se generó: si después se mueve en la barra de cortes, se avisa.
   if (kind === "animation") file.range = unitsRange(cut);
   entry.files = [...(entry.files || []), file].slice(-20);
@@ -14837,6 +14852,9 @@ async function lipAudio(cut) {
   return media.audio;
 }
 
+// En qué segundo del lipsync empieza el corte (para el reproductor): la voz aislada se alarga hasta la pausa de antes.
+const lipLead = (cut, audio) => audio.key === "vocal" ? voiceRange(cut).before : audio.key.startsWith("narr:") ? 0 : undefined;
+
 // Guarda el audio del corte junto a sus imágenes y videos (corte-07-voz.wav) para poder hacer el lipsync también por fuera.
 async function keepLipAudio(job, audio) {
   audio.saved ||= await saveGenerated({ ...job, kind: "audio", suffix: "-voz" }, audio.blob);
@@ -15065,7 +15083,7 @@ async function runLipsync() {
     const blob = await waveDownload(result.id, 600000);
     recordWaveUsage(job, { model: name, purpose: "Lipsync del corte " + pad2(job.cutIndex), units: seconds, unit: "segundos", cost: model.prices[resolution] * seconds });
     const saved = await saveGenerated(job, blob);
-    rememberGenerated(job, saved, name);
+    rememberGenerated(job, saved, name, undefined, { dur: audio.duration, lead: lipLead(cut, audio) });
     if (job.session === media.session) {
       if (media.lip?.url) URL.revokeObjectURL(media.lip.url);
       media.lip = { url: URL.createObjectURL(blob), saved, blob };
@@ -15118,7 +15136,7 @@ async function runTalk() {
     const blob = await waveDownload(result.id, 600000);
     recordWaveUsage(job, { model: name, purpose: "Video con lipsync del corte " + pad2(job.cutIndex), units: seconds, unit: "segundos", cost: model.prices[resolution] * seconds });
     const saved = await saveGenerated(job, blob);
-    rememberGenerated(job, saved, name);
+    rememberGenerated(job, saved, name, undefined, { dur: audio.duration, lead: lipLead(cut, audio) });
     if (job.session === media.session) {
       if (media.talk?.url) URL.revokeObjectURL(media.talk.url);
       media.talk = { url: URL.createObjectURL(blob), saved, blob };
@@ -15972,7 +15990,7 @@ async function runVideo() {
     const blob = await waveDownload(result.id, 600000);
     recordWaveUsage(job, { model: model.name.split(" · ")[0], purpose: "Video del corte " + pad2(job.cutIndex), units: seconds, unit: "segundos", cost: model.prices[resolution] * seconds });
     const saved = await saveGenerated(job, blob);
-    rememberGenerated(job, saved, model.name.split(" · ")[0]);
+    rememberGenerated(job, saved, model.name.split(" · ")[0], undefined, { dur: seconds });
     if (job.session === media.session) {
       if (media.video?.url) URL.revokeObjectURL(media.video.url);
       media.video = { url: URL.createObjectURL(blob), saved, blob, remote: result.remote, duration: seconds, res: Object.keys(model.prices).length > 1 ? resolution : "1080p" };

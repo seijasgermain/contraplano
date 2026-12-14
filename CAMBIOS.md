@@ -1,3 +1,14 @@
+# Reproductor del video: la canción con cada corte en su lugar (14-dic-2026)
+
+- **Botón ▷ «Ver video» arriba, en todos los pasos, y en la ventana de cada corte** (junto a cerrar). Abre `reproductor.html` en otra pestaña (archivo aparte, no suma líneas a la app). Desde la ventana de un corte, empieza en ese corte.
+- **Cada corte se ve según su estado:** sin generar, pantalla negra con la descripción (plano, cámara y acción); imagen, fija durante su tiempo; video, hasta el final del corte (si el video es más corto, se queda en su último cuadro y lo dice). Para cada corte se puede elegir qué versión se ve (lipsync, video, imagen o nada) o subir un archivo propio.
+- **Elegir la parte del video:** si el video dura más que el corte, «Elegir la parte del video» muestra sus cuadros bajo un marco del largo del corte. Se arrastra con el dedo (o −0,1 / +0,1 s, Inicio, Final); el largo del corte no cambia.
+- **Lipsync:** cuando el video tiene sincronía de boca, por defecto empieza donde la voz coincide con la canción. Si se mueve, avisa «La boca no coincide» con **Volver a la sincronía**. Esto se sabe en los lipsync hechos desde ahora (la app guarda la duración del video y en qué segundo empieza el corte); en los de antes lo dice.
+- **Carga liviana:** trae solo el corte que se ve y los dos siguientes, de la carpeta del proyecto, de lo último generado en este equipo o de Google Drive (donde ya se copian todas las imágenes y videos). La canción se trae de Drive una vez y queda en este equipo; si no está, pide elegirla.
+- **Lo que se elige se guarda aparte del proyecto:** en este equipo y en `reproductor.json` dentro de la carpeta del proyecto en Drive. Los archivos subidos van a esa carpeta como `corte-NN-subido-….ext`.
+- **Línea de tiempo** con la línea blanca fija al centro, forma de onda, secciones y cortes por color; acercar y alejar. **Copiar tramos** copia la lista para el editor.
+- En proyectos narrativos todavía no suena la narración: los cortes se ven con su tiempo, sin sonido.
+
 # Lista «Antes de generar»: todo lo que piden los cortes y todavía no existe (14-dic-2026)
 
 - **Arriba de las fichas, en Referencias (paso 04)**, una lista compacta junta lo que falta resolver en todos los cortes, con cuántas cosas quedan («3 por resolver»). Cada cosa es una fila de una línea con su etiqueta, lo que es y los cortes que la piden. Al tocar la fila aparecen sus botones. Nada se crea ni se cobra hasta tocar uno.
