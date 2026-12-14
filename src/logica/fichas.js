@@ -155,3 +155,24 @@ export function sheetPrompt(adapter, gen, target) {
     "Plain light-gray seamless background, soft even light, sharp focus. Only this one character, no text, no watermark.",
   ].filter(Boolean).join("\n");
 }
+
+export const facePhoto = (item) => item.photos.find(photo => photo.role === "face") || null;
+
+export const bodyPhoto = (item, look) => item.photos.find(photo => photo.role === "body" && (photo.look || "a") === (look?.id || "a")) || null;
+
+export const viewPhoto = (item) => item.photos.find(photo => photo.role === "view") || null;
+
+// Clave de color de una foto del armado (cara y fotos extra de un personaje → la persona; cuerpo entero → su vestuario).
+export function refPhotoKey(entry) {
+  if (!entry.item) return "";
+  if (entry.kind === "body") return entry.item.id + ":look";
+  return ["face", "sheet", "location", "location-extra", "object"].includes(entry.kind) ? entry.item.id : "";
+}
+
+// Sin el armado de la ventana (lista de prompts): ¿esa cosa tiene foto en su ficha?
+export function refHasPhoto(key, info) {
+  if (key.endsWith(":look")) return Boolean(info.look && bodyPhoto(info.item, info.look));
+  if (info.what === "persona") return Boolean(facePhoto(info.item));
+  if (info.what === "escenario") return info.item.photos.some(photo => ["view", "detail", "aerial"].includes(photo.role));
+  return Boolean(viewPhoto(info.item));
+}

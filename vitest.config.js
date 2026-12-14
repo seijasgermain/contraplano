@@ -5,5 +5,11 @@ export default defineConfig({
   test: {
     include: ["tests/**/*.test.js"],
     environment: "node",
+    // npm run test:cobertura: las reglas (src/logica y los datos de las zonas) deben quedar cubiertas al menos al 80 %.
+    coverage: {
+      include: ["src/logica/**", "src/zonas/*-datos.js", "compartido/**", "worker/**"],
+      reporter: ["text-summary", "text"],
+      thresholds: { "src/logica/**": { lines: 80, functions: 80 } },
+    },
   },
 });

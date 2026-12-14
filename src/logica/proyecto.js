@@ -1,6 +1,6 @@
 // Modelo del proyecto: valores vacíos y restauración segura de lo guardado.
 // Sacado de app.js sin cambiar el código (Etapa 4). Sin DOM ni estado: se prueba en tests/unitarias.
-import { VOICE_EDGE, asBpm, normalizeMusicAnalysis, validMusicDuration } from "./audio.js";
+import { AUDIO_LANGS, AUDIO_MODES, VOICE_EDGE, asBpm, normalizeMusicAnalysis, validMusicDuration } from "./audio.js";
 import { REF_ROLES } from "./fichas.js";
 import { ELEVEN_MODELS, PROVIDERS } from "./modelos.js";
 import { codedList, list, nameKey, namesIn, pickOne, plain, required, shortText } from "./texto.js";
@@ -317,15 +317,7 @@ export function safeMusicReference(reference) {
   return clean;
 }
 
-// ---------- Audio del video narrativo: narración ES/EN, música de fondo y efectos ----------
-// ElevenLabs se usa solo a través del intermediario de Cloudflare: la clave ELEVENLABS_API_KEY nunca llega al navegador.
-// Cada audio queda en memoria, en este navegador (IndexedDB) y en Drive (carpeta del proyecto › Audio).
-export const AUDIO_LANGS = {
-  es: { name: "Español", short: "ES", wps: 2.5 },
-  en: { name: "Inglés", short: "EN", wps: 2.7 },
-};
 
-export const AUDIO_MODES = { record: "Grabarme", eleven: "ElevenLabs", off: "No usar" };
 
 export const AUDIO_CLIP_KEY = /^(?:music|sfx:\d{1,3}|narr:(?:es|en):\d{1,3})$/;
 

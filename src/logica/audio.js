@@ -1,6 +1,16 @@
 // Audio: tempo (BPM) por autocorrelación y FFT, análisis de música y envolvente de la voz.
 // Sacado de app.js sin cambiar el código (Etapa 4). Sin DOM ni estado: se prueba en tests/unitarias.
-import { plain } from "./texto.js";
+import { rangeOf, timecode } from "./tiempo.js";
+import { pad2, plain } from "./texto.js";
+
+// ---------- Audio del video narrativo: narración ES/EN, música de fondo y efectos ----------
+// ElevenLabs se usa solo a través del intermediario de Cloudflare: la clave ELEVENLABS_API_KEY nunca llega al navegador.
+// Cada audio queda en memoria, en este navegador (IndexedDB) y en Drive (carpeta del proyecto › Audio).
+export const AUDIO_LANGS = {
+  es: { name: "Español", short: "ES", wps: 2.5 },
+  en: { name: "Inglés", short: "EN", wps: 2.7 },
+};
+export const AUDIO_MODES = { record: "Grabarme", eleven: "ElevenLabs", off: "No usar" };
 
 export const MAX_MUSIC_SECONDS = 900;
 
@@ -158,4 +168,45 @@ export function voiceLevels(buffer, from, to) {
 export function voiceLoudness(buffer, from, to) {
   const levels = voiceLevels(buffer, Math.max(0, from), Math.min(buffer.duration, to)).sort((a, b) => a - b);
   return levels[Math.floor(levels.length * 0.9)] || 0;
+}
+
+export function clipExtension(mime) {
+  if (/wav/.test(mime)) return "wav";
+  if (/mpeg|mp3/.test(mime)) return "mp3";
+  if (/ogg|opus/.test(mime)) return "ogg";
+  if (/mp4|aac|m4a/.test(mime)) return "m4a";
+  if (/webm/.test(mime)) return "webm";
+  return "audio";
+}
+
+export function clipLabel(key) {
+  if (key === "music") return "Música de fondo";
+  const [kind, a, b] = key.split(":");
+  if (kind === "sfx") return "Efecto del corte " + pad2(a);
+  return "Narración " + AUDIO_LANGS[a].short + " del corte " + pad2(b);
+}
+
+export function narrationScript(project, lang) {
+  return project.plan.cuts.map(cut => {
+    const text = (project.audio.plan.cuts.find(item => item.index === cut.index)?.[lang] || "").trim();
+    return text ? "[" + rangeOf(cut) + "] Corte " + pad2(cut.index) + "\n" + text : "";
+  }).filter(Boolean).join("\n\n");
+}
+
+export function formattedAudio(project) {
+  const audio = project.audio;
+  const lines = ["# Audio · " + project.plan.title];
+  if (audio.plan.revision !== project.plan.revision) lines.push("El guion cambió después de preparar este audio.");
+  lines.push("## Música de fondo (Eleven Music · " + timecode(project.plan.duration) + ")", audio.plan.soundtrack || "Sin música de fondo.");
+  for (const lang of Object.keys(AUDIO_LANGS)) {
+    if (audio.langs[lang].mode === "off") continue;
+    lines.push("## Narración en " + AUDIO_LANGS[lang].name.toLowerCase() + " · " + AUDIO_MODES[audio.langs[lang].mode] +
+      (audio.langs[lang].mode === "eleven" && audio.langs[lang].voiceName ? " (" + audio.langs[lang].voiceName + ")" : ""), narrationScript(project, lang) || "Sin narración.");
+  }
+  lines.push("## Efectos por corte");
+  for (const cut of project.plan.cuts) {
+    const item = audio.plan.cuts.find(entry => entry.index === cut.index);
+    if (item?.sfx) lines.push("- Corte " + pad2(cut.index) + " · " + rangeOf(cut) + (item.loop ? " · en bucle" : "") + " · " + item.sfx);
+  }
+  return lines.join("\n\n") + "\n";
 }

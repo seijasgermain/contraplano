@@ -1,6 +1,6 @@
 // Vestuario: nombres de prendas y arreglos de ropa en los prompts.
 // Sacado de app.js sin cambiar el código (Etapa 4). Sin DOM ni estado: se prueba en tests/unitarias.
-import { joinWords, pad2, plain, shortText } from "./texto.js";
+import { joinWords, nameKey, pad2, plain, shortText } from "./texto.js";
 import { PROVIDERS } from "./modelos.js";
 
 // ---------- La ropa del prompt contra la del look ----------
@@ -219,4 +219,69 @@ export function wardrobeCheck(text, spans, palette, key) {
     phrases: [...new Set(asked.filter(item => item.entries.some(entry => extra.some(other => sameGarment(entry, other)))).map(item => item.text))],
     all: [...new Set(asked.map(item => item.text))],
   };
+}
+
+export const nextLookId = (item) => "abcdef".split("").find(id => !item.looks.some(look => look.id === id)) || "";
+
+// Si el prompt no dice la ropa y el guion del corte pide otra prenda que el look (un vestido cuando la foto es top y
+// leggings), no se agrega la del look sin preguntar: puede que el video necesite un look que aún no existe.
+export function scriptWardrobe(cut, check, palette) {
+  if (!check.missing || [...palette.keys()].filter(key => key.endsWith(":look")).length !== 1) return check;
+  const script = plain(cut.wardrobe);
+  const asked = script ? mainGarments(script) : [];
+  const extra = asked.filter(entry => !check.want.some(other => sameGarment(entry, other)));
+  return extra.length ? { ...check, missing: false, conflict: true, fromScript: true, extra, said: asked, phrases: [script], all: [script] } : check;
+}
+
+// Nombres propios del escenario («Barranco», «Miraflores»): se buscan tal cual en el prompt.
+export function placeNames(item) {
+  return new Set(nameKey(item?.name).split(" ").filter(word => word.length >= 4 && !LOOK_STOP.has(word) && !lookEntry(word)));
+}
+
+// Ropa y lugar de la ficha encontrados en el prompt, con la clave de color de su foto.
+export function lookSpans(cut, text, palette) {
+  const looks = [...palette].filter(([key, info]) => key.endsWith(":look") && plain(info.look?.wardrobe)).map(([key, info]) => ({ key, terms: lookTerms(info.look.wardrobe) }));
+  const placeEntry = [...palette].find(([, info]) => info.what === "escenario");
+  const names = placeEntry ? placeNames(placeEntry[1].item) : new Set();
+  const placeTerms = placeEntry ? lookTerms(placeEntry[1].item.name + " " + (placeEntry[1].item.description || "")) : null;
+  names.forEach(word => placeTerms?.all.add(word));
+  const spans = [];
+  for (const phrase of lookPhrases(text, names)) {
+    const hits = (terms) => phrase.words.filter(word => terms.all.has(word) || terms.all.has(lookEntry(word)?.es)).length;
+    if (phrase.kind === "garment" && looks.length) {
+      const scored = looks.map(look => ({ key: look.key, score: hits(look.terms) })).sort((a, b) => b.score - a.score);
+      if (scored[0].score > 0 && (scored.length === 1 || scored[0].score > scored[1].score)) spans.push({ start: phrase.start, end: phrase.end, key: scored[0].key });
+    } else if (phrase.kind === "place" && placeTerms && hits(placeTerms) > 0) {
+      spans.push({ start: phrase.start, end: phrase.end, key: placeEntry[0] });
+    }
+  }
+  return spans;
+}
+
+// Nombre propuesto para un look nuevo: la prenda y el color («Vestido gris»), sin repetir uno que ya exista.
+export function suggestedLookName(item, wardrobe, garments) {
+  const terms = lookTerms(wardrobe).entries;
+  const named = promptGarments(wardrobe, lookPhrases(wardrobe, new Set()).filter(phrase => phrase.kind === "garment")).flatMap(item => item.entries);
+  const garment = garments[0] || named[0] || mainGarments(wardrobe)[0];
+  const color = terms.find(entry => entry.kind === "color");
+  let name = garment ? garmentName(garment).charAt(0).toUpperCase() + garmentName(garment).slice(1) + (color ? " " + color.es : "") : "Look " + (nextLookId(item) || "nuevo").toUpperCase();
+  const base = name;
+  for (let count = 2; item.looks.some(look => nameKey(look.name) === nameKey(name)); count++) name = base + " " + count;
+  return name;
+}
+
+// Ropa propuesta para el look nuevo: la del guion si nombra esas prendas; si no, lo que dice el prompt.
+export function suggestedLookWardrobe(cut, check) {
+  const script = plain(cut.wardrobe);
+  if (script && mainGarments(script).some(entry => check.extra.some(other => sameGarment(entry, other)))) return script;
+  return (check.phrases.length ? check.phrases : check.all).join(", ");
+}
+
+// Si otro look de la ficha ya lleva la ropa que se pide (la misma prenda y, si se pide un color, ese color), basta con
+// cambiar de look. Lo usan la ventana del corte y la lista «Antes de generar».
+export function lookSwaps(check) {
+  const { item, look } = check.info;
+  const askedColors = lookTerms(check.phrases.join(" ")).entries.filter(entry => entry.kind === "color");
+  const sameColor = (wardrobe) => !askedColors.length || lookTerms(wardrobe).entries.some(entry => entry.kind === "color" && askedColors.some(other => sameGarment(entry, other)));
+  return item.looks.filter(candidate => candidate !== look && plain(candidate.wardrobe) && sameColor(candidate.wardrobe) && check.extra.every(entry => mainGarments(candidate.wardrobe).some(garment => sameGarment(entry, garment))));
 }
