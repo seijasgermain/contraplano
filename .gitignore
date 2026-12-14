@@ -1,3 +1,8 @@
 .DS_Store
 .wrangler/
 node_modules/
+test-results/
+playwright-report/
+coverage/
+dist/
+tests/e2e/zz-vistas.spec.js

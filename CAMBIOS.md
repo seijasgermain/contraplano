@@ -1,3 +1,19 @@
+# Llave del dispositivo para gastar (14-dic-2026)
+
+- **Para qué:** quien robe la contraseña o la sesión no puede gastar en IA. Cada dispositivo se activa una vez con la huella o la cara (llave de acceso, WebAuthn) y puede gastar 30 días sin pedir nada. Aprobado por Belkis con las 5 opciones recomendadas.
+- **Cómo:** el primer gasto en un dispositivo abre «Activa este dispositivo para gastar»; después el pedido sigue solo. Al vencer, un toque de huella lo renueva. Una operación de más de US$ 2 (por ejemplo, un video de 15 s o un lipsync largo) pide la huella en ese momento. El punto junto a la inicial es verde si el dispositivo puede gastar. En Tu cuenta › Este dispositivo se ve hasta cuándo.
+- **Aprobación:** el primer dispositivo de la administración queda activo al instante; cualquier otro (también los de personas invitadas) espera que la administración lo apruebe.
+- **Administración › Llaves de gasto:** aprobar, renovar 30 días (queda activa sin otra huella de esa persona), quitar (el siguiente gasto desde ese equipo ya falla), quitar todas las de una persona y «Bloquear todo el gasto» (queda solo el dispositivo desde el que se toca). Cada cambio pide la huella de quien administra y queda en el Historial de seguridad.
+- **En la nube:** la protección está en el Worker (`worker/casos/llaves.js`), no en la pantalla. Permiso en la cookie `cp_gasto` (HttpOnly), atado a la llave y a la sesión. La nube estima el costo antes de llamar (modelo, resolución y segundos; la app declara el de lipsync). Lo que no gasta (ver, editar, copiar prompts, subir fotos de referencia, Drive) no pide nada.
+- **Administración › Claves de servicios:** las claves de Gemini, Claude, OpenAI, WaveSpeed, ElevenLabs, YouTube y GetSongBPM se registran, reemplazan o borran desde la app, sin entrar a Cloudflare (pedido de Belkis: registrar claves vencidas y borrar claves por seguridad). La nube prueba cada clave con una llamada que no cuesta y solo la guarda si el servicio la acepta. Se guarda cifrada con `TOKEN_KEY`, nunca vuelve al navegador (solo sus últimos 4 caracteres) y reemplaza a la de Cloudflare al instante. «Borrar» apaga el servicio aunque Cloudflare tenga otra; «Usar la de Cloudflare» la recupera. «Revisar todas» marca cuáles funcionan, cuáles están rechazadas o vencidas y cuáles no tienen saldo; también se marca sola si un servicio rechaza la clave. Registrar, borrar o cambiar pide la huella de quien administra y queda en el Historial de seguridad.
+- **Variables:** `LLAVE_GASTO="no"` la apaga. `LLAVE_ADMIN_LIBRE="si"` (solo para recuperarse si la administración pierde todos sus dispositivos) deja que la administración active un dispositivo sin aprobación; se quita después.
+
+# Rama del rediseño: al día con producción (14-dic-2026)
+
+- Trae a la rama del refactor todo lo de producción hasta el PR 74 (ropa del look, cara en planos abiertos, línea de cortes, lipsync exacto, liberar espacio, reproductor, videos exactos y tomas largas).
+- `recorte-mp4.js` pasa a `src/` y se importa; `reproductor.html` pasa a `public/` y lee los datos de la cuenta que lo abre (la app le pasa la cuenta en la dirección); las tomas largas quedan dentro de `src/app.js` porque usan sus funciones por nombre. `scripts/dividir-index.py` hace todo esto solo la próxima vez.
+- Pruebas nuevas (`tests/e2e/piezas.spec.js`): la ventana del corte, las tomas largas, el recorte de MP4 y «Ver video» siguen abriendo. La prueba del recorrido acepta la segunda llamada que corrige la ropa del look (PR 60).
+
 # Tomas largas: varios cortes en un solo video de MAGI-2 (14-dic-2026)
 
 - **Para qué:** MAGI-2 cobra por segundo y pide 4 s como mínimo. Una toma junta cortes del mismo lugar, personaje y look en un solo video de 4 a 30 s, con un plano por corte y cortes secos entre planos. Se paga una vez por los segundos de la toma y se crea una sola imagen de inicio. Los cortes no tienen que ser seguidos (como cuando se filman juntas todas las escenas de un lugar).

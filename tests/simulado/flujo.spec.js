@@ -1,0 +1,167 @@
+// Staging en modo simulado (SIMULADO=si): el Worker de verdad responde con ejemplos en lugar de la IA,
+// WaveSpeed y ElevenLabs. Se recorre el flujo sin gastar y sin salir a internet.
+import { expect, test } from "@playwright/test";
+
+test.describe.configure({ mode: "serial" });
+
+const ADMIN = { nombre: "Belkis", email: "belkis@example.com", clave: "una-clave-larga-1" };
+
+test.beforeEach(async ({ page }, testInfo) => {
+  testInfo.errores = [];
+  page.on("pageerror", (error) => testInfo.errores.push(error.message));
+  await page.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, (route) => route.abort());
+});
+
+test.afterEach(async ({}, testInfo) => {
+  expect(testInfo.errores, "errores de JavaScript en la página").toEqual([]);
+});
+
+// Lector de huella simulado del navegador (Chrome DevTools): responde «sí» como si se pusiera el dedo.
+async function huellaSimulada(page) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  await cdp.send("WebAuthn.addVirtualAuthenticator", { options: {
+    protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true,
+  } });
+}
+
+// Activa este dispositivo desde Tu cuenta › Este dispositivo.
+async function activarDispositivo(page) {
+  await page.locator("#cuenta-menu").click();
+  await page.locator("#llave-activar").click();
+  await page.locator("#llave-confirmar").click();
+  await expect(page.locator("#llave-dialog")).toHaveCount(0);
+  await expect(page.locator("#llave-mio")).toContainText("Puede gastar hasta el");
+  await page.locator("#cuenta-panel").getByRole("button", { name: "Cerrar" }).click();
+  await expect(page.locator("#cuenta-menu .llave-candado")).toHaveAttribute("data-estado", "activa");
+}
+
+async function entrar(page) {
+  await huellaSimulada(page);
+  await page.goto("/");
+  const crear = page.getByRole("heading", { name: "Crea tu cuenta de administración" });
+  const dialogo = page.locator("dialog[open]");
+  if (await crear.isVisible().catch(() => false) || await crear.waitFor({ timeout: 3000 }).then(() => true, () => false)) {
+    await dialogo.getByLabel("Nombre").fill(ADMIN.nombre);
+    await dialogo.getByLabel("Correo", { exact: true }).fill(ADMIN.email);
+    await dialogo.getByLabel(/Contraseña/).fill(ADMIN.clave);
+    await page.getByRole("button", { name: "Crear cuenta y entrar" }).click();
+  } else {
+    await dialogo.getByLabel("Correo", { exact: true }).fill(ADMIN.email);
+    await dialogo.getByLabel("Contraseña", { exact: true }).fill(ADMIN.clave);
+    await page.getByRole("button", { name: "Entrar" }).click();
+  }
+  await expect.poll(() => page.evaluate(() => typeof window.contraplano === "object")).toBe(true);
+}
+
+test("avisa que es simulado y todos los servicios aparecen disponibles", async ({ page }) => {
+  await entrar(page);
+  await expect(page.locator("#aviso-simulado")).toContainText("Modo simulado");
+  const claves = await page.evaluate(() => fetch("/api/keys", { headers: { "X-Contraplano": "1" } }).then((r) => r.json()));
+  expect(claves).toMatchObject({ simulado: true, gemini: true, wavespeed: true, elevenlabs: true });
+});
+
+test("del ejemplo a los prompts con la IA simulada, sin gasto", async ({ page }) => {
+  await entrar(page);
+  await page.evaluate(() => window.contraplano.loadDemo());
+  await page.locator('label:has(input[name="style-visual"][value="Realista cinematográfico"])').click();
+  await page.locator("#propose").click();
+  await page.getByRole("button", { name: "Aprobar propuesta" }).click();
+  await page.locator("#generate-prompts").click();
+  // El primer gasto en este dispositivo pide activarlo con la huella, y luego sigue solo.
+  await expect(page.locator("#llave-dialog")).toContainText("Activa este dispositivo para gastar");
+  await page.locator("#llave-confirmar").click();
+  await expect(page.locator(".filter-chip", { hasText: "Todos" })).toBeVisible({ timeout: 15000 });
+  const prompts = await page.evaluate(() => window.contraplano.state.prompts.map((p) => p.image));
+  expect(prompts.length).toBeGreaterThan(0);
+  expect(prompts.every((texto) => texto.includes("simulado"))).toBe(true);
+  const gasto = await page.evaluate(() => window.contraplano.state.aiUsage.reduce((suma, g) => suma + (g.cost || 0), 0));
+  expect(gasto).toBe(0);
+});
+
+test("WaveSpeed y ElevenLabs simulados entregan archivos de muestra", async ({ page }) => {
+  await entrar(page);
+  await activarDispositivo(page);
+  const r = await page.evaluate(async () => {
+    const h = { "X-Contraplano": "1", "Content-Type": "application/json" };
+    const pedir = (ruta, cuerpo) => fetch("/api/ai" + ruta, cuerpo ? { method: "POST", headers: h, body: JSON.stringify(cuerpo) } : { headers: h });
+    const trabajo = (await (await pedir("/wavespeed/api/v3/sand-ai/magi-2/image-to-video", { prompt: "x", aspect_ratio: "9:16", duration: 5 })).json()).data.id;
+    const resultado = (await (await pedir("/wavespeed/api/v3/predictions/" + trabajo + "/result")).json()).data;
+    const video = await (await pedir("/wavespeed/media/" + trabajo + "/0")).blob();
+    const imagen = (await (await pedir("/wavespeed/api/v3/google/nano-banana-2.1/text-to-image", { prompt: "x" })).json()).data.id;
+    const foto = await (await pedir("/wavespeed/media/" + imagen + "/0")).blob();
+    const voz = await (await pedir("/elevenlabs/v1/text-to-speech/SimuladaVozA01", { text: "Hola, esto es una prueba." })).blob();
+    const voces = (await (await pedir("/elevenlabs/v2/voices")).json()).voices.length;
+    return { estado: resultado.status, video: [video.type, video.size], foto: [foto.type, foto.size], voz: [voz.type, voz.size], voces };
+  });
+  expect(r.estado).toBe("completed");
+  expect(r.video[0]).toBe("video/mp4");
+  expect(r.video[1]).toBeGreaterThan(10000);
+  expect(r.foto[0]).toBe("image/png");
+  expect(r.voz[0]).toBe("audio/wav");
+  expect(r.voces).toBe(2);
+});
+
+test("sin activar el dispositivo, la nube no deja gastar", async ({ page }) => {
+  await entrar(page);
+  const r = await page.evaluate(async () => {
+    // Directo a la nube, sin la ventana de la app: responde 403 con el motivo.
+    const respuesta = await window.fetch(new Request("/api/ai/gemini/v1beta/models/gemini-3.6-flash:generateContent", { method: "POST", headers: { "X-Contraplano": "1", "Content-Type": "application/json" }, body: "{}" }));
+    return [respuesta.status, (await respuesta.json()).error.code];
+  });
+  expect(r).toEqual([403, "llave-falta"]);
+  await expect(page.locator("#cuenta-menu .llave-candado")).toHaveAttribute("data-estado", "falta");
+});
+
+test("un gasto de más de US$ 2 pide la huella en ese momento", async ({ page }) => {
+  await entrar(page);
+  await activarDispositivo(page);
+  const largo = () => page.evaluate(() => fetch("/api/ai/wavespeed/api/v3/bytedance/seedance-2.5-flash/image-to-video", {
+    method: "POST", headers: { "X-Contraplano": "1", "Content-Type": "application/json" }, body: JSON.stringify({ image: "x", prompt: "x", duration: 15, resolution: "720p" }),
+  }).then((r) => r.status));
+  // La huella de la activación sirve para el primero; el segundo la pide otra vez.
+  expect(await largo()).toBe(200);
+  const segundo = largo();
+  await expect(page.locator("#llave-dialog")).toContainText("Confirma este gasto");
+  await page.locator("#llave-confirmar").click();
+  expect(await segundo).toBe(200);
+});
+
+test("Administración › Llaves de gasto: renovar pide la huella y queda en el historial", async ({ page }) => {
+  await entrar(page);
+  await activarDispositivo(page);
+  await page.locator("#cuenta-menu").click();
+  await page.getByRole("button", { name: "Administración" }).click();
+  await page.locator("#abrir-llaves").click();
+  const panel = page.locator("#llaves-panel");
+  await expect(panel.locator(".llave-chip").first()).toBeVisible();
+  const renovar = panel.getByRole("button", { name: "Renovar 30 días" }).first();
+  await renovar.click();
+  await expect(panel.locator(".status")).toContainText("Renovada por 30 días");
+  // La huella ya se usó: el siguiente cambio la pide de nuevo.
+  await panel.getByRole("button", { name: "Renovar 30 días" }).first().click();
+  await expect(page.locator("#llave-dialog")).toContainText("Confirma el cambio");
+  await page.locator("#llave-confirmar").click();
+  await expect(panel.locator(".status")).toContainText("Renovada por 30 días");
+  await expect(panel.locator("#llaves-historial")).toContainText("renovó 30 días");
+});
+
+test("Administración › Claves de servicios: registrar una clave y borrarla, con huella", async ({ page }) => {
+  await entrar(page);
+  await activarDispositivo(page);
+  await page.locator("#cuenta-menu").click();
+  await page.getByRole("button", { name: "Administración" }).click();
+  await page.locator("#abrir-claves").click();
+  const panel = page.locator("#claves-panel");
+  const gemini = panel.locator('.clave-fila[data-servicio="gemini"]');
+  await gemini.getByRole("button", { name: /Registrar clave|Cambiar clave/ }).click();
+  await gemini.getByLabel("Clave nueva de Gemini").fill("AIzaSimulada-clave-1234");
+  await gemini.getByRole("button", { name: "Probar y guardar" }).click();
+  await expect(panel.locator(".status").first()).toContainText("Ya se usa");
+  await expect(panel.locator('.clave-fila[data-servicio="gemini"]')).toContainText("…1234");
+  await expect(panel.locator('.clave-fila[data-servicio="gemini"]')).toContainText("Funciona");
+  await panel.locator('.clave-fila[data-servicio="gemini"]').getByRole("button", { name: "Borrar" }).click();
+  await expect(page.locator("#llave-dialog")).toContainText("Confirma el cambio");
+  await page.locator("#llave-confirmar").click();
+  await expect(panel.locator('.clave-fila[data-servicio="gemini"]')).toContainText("Sin clave");
+});

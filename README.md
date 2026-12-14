@@ -81,3 +81,71 @@ En la app, pulsa **Conectar Drive** una vez y acepta en Google. Cada cambio se g
 Abre la dirección del Worker en el teléfono, entra con tu correo y:
 - **iPhone (Safari)**: Compartir → **Agregar a pantalla de inicio**.
 - **Android (Chrome)**: menú ⋮ → **Instalar app** o **Agregar a la pantalla principal**.
+
+## Pruebas automáticas
+
+Ninguna prueba usa claves reales ni gasta dinero: las APIs se simulan.
+
+```bash
+npm install          # una vez
+npm test             # Worker y lógica (Vitest)
+npm run test:cobertura  # igual, con cobertura (las reglas de src/dominio deben quedar ≥ 80 %)
+npm run test:e2e     # recorridos en teléfono y escritorio (Playwright)
+                     # capturas: se comparan en GitHub; si un cambio de pantalla es intencional, borra la captura en tests/e2e/capturas y GitHub crea la nueva
+```
+
+- `tests/unitarias/`: reglas (`src/dominio`), casos de uso (`src/casos`) y datos de pantallas.
+- `tests/worker/`: la nube (Access, claves que nunca salen, rutas permitidas, streaming contra el 524, Drive, cuentas, entrar con Google).
+- `tests/e2e/`: la app tal como está (inicio, ejemplo → propuesta → prompts → marcar usado, errores de IA) y capturas de referencia.
+- GitHub Actions (`.github/workflows/pruebas.yml`) corre todo en cada push y PR. Nada de esto se publica en la web (`.assetsignore`).
+
+## Estructura (arquitectura limpia)
+
+La app y la nube están ordenadas en capas. Cada capa solo mira hacia adentro, y ESLint lo comprueba solo (`npm run lint` falla si una pantalla llama directo a un proveedor, por ejemplo).
+
+| Capa | App (`src/`) | Nube (`worker/`) |
+| --- | --- | --- |
+| Reglas (dominio): sin red ni pantalla | `dominio/` (proyecto, cortes, vestuario, fichas, audio, tiempos, modelos, cuentas) | `dominio/` (entrar con Google) |
+| Acciones (casos de uso) | `casos/` (sesión) | `casos/` (cuentas, gastos) y `datos/` (esquema D1) |
+| Proveedores (adaptadores) | `proveedores/` (nube de cuentas, almacenamiento del navegador, formato de las IA, recorte de MP4) | `proveedores/` (Access, proxy a las IA, streaming, Google, cifrado) |
+| Pantallas / entrada | `pantallas/` (pasos, cortes, reparto, idea, cuentas) | `entrada/` (rutas `/api/...`) |
+| Raíz de composición | `equipo.js` (conecta casos con proveedores) y `main.js` | `index.js` |
+
+- `src/app.js` es el código anterior, que se va vaciando tema por tema hacia estas capas.
+- `index.html`: el HTML de la app. `public/`: archivos que se copian tal cual (privacidad, condiciones, reproductor, manifiesto, íconos).
+- `npm run build` arma todo en `dist/index.html`, **un solo archivo como antes** (misma política de seguridad). `wrangler deploy` lo hace solo antes de publicar (`build` en `wrangler.jsonc`) y publica `dist/`.
+- `npm run dev`: la app en http://localhost:5173 para trabajar (sin el Worker). `npm run preview`: app + Worker con `wrangler dev`.
+
+## Cuentas de usuario (Etapa 3)
+
+Se encienden solas cuando el Worker tiene la base de datos D1 (`DB` en `wrangler.jsonc`; Cloudflare la crea al publicar). Sin ella, todo funciona como antes.
+
+1. Secreto nuevo en Cloudflare (Settings → Variables and Secrets, tipo Secret): `TOKEN_KEY` = un texto largo al azar. Cifra los permisos de Drive de cada usuario.
+2. Al abrir la app por primera vez con cuentas, pide crear la **cuenta de administradora** (solo con la sesión de Cloudflare Access, o con el correo de la variable `ADMIN_EMAIL`). Esa cuenta hereda la conexión de Drive que ya existía y los borradores de ese navegador.
+3. Administración (botón con tu inicial arriba): invitar por enlace (7 días, un solo uso, límite por defecto US$ 10 al mes), límite por persona, enlace de nueva contraseña (24 horas), activar/desactivar.
+4. Mientras Cloudflare Access siga activo, cada persona invitada también debe estar permitida en Access. Para retirarlo (Etapa 7): variable `CLOUDFLARE_ACCESS` = `no` y quitar la aplicación de Access del Worker.
+
+### Entrar con Google (Gmail)
+
+Con `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` (los mismos de Drive), la pantalla de entrar muestra **«Entrar con Google»**:
+
+1. En Google Cloud Console → APIs y servicios → Credenciales → el cliente OAuth de Contraplano → **URI de redireccionamiento autorizados**, agrega `https://<tu-worker>/api/auth/google/vuelta` (junto a la de Drive, `/api/drive/callback`).
+2. Solo por invitación: la administradora invita un Gmail y esa persona entra con «Entrar con Google» usando ese correo (o abriendo el enlace). Un Gmail sin invitación no crea nada.
+3. Si el correo ya tenía cuenta con contraseña, Google se une a la misma cuenta. La contraseña queda solo como respaldo de las administradoras; las demás personas entran con Google.
+4. Se piden solo nombre, correo y foto (`openid email profile`), con PKCE, `state` y `nonce` de un solo uso. Drive se sigue pidiendo aparte.
+
+Sesión: cookie `cp_sesion` (HttpOnly, Secure, SameSite=Lax) de 30 días que se renueva sola a la mitad; «Salir» la borra en la nube; cambiar la contraseña o desactivar una cuenta cierra sus otras sesiones; 5 intentos fallidos = 15 minutos de espera.
+
+El gasto de texto (Gemini, Claude, OpenAI) lo mide la nube con los tokens de cada respuesta (`compartido/precios.js`). Imágenes, videos y audio los informa la app al terminar. Al pasar el límite del mes (hora de Lima), las llamadas que cuestan responden 402 con un mensaje claro; lo gratis sigue funcionando.
+
+Pruebas: `tests/worker/cuentas.test.js` (nube con SQLite en memoria) y `tests/nube/` (app + Worker real con D1 local vía `wrangler dev`).
+
+## Worker de ensayo (staging)
+
+`contraplano-staging` publica esta rama sin tocar producción. En Cloudflare: Deploy command `npx wrangler deploy --env staging --name contraplano-staging`, Branch control en la rama del refactor, y en Variables and Secrets `ADMIN_EMAIL` (Text), `TOKEN_KEY` y `GOOGLE_CLIENT_SECRET` (Secret). En Google Cloud, redirecciones `/api/auth/google/vuelta` y `/api/drive/callback` con el dominio de staging. `/api/estado` debe mostrar `"cuentas":{"activas":true…}`.
+
+Staging va en **modo simulado** (`SIMULADO=si` en `wrangler.jsonc`): la IA, WaveSpeed, ElevenLabs, YouTube y Deezer responden con ejemplos (`worker/dominio/simulado.js`, archivos en `public/simulado/`) y no se gasta nada; la app muestra una franja «Modo simulado». Drive sigue siendo real. Pruebas: `tests/simulado/`.
+
+## Llave del dispositivo para gastar
+
+Con cuentas, cada gasto de IA exige que el dispositivo tenga su llave (huella o cara) y un permiso de 30 días. Lo explica `CAMBIOS.md`. Si la administración pierde todos sus dispositivos: en Cloudflare, Variables and Secrets, agrega `LLAVE_ADMIN_LIBRE` = `si`, activa el dispositivo nuevo y vuelve a borrar la variable.

@@ -4,15 +4,40 @@
   "name": "contraplano",
   "main": "worker/index.js",
   "compatibility_date": "2026-12-12",
+  // La app se arma con Vite en dist/ antes de publicar (npm run build). Wrangler lo hace solo.
+  "build": { "command": "npm run build" },
   "assets": {
-    "directory": ".",
+    "directory": "./dist",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*"]
+    // El manifiesto y los íconos pasan por el Worker para que staging se instale con otro nombre e ícono.
+    "run_worker_first": ["/api/*", "/manifest.webmanifest", "/icons/*"]
   },
   // ID de cliente OAuth de Google (no es secreto). El secreto va en GOOGLE_CLIENT_SECRET.
   "vars": { "GOOGLE_CLIENT_ID": "848350396885-r5k1ha0j3p5e74k9dj568fht5hm1n3nk.apps.googleusercontent.com" },
   "keep_vars": true,
   // Almacenamiento para el permiso de Drive. Cloudflare lo crea solo al publicar.
   "kv_namespaces": [{ "binding": "CONTRAPLANO" }],
-  "observability": { "enabled": true }
+  // Base de datos de cuentas (usuarios, sesiones, invitaciones, gastos). Cloudflare la crea sola al publicar.
+  // Con ella se encienden las cuentas propias; las tablas se crean solas la primera vez.
+  "d1_databases": [{ "binding": "DB", "database_name": "contraplano-db" }],
+  "observability": { "enabled": true },
+  // Worker de ensayo (contraplano-staging): misma app, con su propia base y su propio almacenamiento, sin Access.
+  // Se publica con «npx wrangler deploy --env staging --name contraplano-staging»; nunca toca el Worker de producción.
+  // ADMIN_EMAIL (correo de la administradora) se pone en el panel, en Variables and Secrets.
+  "env": {
+    "staging": {
+      "name": "contraplano-staging",
+      "vars": {
+        "GOOGLE_CLIENT_ID": "848350396885-r5k1ha0j3p5e74k9dj568fht5hm1n3nk.apps.googleusercontent.com",
+        "CLOUDFLARE_ACCESS": "no",
+        // Se instala como «Contraplano Staging» con el ícono ámbar (public/icons/staging/).
+        "ENTORNO": "staging",
+        // Modo simulado: la IA, WaveSpeed, ElevenLabs, YouTube y Deezer responden con ejemplos, sin gastar.
+        // Para probar con los servicios reales, cámbialo a "no" (y registra las claves como Secret).
+        "SIMULADO": "si"
+      },
+      "kv_namespaces": [{ "binding": "CONTRAPLANO" }],
+      "d1_databases": [{ "binding": "DB", "database_name": "contraplano-staging-db" }]
+    }
+  }
 }

@@ -1,9 +1,0 @@
-.git
-.gitignore
-.assetsignore
-wrangler.jsonc
-worker/
-node_modules/
-capturas/
-*.md
-.wrangler/
