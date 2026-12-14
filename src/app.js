@@ -2,6 +2,9 @@ import { aiPrice, aiTokens } from "../compartido/precios.js";
 import { sesion } from "./equipo.js";
 import { almacen, nombreBD, cuentaEnDireccion } from "./proveedores/almacen.js";
 import "./proveedores/recorte-mp4.js";
+import { crearIA, porLaNube } from "./proveedores/ia.js";
+import { crearElevenLabs } from "./proveedores/elevenlabs.js";
+import { WAVE_ID, WAVE_PHASES, crearWaveSpeed, waveProgress } from "./proveedores/wavespeed.js";
 import { insigniasDePasos, lineaDelPaso, PASO_DE_ETAPA } from "./pantallas/pasos.js";
 import { pintarReparto } from "./pantallas/reparto.js";
 import { pintarCortes, vistaCortes } from "./pantallas/cortes.js";
@@ -13,9 +16,9 @@ import { EFFORT_LABELS, ELEVEN_MODELS, MODEL_CATALOG, PROVIDERS, WAVE_IMAGE_MODE
 import { AUDIO_LANGS, AUDIO_MODES, DEEZER_SPAN, VOICE_EDGE, asBpm, clipAnalysis, clipExtension, clipLabel, countableBpm, formattedAudio, narrationScript, normalizeMusicAnalysis, tempoAt, tempoAutocorr, tempoFft, validMusicDuration, voiceEnvelope, voiceLevels, voiceLoudness } from "./dominio/audio.js";
 import { REF_ROLES, SHEET_ROLES, SHEET_STYLES, bodyPhoto, facePhoto, refHasPhoto, refPhotoKey, sheetPrompt, sheetRealistic, sheetRoleFor, sheetTargets, sheetTextPrompt, viewPhoto } from "./dominio/fichas.js";
 import { addLookWardrobe, garmentName, lookSpans, lookSwaps, lookTerms, nextLookId, sameGarment, scriptWardrobe, suggestedLookName, suggestedLookWardrobe, wardrobeCheck, wardrobeFixReport, wardrobeFixRules, wardrobeIssue } from "./dominio/vestuario.js";
-import { ARTIST_GENRES, ARTIST_TYPES, ARTIST_WHO, BPM_TOLERANCE, DRIVE_FILE_ID, LIB_ID, LOOK_ID, MAX_AI_USAGE, MAX_CUT_VERSIONS, MAX_HISTORY, MAX_LOOKS, MAX_REF_ITEMS, MAX_REF_PHOTOS, PHOTO_ID, REF_TYPES, STYLE_PALETTES, STYLE_TONES, STYLE_VISUALS, VOICE_ID, emptyArtist, emptyAudio, emptyMusic, emptyRefs, emptyStyle, isDateText, isoDate, normalizeFormat, parseVideoURL, planKeyOf, restoreAiUsage, restoreArtist, restoreAudio, restoreCutPins, restoreCutTimes, restoreHistory, restoreMusic, restorePromptLog, restoreRefs, restoreStyle, safeMusicReference, songSignature, tempoSource, validEdgeUnits, validRange, validatePlan, validateReference, voiceTrimValue } from "./dominio/proyecto.js";
+import { ARTIST_GENRES, ARTIST_TYPES, ARTIST_WHO, BPM_TOLERANCE, DRIVE_FILE_ID, LIB_ID, LOOK_ID, MAX_AI_USAGE, MAX_CUT_VERSIONS, MAX_HISTORY, MAX_LOOKS, MAX_REF_ITEMS, MAX_REF_PHOTOS, PHOTO_ID, REF_TYPES, STYLE_PALETTES, STYLE_TONES, STYLE_VISUALS, emptyArtist, emptyAudio, emptyMusic, emptyRefs, emptyStyle, isDateText, isoDate, normalizeFormat, parseVideoURL, planKeyOf, restoreAiUsage, restoreArtist, restoreAudio, restoreCutPins, restoreCutTimes, restoreHistory, restoreMusic, restorePromptLog, restoreRefs, restoreStyle, safeMusicReference, songSignature, tempoSource, validEdgeUnits, validRange, validatePlan, validateReference, voiceTrimValue } from "./dominio/proyecto.js";
 import { cutRange, gapWarning, savedVideoText, secondsText, sectionColor } from "./dominio/cortes.js";
-import { aiRequest, decodeAiResponse, looseSchema, modelEffort, modelProfile } from "./proveedores/ia-formatos.js";
+import { looseSchema, modelEffort, modelProfile } from "./proveedores/ia-formatos.js";
 
 "use strict";
 
@@ -1248,67 +1251,10 @@ function createPrompts(plan) {
 
 
 
-async function requestAI(provider, parts, schema, { googleSearch = false, purpose = "", override = null } = {}) {
-  const name = PROVIDERS[provider].name;
-  const config = override ? { ...aiSettings[provider], ...override } : aiSettings[provider];
-  const request = aiRequest(provider, config, parts, schema);
-  if (googleSearch) request.body.tools = [{ googleSearch: {} }];
-  const viaCloud = !config.key && Boolean(cloudKeys[provider]);
-  if (viaCloud) cloudRoute(request, provider);
-  let response;
-  try {
-    response = await fetch(request.url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...request.headers },
-      body: JSON.stringify(request.body),
-      signal: AbortSignal.timeout(420000),
-    });
-  } catch (error) {
-    throw new Error(error.name === "TimeoutError" ? name + " tardó demasiado. Intenta nuevamente." : "No se pudo conectar con " + name + ". Revisa tu conexión e inténtalo de nuevo.");
-  }
-  const payload = await response.json().catch(() => null);
-  // En la nube, el intermediario responde 200 enseguida y, si la IA falló, manda su código en el cuerpo.
-  const relayed = response.ok && Number.isInteger(payload?.contraplanoStatus) ? payload.contraplanoStatus : 0;
-  const status = relayed || response.status;
-  if (!response.ok || relayed) {
-    const detail = plain(payload?.error?.message);
-    if (viaCloud && [401, 403, 412, 502].includes(status) && (relayed || response.headers.get("Content-Type")?.includes("json")) && !payload?.error?.status && !payload?.error?.type) {
-      throw new Error("Claves en la nube · " + (detail || "el intermediario no respondió (" + status + ")."));
-    }
-    if (status === 401 || status === 403 || /api.key.*(?:invalid|expired)/i.test(detail)) {
-      throw new Error(name + " rechazó la clave o sus permisos. Revisa los ajustes de IA.");
-    }
-    if (status === 429) throw new Error(name + " alcanzó el límite de uso. Revisa tu cuota o prueba más tarde.");
-    if (status === 404) throw new Error("El modelo seleccionado para " + name + " no está disponible. Revísalo en Ajustes de IA.");
-    if (status === 524) throw new Error(name + " tardó demasiado en empezar a responder (524). Vuelve a intentarlo; si se repite, prueba con un video más corto o con otro modelo en Ajustes de IA.");
-    if (!detail && [500, 503, 504, 529].includes(status)) throw new Error(name + " está saturado o tuvo un fallo interno (" + status + "). Espera un momento y vuelve a intentarlo.");
-    throw new Error(detail ? name + " · " + (config.key ? detail.replaceAll(config.key, "••••") : detail).slice(0, 250) : name + " devolvió un error (" + status + ").");
-  }
-  recordAiUsage(provider, config.model, payload, purpose, googleSearch);
-  const { text, truncated, refused } = decodeAiResponse(provider, payload);
-  if (refused) throw new Error(name + " rechazó la solicitud por sus políticas de contenido. Revisa el relato o prueba con otro modelo en Ajustes de IA.");
-  if (truncated) throw new Error(name + " cortó la respuesta. Vuelve a intentarlo o selecciona otro modelo en Ajustes de IA.");
-  // Con respuesta JSON, Gemini puede buscar sin citar fuentes: basta con que haya hecho búsquedas.
-  const grounding = payload?.candidates?.[0]?.groundingMetadata;
-  if (googleSearch && !grounding?.groundingChunks?.length && !grounding?.webSearchQueries?.length && !grounding?.searchEntryPoint) {
-    throw new Error("Gemini respondió sin buscar en Google, así que no se puede confiar en los BPM. Intenta buscar de nuevo.");
-  }
-  try {
-    const result = JSON.parse(text);
-    if (result && typeof result === "object" && !Array.isArray(result)) return result;
-  } catch {
-    /* Present a single error for missing or invalid structured output. */
-  }
-  throw new Error(name + " no devolvió un resultado utilizable. Intenta nuevamente.");
-}
-
-function cloudRoute(request, provider) {
-  const upstream = new URL(request.url);
-  request.url = "/api/ai/" + provider + upstream.pathname + upstream.search;
-  for (const name of ["x-goog-api-key", "x-api-key", "Authorization", "anthropic-dangerous-direct-browser-access"]) delete request.headers[name];
-  request.headers["X-Contraplano"] = "1";
-  return request;
-}
+// Puerta única a las IA de texto (src/proveedores/ia.js). Lee los ajustes y las claves de la nube en cada llamada.
+const ia = crearIA({ ajustes: (provider) => aiSettings[provider], enNube: (provider) => Boolean(cloudKeys[provider]), alUsar: (...datos) => recordAiUsage(...datos) });
+const requestAI = (...argumentos) => ia.generar(...argumentos);
+const cloudRoute = porLaNube;
 
 async function loadCloudKeys() {
   if (!["https:", "http:"].includes(location.protocol)) return;
@@ -8765,7 +8711,6 @@ function renderRefReview() {
 
 // Lo que suman las fotos de referencia según la tarifa de WaveSpeed (12-dic-2026).
 const refCost = (model, count) => model.refPath ? Math.max(0, count - (model.refFree || 0)) * (model.refEach || 0) : 0;
-const WAVE_ID = /^[A-Za-z0-9_-]{6,100}$/;
 const RES_LABEL = { orig: "Original", "1k": "1K", "1.5k": "1,5K", "2k": "2K", "4k": "4K", "480p": "480p", "720p": "720p", "1080p": "1080p" };
 
 const savedChoice = (key, options, fallback) => {
@@ -8797,99 +8742,17 @@ media.talkRes = savedChoice("talk-res", WAVE_TALK_MODELS[media.talkModel].prices
 media.lipMode = savedChoice("lip-mode", { normal: 1, onestep: 1 }, "normal");
 const remember = (key, value) => { try { almacen.setItem("contraplano:wave:" + key, value); } catch { /* Solo se recuerda si se puede. */ } };
 
-function waveError(status, payload) {
-  const message = plain(payload?.message || payload?.data?.error || payload?.error?.message);
-  if (status === 412) return "Falta la clave de WaveSpeed en Cloudflare (WAVESPEED_API_KEY, tipo Secret).";
-  if (payload?.error?.message) return message;
-  if (/balance|insufficient|credit|recharge|余额/i.test(message) || status === 402) return "No te queda saldo suficiente en WaveSpeed. Recarga en wavespeed.ai y vuelve a intentarlo.";
-  if (status === 401 || status === 403) return "WaveSpeed rechazó la clave. Revisa WAVESPEED_API_KEY en Cloudflare.";
-  if (status === 429) return "WaveSpeed está recibiendo demasiadas solicitudes a la vez. Espera un momento y vuelve a intentarlo.";
-  if (/sensitive|nsfw|safety|moderat|policy|prohibited/i.test(message)) return "WaveSpeed bloqueó el pedido por sus normas de contenido. Ajusta el prompt y vuelve a intentarlo.";
-  return "WaveSpeed · " + (message || "error " + status).slice(0, 250);
-}
-
-async function waveFetch(path, { method = "GET", body, form, timeout = 60000 } = {}) {
-  if (!cloudKeys.wavespeed) throw new Error("Registra WAVESPEED_API_KEY como Secret en Cloudflare para generar con WaveSpeed.");
-  let response;
-  try {
-    response = await fetch("/api/ai/wavespeed" + path, {
-      method, credentials: "same-origin",
-      headers: { "X-Contraplano": "1", ...(body ? { "Content-Type": "application/json" } : {}) },
-      body: form || (body ? JSON.stringify(body) : undefined),
-      signal: AbortSignal.timeout(timeout),
-    });
-  } catch (error) {
-    throw new Error(error.name === "TimeoutError" ? "WaveSpeed tardó demasiado en responder. Intenta nuevamente." : "No se pudo conectar con WaveSpeed. Revisa tu conexión.");
-  }
-  if (!response.ok) throw new Error(waveError(response.status, await response.json().catch(() => null)));
-  return response;
-}
-
-async function waveJson(path, options) {
-  const data = await (await waveFetch(path, options)).json().catch(() => null);
-  if (!data || (data.code && data.code !== 200)) throw new Error(waveError(data?.code || 0, data || {}));
-  return data.data || {};
-}
-
-const waitMs = (ms) => new Promise(resolve => setTimeout(resolve, ms));
-
-// Envía el trabajo y consulta el resultado hasta que termina.
-// Trabajos de WaveSpeed en curso en esta página: mientras haya alguno, se avisa antes de recargar o cerrar.
-let waveActive = 0;
-async function waveRun(path, body, { onTick, limit, onId }) {
-  waveActive++;
-  try {
-    const id = (await waveJson(path, { method: "POST", body }))?.id;
-    if (!WAVE_ID.test(id || "")) throw new Error("WaveSpeed no devolvió un identificador de trabajo.");
-    await onId?.(id);
-    return await waveWait(id, { onTick, limit });
-  } finally {
-    waveActive--;
-  }
-}
-
-// Espera a que WaveSpeed termine un trabajo ya pedido. Un error con final = true quiere decir que no va a terminar.
-async function waveWait(id, { onTick, limit }) {
-  const started = Date.now();
-  let phase = "created";
-  onTick?.(0, phase);
-  for (;;) {
-    await waitMs(Date.now() - started < 20000 ? 1500 : 3000);
-    if (Date.now() - started > limit) throw new Error("WaveSpeed sigue trabajando después de " + Math.round(limit / 60000) + " minutos.");
-    let data;
-    try {
-      data = await waveJson("/api/v3/predictions/" + id + "/result", { timeout: 30000 });
-    } catch (error) {
-      if (/conectar|tardó/.test(error.message)) continue;
-      if (/not found|no encontr|404/i.test(error.message)) error.final = true;
-      throw error;
-    }
-    if (typeof data.status === "string" && data.status) phase = data.status;
-    onTick?.(Math.round((Date.now() - started) / 1000), phase);
-    if (data.status === "completed") {
-      const outputs = (Array.isArray(data.outputs) ? data.outputs : []).filter(url => typeof url === "string" && /^https:\/\//.test(url));
-      if (!outputs.length) throw Object.assign(new Error("WaveSpeed terminó sin entregar el archivo."), { final: true });
-      return { id, remote: outputs[0] };
-    }
-    if (["failed", "cancelled", "timeout", "deleted"].includes(data.status)) throw Object.assign(new Error(waveError(0, { message: data.error || "el trabajo terminó como " + data.status })), { final: true });
-  }
-}
-
-// Estado que informa WaveSpeed y tiempo transcurrido, para saber si el pedido espera turno o ya se está generando.
-const WAVE_PHASES = { created: "en cola en WaveSpeed, esperando turno", processing: "generándose en WaveSpeed", completed: "terminado, descargando" };
-const waveProgress = (name, elapsed, phase) => name + " · " + (WAVE_PHASES[phase] || "esperando respuesta de WaveSpeed") + " · " +
-  Math.floor(elapsed / 60) + ":" + pad2(elapsed % 60);
-
-async function waveDownload(id, timeout) {
-  const response = await waveFetch("/media/" + id + "/0", { timeout });
-  return response.blob();
-}
+// WaveSpeed por la nube (src/proveedores/wavespeed.js). Estos nombres quedan como atajos para el código existente.
+const wave = crearWaveSpeed({ enNube: () => Boolean(cloudKeys.wavespeed) });
+const waveJson = wave.json;
+const waveRun = wave.ejecutar;
+const waveWait = wave.esperar;
+const waveDownload = wave.descargar;
 
 async function loadWaveBalance() {
   if (!cloudKeys.wavespeed) return;
   try {
-    const value = Number((await waveJson("/api/v3/balance", { timeout: 20000 })).balance);
-    media.balance = Number.isFinite(value) ? value : null;
+    media.balance = await wave.saldo();
   } catch {
     media.balance = null;
   }
@@ -9132,7 +8995,7 @@ function showRecovered(task, saved, blob, result) {
 }
 
 window.addEventListener("beforeunload", (event) => {
-  if (!waveActive && !waveResume.busy && !Object.values(media.jobs).some(Boolean)) return;
+  if (!wave.activos() && !waveResume.busy && !Object.values(media.jobs).some(Boolean)) return;
   event.preventDefault();
   event.returnValue = "";
 });
@@ -13720,59 +13583,16 @@ $("#media-dialog").addEventListener("close", () => { if (!$("#media-dialog").ope
 // ---------- ElevenLabs ----------
 const eleven = { voices: null, voicesError: "", voicesLoading: false, subscription: null, working: "", cancel: false, preview: null };
 
-function elevenError(status, payload) {
-  const detail = payload?.detail;
-  const code = String(detail?.status || detail?.code || "");
-  const message = plain(typeof detail === "string" ? detail : Array.isArray(detail) ? detail.map(item => item?.msg).filter(Boolean).join(" · ") : detail?.message);
-  if (status === 412) return "Falta la clave de ElevenLabs en Cloudflare (ELEVENLABS_API_KEY, tipo Secret).";
-  if (!detail && payload?.error?.message) return "Claves en la nube · " + plain(payload.error.message);
-  if (/quota|credit/i.test(code + " " + message)) return "No te quedan créditos suficientes en ElevenLabs para esto." + (message ? " " + message.slice(0, 160) : "");
-  if (status === 401 || /invalid_api_key|unauthorized/i.test(code)) return "ElevenLabs rechazó la clave. Revisa ELEVENLABS_API_KEY en Cloudflare.";
-  if (status === 429) return "ElevenLabs está ocupado o llegaste al límite de solicitudes a la vez. Espera un momento y vuelve a intentarlo.";
-  return "ElevenLabs · " + (message || "error " + status).slice(0, 250);
-}
-
-async function elevenFetch(path, { method = "GET", body, query, timeout = 180000 } = {}) {
-  if (!cloudKeys.elevenlabs) throw new Error("Registra ELEVENLABS_API_KEY como Secret en Cloudflare para generar con ElevenLabs.");
-  const url = "/api/ai/elevenlabs" + path + (query ? "?" + new URLSearchParams(query) : "");
-  let response;
-  try {
-    response = await fetch(url, {
-      method, credentials: "same-origin",
-      headers: { "X-Contraplano": "1", ...(body ? { "Content-Type": "application/json" } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(timeout),
-    });
-  } catch (error) {
-    throw new Error(error.name === "TimeoutError" ? "ElevenLabs tardó demasiado. Intenta nuevamente." : "No se pudo conectar con ElevenLabs. Revisa tu conexión.");
-  }
-  if (!response.ok) throw new Error(elevenError(response.status, await response.json().catch(() => null)));
-  return response;
-}
+// ElevenLabs por la nube (src/proveedores/elevenlabs.js).
+const elevenLabs = crearElevenLabs({ enNube: () => Boolean(cloudKeys.elevenlabs) });
+const elevenFetch = elevenLabs.llamar;
 
 async function loadVoices(force = false) {
   if (!cloudKeys.elevenlabs || eleven.voicesLoading || (eleven.voices && !force)) return;
   eleven.voicesLoading = true;
   eleven.voicesError = "";
   try {
-    const voices = [];
-    let token = "";
-    do {
-      const query = { page_size: "100", sort: "name", sort_direction: "asc" };
-      if (token) query.next_page_token = token;
-      const data = await (await elevenFetch("/v2/voices", { query })).json();
-      for (const voice of data.voices || []) {
-        if (!VOICE_ID.test(voice.voice_id || "")) continue;
-        const labels = voice.labels && typeof voice.labels === "object" ? voice.labels : {};
-        voices.push({
-          id: voice.voice_id, name: plain(voice.name).slice(0, 80) || voice.voice_id,
-          detail: [labels.gender, labels.age, labels.accent, labels.descriptive || labels.description].map(plain).filter(Boolean).join(", ").slice(0, 90),
-          preview: /^https:\/\/storage\.googleapis\.com\//.test(voice.preview_url || "") ? voice.preview_url : "",
-          langs: (voice.verified_languages || []).map(item => plain(item?.language).toLowerCase()).filter(Boolean),
-        });
-      }
-      token = data.has_more ? String(data.next_page_token || "") : "";
-    } while (token && voices.length < 500);
+    const voices = await elevenLabs.voces();
     eleven.voices = voices;
   } catch (error) {
     eleven.voicesError = error.message;
