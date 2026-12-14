@@ -6,6 +6,16 @@
 - La línea de cortes ya no dice que el audio se alarga; dice que el lipsync sale exacto y que, para terminar la frase, se mueve el borde con «A la pausa».
 - Los lipsync ya generados no cambian: para que queden exactos, hay que volver a hacerlos.
 
+# Liberar espacio en Google Drive, a mano, por proyecto (14-dic-2026)
+
+- **En «Abrir proyecto»**, cada proyecto de Drive tiene el botón **Liberar espacio**. Nada se borra solo: tú decides cuándo.
+- **Qué quita:** solo los archivos de los cortes de ese proyecto en su carpeta de Drive. Son las imágenes, los videos, los lipsync, el audio del corte (`corte-NN-voz.wav`) y lo subido en el reproductor. Antes de tocar nada, dice cuántos son, cuántos MB pesan y de qué tipo, y deja ver la lista.
+- **Qué se queda:** el proyecto (cortes, prompts e historial), los personajes y escenarios con sus fotos, la canción, la voz, la narración y las bibliotecas de canciones y de personajes y escenarios. Las copias en tu carpeta o en Descargas no se tocan.
+- **Antes de confirmar:** **Descargar los N archivos** los baja uno por uno a Descargas, con el nombre del proyecto delante. **Abrir la carpeta en Drive** sirve para hacerlo por fuera.
+- **Van a la papelera de Drive:** se pueden recuperar durante 30 días. Google avisa que en la papelera siguen ocupando espacio, así que la ventana explica cómo vaciarla y trae **Abrir la papelera de Drive**. Si alguno no se puede mover, lo nombra y ofrece **Intentar otra vez**.
+- Las copias que esperaban subirse a Drive desde este navegador se cancelan, para que no lo vuelvan a llenar. Van incluidas en «Descargar».
+- **Reproductor:** si un archivo ya no está en Drive, lo dice y sugiere subirlo desde tu carpeta o desde Descargas.
+
 # Los cambios sin aplicar de la línea de cortes ya no se pierden (14-dic-2026)
 
 - **Se guardan en este equipo.** Lo que cambias en «Cortes de audio» y todavía no aplicaste sigue ahí aunque la página se recargue. En el teléfono la página se recarga sola al cambiar de app o abrir otra pestaña. Se borra al aplicar o descartar.
