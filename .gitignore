@@ -5,3 +5,4 @@ test-results/
 playwright-report/
 coverage/
 dist/
+tests/e2e/zz-vistas.spec.js

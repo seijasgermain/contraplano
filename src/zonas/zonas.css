@@ -1,0 +1,70 @@
+/* Rediseño v3 · barra de arriba de una fila, pasos con su dato y menú ≡.
+   Va después de estilos.css: solo cambia lo que el rediseño necesita. */
+
+/* Barra de arriba: marca · nombre del proyecto con el paso · Ver video · menú */
+.topbar .shell { min-height: 60px; gap: 10px; flex-wrap: nowrap; justify-content: flex-start; }
+.project-title { flex: 1 1 auto; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding-left: 14px; margin-left: 2px; }
+.project-title-name { font: 700 18px/1.2 var(--display); max-width: 100%; }
+.project-title-kind { padding: 0; border: 0; background: none; color: var(--muted); font: 600 11.5px/1.2 var(--body); letter-spacing: 0; text-transform: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.topbar .nav-actions { flex: 0 0 auto; gap: 4px; }
+#open-menu { position: relative; }
+#open-menu[data-alert="true"]::after { content: ""; position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--amber, #f1b45a); box-shadow: 0 0 0 2px var(--bar); }
+
+/* Pasos con su insignia (✓ · 2 faltan · 2/8) */
+.steps { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+body[data-project-kind="narrative"] .steps { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.step { gap: 8px; }
+.step-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.step-badge { margin-left: auto; font: 700 11px/1 var(--mono); color: var(--muted); white-space: nowrap; }
+.step-badge:empty { display: none; }
+.step-badge[data-tone="done"] { color: var(--green); }
+.step-badge[data-tone="warn"] { color: var(--amber, #f1b45a); }
+
+/* Menú ≡ */
+.menu-sheet { width: min(380px, calc(100% - 28px)); padding: 18px; }
+.menu-group { display: grid; gap: 2px; padding: 6px 0; border-top: 1px solid var(--line-soft); }
+.menu-group:first-of-type { border-top: 0; }
+.menu-item { display: grid; grid-template-columns: 22px 1fr; align-items: center; column-gap: 12px; min-height: 46px; padding: 8px 10px; border: 0; border-radius: 9px; background: none; color: var(--ink); font: 650 15px/1.25 var(--body); text-align: left; }
+.menu-item:hover, .menu-item:focus-visible { background: #24242b; }
+.menu-item .icon { width: 19px; height: 19px; color: var(--muted); }
+.menu-item small { grid-column: 2; color: var(--muted); font-size: 12px; font-weight: 500; }
+.menu-item[hidden] { display: none; }
+.menu-item.drive-button[data-state="on"] .icon { color: var(--green); }
+.menu-item.drive-button[data-state="reconnect"] .icon, .menu-item.drive-button[data-state="error"] .icon { color: var(--amber, #f1b45a); }
+
+/* Cabecera de cada zona y recordatorio del Reparto en Cortes */
+.zone-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 0 12px; }
+.zone-head .result-title { margin: 0; }
+#cast-view .review-actions { margin-top: 14px; }
+.cast-reminder { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; margin: 0 0 12px; padding: 9px 11px; border: 1px solid var(--line-soft); border-radius: 10px; background: #1b1b21; color: var(--muted); font-size: 13px; }
+.cast-reminder .button { margin-left: auto; }
+
+.local-bar { justify-content: flex-start; }
+
+/* Teléfono: los pasos van abajo, al pulgar; arriba solo una fila */
+@media (max-width: 720px) {
+  .topbar .shell { min-height: 54px; gap: 8px; }
+  .brand-name { display: none; }
+  .project-title { padding-left: 10px; margin: 0; border-left: 1px solid var(--line); order: 0; flex-basis: auto; }
+  .project-title-name { font-size: 16px; }
+  .project-title-kind { font-size: 11px; }
+  .topbar .nav-actions .button.icon-button { width: 38px; min-height: 38px; }
+
+  .steps {
+    position: fixed; top: auto; left: 0; right: 0; bottom: 0; z-index: 6; margin: 0; gap: 0;
+    border: 0; border-top: 1px solid var(--line-soft); border-radius: 0; background: var(--bar);
+    padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); box-shadow: 0 -8px 18px -8px #000a;
+  }
+  .step, body[data-project-kind="narrative"] .step {
+    flex-direction: column; justify-content: center; align-items: center; gap: 2px;
+    min-height: 52px; padding: 4px 2px; font-size: 12px; text-align: center; border-radius: 9px;
+  }
+  .step-number { display: none; }
+  .step-badge { margin: 0; font-size: 10.5px; min-height: 11px; }
+  .step-badge:empty { display: block; }
+  body { padding-bottom: calc(var(--dock-h, 64px) + 8px); }
+  .toast { bottom: calc(var(--dock-h, 64px) + 12px); }
+  .activity-pill { bottom: calc(var(--dock-h, 64px) + 12px); }
+
+  .menu-sheet { margin: auto 0 0; width: 100%; max-width: none; max-height: 85%; border-radius: 16px 16px 0 0; padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+}

@@ -2,6 +2,8 @@ import { aiPrice, aiTokens } from "../compartido/precios.js";
 import { reportarGasto } from "./cuentas.js";
 import { almacen, nombreBD, cuentaEnDireccion } from "./almacen.js";
 import "./recorte-mp4.js";
+import { insigniasDePasos, lineaDelPaso, PASO_DE_ETAPA } from "./zonas/pasos.js";
+import { pintarReparto } from "./zonas/reparto.js";
 
 "use strict";
 
@@ -55,6 +57,7 @@ const SVG_PATHS = {
   user: "M12 12A4 4 0 1 0 12 4A4 4 0 1 0 12 12ZM4 21Q4 15 12 15Q20 15 20 21",
   refresh: "M20 12A8 8 0 1 1 17.7 6.3M20 3.5V9H14.5",
   splice: "M3 8L8 3H21L16 8ZM3 16L8 11H21L16 16ZM3 21H16L21 16",
+  menu: "M4 7H20M4 12H20M4 17H20",
   folder: "M3 7Q3 5 5 5H9L11 7H19Q21 7 21 9V17Q21 19 19 19H5Q3 19 3 17Z",
   settings: "M10 3H14L14.6 5.7L16.5 6.8L19.1 6L21.1 9.4L19.2 11.4V13.6L21.1 15.6L19.1 19L16.5 18.2L14.6 19.3L14 22H10L9.4 19.3L7.5 18.2L4.9 19L2.9 15.6L4.8 13.6V11.4L2.9 9.4L4.9 6L7.5 6.8L9.4 5.7ZM15 12.5A3 3 0 1 1 9 12.5A3 3 0 1 1 15 12.5",
   plus: "M12 5V19M5 12H19",
@@ -600,6 +603,7 @@ function formattedHistory(project) {
 
 function markInputsChanged() {
   state.revision += 1;
+  castPending = null;
   status("#proposal-status");
   keepDraft();
   refreshNavigation();
@@ -610,23 +614,27 @@ const isCurrentPlan = () => state.plan?.revision === state.revision;
 function refreshNavigation() {
   document.body.dataset.stage = stage;
   document.body.dataset.projectKind = state.kind;
+  const badges = insigniasDePasos(stepData());
   for (const tab of $$("[data-step]")) {
     const name = tab.dataset.step;
     if (name === "proposal") tab.disabled = !state.plan || busy;
-    else if (name === "prompts") tab.disabled = !state.prompts || !isCurrentPlan() || busy;
+    else if (name === "prompts" || name === "cast") tab.disabled = !state.prompts || !isCurrentPlan() || busy;
     else if (name === "audio") { tab.hidden = state.kind === "music"; tab.disabled = !audioAvailable() || busy; }
     else tab.disabled = busy;
-    if (name === stage) tab.setAttribute("aria-current", "step");
+    if (PASO_DE_ETAPA[name] === PASO_DE_ETAPA[stage]) tab.setAttribute("aria-current", "step");
     else tab.removeAttribute("aria-current");
-    tab.dataset.done = String({
-      reference: Boolean(state.reference), story: Boolean(state.story.trim()),
-      proposal: Boolean(state.approved && isCurrentPlan()), prompts: Boolean(state.prompts && isCurrentPlan() && promptCounts().all),
-      audio: audioDone(),
-    }[name]);
+    const badge = badges[PASO_DE_ETAPA[name]] || { text: "", tone: "" };
+    const node = tab.querySelector(".step-badge");
+    if (node) {
+      node.textContent = badge.text;
+      node.dataset.tone = badge.tone;
+    }
+    tab.dataset.done = String(badge.tone === "done");
   }
   const prepare = stage === "reference" || stage === "story";
   $("#prepare").hidden = !prepare;
   $("#proposal-view").hidden = stage !== "proposal";
+  $("#cast-view").hidden = stage !== "cast";
   $("#prompts-view").hidden = stage !== "prompts";
   $("#audio-view").hidden = stage !== "audio";
   $("#project-fields").hidden = !prepare;
@@ -646,7 +654,6 @@ function refreshNavigation() {
   $("#story").required = !musical;
   $("#story").placeholder = musical ? "Ej. Una banda nocturna en una azotea, con planos de interpretación durante los coros." :
     "Ej. Una mensajera atraviesa una ciudad dormida para entregar una carta antes del amanecer. En la última escena, le dice a su destinatario: «Llegué a tiempo».";
-  $('[data-step="story"] .step-label').textContent = musical ? "Idea visual" : "Historia";
   $("#jump-review").hidden = stage !== "proposal";
   $("#demo-note").hidden = !state.demo || musical;
   $("#demo-note").style.marginBottom = "14px";
@@ -655,12 +662,40 @@ function refreshNavigation() {
   $("#folder-hint").textContent = folder ? folderLabel + " · " + folder.name : driveConfigured() && driveLinked() ? "Se guarda en tu Google Drive · carpeta Contraplano." : driveConfigured() ? "Conecta Google Drive para guardar en tu nube." : "Elige dónde guardar tus proyectos.";
   $("#choose-root").title = folder ? folderLabel + " · " + folder.name : "Elegir la carpeta de proyectos";
   refreshProposeButton();
-  const working = stage === "proposal" || stage === "prompts" || stage === "audio";
-  const named = Boolean(state.name.trim());
-  $("#hero-eyebrow").textContent = working || named ? (musical ? "Videoclip" : "Proyecto") : "Preproducción de video";
-  $("#hero-title").textContent = working || named ? titleOf(state) : "Guion y plan de cortes";
   renderProjectTitle();
   renderHistory();
+}
+
+// Cortes listos: imagen y video marcados como usados (hechos por fuera o en la app).
+function readyCuts() {
+  const cuts = state.prompts && isCurrentPlan() ? state.plan?.cuts || [] : [];
+  return { total: cuts.length, ready: cuts.filter(cut => Object.keys(PROMPT_KINDS).every(kind => promptState(cut, kind) === "used")).length };
+}
+
+// «Antes de generar» revisa la ropa de cada corte: se cuenta una vez y se vuelve a contar al cambiar fichas o prompts.
+let castPending = null;
+function castPendingCount(fresh = false) {
+  if (fresh || castPending === null) {
+    try { castPending = pendingRows().length; } catch { castPending = 0; }
+  }
+  return castPending;
+}
+
+// Lo que necesitan las insignias de los pasos (src/zonas/pasos.js).
+function stepData() {
+  const musical = state.kind === "music";
+  const ideaMissing = musical ? [state.music.song && state.music.vocal && state.music.analysis, state.style.visual] :
+    [state.reference, state.story.trim(), state.style.visual];
+  const available = Boolean(state.prompts && isCurrentPlan());
+  const pending = available ? castPendingCount() : 0;
+  return {
+    musical,
+    idea: { missing: ideaMissing.filter(value => !value).length },
+    guion: { plan: Boolean(state.plan), current: isCurrentPlan(), approved: Boolean(state.approved) },
+    reparto: { available, pending },
+    cortes: { available, ...readyCuts() },
+    audio: { available: audioAvailable(), done: audioDone() },
+  };
 }
 
 // El nombre del proyecto queda a la vista en la barra fija y en la pestaña del navegador.
@@ -669,7 +704,7 @@ function renderProjectTitle() {
   const box = $("#project-title");
   box.classList.toggle("untitled", !state.name.trim());
   box.title = title;
-  $("#project-title-kind").textContent = state.kind === "music" ? "Videoclip" : "Narrativo";
+  $("#project-title-kind").textContent = lineaDelPaso(stage, state.kind === "music", readyCuts());
   $("#project-title-name").textContent = title;
   document.title = state.name.trim() ? title + " · Contraplano" : "Contraplano — Planificador de video";
 }
@@ -705,7 +740,7 @@ function refreshProposeButton() {
 function setStage(next, focus = false) {
   if (busy) return;
   if (next === "proposal" && !state.plan) return;
-  if (next === "prompts" && (!state.prompts || !isCurrentPlan())) return;
+  if ((next === "prompts" || next === "cast") && (!state.prompts || !isCurrentPlan())) return;
   if (next === "audio" && !audioAvailable()) return;
   if (stage === "prompts" && next !== "prompts") stopVoicePreview();
   if (stage === "audio" && next !== "audio") stopVoiceSample();
@@ -714,15 +749,17 @@ function setStage(next, focus = false) {
   refreshNavigation();
   if (next === "proposal") renderProposal();
   if (next === "prompts") renderPrompts();
+  if (next === "cast") renderCast();
   if (next === "audio") enterAudioStage();
   if (focus && next === "story") $("#story").focus();
   else if (focus && next === "reference") $(state.kind === "music" ? "#select-song" : "#reference-url").focus();
   else if (focus) {
-    const heading = $(next === "proposal" ? "#proposal-title" : next === "audio" ? "#audio-title" : "#prompts-title");
+    const heading = $(next === "proposal" ? "#proposal-title" : next === "audio" ? "#audio-title" : next === "cast" ? "#cast-title" : "#prompts-title");
     heading?.focus({ preventScroll: true });
     const motion = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
     const target = heading?.closest("section") || heading;
-    const covered = (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--topbar-h")) || 72) + $(".steps").offsetHeight;
+    const root = getComputedStyle(document.documentElement);
+    const covered = (parseFloat(root.getPropertyValue("--topbar-h")) || 72) + (parseFloat(root.getPropertyValue("--steps-h")) || 0);
     if (target && target.getBoundingClientRect().top < covered) target.scrollIntoView({ behavior: motion, block: "start" });
   }
 }
@@ -2453,9 +2490,37 @@ function renderPrompts(preferredKind = "image", preserveOpen = false) {
   const backRow = el("div", "review-actions", action("Volver a la propuesta", "ghost", "back", () => setStage("proposal", true)));
   if (state.kind !== "music") backRow.append(action("Siguiente: audio", "accent-outline", "mic", () => setStage("audio", true)));
   card.append(controls, help, progress, filters, list, empty, backRow);
-  view.replaceChildren(refsCard(), card);
+  const castNote = castReminder();
+  if (castNote) card.insertBefore(castNote, controls);
+  view.replaceChildren(card);
   drawIcons(view);
   renderProjectSummary(plan);
+}
+
+// ---------- Paso 3: Reparto (personajes, looks, escenarios y «Antes de generar») ----------
+function renderCast() {
+  if (syncRefItems()) keepDraft();
+  const scroll = stage === "cast" ? window.scrollY : 0;
+  pintarReparto($("#cast-view"), {
+    refsCard,
+    pending: () => castPendingCount(true),
+    toCuts: () => setStage("prompts", true),
+    toScript: () => setStage("proposal", true),
+    action,
+  });
+  drawIcons($("#cast-view"));
+  if (scroll) window.scrollTo(0, scroll);
+  refreshNavigation();
+}
+
+// En Cortes, una sola línea recuerda lo que falta en Reparto (antes se mostraba toda la lista aquí).
+function castReminder() {
+  const rows = castPendingCount(true);
+  if (!rows) return null;
+  const line = el("div", "cast-reminder", el("span", "badge amber", rows === 1 ? "1 por resolver" : rows + " por resolver"),
+    el("span", "", "Antes de generar: revisa el Reparto."), action("Ir al Reparto", "compact ghost", "user", () => setStage("cast", true)));
+  line.setAttribute("role", "note");
+  return line;
 }
 
 function folderName(project) {
@@ -5919,9 +5984,15 @@ function refreshDriveUi() {
   text.textContent = messages[drive.state] || "";
   text.title = drive.state === "error" ? drive.lastError : "";
   text.dataset.tone = ["offline", "auth", "conflict", "error"].includes(drive.state) ? "warn" : "";
+  $("#open-menu").dataset.alert = String(["auth", "conflict", "error"].includes(drive.state));
 }
 
 $("#open-library").addEventListener("click", () => openMainLibrary());
+// Menú ≡: lo que no es del paso actual (abrir, Drive, carpeta, biblioteca, historial, gastos, ajustes).
+$("#open-menu").addEventListener("click", () => $("#menu-dialog").showModal());
+$("#menu-dialog").addEventListener("click", event => {
+  if (event.target === event.currentTarget || event.target.closest(".menu-item")) $("#menu-dialog").close();
+}, true);
 // El reproductor va en reproductor.html (aparte): lee este proyecto del navegador, así que primero se guarda.
 function openPlayer(cut = 0) {
   keepDraft({ touch: false });
@@ -8730,7 +8801,10 @@ const refOpen = new Set();
 
 function refreshRefsUi() {
   if (!state?.plan) return;
+  castPending = null;
   if (stage === "prompts" && state.prompts) rerenderPrompts();
+  if (stage === "cast" && state.prompts) renderCast();
+  else refreshNavigation();
   if ($("#media-dialog")?.open) renderMedia();
   if ($("#refs-dialog")?.open) renderRefReview();
 }
@@ -15962,9 +16036,13 @@ window.addEventListener("online", syncPendingMedia);
 window.addEventListener("online", () => resumeWave());
 window.addEventListener("online", syncRefPhotos);
 
+// En el teléfono los pasos van abajo (fijos): no tapan nada arriba, pero sí reservan su alto abajo.
 function measureStickyBars() {
+  const steps = $(".steps");
+  const docked = getComputedStyle(steps).position === "fixed";
   document.documentElement.style.setProperty("--topbar-h", $(".topbar").offsetHeight + "px");
-  document.documentElement.style.setProperty("--steps-h", $(".steps").offsetHeight + "px");
+  document.documentElement.style.setProperty("--steps-h", (docked ? 0 : steps.offsetHeight) + "px");
+  document.documentElement.style.setProperty("--dock-h", (docked ? steps.offsetHeight : 0) + "px");
 }
 if ("ResizeObserver" in window) new ResizeObserver(measureStickyBars).observe($(".topbar"));
 addEventListener("resize", measureStickyBars);
@@ -16241,9 +16319,6 @@ $("#project-file").addEventListener("change", async event => {
 $("#project-name").addEventListener("input", event => {
   state.name = event.target.value;
   // El campo solo se edita al preparar (pasos 01 y 02).
-  const named = Boolean(state.name.trim());
-  $("#hero-eyebrow").textContent = named ? (state.kind === "music" ? "Videoclip" : "Proyecto") : "Preproducción de video";
-  $("#hero-title").textContent = named ? titleOf(state) : "Guion y plan de cortes";
   renderProjectTitle();
   keepDraft();
 });

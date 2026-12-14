@@ -16,7 +16,7 @@ test("abre la app y consulta las claves y Drive en la nube", async ({ page }) =>
   const llamadas = await apisFalsas(page);
   await page.goto("/");
   await expect(page.locator("#project-title")).toHaveAttribute("title", "Proyecto sin título");
-  for (const paso of ["Referencia", "Historia", "Propuesta", "Prompts", "Audio"]) {
+  for (const paso of ["Idea", "Guion", "Reparto", "Cortes", "Audio"]) {
     await expect(page.locator(".step", { hasText: paso })).toBeVisible();
   }
   await expect.poll(() => llamadas.map((llamada) => llamada.ruta)).toEqual(expect.arrayContaining(["/api/keys", "/api/drive/status"]));
@@ -40,6 +40,7 @@ test("el nombre del proyecto se ve arriba", async ({ page }) => {
 test("Ajustes abre y dice que las claves están en la nube", async ({ page }) => {
   await apisFalsas(page);
   await page.goto("/");
+  await page.getByRole("button", { name: "Menú" }).click();
   await page.locator("#open-settings").click();
   await expect(page.locator("#settings-dialog")).toBeVisible();
   await expect(page.locator("#settings-dialog")).not.toContainText("Pega tu clave API");
@@ -51,4 +52,26 @@ test("captura de la pantalla de inicio", async ({ page }) => {
   await page.goto("/");
   await page.evaluate(() => document.fonts.ready);
   await expect(page).toHaveScreenshot("inicio.png");
+});
+
+test("el menú ≡ guarda lo que no es del paso: abrir, Drive, biblioteca, historial, gastos y ajustes", async ({ page }) => {
+  await apisFalsas(page);
+  await page.goto("/");
+  await expect(page.locator("#new-project")).toBeHidden();
+  await page.getByRole("button", { name: "Menú" }).click();
+  await expect(page.locator("#menu-dialog")).toBeVisible();
+  for (const texto of ["Nuevo proyecto", "Abrir proyecto", "Exportar ZIP", "Historial", "Gastos de IA", "Ajustes de IA"]) {
+    await expect(page.locator("#menu-dialog .menu-item", { hasText: texto })).toBeVisible();
+  }
+  // Tocar una opción cierra el menú y abre lo suyo.
+  await page.locator("#menu-dialog .menu-item", { hasText: "Historial" }).click();
+  await expect(page.locator("#menu-dialog")).toBeHidden();
+  await expect(page.locator("#history-dialog")).toBeVisible();
+});
+
+test("los pasos muestran su dato: la idea dice cuánto falta", async ({ page }) => {
+  await apisFalsas(page);
+  await page.goto("/");
+  await expect(page.locator('[data-badge="idea"]')).toHaveText(/falta/);
+  await expect(page.locator("#project-title-kind")).toHaveText(/^Paso 1 de \d · Idea$/);
 });

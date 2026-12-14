@@ -18,35 +18,22 @@
 <body>
 <header class="topbar">
   <div class="shell">
-    <button type="button" class="brand" id="home" aria-label="Contraplano, volver a la preparación"><span class="brand-mark"><i class="icon" data-icon="splice"></i></span><span>contraplano<span class="brand-dot">.</span></span></button>
-    <div class="project-title untitled" id="project-title" title="Proyecto sin título"><span class="project-title-kind" id="project-title-kind">Proyecto</span><span class="project-title-name" id="project-title-name">Proyecto sin título</span></div>
+    <button type="button" class="brand" id="home" aria-label="Contraplano, volver a la idea"><span class="brand-mark"><i class="icon" data-icon="splice"></i></span><span class="brand-name">contraplano<span class="brand-dot">.</span></span></button>
+    <div class="project-title untitled" id="project-title" title="Proyecto sin título"><span class="project-title-name" id="project-title-name">Proyecto sin título</span><span class="project-title-kind" id="project-title-kind">Paso 1 de 4 · Idea</span></div>
     <div class="nav-actions">
-      <button type="button" class="button ghost drive-button" id="drive-button" hidden data-state="off"><i class="icon" data-icon="cloud"></i><span>Conectar Drive</span></button>
       <button type="button" class="button ghost icon-button" id="open-player" title="Ver el video: la canción con cada corte en su lugar" aria-label="Ver video"><i class="icon" data-icon="play"></i></button>
-      <button type="button" class="button ghost library-button" id="open-library" hidden title="Biblioteca: canciones, personajes y escenarios" aria-label="Biblioteca"><i class="icon" data-icon="user"></i><span>Biblioteca</span></button>
-      <button type="button" class="button ghost" id="choose-root" title="Elegir la carpeta de proyectos" aria-label="Carpeta local"><i class="icon" data-icon="folder"></i><span>Carpeta local</span></button>
-      <button type="button" class="button ghost icon-button" id="open-settings" aria-label="Ajustes de IA" title="Ajustes de IA"><i class="icon" data-icon="settings"></i></button>
-      <button type="button" class="button" id="new-project"><i class="icon" data-icon="plus"></i><span>Nuevo proyecto</span></button>
+      <button type="button" class="button ghost icon-button" id="open-menu" aria-label="Menú" aria-haspopup="dialog" aria-controls="menu-dialog" title="Menú"><i class="icon" data-icon="menu"></i></button>
     </div>
   </div>
   <div class="activity-bar" id="activity-bar" hidden></div>
 </header>
 <main class="shell">
-  <header class="hero">
-    <div class="film-decoration" aria-hidden="true"><div class="film"><span></span><span></span><span></span><span></span></div></div>
-    <div class="hero-copy">
-      <div class="eyebrow" id="hero-eyebrow">Preproducción de video</div>
-      <h1 id="hero-title">Guion y plan de cortes</h1>
-      <p>Usa el ritmo de un videoclip como punto de partida para contar tu propia historia.</p>
-    </div>
-  </header>
-
-  <nav class="steps" aria-label="Etapas del proyecto">
-    <button type="button" class="step" data-step="reference" aria-current="step"><span class="step-number">01</span>Referencia</button>
-    <button type="button" class="step" data-step="story"><span class="step-number">02</span><span class="step-label">Historia</span></button>
-    <button type="button" class="step" data-step="proposal" disabled><span class="step-number">03</span>Propuesta</button>
-    <button type="button" class="step" data-step="prompts" disabled><span class="step-number">04</span>Prompts</button>
-    <button type="button" class="step" data-step="audio" disabled><span class="step-number">05</span>Audio</button>
+  <nav class="steps" aria-label="Pasos del proyecto">
+    <button type="button" class="step" data-step="reference" aria-current="step"><span class="step-number">1</span><span class="step-label">Idea</span><span class="step-badge" data-badge="idea"></span></button>
+    <button type="button" class="step" data-step="proposal" disabled><span class="step-number">2</span><span class="step-label">Guion</span><span class="step-badge" data-badge="guion"></span></button>
+    <button type="button" class="step" data-step="cast" disabled><span class="step-number">3</span><span class="step-label">Reparto</span><span class="step-badge" data-badge="reparto"></span></button>
+    <button type="button" class="step" data-step="prompts" disabled><span class="step-number">4</span><span class="step-label">Cortes</span><span class="step-badge" data-badge="cortes"></span></button>
+    <button type="button" class="step" data-step="audio" disabled><span class="step-number">5</span><span class="step-label">Audio</span><span class="step-badge" data-badge="audio"></span></button>
   </nav>
 
   <div class="demo-note" id="demo-note" hidden><i class="icon" data-icon="play"></i> Ejemplo de 1 min. Puedes revisar y aprobar sus cortes sin configurar la IA.</div>
@@ -226,20 +213,33 @@
         </div>
       </div>
       <div class="column" id="proposal-view" hidden></div>
+      <div class="column" id="cast-view" hidden></div>
       <div class="column" id="prompts-view" hidden></div>
       <div class="column" id="audio-view" hidden></div>
     </div>
   </div>
   <footer class="local-bar">
     <div class="local-left"><span class="local-dot" id="local-dot"></span><span id="local-status" role="status">Borrador en este navegador</span><span id="drive-status" role="status"></span></div>
-    <div class="inline-actions">
-      <button type="button" class="link-button" id="open-history-footer"><i class="icon" data-icon="clock"></i> Historial</button>
-      <button type="button" class="link-button" id="open-ai-usage"><i class="icon" data-icon="coin"></i> Gastos de IA</button>
-      <button type="button" class="link-button" id="open-projects"><i class="icon" data-icon="folder"></i> Abrir proyecto</button>
-      <button type="button" class="link-button" id="download-project"><i class="icon" data-icon="download"></i> Exportar ZIP</button>
-    </div>
   </footer>
 </main>
+<dialog id="menu-dialog" class="menu-sheet" aria-labelledby="menu-heading">
+  <div class="dialog-head"><h2 id="menu-heading">Menú</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
+  <div class="menu-group" aria-label="Proyecto" role="group">
+    <button type="button" class="menu-item" id="new-project"><i class="icon" data-icon="plus"></i><span>Nuevo proyecto</span></button>
+    <button type="button" class="menu-item" id="open-projects"><i class="icon" data-icon="folder"></i><span>Abrir proyecto</span></button>
+    <button type="button" class="menu-item" id="download-project"><i class="icon" data-icon="download"></i><span>Exportar ZIP</span></button>
+  </div>
+  <div class="menu-group" aria-label="Archivos" role="group">
+    <button type="button" class="menu-item drive-button" id="drive-button" hidden data-state="off"><i class="icon" data-icon="cloud"></i><span>Conectar Drive</span></button>
+    <button type="button" class="menu-item" id="open-library" hidden><i class="icon" data-icon="user"></i><span>Biblioteca</span><small>Canciones, personajes y escenarios</small></button>
+    <button type="button" class="menu-item" id="choose-root" title="Elegir la carpeta de proyectos"><i class="icon" data-icon="folder"></i><span>Carpeta local</span></button>
+  </div>
+  <div class="menu-group" aria-label="Registro" role="group">
+    <button type="button" class="menu-item" id="open-history-footer"><i class="icon" data-icon="clock"></i><span>Historial</span></button>
+    <button type="button" class="menu-item" id="open-ai-usage"><i class="icon" data-icon="coin"></i><span>Gastos de IA</span></button>
+    <button type="button" class="menu-item" id="open-settings"><i class="icon" data-icon="settings"></i><span>Ajustes de IA</span></button>
+  </div>
+</dialog>
 <dialog id="settings-dialog" aria-labelledby="settings-heading">
   <div class="dialog-head"><h2 id="settings-heading">Ajustes de IA</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
   <p>Elige quién genera el guion. Ese proveedor recibe el relato y el análisis de referencia. Gemini analiza los enlaces de video.</p>

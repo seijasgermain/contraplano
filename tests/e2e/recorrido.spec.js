@@ -84,3 +84,16 @@ test("captura de la lista de prompts", async ({ page }) => {
   await page.evaluate(() => document.fonts.ready);
   await expect(page).toHaveScreenshot("prompts.png", { mask: [page.locator("time"), page.locator(".history-list")] });
 });
+
+test("Reparto es un paso propio con «Antes de generar»; Cortes solo lo recuerda en una línea", async ({ page }) => {
+  await apisFalsas(page);
+  await hastaPrompts(page);
+  await expect(page.locator("#prompts-view #refs-card")).toHaveCount(0);
+  await expect(page.locator(".cast-reminder")).toContainText("Antes de generar");
+  await expect(page.locator('[data-badge="reparto"]')).toHaveText(/falta/);
+  await page.locator(".cast-reminder").getByRole("button", { name: "Ir al Reparto" }).click();
+  await expect(page.locator("#cast-view")).toBeVisible();
+  await expect(page.locator("#cast-view #refs-card")).toBeVisible();
+  await expect(page.locator("#cast-view #refs-pending")).toBeVisible();
+  await expect(page.locator('[data-step="cast"]')).toHaveAttribute("aria-current", "step");
+});
