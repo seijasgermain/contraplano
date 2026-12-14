@@ -1,3 +1,131 @@
+# Rama del rediseño: al día con producción (14-dic-2026)
+
+- Trae a la rama del refactor todo lo de producción hasta el PR 74 (ropa del look, cara en planos abiertos, línea de cortes, lipsync exacto, liberar espacio, reproductor, videos exactos y tomas largas).
+- `recorte-mp4.js` pasa a `src/` y se importa; `reproductor.html` pasa a `public/` y lee los datos de la cuenta que lo abre (la app le pasa la cuenta en la dirección); las tomas largas quedan dentro de `src/app.js` porque usan sus funciones por nombre. `scripts/dividir-index.py` hace todo esto solo la próxima vez.
+- Pruebas nuevas (`tests/e2e/piezas.spec.js`): la ventana del corte, las tomas largas, el recorte de MP4 y «Ver video» siguen abriendo. La prueba del recorrido acepta la segunda llamada que corrige la ropa del look (PR 60).
+
+# Tomas largas: varios cortes en un solo video de MAGI-2 (14-dic-2026)
+
+- **Para qué:** MAGI-2 cobra por segundo y pide 4 s como mínimo. Una toma junta cortes del mismo lugar, personaje y look en un solo video de 4 a 30 s, con un plano por corte y cortes secos entre planos. Se paga una vez por los segundos de la toma y se crea una sola imagen de inicio. Los cortes no tienen que ser seguidos (como cuando se filman juntas todas las escenas de un lugar).
+- **Dónde:** en Prompts, el botón «Tomas largas» (aparece cuando hay cortes para juntar). La app propone tomas por lugar, personas y look, hasta 30 s y 6 planos, y dice cuánto cuesta cada una frente a animar los cortes por separado. Arriba van las que ahorran segundos; en «Otras tomas posibles» las que no ahorran (cortes de 4 s o más), pero usan una sola imagen. Tú eliges «Usar esta toma», quitas o agregas cortes, o la separas. Cada corte de una toma lo dice en su prompt de video.
+- **Prompt de la toma:** uno solo, con los segundos de cada corte seco y un plano por corte («Shot 2, 4.5–11 s: …»), armado con los prompts de imagen y video de cada corte, y que pide mantener caras, cabello, aretes y ropa. Se puede editar o copiar. Si después cambian los cortes o sus tiempos, la app no deja animar hasta rehacerlo o revisarlo.
+- **Imagen de inicio:** la del primer corte, creada como siempre con sus referencias (la toma no anima sin ella). Opción de prueba: «una imagen por plano», con MAGI-2 con referencias, para comparar (no empieza exacto en ninguna imagen).
+- **Márgenes:** entre planos queda al menos 0,3 s a cada lado, porque MAGI-2 no corta justo en el segundo pedido. Lo que sobra al redondear la toma a segundos enteros agranda los márgenes.
+- **Cortes exactos:** al terminar, la app busca dónde cambia cada plano (cerca del segundo pedido) y guarda de cada plano el tramo exacto de su corte como `corte-NN.mp4`, además de la toma entera como `toma-03-05-07.mp4`. Si no encuentra un cambio claro, corta en el segundo pedido y avisa qué cortes revisar. También avisa si MAGI-2 hizo un cambio de plano de más.
+- **Sin cuadros de otro plano:** los cortes que empiezan a mitad de la toma se vuelven a codificar solo en ese tramo (en el navegador, con buena calidad), para que empiecen con su propio cuadro y ningún editor muestre el plano anterior. Si el navegador no puede, se recortan como siempre y el aviso lo dice.
+- **Lipsync de la toma:** se envía la toma entera con la voz de cada corte en el segundo exacto donde quedó su plano (y en los márgenes, la voz de alrededor). Se puede escuchar antes. Se guardan `corte-NN-lipsync.mp4` de los cortes con lipsync, la toma con lipsync y la voz de la toma (`toma-…-voz.wav`), para poder hacerlo también por fuera. Kling Lipsync no aparece en tomas de más de 10 s.
+- **Guardado:** en la carpeta y en Drive. En el teléfono todo va a Drive, sin descargas (cada corte tiene su botón «Descargar»). El gasto se anota una sola vez. Si recargas mientras anima, la app recupera la toma y la corte al volver.
+- **Reproductor:** muestra el corte exacto. La toma entera aparece en «Se ve» para elegir otra parte, y empieza en el segundo de ese corte dentro de la toma.
+- Si no armas tomas, todo funciona como antes.
+
+# Cada video se guarda exacto al corte, y lo generado se recupera si recargas (14-dic-2026)
+
+- **Videos exactos:** al guardar un video, un lipsync o un video con lipsync, la app lo recorta al tramo exacto de su corte, sin volver a codificarlo (no pierde calidad y tarda menos de un segundo). Ese es el `corte-NN.mp4` o `corte-NN-lipsync.mp4` de siempre.
+- **El original no se pierde:** si el modelo entregó más (por ejemplo 4 s para un corte de 2,5 s), el video entero se guarda también como `corte-NN-completo.mp4` o `corte-NN-lipsync-completo.mp4`, en tu carpeta y en Drive. En el teléfono, el completo va solo a Drive (y se descarga únicamente si no se pudo copiar), porque dos descargas seguidas hacen que el navegador pregunte si permite descargar varios archivos.
+- **Lipsync alargado a mano:** el audio que se envía puede empezar antes o terminar después del corte para que la boca tenga contexto, pero el video se guarda igual exacto al corte. «Tramo de la voz» y la ventana del corte lo dicen.
+- **Segundos del video:** por defecto se piden los segundos del corte redondeados hacia arriba (antes se redondeaba al más cercano y podía quedar corto). Si eliges menos, avisa que el video quedará corto.
+- **Si no se puede recortar** (un formato raro, por ejemplo un video fragmentado), se guarda el original como antes y el aviso lo dice.
+- **Reproductor:** muestra el exacto. El «-completo» aparece en «Se ve» para elegir otra parte del video.
+- **Recargar mientras genera:** si hay una imagen, un video o un lipsync en curso, el navegador pregunta antes de recargar o cerrar la página. Si recargas igual, al volver a abrir el proyecto la app espera a que WaveSpeed termine, lo descarga y lo guarda como si nada (en tu carpeta si tiene permiso, si no en Descargas y Drive), y anota el gasto una sola vez. Lo que lleva más de 7 días sin recuperarse se descarta; si WaveSpeed dice que ya no existe, avisa.
+- Si la espera de WaveSpeed vence o se corta la conexión, la app sigue intentando recuperarlo sola, en vez de darlo por perdido.
+
+# Reproductor: volver al inicio y cambio de corte sin trabarse (14-dic-2026)
+
+- **Volver al inicio:** botón nuevo a la izquierda de «Corte anterior», también en la vista grande. Si está sonando, sigue sonando desde el principio. En la línea de tiempo, las teclas Inicio y Fin hacen lo mismo con el teclado.
+- **El cambio de corte ya no se traba:** mientras se ve un corte, el video del corte siguiente queda cargado y listo en su primer cuadro, sin verse. Al llegar el cambio aparece al instante y empieza a correr justo antes, para ir a tiempo con la canción.
+- **El video sigue a la canción sin saltos:** si se atrasa o se adelanta un poco, acelera o frena levemente hasta alcanzarla. Antes saltaba de golpe, y en el teléfono cada salto lo trababa. Solo salta si se fue más de medio segundo.
+- Si un video termina de cargar con el reproductor en pausa, ya queda en el cuadro correcto. Antes empezaba desde su segundo 0 al darle ▶ y tenía que saltar.
+- Los videos de los cortes siguientes se traen de Drive apenas termina el anterior, sin esperar a darle ▶.
+
+# El lipsync dura lo mismo que el corte (14-dic-2026)
+
+- **Antes**, si el corte terminaba en medio de una frase, la app alargaba sola el audio del lipsync hasta la pausa (hasta 1,2 s antes y 3 s después), y el video con lipsync salía más largo que el corte.
+- **Ahora el audio es exacto al corte**: el video con lipsync dura lo mismo que el corte y empieza en su primer segundo. «Tramo de la voz» lo dice («Exacto al corte…») y avisa si la frase sigue antes o después («Ojo: la frase termina 1.6 s después del corte…»).
+- **Alargar es opcional:** «Alargar hasta la pausa (+N s)» pone ese ajuste a mano y dice cuánto más durará el video. «Volver al tramo exacto del corte» lo quita. Los ajustes a mano que ya tenías se respetan.
+- La línea de cortes ya no dice que el audio se alarga; dice que el lipsync sale exacto y que, para terminar la frase, se mueve el borde con «A la pausa».
+- Los lipsync ya generados no cambian: para que queden exactos, hay que volver a hacerlos.
+
+# Liberar espacio en Google Drive, a mano, por proyecto (14-dic-2026)
+
+- **En «Abrir proyecto»**, cada proyecto de Drive tiene el botón **Liberar espacio**. Nada se borra solo: tú decides cuándo.
+- **Qué quita:** solo los archivos de los cortes de ese proyecto en su carpeta de Drive. Son las imágenes, los videos, los lipsync, el audio del corte (`corte-NN-voz.wav`) y lo subido en el reproductor. Antes de tocar nada, dice cuántos son, cuántos MB pesan y de qué tipo, y deja ver la lista.
+- **Qué se queda:** el proyecto (cortes, prompts e historial), los personajes y escenarios con sus fotos, la canción, la voz, la narración y las bibliotecas de canciones y de personajes y escenarios. Las copias en tu carpeta o en Descargas no se tocan.
+- **Antes de confirmar:** **Descargar los N archivos** los baja uno por uno a Descargas, con el nombre del proyecto delante. **Abrir la carpeta en Drive** sirve para hacerlo por fuera.
+- **Van a la papelera de Drive:** se pueden recuperar durante 30 días. Google avisa que en la papelera siguen ocupando espacio, así que la ventana explica cómo vaciarla y trae **Abrir la papelera de Drive**. Si alguno no se puede mover, lo nombra y ofrece **Intentar otra vez**.
+- Las copias que esperaban subirse a Drive desde este navegador se cancelan, para que no lo vuelvan a llenar. Van incluidas en «Descargar».
+- **Reproductor:** si un archivo ya no está en Drive, lo dice y sugiere subirlo desde tu carpeta o desde Descargas.
+
+# Los cambios sin aplicar de la línea de cortes ya no se pierden (14-dic-2026)
+
+- **Se guardan en este equipo.** Lo que cambias en «Cortes de audio» y todavía no aplicaste sigue ahí aunque la página se recargue. En el teléfono la página se recarga sola al cambiar de app o abrir otra pestaña. Se borra al aplicar o descartar.
+- **Al cerrar la línea con cambios sin aplicar** (con la ✕, Esc o Atrás del teléfono) primero aparece el resumen «Antes de aplicar», con «Aplicar los cambios» y un aviso. Si cierras otra vez, se cierra y los cambios quedan guardados sin aplicar. Con «Abrir el corte» pasa igual.
+- **La ventana del corte avisa** si en la línea cambiaste ese corte sin aplicarlo («lo que generes aquí usa los tiempos de antes»), arriba, junto a animar y en el lipsync. El aviso trae **Revisar y aplicar**.
+- **Arreglo:** al cerrar la ventana del corte, el video o el audio que estaba sonando se detiene.
+
+# Arreglo: la nota de la ventana del corte decía que lo generado solo se ve con la ventana abierta (14-dic-2026)
+
+- Ya no era cierto. Ahora dice que cada archivo se guarda en tu carpeta (o se descarga) y se copia en Google Drive, que los videos se ven con ▷ «Ver video» y que la última imagen de cada corte queda en este navegador. Si Drive no está configurado, no lo menciona.
+
+# Reproductor del video: la canción con cada corte en su lugar (14-dic-2026)
+
+- **Botón ▷ «Ver video» arriba, en todos los pasos, y en la ventana de cada corte** (junto a cerrar). Abre `reproductor.html` en otra pestaña (archivo aparte, no suma líneas a la app). Desde la ventana de un corte, empieza en ese corte.
+- **Cada corte se ve según su estado:** sin generar, pantalla negra con la descripción (plano, cámara y acción); imagen, fija durante su tiempo; video, hasta el final del corte (si el video es más corto, se queda en su último cuadro y lo dice). Para cada corte se puede elegir qué versión se ve (lipsync, video, imagen o nada) o subir un archivo propio.
+- **Elegir la parte del video:** si el video dura más que el corte, «Elegir la parte del video» muestra sus cuadros bajo un marco del largo del corte. Se arrastra con el dedo (o −0,1 / +0,1 s, Inicio, Final); el largo del corte no cambia.
+- **Lipsync:** cuando el video tiene sincronía de boca, por defecto empieza donde la voz coincide con la canción. Si se mueve, avisa «La boca no coincide» con **Volver a la sincronía**. Esto se sabe en los lipsync hechos desde ahora (la app guarda la duración del video y en qué segundo empieza el corte); en los de antes lo dice.
+- **Carga liviana:** trae solo el corte que se ve y los dos siguientes, de la carpeta del proyecto, de lo último generado en este equipo o de Google Drive (donde ya se copian todas las imágenes y videos). La canción se trae de Drive una vez y queda en este equipo; si no está, pide elegirla.
+- **Lo que se elige se guarda aparte del proyecto:** en este equipo y en `reproductor.json` dentro de la carpeta del proyecto en Drive. Los archivos subidos van a esa carpeta como `corte-NN-subido-….ext`.
+- **Línea de tiempo** con la línea blanca fija al centro, forma de onda, secciones y cortes por color; acercar y alejar. **Copiar tramos** copia la lista para el editor.
+- En proyectos narrativos todavía no suena la narración: los cortes se ven con su tiempo, sin sonido.
+
+# Lista «Antes de generar»: todo lo que piden los cortes y todavía no existe (14-dic-2026)
+
+- **Arriba de las fichas, en Referencias (paso 04)**, una lista compacta junta lo que falta resolver en todos los cortes, con cuántas cosas quedan («3 por resolver»). Cada cosa es una fila de una línea con su etiqueta, lo que es y los cortes que la piden. Al tocar la fila aparecen sus botones. Nada se crea ni se cobra hasta tocar uno.
+- **Ropa:** el prompt pide otra ropa que el look («vestido gris» cuando el look es top y leggings). Puedes poner otro look de la ficha que ya tenga esa ropa, usar la ropa del look en esos prompts (con la IA de prompts) o crear el look que pide el prompt (abre la ventana del corte con el formulario). Los prompts que no dicen la ropa del look están en otra fila, con **Poner la ropa del look en esos N prompts**.
+- **Fotos que faltan:** cara de un personaje, cuerpo entero de un look que usan los cortes, vista general de un escenario. Se crean con su precio, desde la ficha o, si un corte con ese look ya tiene imagen, **desde la imagen del corte**. La foto nueva aparece en la misma fila con **Usar** y **Repetir**. Con dos o más, **Crear las N fotos que faltan**. También puedes subir una foto tuya.
+- **Cortes sin look elegido:** un botón por cada look del personaje.
+- **Fichas que no dicen qué prenda es** («Top o vestido gris…»): **Leer la ropa de la foto** o escribirla en la ficha.
+- **Lugares sin ficha:** el corte pide un lugar que no es ningún escenario. Puedes crear el escenario con ese texto como descripción, o usar uno que ya existe.
+- **Personajes sin ficha:** lleva a Revisar referencias.
+- Lo que resuelves queda abajo en una línea verde (las últimas 3). Reemplaza los avisos sueltos de antes (foto de cara, cortes sin look, personajes sin ficha y «Crear las fotos que faltan»).
+
+# Arreglo: la ficha decía «✓ Lista» aunque a un look le faltara su foto (14-dic-2026)
+
+- La etiqueta del personaje solo revisaba la foto de la cara. Ahora, si un look que llevan los cortes no tiene foto de cuerpo entero, dice **«Falta foto de «Vestido gris»»** (o «Faltan N fotos de looks»).
+- En el hueco de esa foto se dice qué cortes llevan el look y cómo crearla: en «Crear la ficha con IA», desde la imagen de un corte que ya tenga esa ropa, o subiendo una foto propia.
+- Un look que ningún corte usa puede seguir sin foto: no cambia la etiqueta.
+
+# Arreglo: «Poner la ropa del look en ese prompt» no hacía nada en algunos cortes (13-dic-2026)
+
+- **Causa:** en planos cerrados o de detalle (el celular, las manos) la IA de los prompts devolvía el prompt sin la ropa. El aviso quedaba igual y solo salía un mensaje que se iba en segundos, así que parecía que el botón no hacía nada.
+- **Ahora, si la IA no pone la ropa, la app la agrega** al final del prompt (antes de la relación de aspecto) con el texto de la ficha del look, y la marca como vestuario del personaje. Vale para el botón de la lista, para el arreglo automático al escribir los prompts y para «Agregar la ropa del look al prompt» en la ventana del corte. Si la IA sí la pone, no se agrega nada más.
+- **Queda un mensaje fijo bajo la lista** que dice en qué cortes la puso la IA y en cuáles la agregó la app con la ficha.
+- **A la IA se le pide con más claridad:** el nombre de cada prenda del look (las palabras que busca la revisión) y que la nombre también en planos de detalle, aunque solo asome en el encuadre.
+- **La revisión reconoce prendas con adjetivos compuestos:** «spaghetti-strap top», «V-neck top», «cowl-neck top» (antes el «top» no contaba).
+
+# Los prompts de video se ponen al día solos cuando cambian los tiempos (13-dic-2026)
+
+- **Al aplicar cambios en la línea de cortes** (duración, puntos, lipsync sí/no o volver a tiempos anteriores), los prompts de video escritos por la IA que quedaron de otros tiempos o de otro lipsync se reescriben solos con la IA de prompts, todos en un pedido. Cambia solo lo que depende de la duración, del tramo y del lipsync; personajes, vestuario, escenario, cámara, luz y estilo quedan igual. Los prompts armados por la app ya se rehacían solos.
+- **Bloquea mientras no estén al día:** un prompt de video marcado «Cambió» no se copia, no se marca como usado y el corte no se anima (tampoco en un paso con lipsync) hasta actualizarlo.
+- **Si la IA falla o no hay clave:** el aviso lo dice y ofrece **Actualizar con IA** (solo ese corte), **Actualizar los N prompts con IA** arriba de la lista del paso 04, o **Está bien así**, que deja el prompt tal cual para los tiempos de ahora.
+- Cada prompt guarda con qué lipsync se escribió, así que también se detecta cuando solo cambia el lipsync.
+
+# La ropa del look siempre en el prompt, y nada de ropa inventada (13-dic-2026)
+
+- **El prompt de imagen siempre dice la ropa del look**, aunque vaya su foto adjunta. El escritor de prompts ahora la escribe completa (prenda, color, tela y accesorios). Los prompts que no la dicen se arreglan solos al escribirlos; si eso falla, el paso 04 muestra **Poner la ropa del look en esos N prompts**.
+- **En la ventana del corte**, si el prompt no dice la ropa, avisa y ofrece **Agregar la ropa del look al prompt** (o escribirla tú con «Ajustar el prompt»). Si el guion del corte pide otra prenda que el look (por ejemplo, un vestido gris cuando el look es top y leggings), pregunta: **Usar la ropa del look** o **Crear el look que pide el guion**. Solo ofrece otro look de la ficha si coincide la prenda y el color.
+- **Ficha que duda** («Top o vestido gris…»): avisa que no se puede comprobar la ropa y ofrece leerla de la foto. La lectura con IA ya no escribe «X o Y».
+- **Más prendas reconocidas:** chaquetas, casacas, abrigos, gabardinas, chalecos, cárdigan, delantal, vaqueros, chándal, bermudas y otras ya cuentan como ropa del look (antes una chaqueta en el prompt no se comparaba).
+- **Ya no existe «Generar igual»:** la imagen se genera cuando la ropa del prompt es la del look.
+- **La foto que falta siempre se crea antes** (cuerpo entero de un look o vista del lugar) y te la muestro para que la apruebes; ya no hay casilla para saltarlo. «Cancelar» no genera la imagen. Si prefieres una foto tuya, la subes en «Revisar referencias del corte».
+- **Look sacado de una imagen ya generada** («Guardar esta ropa como look», o **Crear la foto del look con esta ropa** cuando el look no tiene foto): la imagen del corte ya no se guarda tal cual (traía el sofá, la pose y el fondo a los demás cortes). Se crea con la cara de la ficha y esa ropa una foto de cuerpo entero, de pie y con fondo neutro, y te la muestro para aprobarla. El corte no se vuelve a generar.
+- **Arreglo:** si la ventana de un corte se cerraba y se abría otra enseguida, el aviso de cierre llegaba tarde y borraba la ventana nueva (la imagen ya generada o las fotos cargadas desaparecían). Ya no pasa.
+- **Rehacer el cuerpo entero de un look que ya tiene foto** (ficha › «Crear la ficha con IA»): por defecto copia la ropa de la foto actual, sin su lugar ni su pose (casilla **Copiar la ropa de la foto actual del look**). Sirve para limpiar un look que se guardó con una imagen de escena.
+
+# Arreglo: «Reescribir solo este prompt con IA» fallaba con Claude (13-dic-2026)
+
+- Con Claude como IA de los prompts, «Reescribir solo este prompt con IA» (aviso «Cambió» del prompt de video) daba el error «output_config.format.schema: For 'object' type, 'additionalProperties' must be explicitly set to false». El esquema de esa respuesta no lo decía; ya lo dice.
+- Además, antes de enviar cualquier pedido a Claude u OpenAI, la app cierra todos los objetos del esquema (additionalProperties: false), para que este error no vuelva a salir en otra función.
+
 # Cortes de audio como en un editor de video, y lipsync sí/no en cada corte (13-dic-2026)
 
 La barra de cortes se reemplaza por una línea de tiempo pensada primero para el teléfono (como el prototipo aprobado). Se abre con **Editar cortes y lipsync** en los pasos 03 y 04, o con **Ajustar en la barra de cortes** desde la ventana de un corte.

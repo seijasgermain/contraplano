@@ -2,6 +2,7 @@
 import "./fuentes.css";
 import "./estilos.css";
 import "./cuentas.css";
+import "./zonas/zonas.css";
 import { iniciarCuentas, mostrarMenuCuenta } from "./cuentas.js";
 
 if (await iniciarCuentas()) {

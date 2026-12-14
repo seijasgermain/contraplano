@@ -159,7 +159,8 @@ function menuUsuario(usuario) {
   if (!acciones) return;
   const inicial = (usuario.nombre || usuario.email).trim().charAt(0).toUpperCase();
   const boton = nodo("button", { type: "button", class: "button ghost icon-button cuenta-boton", id: "cuenta-menu", "aria-label": "Tu cuenta", title: usuario.email, onclick: () => abrirCuenta(usuario) }, nodo("span", { class: "cuenta-inicial", "aria-hidden": "true" }, inicial));
-  acciones.insertBefore(boton, document.querySelector("#open-settings"));
+  // La inicial de la cuenta queda arriba, junto al menú ≡.
+  acciones.insertBefore(boton, acciones.querySelector("#open-menu"));
 }
 
 function dialogoSimple(id, titulo, ...contenido) {
