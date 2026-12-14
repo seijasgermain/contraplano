@@ -1,7 +1,7 @@
-// Texto y tiempos (src/logica/texto.js y tiempo.js): piezas que usan casi todas las pantallas.
+// Texto y tiempos (src/dominio/texto.js y tiempo.js): piezas que usan casi todas las pantallas.
 import { describe, expect, it } from "vitest";
-import { cleanMarks, codedList, crc32, hashText, joinWords, list, nameKey, namesIn, required, searchWords } from "../../src/logica/texto.js";
-import { fitDurations, parseClock, rangeOf, timecode } from "../../src/logica/tiempo.js";
+import { cleanMarks, codedList, crc32, hashText, joinWords, list, nameKey, namesIn, required, searchWords } from "../../src/dominio/texto.js";
+import { fitDurations, parseClock, rangeOf, timecode } from "../../src/dominio/tiempo.js";
 
 describe("texto", () => {
   it("nameKey quita tildes, signos y mayúsculas", () => {

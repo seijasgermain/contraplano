@@ -1,6 +1,6 @@
-// Señal de audio (src/logica/audio.js): FFT, autocorrelación, envolvente y nivel de la voz, y el guion de audio.
+// Señal de audio (src/dominio/audio.js): FFT, autocorrelación, envolvente y nivel de la voz, y el guion de audio.
 import { describe, expect, it } from "vitest";
-import { clipExtension, clipLabel, formattedAudio, narrationScript, tempoAutocorr, tempoFft, voiceEnvelope, voiceLevels, voiceLoudness } from "../../src/logica/audio.js";
+import { clipExtension, clipLabel, formattedAudio, narrationScript, tempoAutocorr, tempoFft, voiceEnvelope, voiceLevels, voiceLoudness } from "../../src/dominio/audio.js";
 
 // Pista falsa con la forma de un AudioBuffer: un tono de 1 s de silencio y 1 s de voz.
 const pista = (rate = 1000) => {

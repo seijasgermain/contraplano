@@ -1,7 +1,7 @@
-// Fichas y looks (src/logica/fichas.js y vestuario.js): prompts para crear fotos y propuestas de look.
+// Fichas y looks (src/dominio/fichas.js y vestuario.js): prompts para crear fotos y propuestas de look.
 import { describe, expect, it } from "vitest";
-import { refHasPhoto, refPhotoKey, sheetPrompt, sheetScale, sheetTargets, sheetTextPrompt } from "../../src/logica/fichas.js";
-import { lookSpans, lookSwaps, scriptWardrobe, suggestedLookName, suggestedLookWardrobe, wardrobeCheck } from "../../src/logica/vestuario.js";
+import { refHasPhoto, refPhotoKey, sheetPrompt, sheetScale, sheetTargets, sheetTextPrompt } from "../../src/dominio/fichas.js";
+import { lookSpans, lookSwaps, scriptWardrobe, suggestedLookName, suggestedLookWardrobe, wardrobeCheck } from "../../src/dominio/vestuario.js";
 
 const persona = (extra = {}) => ({
   type: "character",

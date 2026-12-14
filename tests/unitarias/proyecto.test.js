@@ -1,9 +1,9 @@
-// Modelo del proyecto (src/logica/proyecto.js): lo guardado siempre vuelve a abrir, y lo inválido se descarta sin romper.
+// Modelo del proyecto (src/dominio/proyecto.js): lo guardado siempre vuelve a abrir, y lo inválido se descarta sin romper.
 import { describe, expect, it } from "vitest";
 import {
   normalizeFormat, parseVideoURL, planKeyOf, restoreArtist, restoreCutPins, restoreCutTimes, restorePromptLog, restoreRefs, restoreStyle,
   validEdgeUnits, validatePlan, validateReference,
-} from "../../src/logica/proyecto.js";
+} from "../../src/dominio/proyecto.js";
 
 const AT = "2026-12-13T10:00:00.000Z";
 const iaPlan = (extra = {}) => ({

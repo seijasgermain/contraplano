@@ -1,6 +1,6 @@
 // Insignias de los pasos del rediseño (Idea · Guion · Reparto · Cortes · Audio).
 import { describe, expect, it } from "vitest";
-import { insigniasDePasos, lineaDelPaso } from "../../src/zonas/pasos.js";
+import { insigniasDePasos, lineaDelPaso } from "../../src/pantallas/pasos.js";
 
 const base = {
   musical: true,

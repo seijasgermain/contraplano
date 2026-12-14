@@ -1,6 +1,6 @@
 // IA de texto: armar el pedido para Gemini, Claude u OpenAI y leer su respuesta (sin red).
 // Sacado de app.js sin cambiar el código (Etapa 4). Sin DOM ni estado: se prueba en tests/unitarias.
-import { MODEL_CATALOG } from "./modelos.js";
+import { MODEL_CATALOG } from "../dominio/modelos.js";
 
 export const modelProfile = (provider, model) => MODEL_CATALOG[provider].find(item => item.id === model);
 

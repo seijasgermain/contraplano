@@ -1,5 +1,5 @@
-import { cifrar, descifrar } from "./cifrado.js";
-import { html, json } from "./respuestas.js";
+import { cifrar, descifrar } from "../proveedores/cifrado.js";
+import { html, json } from "../comun/respuestas.js";
 
 // ---------- Google Drive: conexión única ----------
 // El permiso de larga duración (refresh token) queda guardado en KV y nunca llega al navegador.

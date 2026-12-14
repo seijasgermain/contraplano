@@ -1,6 +1,6 @@
-// Audio (src/logica/audio.js): BPM, secciones de la canción y fragmento para Shorts.
+// Audio (src/dominio/audio.js): BPM, secciones de la canción y fragmento para Shorts.
 import { describe, expect, it } from "vitest";
-import { asBpm, clipAnalysis, countableBpm, normalizeMusicAnalysis, tempoAt, validMusicDuration } from "../../src/logica/audio.js";
+import { asBpm, clipAnalysis, countableBpm, normalizeMusicAnalysis, tempoAt, validMusicDuration } from "../../src/dominio/audio.js";
 
 describe("BPM", () => {
   it("asBpm acepta 30–300 y redondea a décimas", () => {

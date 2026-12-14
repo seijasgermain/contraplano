@@ -1,4 +1,4 @@
-import { relayError } from "./respuestas.js";
+import { relayError } from "../comun/respuestas.js";
 
 // Analizar un video o escribir con mucho esfuerzo puede tardar más de 100 segundos. Cloudflare corta
 // con un error 524 tanto la respuesta a la app como la llamada del Worker a la IA si no empiezan antes.

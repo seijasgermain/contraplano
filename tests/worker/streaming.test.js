@@ -1,6 +1,6 @@
 // Pruebas unitarias de la protección contra el error 524 (worker/streaming.js).
 import { describe, expect, it } from "vitest";
-import { collectStream, keepAlive, mergeGrounding, streamRequest } from "../../worker/streaming.js";
+import { collectStream, keepAlive, mergeGrounding, streamRequest } from "../../worker/proveedores/streaming.js";
 
 // Un stream que entrega el texto en trozos arbitrarios, como llega por la red.
 function chunked(text, sizes) {

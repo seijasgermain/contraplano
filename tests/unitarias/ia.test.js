@@ -1,6 +1,6 @@
-// IA de texto (src/logica/ia.js): el mismo pedido para los 3 proveedores y la misma forma de leer la respuesta.
+// IA de texto (src/proveedores/ia-formatos.js): el mismo pedido para los 3 proveedores y la misma forma de leer la respuesta.
 import { describe, expect, it } from "vitest";
-import { aiRequest, closedSchema, decodeAiResponse, looseSchema, modelEffort } from "../../src/logica/ia.js";
+import { aiRequest, closedSchema, decodeAiResponse, looseSchema, modelEffort } from "../../src/proveedores/ia-formatos.js";
 
 const schema = { type: "object", properties: { cuts: { type: "array", minItems: 1, maxItems: 220, items: { type: "object", properties: { a: { type: "string" } } } } } };
 

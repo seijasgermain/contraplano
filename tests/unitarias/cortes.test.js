@@ -1,6 +1,6 @@
 // Lista de cortes del rediseño: escenas, estados y pestaña inicial.
 import { describe, expect, it } from "vitest";
-import { agruparPorEscena, corteListo, estadoPieza, palabras, pasaFiltro, pestanaInicial } from "../../src/zonas/cortes-datos.js";
+import { agruparPorEscena, corteListo, estadoPieza, palabras, pasaFiltro, pestanaInicial } from "../../src/pantallas/cortes-datos.js";
 
 describe("agruparPorEscena", () => {
   it("respeta el orden de las escenas y de los cortes", () => {

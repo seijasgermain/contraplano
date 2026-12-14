@@ -1,10 +1,11 @@
 // Rutas de cuentas (/api/auth/*) y de administración (/api/admin/*).
 import {
   abrirSesion, cambiarClave, cerrarSesion, cerrarTodas, comprobarClave, contarUsuarios, cookieSesion, crearEnlace, crearUsuario,
-  emailValido, gastarEnlace, leerEnlace, normalizarEmail, problemaClave, publico, usuarioPorEmail, usuarioPorId,
-} from "./cuentas.js";
-import { gastoDelMes, inicioDeMes, finDeMes, registrarGasto } from "./gastos.js";
-import { json } from "./respuestas.js";
+  emailValido, gastarEnlace, heredarDrive, leerEnlace, normalizarEmail, problemaClave, publico, usuarioPorEmail, usuarioPorId,
+} from "../casos/cuentas.js";
+import { gastoDelMes, inicioDeMes, finDeMes, registrarGasto } from "../casos/gastos.js";
+import { json } from "../comun/respuestas.js";
+import { googleListo } from "../proveedores/google.js";
 
 export const LIMITE_POR_DEFECTO = 10;
 
@@ -22,6 +23,10 @@ const conCookie = (response, cookie) => {
   return response;
 };
 
+// Con Google configurado, la contraseña queda solo como respaldo de las administradoras (decisión 5A).
+const clavePermitida = (env, rol) => rol === "admin" || !googleListo(env);
+const SOLO_GOOGLE = { error: { message: "Entra con el botón «Entrar con Google», con el correo de tu cuenta.", code: "solo-google" } };
+
 const limiteValido = (valor) => valor === null || (Number.isFinite(valor) && valor >= 0 && valor <= 100000);
 
 /**
@@ -35,7 +40,7 @@ export async function handleCuentas(request, env, url, contexto) {
   // Estado: si hay cuentas, quién soy y si falta crear la primera administradora.
   if (ruta === "/api/auth/estado" && metodo === "GET") {
     const total = await contarUsuarios(env);
-    return json({ cuentas: true, usuario: publico(usuario), primerAdmin: total === 0 });
+    return json({ cuentas: true, usuario: publico(usuario), primerAdmin: total === 0, google: googleListo(env) });
   }
 
   // Primera administradora: solo si no hay ninguna cuenta y la persona pasó por Cloudflare Access
@@ -50,13 +55,7 @@ export async function handleCuentas(request, env, url, contexto) {
     const problema = problemaClave(datos.clave);
     if (problema) return json({ error: { message: problema } }, 400);
     const nuevo = await crearUsuario(env, { email, nombre: datos.nombre, rol: "admin", clave: datos.clave, limite_usd: null });
-    if (env.CONTRAPLANO) {
-      const anterior = await env.CONTRAPLANO.get("google:refresh");
-      if (anterior) {
-        await env.CONTRAPLANO.put("google:refresh:" + nuevo.id, anterior);
-        await env.CONTRAPLANO.delete("google:refresh");
-      }
-    }
+    await heredarDrive(env, nuevo.id);
     const token = await abrirSesion(env, nuevo.id, request.headers.get("User-Agent") || "");
     return conCookie(json({ usuario: publico(nuevo) }), cookieSesion(token));
   }
@@ -65,6 +64,7 @@ export async function handleCuentas(request, env, url, contexto) {
     const datos = await cuerpo(request);
     const resultado = await comprobarClave(env, datos.email, datos.clave);
     if (resultado.error) return json({ error: { message: resultado.error } }, 401);
+    if (!clavePermitida(env, resultado.usuario.rol)) return json(SOLO_GOOGLE, 403);
     const token = await abrirSesion(env, resultado.usuario.id, request.headers.get("User-Agent") || "");
     return conCookie(json({ usuario: publico(resultado.usuario) }), cookieSesion(token));
   }
@@ -78,7 +78,8 @@ export async function handleCuentas(request, env, url, contexto) {
   if (ruta === "/api/auth/enlace" && metodo === "GET") {
     const enlace = await leerEnlace(env, url.searchParams.get("token"));
     if (!enlace) return json({ error: { message: "Este enlace ya se usó o venció. Pide uno nuevo a la administradora." } }, 404);
-    return json({ tipo: enlace.tipo, email: enlace.email });
+    const rol = enlace.tipo === "invitacion" ? enlace.rol : (await usuarioPorId(env, enlace.usuario_id))?.rol;
+    return json({ tipo: enlace.tipo, email: enlace.email, google: googleListo(env), clave: clavePermitida(env, rol) });
   }
   if (ruta === "/api/auth/enlace" && metodo === "POST") {
     const datos = await cuerpo(request);
@@ -86,6 +87,8 @@ export async function handleCuentas(request, env, url, contexto) {
     if (!enlace) return json({ error: { message: "Este enlace ya se usó o venció. Pide uno nuevo a la administradora." } }, 404);
     const problema = problemaClave(datos.clave);
     if (problema) return json({ error: { message: problema } }, 400);
+    const rolDelEnlace = enlace.tipo === "invitacion" ? enlace.rol : (await usuarioPorId(env, enlace.usuario_id))?.rol;
+    if (!clavePermitida(env, rolDelEnlace)) return json(SOLO_GOOGLE, 403);
     let destino;
     if (enlace.tipo === "invitacion") {
       if (await usuarioPorEmail(env, enlace.email)) return json({ error: { message: "Ya existe una cuenta con este correo. Entra con tu contraseña." } }, 409);
@@ -113,8 +116,12 @@ export async function handleCuentas(request, env, url, contexto) {
 
   if (ruta === "/api/auth/clave" && metodo === "POST") {
     const datos = await cuerpo(request);
-    const comprobado = await comprobarClave(env, usuario.email, datos.actual);
-    if (comprobado.error) return json({ error: { message: "La contraseña actual no es correcta." } }, 401);
+    if (!clavePermitida(env, usuario.rol)) return json(SOLO_GOOGLE, 403);
+    // Quien entró con Google y aún no tiene contraseña puede crear una de respaldo sin «actual».
+    if (usuario.clave_hash) {
+      const comprobado = await comprobarClave(env, usuario.email, datos.actual);
+      if (comprobado.error) return json({ error: { message: "La contraseña actual no es correcta." } }, 401);
+    }
     const problema = problemaClave(datos.nueva);
     if (problema) return json({ error: { message: problema } }, 400);
     await cambiarClave(env, usuario.id, datos.nueva);

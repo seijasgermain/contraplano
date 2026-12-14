@@ -1,6 +1,6 @@
-// Proyecto guardado (src/logica/proyecto.js): música, audio narrado, historial y gastos.
+// Proyecto guardado (src/dominio/proyecto.js): música, audio narrado, historial y gastos.
 import { describe, expect, it } from "vitest";
-import { restoreAiUsage, restoreAudio, restoreHistory, restoreMusic, safeMusicReference, tempoSource } from "../../src/logica/proyecto.js";
+import { restoreAiUsage, restoreAudio, restoreHistory, restoreMusic, safeMusicReference, tempoSource } from "../../src/dominio/proyecto.js";
 
 const AT = "2026-12-13T10:00:00.000Z";
 

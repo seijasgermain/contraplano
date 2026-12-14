@@ -1,6 +1,5 @@
-import { aiCost } from "../compartido/precios.js";
-import { registrarGasto } from "./gastos.js";
-import { json } from "./respuestas.js";
+import { aiCost } from "../../compartido/precios.js";
+import { json } from "../comun/respuestas.js";
 import { LONG_CALLS, keepAlive, streamRequest } from "./streaming.js";
 
 // Muestra de 30 s de una canción de Deezer, para medir su tempo en el navegador. La URL sale de la ficha
@@ -35,8 +34,9 @@ async function wavespeedMedia(path, key) {
 
 // Reenvía la llamada de la app al servicio externo con la clave guardada en la nube.
 // La ruta y el método ya fueron comprobados contra la lista de servicios permitidos.
-// Con cuentas, el gasto de texto (Gemini, Claude, OpenAI) se anota al usuario según los tokens de la respuesta.
-export async function forward(request, env, ctx, url, match, upstream, method, usuario = null) {
+// Con cuentas, el gasto de texto (Gemini, Claude, OpenAI) se calcula con los tokens de la respuesta y se entrega a
+// alGastar({ proveedor, modelo, costo, detalle }), que lo anota al usuario (el proxy no sabe de cuentas).
+export async function forward(request, env, ctx, url, match, upstream, method, alGastar = null) {
   const key = upstream.secret(env);
   if (!key) return json({ error: { message: "No hay una clave guardada en la nube para " + match[1] + "." } }, 412);
   if (match[1] === "wavespeed" && match[2].startsWith("/media/")) return wavespeedMedia(match[2], key);
@@ -56,10 +56,10 @@ export async function forward(request, env, ctx, url, match, upstream, method, u
     streamRequest(match[1], target, body);
     headers.set("Content-Type", "application/json");
     const modelo = match[1] === "gemini" ? (match[2].match(/\/models\/([^:/]+):/) || [])[1] || "" : String(body.model || "");
-    const medir = usuario ? async (payload) => {
+    const medir = alGastar ? async (payload) => {
       const { cost } = aiCost(match[1], modelo, payload, new Date().toISOString());
       // Sin precio conocido se anota 0 para que quede el registro; el detalle lo dice.
-      await registrarGasto(env, usuario.id, { proveedor: match[1], modelo, costo: cost ?? 0, detalle: cost === null ? "modelo sin precio en la tabla" : "" }).catch(() => {});
+      await Promise.resolve(alGastar({ proveedor: match[1], modelo, costo: cost ?? 0, detalle: cost === null ? "modelo sin precio en la tabla" : "" })).catch(() => {});
     } : null;
     return keepAlive(fetch(target, { method, headers, body: JSON.stringify(body) }), ctx, match[1], medir);
   }

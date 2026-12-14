@@ -2,7 +2,7 @@
 // El esquema se crea solo la primera vez: no hace falta correr comandos en Cloudflare.
 // Si el Worker no tiene base de datos, las cuentas quedan apagadas y la app funciona como antes.
 
-export const ESQUEMA_VERSION = 1;
+export const ESQUEMA_VERSION = 2;
 
 const ESQUEMA = [
   `CREATE TABLE IF NOT EXISTS esquema (version INTEGER NOT NULL)`,
@@ -51,6 +51,15 @@ const ESQUEMA = [
   `CREATE INDEX IF NOT EXISTS gastos_usuario_en ON gastos (usuario_id, en)`,
 ];
 
+// Cambios posteriores, por versión. Se aplican en orden y una sola vez (nunca borran datos).
+const MIGRACIONES = {
+  // 2: entrar con Google (id de la cuenta de Google unida a la persona).
+  2: [
+    `ALTER TABLE usuarios ADD COLUMN google_sub TEXT`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS usuarios_google ON usuarios (google_sub) WHERE google_sub IS NOT NULL`,
+  ],
+};
+
 const listos = new WeakMap();
 
 // Crea las tablas una vez por instancia del Worker (CREATE ... IF NOT EXISTS no borra nada).
@@ -59,8 +68,11 @@ export function asegurarEsquema(db) {
   if (!listo) {
     listo = (async () => {
       const fila = await db.prepare("SELECT version FROM esquema LIMIT 1").first().catch(() => null);
-      if (fila?.version >= ESQUEMA_VERSION) return;
-      await db.batch(ESQUEMA.map((sql) => db.prepare(sql)));
+      const actual = fila?.version || 0;
+      if (actual >= ESQUEMA_VERSION) return;
+      const pasos = actual < 1 ? [...ESQUEMA] : [];
+      for (let version = Math.max(2, actual + 1); version <= ESQUEMA_VERSION; version++) pasos.push(...MIGRACIONES[version]);
+      await db.batch(pasos.map((sql) => db.prepare(sql)));
       await db.batch([db.prepare("DELETE FROM esquema"), db.prepare("INSERT INTO esquema (version) VALUES (?)").bind(ESQUEMA_VERSION)]);
     })().catch((error) => { listos.delete(db); throw error; });
     listos.set(db, listo);

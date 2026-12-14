@@ -19,3 +19,10 @@
 .cuenta-acciones input { width: 110px; flex: none; }
 .cuenta-enlace { border: 1px solid var(--accent-line-strong); background: var(--accent-dim); border-radius: 10px; padding: 12px; }
 .cuenta-enlace .help { margin: 0 0 8px; color: var(--ink); }
+/* Entrar con Google: botón principal; la contraseña queda plegada como respaldo. */
+.cuenta-google { display: inline-flex; align-items: center; gap: 10px; }
+.cuenta-google-g { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #fff; color: #3c4043; font-weight: 800; font-size: 13px; }
+.cuenta-plegado { border-top: 1px solid var(--line); padding-top: 12px; }
+.cuenta-plegado summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+.cuenta-plegado[open] summary { margin-bottom: 12px; }
+.cuenta-respaldo { margin-top: 0; }

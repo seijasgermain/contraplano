@@ -1,5 +1,5 @@
 // Gasto por usuario y límite mensual (US$). El mes se cuenta en hora de Lima.
-import { asegurarEsquema } from "./bd.js";
+import { asegurarEsquema } from "../datos/esquema.js";
 
 const LIMA = -5 * 3600;
 

@@ -1,6 +1,6 @@
 // Cuentas propias de la app: contraseñas, sesiones y enlaces de un solo uso (invitación o cambio de clave).
 // Las contraseñas y los tokens nunca se guardan tal cual: solo su huella.
-import { asegurarEsquema } from "./bd.js";
+import { asegurarEsquema } from "../datos/esquema.js";
 
 export const COOKIE = "cp_sesion";
 const DIA = 86400;
@@ -54,6 +54,8 @@ export function problemaClave(clave) {
 export const publico = (fila) => fila && ({
   id: fila.id, email: fila.email, nombre: fila.nombre, rol: fila.rol,
   limite_usd: fila.limite_usd ?? null, activo: Boolean(fila.activo),
+  // Formas de entrar que tiene la cuenta (Google y, de respaldo, contraseña).
+  google: Boolean(fila.google_sub), clave: Boolean(fila.clave_hash),
 });
 
 export async function contarUsuarios(env) {
@@ -61,12 +63,14 @@ export async function contarUsuarios(env) {
   return (await env.DB.prepare("SELECT COUNT(*) AS n FROM usuarios").first("n")) || 0;
 }
 
-export async function crearUsuario(env, { email, nombre = "", rol = "usuario", clave, limite_usd = null }) {
+// Sin contraseña (entra con Google): la huella queda vacía y entrar con contraseña nunca coincide.
+export async function crearUsuario(env, { email, nombre = "", rol = "usuario", clave = "", limite_usd = null, google_sub = null }) {
   await asegurarEsquema(env.DB);
   const id = crypto.randomUUID();
-  const sal = tokenAleatorio(16);
-  await env.DB.prepare("INSERT INTO usuarios (id, email, nombre, rol, clave_hash, clave_sal, limite_usd, creado, ultimo_acceso) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, normalizarEmail(email), String(nombre).trim().slice(0, 80), rol, await hashClave(clave, sal), sal, limite_usd, ahora(), ahora()).run();
+  const sal = clave ? tokenAleatorio(16) : "";
+  const hash = clave ? await hashClave(clave, sal) : "";
+  await env.DB.prepare("INSERT INTO usuarios (id, email, nombre, rol, clave_hash, clave_sal, limite_usd, creado, ultimo_acceso, google_sub) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, normalizarEmail(email), String(nombre).trim().slice(0, 80), rol, hash, sal, limite_usd, ahora(), ahora(), google_sub).run();
   return env.DB.prepare("SELECT * FROM usuarios WHERE id = ?").bind(id).first();
 }
 
@@ -78,6 +82,25 @@ export async function usuarioPorEmail(env, email) {
 export async function usuarioPorId(env, id) {
   await asegurarEsquema(env.DB);
   return env.DB.prepare("SELECT * FROM usuarios WHERE id = ?").bind(id).first();
+}
+
+// La primera administradora hereda la conexión de Drive que la app tenía antes de las cuentas.
+export async function heredarDrive(env, usuarioId) {
+  if (!env.CONTRAPLANO) return;
+  const anterior = await env.CONTRAPLANO.get("google:refresh");
+  if (!anterior) return;
+  await env.CONTRAPLANO.put("google:refresh:" + usuarioId, anterior);
+  await env.CONTRAPLANO.delete("google:refresh");
+}
+
+export async function usuarioPorGoogle(env, sub) {
+  await asegurarEsquema(env.DB);
+  return env.DB.prepare("SELECT * FROM usuarios WHERE google_sub = ?").bind(String(sub)).first();
+}
+
+// Une la cuenta de Google a la persona (misma cuenta, otra forma de entrar) y anota el acceso.
+export async function entroConGoogle(env, usuarioId, sub) {
+  await env.DB.prepare("UPDATE usuarios SET google_sub = ?, fallos = 0, bloqueado_hasta = 0, ultimo_acceso = ? WHERE id = ?").bind(String(sub), ahora(), usuarioId).run();
 }
 
 // Comprueba correo y contraseña. Tras FALLOS_MAX intentos fallidos, la cuenta espera BLOQUEO_SEGUNDOS.
@@ -175,6 +198,19 @@ export async function leerEnlace(env, token) {
   const fila = await env.DB.prepare("SELECT * FROM enlaces WHERE token_hash = ?").bind(await huella(token)).first();
   if (!fila || fila.usado || fila.vence < ahora()) return null;
   return fila;
+}
+
+// Invitación vigente para un correo (para quien entra con Google sin abrir el enlace).
+export async function invitacionVigente(env, email) {
+  await asegurarEsquema(env.DB);
+  return env.DB.prepare("SELECT * FROM enlaces WHERE tipo = 'invitacion' AND email = ? AND usado IS NULL AND vence >= ? ORDER BY creado DESC LIMIT 1")
+    .bind(normalizarEmail(email), ahora()).first();
+}
+
+// Marca usada una invitación ya leída (por su huella). false si otra petición la usó antes.
+export async function gastarInvitacion(env, tokenHash) {
+  const resultado = await env.DB.prepare("UPDATE enlaces SET usado = ? WHERE token_hash = ? AND usado IS NULL").bind(ahora(), tokenHash).run();
+  return resultado.meta.changes === 1;
 }
 
 export async function gastarEnlace(env, token) {

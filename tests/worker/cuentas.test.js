@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import worker from "../../worker/index.js";
 import { d1Falso } from "./d1-falso.js";
+import { entrarConGoogle } from "./google-falso.js";
 import { ORIGIN, appRequest, jsonResponse, makeCtx, makeEnv, memoryKv, mockUpstream, sse } from "./helpers.js";
 
 afterEach(() => {
@@ -13,7 +14,8 @@ afterEach(() => {
 const CLAVE = "una-clave-larga-1";
 const call = async (request, env) => worker.fetch(request, env, makeCtx());
 const cookieDe = (response) => (response.headers.get("Set-Cookie") || "").split(";")[0];
-const cuentasEnv = (extra = {}) => makeEnv({ DB: d1Falso(), ...extra });
+// Sin Google configurado: todas las cuentas entran con contraseña (las pruebas con Google están en google.test.js).
+const cuentasEnv = (extra = {}) => makeEnv({ DB: d1Falso(), GOOGLE_CLIENT_SECRET: "", ...extra });
 
 // Petición de la app con la cookie de sesión de la app (Access sigue presente salvo que se diga).
 const pedir = (path, { cookie = "", ...opciones } = {}) => appRequest(path, { ...opciones, headers: { ...(opciones.headers || {}), ...(cookie ? { Cookie: cookie } : {}) } });
@@ -43,7 +45,7 @@ describe("primera administradora", () => {
   it("se crea una sola vez, entra sola y hereda la conexión de Drive", async () => {
     mockUpstream();
     const env = cuentasEnv({ CONTRAPLANO: memoryKv({ "google:refresh": "rt-de-belkis" }) });
-    expect(await (await call(await pedir("/api/auth/estado"), env)).json()).toEqual({ cuentas: true, usuario: null, primerAdmin: true });
+    expect(await (await call(await pedir("/api/auth/estado"), env)).json()).toEqual({ cuentas: true, usuario: null, primerAdmin: true, google: false });
     const cookie = await crearAdmin(env);
     expect(cookie).toMatch(/^cp_sesion=/);
     const estado = await (await call(await pedir("/api/auth/estado", { cookie }), env)).json();
@@ -151,7 +153,7 @@ describe("invitaciones y enlaces", () => {
     const admin = await crearAdmin(env);
     const { data, token } = await invitar(env, admin, { email: "ana@example.com" });
     expect(data.enlace.startsWith(ORIGIN + "/?enlace=")).toBe(true);
-    expect(await (await call(await pedir("/api/auth/enlace?token=" + token), env)).json()).toEqual({ tipo: "invitacion", email: "ana@example.com" });
+    expect(await (await call(await pedir("/api/auth/enlace?token=" + token), env)).json()).toEqual({ tipo: "invitacion", email: "ana@example.com", google: false, clave: true });
     const aceptar = await call(await pedir("/api/auth/enlace", { method: "POST", body: { token, nombre: "Ana", clave: CLAVE } }), env);
     expect(aceptar.status).toBe(200);
     expect((await aceptar.json()).usuario).toMatchObject({ email: "ana@example.com", rol: "usuario", limite_usd: 10 });
@@ -268,10 +270,11 @@ describe("gasto y límite mensual", () => {
 describe("Drive por usuario", () => {
   it("cada usuario guarda su propio permiso, cifrado con TOKEN_KEY", async () => {
     mockUpstream(() => jsonResponse({ access_token: "at", refresh_token: "rt-de-ana", expires_in: 3600 }));
-    const env = cuentasEnv({ TOKEN_KEY: "secreto-para-cifrar" });
+    const env = cuentasEnv({ TOKEN_KEY: "secreto-para-cifrar", GOOGLE_CLIENT_SECRET: "secreto-google-123" });
     const admin = await crearAdmin(env);
-    const { token } = await invitar(env, admin, { email: "ana@example.com" });
-    const ana = cookieDe(await call(await pedir("/api/auth/enlace", { method: "POST", body: { token, clave: CLAVE } }), env));
+    await invitar(env, admin, { email: "ana@gmail.com" });
+    const { cookie: ana } = await entrarConGoogle(env);
+    mockUpstream(() => jsonResponse({ access_token: "at", refresh_token: "rt-de-ana", expires_in: 3600 }));
     await call(await pedir("/api/drive/callback?code=c&state=s1", { cookie: ana + "; cp_drive_state=s1" }), env);
     const claves = [...env.CONTRAPLANO.data.keys()].filter((k) => k.startsWith("google:refresh:"));
     expect(claves).toHaveLength(1);

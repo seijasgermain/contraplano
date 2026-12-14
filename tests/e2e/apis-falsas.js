@@ -42,6 +42,8 @@ export async function apisFalsas(page, opciones = {}) {
     const url = new URL(request.url());
     llamadas.push({ metodo: request.method(), ruta: url.pathname, cuerpo: request.postData() || "" });
     if (url.pathname === "/api/keys") return route.fulfill({ json: CLAVES });
+    if (url.pathname === "/api/auth/estado" && opciones.cuentas) return route.fulfill({ json: opciones.cuentas });
+    if (url.pathname === "/api/auth/google" && opciones.cuentas) return route.fulfill({ contentType: "text/html", body: "<p>Google</p>" });
     if (url.pathname === "/api/drive/status") return route.fulfill({ json: opciones.drive || { configured: true, connected: false } });
     const ia = url.pathname.match(/^\/api\/ai\/(gemini|claude|openai)\//);
     if (ia) {

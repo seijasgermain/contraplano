@@ -1,11 +1,12 @@
-import { accessTeam, verifyAccess } from "./acceso.js";
-import { cuentasActivas, leerSesion } from "./cuentas.js";
-import { sobreLimite } from "./gastos.js";
+import { accessTeam, verifyAccess } from "../proveedores/acceso.js";
+import { cuentasActivas, leerSesion } from "../casos/cuentas.js";
+import { registrarGasto, sobreLimite } from "../casos/gastos.js";
 import { handleCuentas } from "./rutas-cuentas.js";
-import { driveReady, handleDrive } from "./drive.js";
-import { forward } from "./proxy.js";
-import { json, html } from "./respuestas.js";
-import { UPSTREAMS, routeMethod } from "./servicios.js";
+import { handleGoogle } from "./rutas-google.js";
+import { driveReady, handleDrive } from "./rutas-drive.js";
+import { forward } from "../proveedores/proxy.js";
+import { json, html } from "../comun/respuestas.js";
+import { UPSTREAMS, routeMethod } from "../proveedores/servicios.js";
 
 // ---------- Rutas ----------
 // Cloudflare Access sigue exigido salvo que la variable CLOUDFLARE_ACCESS valga "no" (cuando las cuentas
@@ -50,6 +51,14 @@ export async function handleApi(request, env, ctx, url) {
       cuentas: { activas: cuentas, accesoExigido: accesoExigido(env), cifradoDrive: Boolean(env.TOKEN_KEY) },
     });
   }
+  // Entrar con Google: navegación del navegador (ida a Google y vuelta), sin la cabecera de la app.
+  if (url.pathname === "/api/auth/google" || url.pathname === "/api/auth/google/vuelta") {
+    if (!cuentas) return html("<p>Las cuentas no están activadas.</p>", 404);
+    const denied = await revisarAcceso(request, env, ctx);
+    if (denied) return html("<p>" + denied + "</p>", 401);
+    const respuesta = await handleGoogle(request, env, url, { accesoOk: accesoExigido(env) });
+    if (respuesta) return respuesta;
+  }
   // Solo la propia app (mismo origen) puede usar el intermediario.
   const origin = request.headers.get("Origin");
   if ((origin && origin !== url.origin) || request.headers.get("X-Contraplano") !== "1") {
@@ -84,5 +93,6 @@ async function proxyApi(request, env, ctx, url, usuario) {
     const limite = await sobreLimite(env, usuario);
     if (limite) return json({ error: { message: limite, code: "limite" } }, 402);
   }
-  return forward(request, env, ctx, url, match, upstream, method, usuario);
+  const alGastar = usuario ? (gasto) => registrarGasto(env, usuario.id, gasto) : null;
+  return forward(request, env, ctx, url, match, upstream, method, alGastar);
 }

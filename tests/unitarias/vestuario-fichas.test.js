@@ -1,7 +1,7 @@
-// Vestuario y fichas (src/logica/vestuario.js y fichas.js): la ropa del prompt contra la del look, y el rol de cada foto.
+// Vestuario y fichas (src/dominio/vestuario.js y fichas.js): la ropa del prompt contra la del look, y el rol de cada foto.
 import { describe, expect, it } from "vitest";
-import { addLookWardrobe, mainGarments, unsureWardrobe, wardrobeCheck, wardrobeIssue } from "../../src/logica/vestuario.js";
-import { sheetRoleFor } from "../../src/logica/fichas.js";
+import { addLookWardrobe, mainGarments, unsureWardrobe, wardrobeCheck, wardrobeIssue } from "../../src/dominio/vestuario.js";
+import { sheetRoleFor } from "../../src/dominio/fichas.js";
 
 const palette = (wardrobe) => new Map([["P1:look", { item: { id: "P1", name: "Lucía" }, look: { wardrobe } }]]);
 

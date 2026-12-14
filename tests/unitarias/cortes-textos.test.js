@@ -1,6 +1,6 @@
-// Textos de la línea de cortes (src/logica/cortes.js).
+// Textos de la línea de cortes (src/dominio/cortes.js).
 import { describe, expect, it } from "vitest";
-import { CUTBAR_COLORS, cutRange, gapWarning, savedVideoText, sectionColor } from "../../src/logica/cortes.js";
+import { CUTBAR_COLORS, cutRange, gapWarning, savedVideoText, sectionColor } from "../../src/dominio/cortes.js";
 
 describe("cortes", () => {
   it("cutRange junta los cortes seguidos", () => {

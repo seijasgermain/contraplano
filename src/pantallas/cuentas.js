@@ -1,20 +1,10 @@
-import { usarCuenta } from "./almacen.js";
+// Pantallas de las cuentas (entrar, invitaciones, menú del usuario y Administración).
+// Solo pintan y avisan: cada acción la hace el caso de uso «sesion» (src/casos/sesion.js), que llega desde main.js.
+// Si la nube no tiene cuentas activadas, nada de esto aparece y la app funciona como antes.
+import { usaClave } from "../dominio/cuentas.js";
 
-// Cuentas propias de la app (pantalla de entrar, invitaciones, menú del usuario y Administración).
-// Si la nube no tiene cuentas activadas (sin base de datos), nada de esto aparece y la app funciona como antes.
-
-const API = { headers: { "X-Contraplano": "1", "Content-Type": "application/json" }, credentials: "same-origin" };
-let cuentas = { activas: false, usuario: null };
-
-export const cuentaActual = () => cuentas.usuario;
-export const cuentasActivas = () => cuentas.activas;
-
-async function api(ruta, { metodo = "GET", datos } = {}) {
-  const response = await fetch(ruta, { ...API, method: metodo, body: datos === undefined ? undefined : JSON.stringify(datos), redirect: "manual" });
-  const json = response.headers.get("Content-Type")?.includes("json") ? await response.json().catch(() => null) : null;
-  if (!response.ok) throw new Error(json?.error?.message || "La nube respondió " + response.status + ". Intenta otra vez.");
-  return json || {};
-}
+/** @type {ReturnType<typeof import("../casos/sesion.js").crearSesion>} */
+let sesion;
 
 // ---------- Utilidades de interfaz (sin depender de app.js) ----------
 function nodo(tag, atributos = {}, ...hijos) {
@@ -64,75 +54,86 @@ function pantallaEntrada(contenido) {
   dialogo.addEventListener("cancel", (evento) => evento.preventDefault());
   document.body.append(dialogo);
   dialogo.showModal();
-  dialogo.querySelector("input")?.focus();
+  (dialogo.querySelector(".cuenta-google") || dialogo.querySelector("input"))?.focus();
   return dialogo;
 }
 
+// Botón «Entrar con Google»: lleva a Google y vuelve con la sesión abierta.
+function botonGoogle(texto = "Entrar con Google") {
+  return nodo("button", { type: "button", class: "button primary cuenta-google", onclick: () => sesion.entrarConGoogle() },
+    nodo("span", { class: "cuenta-google-g", "aria-hidden": "true" }, "G"), texto);
+}
+
 function formularioEntrar(mensaje = "") {
+  const google = sesion.google();
   const estado = nodo("p", { class: "status", role: "status" });
-  const formulario = nodo("form", { class: "cuenta-form" },
-    nodo("h2", { id: "cuenta-titulo" }, "Entrar"),
-    mensaje ? nodo("p", { class: "help" }, mensaje) : null,
+  if (mensaje) aviso(estado, mensaje, "error");
+  const formulario = nodo("form", { class: "cuenta-form" + (google ? " cuenta-respaldo" : "") },
+    google ? null : nodo("h2", { id: "cuenta-titulo" }, "Entrar"),
     campo("cuenta-email", "Correo", { type: "email", autocomplete: "username", required: true, maxlength: 200 }),
     campo("cuenta-clave", "Contraseña", { type: "password", autocomplete: "current-password", required: true, maxlength: 200 }),
-    nodo("button", { type: "submit", class: "button primary" }, "Entrar"),
-    estado,
+    nodo("button", { type: "submit", class: google ? "button" : "button primary" }, "Entrar"),
+    google ? null : estado,
     nodo("p", { class: "help" }, "¿Olvidaste tu contraseña? Pide a la administradora un enlace para crear una nueva."));
   formulario.addEventListener("submit", (evento) => {
     evento.preventDefault();
-    enviar(formulario, estado, async () => {
-      await api("/api/auth/entrar", { metodo: "POST", datos: { email: formulario.querySelector("#cuenta-email").value, clave: formulario.querySelector("#cuenta-clave").value } });
-      location.reload();
-    });
+    enviar(formulario, estado, () => sesion.entrar(formulario.querySelector("#cuenta-email").value, formulario.querySelector("#cuenta-clave").value));
   });
-  return formulario;
+  if (!google) return formulario;
+  // Con Google, la contraseña queda plegada: es solo el respaldo de la administradora.
+  return nodo("div", { class: "cuenta-form" },
+    nodo("h2", { id: "cuenta-titulo" }, "Entrar"),
+    nodo("p", { class: "help" }, "Entra con la cuenta de Google (Gmail) a la que te invitaron."),
+    botonGoogle(),
+    estado,
+    nodo("details", { class: "cuenta-plegado" }, nodo("summary", {}, "Entrar con contraseña (administradora)"), formulario));
 }
 
-function formularioPrimerAdmin() {
+function formularioPrimerAdmin(mensaje = "") {
   const estado = nodo("p", { class: "status", role: "status" });
+  if (mensaje) aviso(estado, mensaje, "error");
   const formulario = nodo("form", { class: "cuenta-form" },
-    nodo("h2", { id: "cuenta-titulo" }, "Crea tu cuenta de administradora"),
-    nodo("p", { class: "help" }, "Es la primera vez que se usan cuentas en Contraplano. Esta cuenta podrá invitar a otras personas. Tu conexión con Google Drive pasa a esta cuenta."),
+    sesion.google() ? null : nodo("h2", { id: "cuenta-titulo" }, "Crea tu cuenta de administradora"),
+    sesion.google() ? null : nodo("p", { class: "help" }, "Es la primera vez que se usan cuentas en Contraplano. Esta cuenta podrá invitar a otras personas. Tu conexión con Google Drive pasa a esta cuenta."),
     campo("cuenta-nombre", "Nombre", { autocomplete: "name", maxlength: 80 }),
     campo("cuenta-email", "Correo", { type: "email", autocomplete: "username", required: true, maxlength: 200 }),
     campo("cuenta-clave", "Contraseña (mínimo 10 caracteres)", { type: "password", autocomplete: "new-password", required: true, minlength: 10, maxlength: 200 }),
-    nodo("button", { type: "submit", class: "button primary" }, "Crear cuenta y entrar"),
-    estado);
+    nodo("button", { type: "submit", class: sesion.google() ? "button" : "button primary" }, "Crear cuenta y entrar"),
+    sesion.google() ? null : estado);
   formulario.addEventListener("submit", (evento) => {
     evento.preventDefault();
-    enviar(formulario, estado, async () => {
-      await api("/api/auth/primer-admin", { metodo: "POST", datos: { nombre: formulario.querySelector("#cuenta-nombre").value, email: formulario.querySelector("#cuenta-email").value, clave: formulario.querySelector("#cuenta-clave").value } });
-      location.reload();
-    });
+    enviar(formulario, estado, () => sesion.crearPrimeraAdmin({
+      nombre: formulario.querySelector("#cuenta-nombre").value, email: formulario.querySelector("#cuenta-email").value, clave: formulario.querySelector("#cuenta-clave").value,
+    }));
   });
-  return formulario;
+  if (!sesion.google()) return formulario;
+  return nodo("div", { class: "cuenta-form" },
+    nodo("h2", { id: "cuenta-titulo" }, "Crea tu cuenta de administradora"),
+    nodo("p", { class: "help" }, "Es la primera vez que se usan cuentas en Contraplano. Entra con tu Gmail: esta cuenta podrá invitar a otras personas y tu conexión con Google Drive pasa a ella."),
+    botonGoogle("Crear mi cuenta con Google"),
+    estado,
+    nodo("details", { class: "cuenta-plegado" }, nodo("summary", {}, "Crearla con correo y contraseña"), formulario));
 }
 
-function formularioEnlace(token, enlace) {
+function formularioEnlace(enlace) {
   const invitacion = enlace.tipo === "invitacion";
   const estado = nodo("p", { class: "status", role: "status" });
-  const formulario = nodo("form", { class: "cuenta-form" },
-    nodo("h2", { id: "cuenta-titulo" }, invitacion ? "Te invitaron a Contraplano" : "Crea una nueva contraseña"),
-    nodo("p", { class: "help" }, (invitacion ? "Tu cuenta será " : "Cuenta: ") + enlace.email),
+  const conClave = enlace.clave !== false;
+  const formulario = conClave ? nodo("form", { class: "cuenta-form" },
     invitacion ? campo("cuenta-nombre", "Tu nombre", { autocomplete: "name", maxlength: 80 }) : null,
     campo("cuenta-clave", "Contraseña (mínimo 10 caracteres)", { type: "password", autocomplete: "new-password", required: true, minlength: 10, maxlength: 200 }),
-    nodo("button", { type: "submit", class: "button primary" }, invitacion ? "Crear mi cuenta" : "Guardar y entrar"),
-    estado);
-  formulario.addEventListener("submit", (evento) => {
+    nodo("button", { type: "submit", class: enlace.google && invitacion ? "button" : "button primary" }, invitacion ? "Crear mi cuenta" : "Guardar y entrar")) : null;
+  formulario?.addEventListener("submit", (evento) => {
     evento.preventDefault();
-    enviar(formulario, estado, async () => {
-      await api("/api/auth/enlace", { metodo: "POST", datos: { token, nombre: formulario.querySelector("#cuenta-nombre")?.value || "", clave: formulario.querySelector("#cuenta-clave").value } });
-      quitarEnlaceDeLaDireccion();
-      location.reload();
-    });
+    enviar(formulario, estado, () => sesion.usarEnlace(enlace.token, { nombre: formulario.querySelector("#cuenta-nombre")?.value || "", clave: formulario.querySelector("#cuenta-clave").value }));
   });
-  return formulario;
-}
-
-function quitarEnlaceDeLaDireccion() {
-  const url = new URL(location.href);
-  url.searchParams.delete("enlace");
-  history.replaceState(null, "", url.pathname + url.search + url.hash);
+  const google = enlace.google && invitacion;
+  return nodo("div", { class: "cuenta-form" },
+    nodo("h2", { id: "cuenta-titulo" }, invitacion ? "Te invitaron a Contraplano" : "Crea una nueva contraseña"),
+    nodo("p", { class: "help" }, (invitacion ? "Tu cuenta será " : "Cuenta: ") + enlace.email + (google ? ". Entra con esa misma cuenta de Google." : "")),
+    google ? botonGoogle() : null,
+    google && conClave ? nodo("details", { class: "cuenta-plegado" }, nodo("summary", {}, "Usar contraseña"), formulario) : formulario,
+    estado);
 }
 
 // ---------- Si la sesión termina mientras se usa la app ----------
@@ -174,43 +175,47 @@ function dialogoSimple(id, titulo, ...contenido) {
   return dialogo;
 }
 
-async function abrirCuenta(usuario) {
-  const gasto = nodo("p", { class: "help" }, "Calculando tu gasto del mes…");
+// Contraseña: cambiarla, o crear una de respaldo (administradora que entró con Google). Sin Google, como siempre.
+function formularioClave(usuario) {
+  if (!usaClave(usuario, sesion.google())) return null;
+  const crear = !usuario.clave;
   const estado = nodo("p", { class: "status", role: "status" });
   const cambio = nodo("form", { class: "cuenta-form" },
-    nodo("h3", {}, "Cambiar contraseña"),
-    campo("clave-actual", "Contraseña actual", { type: "password", autocomplete: "current-password", required: true }),
+    nodo("h3", {}, crear ? "Contraseña de respaldo" : "Cambiar contraseña"),
+    crear ? nodo("p", { class: "help" }, "Por si un día no puedes entrar con Google.") : campo("clave-actual", "Contraseña actual", { type: "password", autocomplete: "current-password", required: true }),
     campo("clave-nueva", "Nueva contraseña (mínimo 10 caracteres)", { type: "password", autocomplete: "new-password", required: true, minlength: 10 }),
-    nodo("button", { type: "submit", class: "button" }, "Cambiar contraseña"),
+    nodo("button", { type: "submit", class: "button" }, crear ? "Crear contraseña" : "Cambiar contraseña"),
     estado);
   cambio.addEventListener("submit", (evento) => {
     evento.preventDefault();
     enviar(cambio, estado, async () => {
-      await api("/api/auth/clave", { metodo: "POST", datos: { actual: cambio.querySelector("#clave-actual").value, nueva: cambio.querySelector("#clave-nueva").value } });
+      await sesion.cambiarClave({ actual: cambio.querySelector("#clave-actual")?.value, nueva: cambio.querySelector("#clave-nueva").value });
       cambio.reset();
       aviso(estado, "Listo. Se cerró la sesión en tus otros equipos.", "success");
       cambio.querySelector("button[type=submit]").disabled = false;
     });
   });
+  return cambio;
+}
+
+async function abrirCuenta(usuario) {
+  const gasto = nodo("p", { class: "help" }, "Calculando tu gasto del mes…");
+  const formas = [usuario.google ? "Google" : "", usuario.clave ? "contraseña" : ""].filter(Boolean).join(" y ");
   dialogoSimple("cuenta-panel", usuario.nombre || "Tu cuenta",
     nodo("p", {}, usuario.email + (usuario.rol === "admin" ? " · administradora" : "")),
+    formas ? nodo("p", { class: "help" }, "Entras con " + formas + ".") : null,
     gasto,
     usuario.rol === "admin" ? nodo("button", { type: "button", class: "button primary", onclick: abrirAdministracion }, "Administración") : null,
-    cambio,
+    formularioClave(usuario),
     nodo("div", { class: "cuenta-salir" },
-      nodo("button", { type: "button", class: "button ghost", onclick: () => salir("/api/auth/salir") }, "Salir"),
-      nodo("button", { type: "button", class: "button ghost", onclick: () => salir("/api/auth/salir-todo") }, "Salir en todos los equipos")));
+      nodo("button", { type: "button", class: "button ghost", onclick: () => sesion.salir() }, "Salir"),
+      nodo("button", { type: "button", class: "button ghost", onclick: () => sesion.salir(true) }, "Salir en todos los equipos")));
   try {
-    const mio = await api("/api/auth/mi-gasto");
+    const mio = await sesion.miGasto();
     gasto.textContent = "Gasto de IA este mes: " + usd(mio.mes) + (mio.limite_usd === null ? " (sin límite)." : " de " + usd(mio.limite_usd) + ".");
   } catch (error) {
     gasto.textContent = error.message;
   }
-}
-
-async function salir(ruta) {
-  await api(ruta, { metodo: "POST" }).catch(() => {});
-  location.reload();
 }
 
 // ---------- Administración ----------
@@ -221,7 +226,8 @@ async function abrirAdministracion() {
   const estado = nodo("p", { class: "status", role: "status" });
   const invitar = nodo("form", { class: "cuenta-form" },
     nodo("h3", {}, "Invitar a alguien"),
-    campo("invitar-email", "Correo", { type: "email", required: true, maxlength: 200 }),
+    sesion.google() ? nodo("p", { class: "help" }, "Escribe su Gmail: podrá entrar con «Entrar con Google» usando ese correo, o abriendo el enlace.") : null,
+    campo("invitar-email", sesion.google() ? "Correo de Google (Gmail)" : "Correo", { type: "email", required: true, maxlength: 200 }),
     campo("invitar-limite", "Límite de gasto al mes (US$, vacío = sin límite)", { type: "number", min: "0", step: "0.5", value: "10" }),
     nodo("div", {}, nodo("label", { for: "invitar-rol", class: "field-label" }, "Rol"),
       nodo("select", { id: "invitar-rol" }, nodo("option", { value: "usuario" }, "Usuario"), nodo("option", { value: "admin" }, "Administradora"))),
@@ -231,7 +237,7 @@ async function abrirAdministracion() {
     evento.preventDefault();
     enviar(invitar, estado, async () => {
       const limite = invitar.querySelector("#invitar-limite").value.trim();
-      const datos = await api("/api/admin/invitar", { metodo: "POST", datos: { email: invitar.querySelector("#invitar-email").value, rol: invitar.querySelector("#invitar-rol").value, limite_usd: limite === "" ? null : Number(limite) } });
+      const datos = await sesion.invitar({ email: invitar.querySelector("#invitar-email").value, rol: invitar.querySelector("#invitar-rol").value, limite_usd: limite === "" ? null : Number(limite) });
       mostrarEnlace(resultado, datos.enlace, "Envía este enlace a la persona (vence en 7 días, sirve una sola vez):");
       aviso(estado);
       invitar.reset();
@@ -242,7 +248,7 @@ async function abrirAdministracion() {
 
   async function cargar() {
     try {
-      const { usuarios } = await api("/api/admin/usuarios");
+      const { usuarios } = await sesion.usuarios();
       lista.replaceChildren(...usuarios.map((usuario) => filaUsuario(usuario, cargar, resultado)));
     } catch (error) {
       lista.replaceChildren(nodo("p", { class: "status", "data-tone": "error" }, error.message));
@@ -257,28 +263,29 @@ function filaUsuario(usuario, recargar, resultado) {
   const guardarLimite = async () => {
     const valor = limite.value.trim();
     try {
-      await api("/api/admin/usuario", { metodo: "POST", datos: { usuario_id: usuario.id, limite_usd: valor === "" ? null : Number(valor) } });
+      await sesion.cambiarUsuario({ usuario_id: usuario.id, limite_usd: valor === "" ? null : Number(valor) });
       aviso(estado, "Límite guardado.", "success");
     } catch (error) {
       aviso(estado, error.message, "error");
     }
   };
+  const formas = [usuario.google ? "Google" : "", usuario.clave ? "contraseña" : ""].filter(Boolean).join(" + ") || "aún no entra";
   return nodo("div", { class: "cuenta-fila" + (usuario.activo ? "" : " inactiva") },
-    nodo("div", {}, nodo("b", {}, usuario.nombre || usuario.email), " ", nodo("span", { class: "help" }, usuario.email + " · " + (usuario.rol === "admin" ? "administradora" : "usuario") + (usuario.activo ? "" : " · desactivada"))),
+    nodo("div", {}, nodo("b", {}, usuario.nombre || usuario.email), " ", nodo("span", { class: "help" }, usuario.email + " · " + (usuario.rol === "admin" ? "administradora" : "usuario") + " · " + formas + (usuario.activo ? "" : " · desactivada"))),
     nodo("p", { class: "help" }, "Este mes: " + usd(usuario.gasto_mes) + (usuario.limite_usd === null ? " · sin límite" : " de " + usd(usuario.limite_usd)) + " · último acceso: " + fecha(usuario.ultimo_acceso)),
     nodo("div", { class: "cuenta-acciones" },
       limite,
       nodo("button", { type: "button", class: "button compact", onclick: guardarLimite }, "Guardar límite"),
-      nodo("button", { type: "button", class: "button compact ghost", onclick: async () => {
+      usaClave(usuario, sesion.google()) ? nodo("button", { type: "button", class: "button compact ghost", onclick: async () => {
         try {
-          const datos = await api("/api/admin/enlace-clave", { metodo: "POST", datos: { usuario_id: usuario.id } });
+          const datos = await sesion.enlaceClave(usuario.id);
           mostrarEnlace(resultado, datos.enlace, "Enlace para que " + usuario.email + " cree una nueva contraseña (vence en 24 horas):");
         } catch (error) { aviso(estado, error.message, "error"); }
-      } }, "Enlace de nueva contraseña"),
+      } }, "Enlace de nueva contraseña") : null,
       // Nadie puede desactivarse a sí misma (la nube también lo impide).
-      usuario.id === cuentas.usuario?.id ? null : nodo("button", { type: "button", class: "button compact ghost", onclick: async () => {
+      usuario.id === sesion.usuario()?.id ? null : nodo("button", { type: "button", class: "button compact ghost", onclick: async () => {
         try {
-          await api("/api/admin/usuario", { metodo: "POST", datos: { usuario_id: usuario.id, activo: !usuario.activo } });
+          await sesion.cambiarUsuario({ usuario_id: usuario.id, activo: !usuario.activo });
           await recargar();
         } catch (error) { aviso(estado, error.message, "error"); }
       } }, usuario.activo ? "Desactivar" : "Activar")),
@@ -294,47 +301,21 @@ function mostrarEnlace(caja, enlace, texto) {
   caja.hidden = false;
 }
 
-// ---------- Gastos que calcula la app (imágenes, videos, audio) ----------
-export function reportarGasto({ proveedor, modelo, costo, detalle }) {
-  if (!cuentas.activas || !cuentas.usuario || !Number.isFinite(costo) || costo < 0) return;
-  api("/api/auth/gasto", { metodo: "POST", datos: { proveedor, modelo, costo, detalle } }).catch(() => {});
-}
-
 // ---------- Arranque ----------
 // Devuelve true si la app puede arrancar; false si primero hay que entrar (la pantalla ya está visible).
-export async function iniciarCuentas() {
-  if (!["https:", "http:"].includes(location.protocol)) return true;
-  let estado = null;
-  try {
-    const response = await fetch("/api/auth/estado", { headers: { "X-Contraplano": "1" }, credentials: "same-origin", redirect: "manual", signal: AbortSignal.timeout(10000) });
-    if (response.ok && response.headers.get("Content-Type")?.includes("json")) estado = await response.json();
-  } catch { /* Sin nube: la app funciona como antes. */ }
-  if (!estado?.cuentas) return true;
-  cuentas = { activas: true, usuario: estado.usuario || null };
-  const token = new URL(location.href).searchParams.get("enlace");
-  if (token) {
-    try {
-      const enlace = await api("/api/auth/enlace?token=" + encodeURIComponent(token));
-      pantallaEntrada(formularioEnlace(token, enlace));
-      return false;
-    } catch (error) {
-      quitarEnlaceDeLaDireccion();
-      if (!cuentas.usuario) {
-        pantallaEntrada(formularioEntrar(error.message));
-        return false;
-      }
-    }
-  }
-  if (!cuentas.usuario) {
-    pantallaEntrada(estado.primerAdmin ? formularioPrimerAdmin() : formularioEntrar());
-    return false;
-  }
-  usarCuenta(cuentas.usuario);
-  vigilarSesion();
+export async function iniciarCuentas(sesionDeLaApp) {
+  sesion = sesionDeLaApp;
+  const { pantalla, mensaje, enlace } = await sesion.iniciar();
+  if (pantalla === "enlace") pantallaEntrada(formularioEnlace(enlace));
+  if (pantalla === "primera-admin") pantallaEntrada(formularioPrimerAdmin(mensaje));
+  if (pantalla === "entrar") pantallaEntrada(formularioEntrar(mensaje));
+  if (pantalla !== "app") return false;
+  if (sesion.usuario()) vigilarSesion();
   return true;
 }
 
 // El menú se agrega cuando la barra superior ya existe (después de arrancar la app).
 export function mostrarMenuCuenta() {
-  if (cuentas.activas && cuentas.usuario && !document.querySelector("#cuenta-menu")) menuUsuario(cuentas.usuario);
+  const usuario = sesion?.usuario();
+  if (sesion?.activas() && usuario && !document.querySelector("#cuenta-menu")) menuUsuario(usuario);
 }

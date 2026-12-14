@@ -1,21 +1,21 @@
 import { aiPrice, aiTokens } from "../compartido/precios.js";
-import { reportarGasto } from "./cuentas.js";
-import { almacen, nombreBD, cuentaEnDireccion } from "./almacen.js";
-import "./recorte-mp4.js";
-import { insigniasDePasos, lineaDelPaso, PASO_DE_ETAPA } from "./zonas/pasos.js";
-import { pintarReparto } from "./zonas/reparto.js";
-import { pintarCortes, vistaCortes } from "./zonas/cortes.js";
-import { estadoPieza } from "./zonas/cortes-datos.js";
-import { plegarIdea } from "./zonas/idea.js";
-import { cleanMarks, crc32, hashText, joinWhat, joinWords, list, nameKey, pad2, plain, promptToText, searchWords, shortText } from "./logica/texto.js";
-import { parseClock, rangeOf, sec, sizeText, tenths, timecode } from "./logica/tiempo.js";
-import { EFFORT_LABELS, ELEVEN_MODELS, MODEL_CATALOG, PROVIDERS, WAVE_IMAGE_MODELS, WAVE_LIPSYNC_MODELS, WAVE_TALK_MODELS, WAVE_VIDEO_MODELS } from "./logica/modelos.js";
-import { AUDIO_LANGS, AUDIO_MODES, DEEZER_SPAN, VOICE_EDGE, asBpm, clipAnalysis, clipExtension, clipLabel, countableBpm, formattedAudio, narrationScript, normalizeMusicAnalysis, tempoAt, tempoAutocorr, tempoFft, validMusicDuration, voiceEnvelope, voiceLevels, voiceLoudness } from "./logica/audio.js";
-import { REF_ROLES, SHEET_ROLES, SHEET_STYLES, bodyPhoto, facePhoto, refHasPhoto, refPhotoKey, sheetPrompt, sheetRealistic, sheetRoleFor, sheetTargets, sheetTextPrompt, viewPhoto } from "./logica/fichas.js";
-import { addLookWardrobe, garmentName, lookSpans, lookSwaps, lookTerms, nextLookId, sameGarment, scriptWardrobe, suggestedLookName, suggestedLookWardrobe, wardrobeCheck, wardrobeFixReport, wardrobeFixRules, wardrobeIssue } from "./logica/vestuario.js";
-import { ARTIST_GENRES, ARTIST_TYPES, ARTIST_WHO, BPM_TOLERANCE, DRIVE_FILE_ID, LIB_ID, LOOK_ID, MAX_AI_USAGE, MAX_CUT_VERSIONS, MAX_HISTORY, MAX_LOOKS, MAX_REF_ITEMS, MAX_REF_PHOTOS, PHOTO_ID, REF_TYPES, STYLE_PALETTES, STYLE_TONES, STYLE_VISUALS, VOICE_ID, emptyArtist, emptyAudio, emptyMusic, emptyRefs, emptyStyle, isDateText, isoDate, normalizeFormat, parseVideoURL, planKeyOf, restoreAiUsage, restoreArtist, restoreAudio, restoreCutPins, restoreCutTimes, restoreHistory, restoreMusic, restorePromptLog, restoreRefs, restoreStyle, safeMusicReference, songSignature, tempoSource, validEdgeUnits, validRange, validatePlan, validateReference, voiceTrimValue } from "./logica/proyecto.js";
-import { cutRange, gapWarning, savedVideoText, secondsText, sectionColor } from "./logica/cortes.js";
-import { aiRequest, decodeAiResponse, looseSchema, modelEffort, modelProfile } from "./logica/ia.js";
+import { sesion } from "./equipo.js";
+import { almacen, nombreBD, cuentaEnDireccion } from "./proveedores/almacen.js";
+import "./proveedores/recorte-mp4.js";
+import { insigniasDePasos, lineaDelPaso, PASO_DE_ETAPA } from "./pantallas/pasos.js";
+import { pintarReparto } from "./pantallas/reparto.js";
+import { pintarCortes, vistaCortes } from "./pantallas/cortes.js";
+import { estadoPieza } from "./pantallas/cortes-datos.js";
+import { plegarIdea } from "./pantallas/idea.js";
+import { cleanMarks, crc32, hashText, joinWhat, joinWords, list, nameKey, pad2, plain, promptToText, searchWords, shortText } from "./dominio/texto.js";
+import { parseClock, rangeOf, sec, sizeText, tenths, timecode } from "./dominio/tiempo.js";
+import { EFFORT_LABELS, ELEVEN_MODELS, MODEL_CATALOG, PROVIDERS, WAVE_IMAGE_MODELS, WAVE_LIPSYNC_MODELS, WAVE_TALK_MODELS, WAVE_VIDEO_MODELS } from "./dominio/modelos.js";
+import { AUDIO_LANGS, AUDIO_MODES, DEEZER_SPAN, VOICE_EDGE, asBpm, clipAnalysis, clipExtension, clipLabel, countableBpm, formattedAudio, narrationScript, normalizeMusicAnalysis, tempoAt, tempoAutocorr, tempoFft, validMusicDuration, voiceEnvelope, voiceLevels, voiceLoudness } from "./dominio/audio.js";
+import { REF_ROLES, SHEET_ROLES, SHEET_STYLES, bodyPhoto, facePhoto, refHasPhoto, refPhotoKey, sheetPrompt, sheetRealistic, sheetRoleFor, sheetTargets, sheetTextPrompt, viewPhoto } from "./dominio/fichas.js";
+import { addLookWardrobe, garmentName, lookSpans, lookSwaps, lookTerms, nextLookId, sameGarment, scriptWardrobe, suggestedLookName, suggestedLookWardrobe, wardrobeCheck, wardrobeFixReport, wardrobeFixRules, wardrobeIssue } from "./dominio/vestuario.js";
+import { ARTIST_GENRES, ARTIST_TYPES, ARTIST_WHO, BPM_TOLERANCE, DRIVE_FILE_ID, LIB_ID, LOOK_ID, MAX_AI_USAGE, MAX_CUT_VERSIONS, MAX_HISTORY, MAX_LOOKS, MAX_REF_ITEMS, MAX_REF_PHOTOS, PHOTO_ID, REF_TYPES, STYLE_PALETTES, STYLE_TONES, STYLE_VISUALS, VOICE_ID, emptyArtist, emptyAudio, emptyMusic, emptyRefs, emptyStyle, isDateText, isoDate, normalizeFormat, parseVideoURL, planKeyOf, restoreAiUsage, restoreArtist, restoreAudio, restoreCutPins, restoreCutTimes, restoreHistory, restoreMusic, restorePromptLog, restoreRefs, restoreStyle, safeMusicReference, songSignature, tempoSource, validEdgeUnits, validRange, validatePlan, validateReference, voiceTrimValue } from "./dominio/proyecto.js";
+import { cutRange, gapWarning, savedVideoText, secondsText, sectionColor } from "./dominio/cortes.js";
+import { aiRequest, decodeAiResponse, looseSchema, modelEffort, modelProfile } from "./proveedores/ia-formatos.js";
 
 "use strict";
 
@@ -9391,7 +9391,7 @@ function rememberGenerated(job, saved, model, at = isoDate(), extra = {}) {
 
 function recordWaveUsage(job, { model, purpose, units, unit, cost }) {
   // El gasto se anota en la cuenta aunque el proyecto ya no esté abierto: el dinero se gastó igual.
-  reportarGasto({ proveedor: "wavespeed", modelo: model, costo: cost, detalle: purpose });
+  sesion.reportarGasto({ proveedor: "wavespeed", modelo: model, costo: cost, detalle: purpose });
   if (state.id !== job.projectId) return;
   state.aiUsage.push({ at: isoDate(), provider: "wavespeed", model, purpose, input: units, output: 0, cost: Math.round(cost * 1e6) / 1e6, unit });
   if (state.aiUsage.length > MAX_AI_USAGE) state.aiUsage.splice(0, state.aiUsage.length - MAX_AI_USAGE);
@@ -13811,7 +13811,7 @@ function recordElevenUsage({ model, purpose, units, unit, credits, cost }) {
     at, provider: "elevenlabs", model, purpose, input: Math.max(0, Math.round(units)), output: 0,
     cost: Number.isFinite(cost) ? Math.round(cost * 1e6) / 1e6 : null, unit, credits: Number.isFinite(credits) && credits > 0 ? Math.round(credits) : 0,
   });
-  reportarGasto({ proveedor: "elevenlabs", modelo: model, costo: cost, detalle: purpose });
+  sesion.reportarGasto({ proveedor: "elevenlabs", modelo: model, costo: cost, detalle: purpose });
   if (state.aiUsage.length > MAX_AI_USAGE) state.aiUsage.splice(0, state.aiUsage.length - MAX_AI_USAGE);
   renderAiUsage();
 }
