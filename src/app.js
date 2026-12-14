@@ -1,4 +1,5 @@
 import { borradores, proyectoActual, sesion } from "./equipo.js";
+import { crearColaDrive } from "./casos/cola-drive.js";
 import { almacen, nombreBD, cuentaEnDireccion } from "./proveedores/almacen.js";
 import "./proveedores/recorte-mp4.js";
 import { crearIA } from "./proveedores/ia.js";
@@ -3798,8 +3799,8 @@ const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 const DRIVE_FLAG = "contraplano:drive";
 const DRIVE_SYNC = "contraplano:drive:sync";
 const drive = {
-  token: "", expires: 0, client: null, gis: null, rootId: "", busy: false, timer: 0,
-  pending: new Map(), state: "idle", savedAt: "", lastError: "", conflict: null,
+  token: "", expires: 0, client: null, gis: null, rootId: "",
+  state: "idle", savedAt: "", lastError: "", conflict: null,
   audioPending: new Map(), audioUploading: new Set(), audioLoading: new Set(), audioBusy: false, connectError: "",
 };
 
@@ -4653,58 +4654,36 @@ async function syncAudio() {
 const blankProject = (project) => !project.name.trim() && !project.story.trim() && !project.url && !project.referenceDraft.trim() &&
   !project.reference && !project.plan && !project.music?.song && !project.music?.analysis;
 
+// La cola (casos/cola-drive.js) junta los cambios y los sube; aquí solo se dice cómo comprobar la conexión y qué mostrar.
+const colaDrive = crearColaDrive({
+  guardar: (job) => driveSaveProject(job.project, { exports: job.exports }),
+  async preparar() {
+    if (!driveConnected() && driveServer.connected && navigator.onLine) await serverToken();
+    if (!driveConnected()) return driveServer.connected ? "error" : driveUsedBefore() || driveServer.available ? "auth" : "idle";
+    return navigator.onLine ? null : "offline";
+  },
+  clasificar: (error) => error instanceof DriveAuthError ? { state: "auth" } :
+    error.message === "offline" || !navigator.onLine ? { state: "offline" } : { state: "error", lastError: error.message },
+  alEstado({ state: next, savedAt, lastError }) {
+    drive.state = next;
+    if (savedAt) drive.savedAt = savedAt;
+    if (lastError !== undefined) drive.lastError = lastError;
+    refreshDriveUi();
+  },
+  alConflicto: (conflict) => showDriveConflict(conflict),
+  alTerminar: () => syncAudio(),
+});
+const flushDrive = colaDrive.vaciar;
+
 function queueDriveSave(project, { exports = false, now = false } = {}) {
   if (!driveConfigured() || blankProject(project)) return;
-  const previous = drive.pending.get(project.id);
-  drive.pending.set(project.id, { project, exports: exports || Boolean(previous?.exports) });
-  clearTimeout(drive.timer);
+  colaDrive.encolar(project, { exports });
   if (!driveLinked()) {
     drive.state = driveUsedBefore() ? "auth" : "idle";
     refreshDriveUi();
     return;
   }
-  drive.timer = setTimeout(flushDrive, now ? 0 : 2500);
-}
-
-async function flushDrive() {
-  if (drive.busy || !drive.pending.size) return;
-  if (!driveConnected() && driveServer.connected && navigator.onLine) await serverToken();
-  if (!driveConnected()) { drive.state = driveServer.connected ? "error" : driveUsedBefore() || driveServer.available ? "auth" : "idle"; refreshDriveUi(); return; }
-  if (!navigator.onLine) { drive.state = "offline"; refreshDriveUi(); return; }
-  drive.busy = true;
-  drive.state = "saving";
-  refreshDriveUi();
-  try {
-    while (drive.pending.size) {
-      const [id, job] = drive.pending.entries().next().value;
-      drive.pending.delete(id);
-      try {
-        await driveSaveProject(job.project, { exports: job.exports });
-      } catch (error) {
-        if (!drive.pending.has(id)) drive.pending.set(id, job);
-        throw error;
-      }
-    }
-    drive.state = "saved";
-    drive.savedAt = isoDate();
-    setTimeout(syncAudio, 0);
-  } catch (error) {
-    if (error.conflict) {
-      drive.pending.delete(error.conflict.project.id);
-      drive.state = "conflict";
-      showDriveConflict(error.conflict);
-    } else if (error instanceof DriveAuthError) {
-      drive.state = "auth";
-    } else if (error.message === "offline" || !navigator.onLine) {
-      drive.state = "offline";
-    } else {
-      drive.state = "error";
-      drive.lastError = error.message;
-    }
-  } finally {
-    drive.busy = false;
-    refreshDriveUi();
-  }
+  colaDrive.programar(now);
 }
 
 function showDriveConflict(conflict) {
@@ -5089,7 +5068,7 @@ function refreshDriveUi() {
   $("#open-library").hidden = !driveConfigured();
   if (!driveConfigured()) { text.textContent = ""; return; }
   const connected = driveLinked();
-  if (!connected && drive.state !== "offline" && driveUsedBefore()) drive.state = drive.pending.size || drive.state === "auth" ? "auth" : drive.state;
+  if (!connected && drive.state !== "offline" && driveUsedBefore()) drive.state = colaDrive.pendientes() || drive.state === "auth" ? "auth" : drive.state;
   button.dataset.state = connected ? (drive.state === "saving" ? "saving" : drive.state === "error" || drive.state === "conflict" ? "error" : "on") : driveUsedBefore() ? "reconnect" : "off";
   label.textContent = connected ? "Drive" : driveUsedBefore() ? "Reconectar Drive" : "Conectar Drive";
   button.title = connected ? "Google Drive conectado · abrir proyectos" : "Guardar tus proyectos en Google Drive";
@@ -5137,7 +5116,7 @@ window.addEventListener("online", () => {
   flushDrive();
 });
 window.addEventListener("offline", () => {
-  if (drive.pending.size || drive.busy) drive.state = "offline";
+  if (colaDrive.pendientes() || colaDrive.ocupada()) drive.state = "offline";
   refreshDriveUi();
 });
 setInterval(() => { if (drive.state === "saved") refreshDriveUi(); else if (drive.token && !driveConnected()) refreshDriveUi(); }, 60000);
