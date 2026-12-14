@@ -1,4 +1,3 @@
-import { aiPrice, aiTokens } from "../compartido/precios.js";
 import { borradores, proyectoActual, sesion } from "./equipo.js";
 import { almacen, nombreBD, cuentaEnDireccion } from "./proveedores/almacen.js";
 import "./proveedores/recorte-mp4.js";
@@ -19,7 +18,8 @@ import { EFFORT_LABELS, ELEVEN_MODELS, MODEL_CATALOG, PROVIDERS, WAVE_IMAGE_MODE
 import { AUDIO_LANGS, AUDIO_MODES, DEEZER_SPAN, VOICE_EDGE, asBpm, clipAnalysis, clipExtension, clipLabel, countableBpm, formattedAudio, narrationScript, normalizeMusicAnalysis, tempoAt, tempoAutocorr, tempoFft, validMusicDuration, voiceEnvelope, voiceLevels, voiceLoudness } from "./dominio/audio.js";
 import { REF_ROLES, SHEET_ROLES, SHEET_STYLES, bodyPhoto, facePhoto, refHasPhoto, refPhotoKey, sheetPrompt, sheetRealistic, sheetRoleFor, sheetTargets, sheetTextPrompt, viewPhoto } from "./dominio/fichas.js";
 import { addLookWardrobe, garmentName, lookSpans, lookSwaps, lookTerms, nextLookId, sameGarment, scriptWardrobe, suggestedLookName, suggestedLookWardrobe, wardrobeCheck, wardrobeFixReport, wardrobeFixRules, wardrobeIssue } from "./dominio/vestuario.js";
-import { ARTIST_GENRES, ARTIST_TYPES, ARTIST_WHO, BPM_TOLERANCE, DRIVE_FILE_ID, LIB_ID, LOOK_ID, MAX_AI_USAGE, MAX_CUT_VERSIONS, MAX_HISTORY, MAX_LOOKS, MAX_REF_ITEMS, MAX_REF_PHOTOS, PHOTO_ID, REF_TYPES, STYLE_PALETTES, STYLE_TONES, STYLE_VISUALS, emptyArtist, emptyAudio, emptyMusic, emptyRefs, emptyStyle, isDateText, isoDate, normalizeFormat, parseVideoURL, planKeyOf, restoreAiUsage, restoreArtist, restoreAudio, restoreCutPins, restoreCutTimes, restoreHistory, restoreMusic, restorePromptLog, restoreRefs, restoreStyle, safeMusicReference, songSignature, tempoSource, validEdgeUnits, validRange, validatePlan, validateReference, voiceTrimValue } from "./dominio/proyecto.js";
+import { ARTIST_GENRES, ARTIST_TYPES, ARTIST_WHO, BPM_TOLERANCE, DRIVE_FILE_ID, LIB_ID, LOOK_ID, MAX_CUT_VERSIONS, MAX_LOOKS, MAX_REF_ITEMS, MAX_REF_PHOTOS, PHOTO_ID, REF_TYPES, STYLE_PALETTES, STYLE_TONES, STYLE_VISUALS, emptyArtist, emptyAudio, emptyMusic, emptyRefs, emptyStyle, isDateText, isoDate, normalizeFormat, parseVideoURL, planKeyOf, restoreAiUsage, restoreArtist, restoreAudio, restoreCutPins, restoreCutTimes, restoreHistory, restoreMusic, restorePromptLog, restoreRefs, restoreStyle, safeMusicReference, songSignature, tempoSource, validEdgeUnits, validRange, validatePlan, validateReference, voiceTrimValue } from "./dominio/proyecto.js";
+import { anotarAccion, anotarGasto, gastoDeElevenLabs, gastoDeIA, gastoDeWaveSpeed } from "./dominio/registro.js";
 import { cutRange, gapWarning, savedVideoText, secondsText, sectionColor } from "./dominio/cortes.js";
 import { looseSchema, modelEffort, modelProfile } from "./proveedores/ia-formatos.js";
 
@@ -335,13 +335,9 @@ function projectFrom(file) {
 
 
 function recordAiUsage(provider, model, payload, purpose, search = false) {
-  const { input, output } = aiTokens(provider, payload);
-  if (!input && !output) return;
-  const at = isoDate();
-  const price = aiPrice(model, at);
-  const cost = price ? Math.round(((input * price[0] + output * price[1]) / 1e6) * 1e6) / 1e6 : null;
-  state.aiUsage.push({ at, provider, model, purpose: purpose || "Consulta de IA", input, output, cost, search: Boolean(search) });
-  if (state.aiUsage.length > MAX_AI_USAGE) state.aiUsage.splice(0, state.aiUsage.length - MAX_AI_USAGE);
+  const gasto = gastoDeIA({ provider, model, payload, purpose, search }, isoDate());
+  if (!gasto) return;
+  anotarGasto(state.aiUsage, gasto);
   keepDraft({ touch: false });
   renderAiUsage();
 }
@@ -491,12 +487,7 @@ const formatShort = (iso) => {
 };
 
 function logAction(text, { save = true } = {}) {
-  const history = state.history;
-  const last = history[history.length - 1];
-  const now = isoDate();
-  if (last && last.text === text && Date.now() - Date.parse(last.at) < 120000) last.at = now;
-  else history.push({ at: now, text: text.slice(0, 300) });
-  if (history.length > MAX_HISTORY) history.splice(0, history.length - MAX_HISTORY);
+  anotarAccion(state.history, text, isoDate());
   renderHistory();
   if (save) keepDraft();
 }
@@ -9103,8 +9094,7 @@ function recordWaveUsage(job, { model, purpose, units, unit, cost }) {
   // El gasto se anota en la cuenta aunque el proyecto ya no esté abierto: el dinero se gastó igual.
   sesion.reportarGasto({ proveedor: "wavespeed", modelo: model, costo: cost, detalle: purpose });
   if (state.id !== job.projectId) return;
-  state.aiUsage.push({ at: isoDate(), provider: "wavespeed", model, purpose, input: units, output: 0, cost: Math.round(cost * 1e6) / 1e6, unit });
-  if (state.aiUsage.length > MAX_AI_USAGE) state.aiUsage.splice(0, state.aiUsage.length - MAX_AI_USAGE);
+  anotarGasto(state.aiUsage, gastoDeWaveSpeed({ model, purpose, units, unit, cost }, isoDate()));
   keepDraft({ touch: false });
   renderAiUsage();
 }
@@ -13473,13 +13463,8 @@ function creditsText() {
 }
 
 function recordElevenUsage({ model, purpose, units, unit, credits, cost }) {
-  const at = isoDate();
-  state.aiUsage.push({
-    at, provider: "elevenlabs", model, purpose, input: Math.max(0, Math.round(units)), output: 0,
-    cost: Number.isFinite(cost) ? Math.round(cost * 1e6) / 1e6 : null, unit, credits: Number.isFinite(credits) && credits > 0 ? Math.round(credits) : 0,
-  });
+  anotarGasto(state.aiUsage, gastoDeElevenLabs({ model, purpose, units, unit, credits, cost }, isoDate()));
   sesion.reportarGasto({ proveedor: "elevenlabs", modelo: model, costo: cost, detalle: purpose });
-  if (state.aiUsage.length > MAX_AI_USAGE) state.aiUsage.splice(0, state.aiUsage.length - MAX_AI_USAGE);
   renderAiUsage();
 }
 
