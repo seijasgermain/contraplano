@@ -28,7 +28,10 @@
       "name": "contraplano-staging",
       "vars": {
         "GOOGLE_CLIENT_ID": "848350396885-r5k1ha0j3p5e74k9dj568fht5hm1n3nk.apps.googleusercontent.com",
-        "CLOUDFLARE_ACCESS": "no"
+        "CLOUDFLARE_ACCESS": "no",
+        // Modo simulado: la IA, WaveSpeed, ElevenLabs, YouTube y Deezer responden con ejemplos, sin gastar.
+        // Para probar con los servicios reales, cámbialo a "no" (y registra las claves como Secret).
+        "SIMULADO": "si"
       },
       "kv_namespaces": [{ "binding": "CONTRAPLANO" }],
       "d1_databases": [{ "binding": "DB", "database_name": "contraplano-staging-db" }]

@@ -3,7 +3,7 @@ import { plain as plano } from "../dominio/texto.js";
 const SERVICIOS = ["gemini", "claude", "openai", "youtube", "getsongbpm", "deezer", "elevenlabs", "wavespeed"];
 
 /**
- * @returns {Promise<{ claves: Record<string, boolean> | null, error: string }>}
+ * @returns {Promise<{ claves: Record<string, boolean> | null, error: string, simulado?: boolean }>}
  *   claves es null si no hay intermediario (la app abierta como archivo o sin la nube); error explica un fallo.
  */
 export async function leerClavesNube({ pedir = (...a) => fetch(...a) } = {}) {
@@ -16,5 +16,6 @@ export async function leerClavesNube({ pedir = (...a) => fetch(...a) } = {}) {
   }
   if (!esJson) return { claves: null, error: "" };
   const found = await response.json();
-  return { claves: Object.fromEntries(SERVICIOS.map(name => [name, found?.[name] === true])), error: "" };
+  // simulado: el Worker (staging) responde con ejemplos y no gasta.
+  return { claves: Object.fromEntries(SERVICIOS.map(name => [name, found?.[name] === true])), error: "", simulado: found?.simulado === true };
 }

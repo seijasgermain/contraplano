@@ -5,6 +5,7 @@ import { handleCuentas } from "./rutas-cuentas.js";
 import { handleGoogle } from "./rutas-google.js";
 import { driveReady, handleDrive } from "./rutas-drive.js";
 import { forward } from "../proveedores/proxy.js";
+import { responderSimulado, simulado } from "../proveedores/simulado.js";
 import { json, html } from "../comun/respuestas.js";
 import { UPSTREAMS, routeMethod } from "../proveedores/servicios.js";
 
@@ -81,6 +82,8 @@ export async function handleApi(request, env, ctx, url) {
 
 async function proxyApi(request, env, ctx, url, usuario) {
   if (url.pathname === "/api/keys") {
+    // En modo simulado todos los servicios «están», y la app lo sabe para avisarlo.
+    if (simulado(env)) return json({ ...Object.fromEntries(Object.keys(UPSTREAMS).map((name) => [name, true])), simulado: true });
     return json(Object.fromEntries(Object.entries(UPSTREAMS).map(([name, upstream]) => [name, Boolean(upstream.secret(env))])));
   }
 
@@ -89,6 +92,8 @@ async function proxyApi(request, env, ctx, url, usuario) {
   const method = upstream && routeMethod(upstream, match[2]);
   if (!method) return json({ error: { message: "Ruta no permitida." } }, 404);
   if (request.method !== method) return json({ error: { message: "Método no permitido." } }, 405);
+  // Modo simulado: nunca sale a un servicio de pago ni cuenta gasto.
+  if (simulado(env)) return responderSimulado(request, env, url, match[1], match[2]);
   if (usuario && PAGADAS.has(match[1]) && method === "POST") {
     const limite = await sobreLimite(env, usuario);
     if (limite) return json({ error: { message: limite, code: "limite" } }, 402);

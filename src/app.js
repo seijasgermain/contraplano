@@ -1190,7 +1190,7 @@ const requestAI = (...argumentos) => ia.generar(...argumentos);
 async function loadCloudKeys() {
   if (!["https:", "http:"].includes(location.protocol)) return;
   try {
-    const { claves, error } = await leerClavesNube();
+    const { claves, error, simulado } = await leerClavesNube();
     if (error) {
       cloudKeysError = error;
       if ($("#settings-dialog").open) renderCloudKeys();
@@ -1198,11 +1198,24 @@ async function loadCloudKeys() {
     if (!claves) return;
     cloudKeysError = "";
     cloudKeys = claves;
+    mostrarSimulado(simulado);
     refreshNavigation();
     resumeWave();
     if (stage === "audio") enterAudioStage();
     if ($("#settings-dialog").open) renderCloudKeys();
   } catch { /* Without the cloud helper, keys are pasted in Settings. */ }
+}
+
+// Staging en modo simulado: un aviso fijo arriba para no confundirlo con lo real.
+function mostrarSimulado(activo) {
+  document.body.dataset.simulado = activo ? "si" : "";
+  let aviso = $("#aviso-simulado");
+  if (!activo) { aviso?.remove(); return; }
+  if (aviso) return;
+  aviso = el("div", "aviso-simulado", "Modo simulado · la IA y los videos son de ejemplo, no se gasta nada");
+  aviso.id = "aviso-simulado";
+  aviso.setAttribute("role", "note");
+  document.body.prepend(aviso);
 }
 
 function renderCloudKeys() {

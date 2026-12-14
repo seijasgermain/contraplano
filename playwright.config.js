@@ -23,10 +23,19 @@ export default defineConfig({
       timeout: 120_000,
       reuseExistingServer: false,
     },
+    // Staging en modo simulado (SIMULADO=si en env.staging): la IA y los medios responden con ejemplos.
+    {
+      command: "rm -rf .wrangler/simulado && npx wrangler dev --env staging --port 8789 --ip 127.0.0.1 --persist-to .wrangler/simulado --var ADMIN_EMAIL:belkis@example.com",
+      url: "http://127.0.0.1:8789/",
+      env: { WRANGLER_SEND_METRICS: "false" },
+      timeout: 120_000,
+      reuseExistingServer: false,
+    },
   ],
   projects: [
     { name: "escritorio", testDir: "tests/e2e", use: { ...devices["Desktop Chrome"], viewport: { width: 1366, height: 900 } } },
     { name: "telefono", testDir: "tests/e2e", use: { ...devices["Pixel 7"] } },
+    { name: "simulado", testDir: "tests/simulado", fullyParallel: false, use: { ...devices["Pixel 7"], baseURL: "http://127.0.0.1:8789" } },
     { name: "cuentas", testDir: "tests/nube", fullyParallel: false, use: { ...devices["Desktop Chrome"], baseURL: "http://127.0.0.1:8788" } },
   ],
 });

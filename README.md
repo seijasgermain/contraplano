@@ -143,3 +143,5 @@ Pruebas: `tests/worker/cuentas.test.js` (nube con SQLite en memoria) y `tests/nu
 ## Worker de ensayo (staging)
 
 `contraplano-staging` publica esta rama sin tocar producción. En Cloudflare: Deploy command `npx wrangler deploy --env staging --name contraplano-staging`, Branch control en la rama del refactor, y en Variables and Secrets `ADMIN_EMAIL` (Text), `TOKEN_KEY` y `GOOGLE_CLIENT_SECRET` (Secret). En Google Cloud, redirecciones `/api/auth/google/vuelta` y `/api/drive/callback` con el dominio de staging. `/api/estado` debe mostrar `"cuentas":{"activas":true…}`.
+
+Staging va en **modo simulado** (`SIMULADO=si` en `wrangler.jsonc`): la IA, WaveSpeed, ElevenLabs, YouTube y Deezer responden con ejemplos (`worker/dominio/simulado.js`, archivos en `public/simulado/`) y no se gasta nada; la app muestra una franja «Modo simulado». Drive sigue siendo real. Pruebas: `tests/simulado/`.

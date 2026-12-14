@@ -1068,3 +1068,5 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
 }
 /* La cabecera de cada ventana (título y X) queda fija arriba al desplazar su contenido. */
 dialog:not(#cuts-dialog) > .dialog-head { position: sticky; top: -23px; z-index: 4; margin: -23px -23px 13px; padding: 23px 23px 0; background: var(--surface); }
+/* Staging en modo simulado: franja arriba de todo. */
+.aviso-simulado { padding: 4px 12px; background: #f2ca8d; color: #241a0c; font-size: 12px; font-weight: 700; text-align: center; }
