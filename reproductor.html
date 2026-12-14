@@ -43,6 +43,8 @@ header { display: flex; align-items: center; gap: 2px; padding: 6px 6px 2px 4px;
 .stage { flex: 1 1 0; min-height: 150px; display: grid; place-items: center; padding: 4px 12px; position: relative; overflow: hidden; }
 .screen { position: relative; background: #000; border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px #26262d; }
 .screen > img, .screen > video, .screen > canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; background: #000; }
+/* El video que espera su turno: cargado en su primer cuadro, pero sin verse. */
+.screen > video.spare { opacity: 0; pointer-events: none; }
 .empty-shot { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 14% 12%; text-align: center; color: #cfccd6; font-size: 13px; line-height: 1.35; }
 .empty-shot b { color: #fff; font-size: 14px; }
 .empty-shot .what { color: #9e9aa8; font-size: 12px; }
@@ -59,7 +61,7 @@ body.big .screen { border-radius: 0; box-shadow: none; }
 .big-ctl .t { flex: 1; font-variant-numeric: tabular-nums; font-size: 15px; }
 
 /* Reproducción */
-.transport { display: flex; align-items: center; gap: 6px; padding: 2px 8px 6px 8px; flex: none; }
+.transport { display: flex; align-items: center; gap: 4px; padding: 2px 8px 6px 8px; flex: none; }
 .play { width: 52px; height: 52px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; cursor: pointer; flex: none; }
 .play svg { width: 24px; height: 24px; }
 .clock { flex: 1; min-width: 0; padding-left: 4px; }
@@ -190,6 +192,7 @@ dialog textarea { width: 100%; min-height: 200px; border-radius: 10px; border: 1
       <canvas id="st-cv" hidden></canvas>
       <img id="st-img" alt="" hidden>
       <video id="st-vid" muted playsinline preload="auto" hidden></video>
+      <video id="st-vid2" muted playsinline preload="auto" hidden aria-hidden="true"></video>
       <div class="empty-shot" id="st-empty" hidden></div>
       <div class="badge" id="st-badge"></div>
       <div class="freeze" id="st-freeze" hidden></div>
@@ -197,12 +200,14 @@ dialog textarea { width: 100%; min-height: 200px; border-radius: 10px; border: 1
     </div>
   </div>
   <div class="big-ctl" id="big-ctl" hidden>
+    <button class="icon-btn" id="big-restart" aria-label="Volver al inicio" title="Volver al inicio"><svg viewBox="0 0 24 24"><path d="M5 5v14"/><path d="M13 6l-7 6 7 6z"/><path d="M20 6l-7 6 7 6z"/></svg></button>
     <button class="play" id="big-play" aria-label="Reproducir"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg></button>
     <span class="t" id="big-time">0:00,0</span>
     <button class="icon-btn" id="big-close" aria-label="Salir de la vista grande" title="Salir de la vista grande"><svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
   </div>
 
   <div class="transport">
+    <button class="icon-btn" id="restart" aria-label="Volver al inicio" title="Volver al inicio"><svg viewBox="0 0 24 24"><path d="M5 5v14"/><path d="M13 6l-7 6 7 6z"/><path d="M20 6l-7 6 7 6z"/></svg></button>
     <button class="icon-btn" id="prev" aria-label="Corte anterior" title="Corte anterior"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5l-9 7 9 7z"/></svg></button>
     <button class="play" id="play" aria-label="Reproducir"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg></button>
     <button class="icon-btn" id="next" aria-label="Corte siguiente" title="Corte siguiente"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l9 7-9 7z"/></svg></button>
@@ -264,7 +269,7 @@ dialog textarea { width: 100%; min-height: 200px; border-radius: 10px; border: 1
 <dialog id="help" aria-labelledby="help-title">
   <h2 id="help-title">Cómo se usa</h2>
   <ul>
-    <li><b>Ver el video:</b> ▶ suena la canción y cada corte aparece en su momento. La línea blanca marca dónde estás; desliza la línea con el dedo para moverte.</li>
+    <li><b>Ver el video:</b> ▶ suena la canción y cada corte aparece en su momento. La línea blanca marca dónde estás; desliza la línea con el dedo para moverte. El primer botón de abajo vuelve al inicio; los de los lados de ▶ van al corte anterior y al siguiente.</li>
     <li><b>Sin generar:</b> pantalla negra con lo que pasa en ese corte. <b>Imagen:</b> se ve fija todo el corte. <b>Video:</b> se ve hasta el final del corte, aunque el video dure más.</li>
     <li><b>+1,6 s</b> en un corte quiere decir que su video trae 1,6 s más de lo que entra. Toca <b>Elegir la parte del video</b> y desliza el video bajo el marco: el marco no cambia de tamaño, porque el largo del corte no se toca aquí.</li>
     <li><b>Lipsync:</b> su video ya viene a tiempo con la canción. Si lo corres, la boca deja de coincidir y te lo aviso.</li>
@@ -598,7 +603,7 @@ function ensureLoaded(cut, v) {
     }
     if (!v.thumb) makeThumb(cut, v, v.kind === "image" ? blob : null);
     return v.url;
-  })().finally(() => { loading.delete(v); refreshCut(cut, true); });
+  })().finally(() => { loading.delete(v); refreshCut(cut, true); prefetch(); });
   loading.set(v, job);
   return job;
 }
@@ -756,7 +761,18 @@ function renderNotice() {
 }
 
 /* ---------- Pantalla ---------- */
-const scr = $("#screen"), cv = $("#st-cv"), img = $("#st-img"), vid = $("#st-vid");
+const scr = $("#screen"), cv = $("#st-cv"), img = $("#st-img");
+// Dos videos: mientras uno se ve, el otro deja listo el del corte siguiente en su primer cuadro. Así el cambio de corte
+// es inmediato y el video no arranca tarde ni tiene que saltar para alcanzar a la canción.
+const vids = [$("#st-vid"), $("#st-vid2")];
+let vid = vids[0];   // el que se ve (o el último que se vio)
+const vidWith = (url) => vids.find(x => x.dataset.src === url);
+function vidLoad(x, url) {
+  if (x.dataset.src !== url) { x.src = url; x.dataset.src = url; x.playbackRate = 1; }
+  x.hidden = false;
+}
+// Cuando un video termina de abrir, se pone en su sitio aunque esté en pausa.
+for (const x of vids) for (const ev of ["loadedmetadata", "loadeddata"]) x.addEventListener(ev, () => { if (P) renderStage(); });
 let shownKey = "";
 function fitScreen() {
   if (!P) return;
@@ -783,12 +799,19 @@ function renderStage() {
   const badge = $("#st-badge");
   if (key !== shownKey) {
     shownKey = key;
-    cv.hidden = img.hidden = vid.hidden = $("#st-empty").hidden = true;
+    cv.hidden = img.hidden = $("#st-empty").hidden = true;
+    let show = null;
     if (!v) emptyShot(cut, "Sin generar todavía · " + sec(cutDur(cut)));
     else if (!ready) emptyShot(cut, v.error ? v.error : "Cargando " + v.name + "…");
     else if (v.kind === "image") { img.hidden = false; img.src = v.url || demoImageUrl(cut, v, 540); img.alt = "Imagen del corte " + nn(cut.index); }
-    else if (v.url) { vid.hidden = false; if (vid.dataset.src !== v.url) { vid.src = v.url; vid.dataset.src = v.url; } }
+    else if (v.url) { show = vidWith(v.url) || vids.find(x => x !== vid) || vid; vidLoad(show, v.url); }
     else cv.hidden = false;
+    // El que deja de verse se pausa y queda para el corte siguiente.
+    for (const x of vids) {
+      x.classList.toggle("spare", x !== show);
+      if (x !== show && !x.paused) x.pause();
+    }
+    if (show) vid = show;
     badge.replaceChildren(el("span", "", nn(cut.index)));
     const k = !v ? ["k-none", "Sin generar"] : !ready ? ["k-load", v.error ? "No está" : "Cargando"] : v.kind === "image" ? ["k-image", "Imagen"] : v.lipsync ? ["k-lip", "Lipsync"] : ["k-video", "Video"];
     badge.append(el("span", k[0], k[1]));
@@ -803,14 +826,51 @@ function renderStage() {
     if (v.url) syncVideo(Math.min(vt, Math.max(0, (vid.duration || dur) - 0.05)), over);
     else drawDemo(cv.getContext("2d"), cv.width, cv.height, v, cut, Math.min(vt, v.dur));
   } else { freeze.hidden = true; if (!vid.paused) vid.pause(); }
+  readyNext(cut);
 }
+// Deja el video del corte siguiente cargado y en su primer cuadro, sin verse. Justo antes del cambio empieza a correr,
+// para que al aparecer ya vaya a tiempo con la canción.
+function readyNext(cut) {
+  const next = P.cuts[P.cuts.indexOf(cut) + 1], nv = next && shownVersion(next);
+  if (!nv || nv.kind !== "video" || !nv.url) return;
+  let x = vidWith(nv.url);
+  if (x && !x.classList.contains("spare")) return;
+  if (!x) {
+    x = vids.find(y => y !== vid);
+    if (!x.classList.contains("spare")) return;
+    vidLoad(x, nv.url);
+  }
+  if (x.readyState < 1) return;
+  const at = offsetOf(next, nv), soon = next.start - S.t;
+  if (S.playing && soon > 0 && soon < 0.12 && x.readyState >= 2) {
+    if (x.paused) { x.playbackRate = 1; x.play().catch(() => {}); }
+    return;
+  }
+  if (!x.paused) x.pause();
+  if (!x.seeking && Math.abs(x.currentTime - at) > 0.04) x.currentTime = at;
+}
+// Mientras suena, el video sigue a la canción cambiando un poco su velocidad (sin saltos, que en el teléfono lo traban).
+// Solo salta si se fue lejos, y entonces apunta un poco más adelante para compensar lo que tarda el salto.
 function syncVideo(target, over) {
   if (vid.readyState < 1) return;
   if (S.playing && !over) {
     if (vid.paused) vid.play().catch(() => {});
-    if (Math.abs(vid.currentTime - target) > 0.25) vid.currentTime = target;
+    if (vid.seeking) return;
+    const drift = vid.currentTime - target, now = performance.now();
+    if (Math.abs(drift) > 0.5 && now - (vid.seekAt || 0) > 1000) {
+      vid.seekAt = now;
+      vid.playbackRate = 1;
+      vid.currentTime = Math.min(target + 0.15, Math.max(0, (vid.duration || target) - 0.05));
+      return;
+    }
+    let rate = vid.playbackRate;
+    if (Math.abs(drift) < 0.02) rate = 1;
+    else if (drift < -0.06) rate = 1.12;
+    else if (drift > 0.06) rate = 0.9;
+    if (vid.playbackRate !== rate) vid.playbackRate = rate;
   } else {
     if (!vid.paused) vid.pause();
+    if (vid.playbackRate !== 1) vid.playbackRate = 1;
     if (!vid.seeking && Math.abs(vid.currentTime - target) > 0.04) vid.currentTime = target;
   }
 }
@@ -828,7 +888,7 @@ function setPlaying(on) {
       audio.currentTime = S.t + P.clipStart;
       audio.play().catch(() => { S.playing = false; for (const b of [$("#play"), $("#big-play")]) { b.innerHTML = ICON.play; b.setAttribute("aria-label", "Reproducir"); } toast("El navegador no dejó reproducir: toca ▶ otra vez."); });
     } else S.clock = { at: performance.now(), t: S.t };
-  } else { audio.pause(); S.until = null; S.clock = null; if (!vid.paused) vid.pause(); }
+  } else { audio.pause(); S.until = null; S.clock = null; for (const x of vids) if (!x.paused) x.pause(); }
   renderStage();
 }
 function seek(t, follow = true) {
@@ -912,6 +972,7 @@ sc.addEventListener("scroll", () => {
 for (const ev of ["pointerdown", "wheel", "touchstart"]) sc.addEventListener(ev, () => { if (S.playing) setPlaying(false); }, { passive: true });
 sc.addEventListener("keydown", (e) => {
   if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); setPlaying(false); seek(S.t + (e.key === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 1 : 0.1)); }
+  if (e.key === "Home" || e.key === "End") { e.preventDefault(); setPlaying(false); seek(e.key === "Home" ? 0 : P.duration); }
 });
 function setZoom(p) { S.pps = p; buildTrack(); $("#zoom-in").disabled = p >= ZOOMS[ZOOMS.length - 1]; $("#zoom-out").disabled = p <= ZOOMS[0]; }
 $("#zoom-in").addEventListener("click", () => setZoom(ZOOMS.find(z => z > S.pps) || S.pps));
@@ -1002,7 +1063,7 @@ function refreshCut(cut, quiet = false) {
   if (!S.trimFor && (!quiet || S.cur === cut) && !document.activeElement?.closest?.("#panel select")) renderPanel();
   renderStage(); renderCutMarks();
 }
-function renderAll() { if (!P) return; buildTrack(); if (!S.trimFor) renderPanel(); shownKey = ""; renderStage(); }
+function renderAll() { if (!P) return; buildTrack(); if (!S.trimFor) renderPanel(); shownKey = ""; renderStage(); prefetch(); }
 
 /* ---------- Elegir la parte del video (el largo del corte no cambia) ---------- */
 const strip = $("#strip"), film = $("#film");
@@ -1208,6 +1269,7 @@ let toastTimer = 0;
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 4200); }
 $("#play").addEventListener("click", () => setPlaying(!S.playing));
 $("#big-play").addEventListener("click", () => setPlaying(!S.playing));
+for (const id of ["#restart", "#big-restart"]) $(id).addEventListener("click", () => { if (P) seek(0); });
 $("#prev").addEventListener("click", () => { const c = cutAt(S.t); const i = P.cuts.indexOf(c); const to = S.t - c.start > 0.4 ? c : P.cuts[Math.max(0, i - 1)]; seek(to.start + 0.001); });
 $("#next").addEventListener("click", () => { const i = P.cuts.indexOf(cutAt(S.t)); if (i < P.cuts.length - 1) seek(P.cuts[i + 1].start + 0.001); });
 $("#help-btn").addEventListener("click", () => $("#help").showModal());
