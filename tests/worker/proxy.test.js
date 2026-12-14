@@ -2,7 +2,7 @@
 // arma de nuevo las respuestas en streaming (protección contra el error 524).
 import { afterEach, describe, expect, it, vi } from "vitest";
 import worker from "../../worker/index.js";
-import { SECRETS, appRequest, expectNoSecrets, jsonResponse, makeCtx, makeEnv, mockUpstream, sse } from "./helpers.js";
+import { ORIGIN, SECRETS, appRequest, expectNoSecrets, jsonResponse, makeCtx, makeEnv, mockUpstream, sse } from "./helpers.js";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -178,5 +178,20 @@ describe("otros servicios", () => {
     const { calls } = mockUpstream(() => jsonResponse({ data: { id: "p1" } }));
     await call(await appRequest("/api/ai/wavespeed/api/v3/sand-ai/magi-2/image-to-video", { method: "POST", body: { image: "x" } }));
     expect(calls[0].headers.get("Authorization")).toBe("Bearer " + SECRETS.WAVESPEED_API_KEY);
+  });
+});
+
+describe("staging se instala con otro nombre e ícono", () => {
+  const assets = { fetch: async (request) => {
+    const ruta = new URL(request.url).pathname;
+    if (ruta === "/manifest.webmanifest") return new Response(JSON.stringify({ name: "Contraplano — Planificador de video", short_name: "Contraplano", icons: [{ src: "icons/icon-192.png" }] }));
+    return new Response(ruta);
+  } };
+  it("cambia nombre, id e íconos solo en staging", async () => {
+    const staging = await (await worker.fetch(new Request(ORIGIN + "/manifest.webmanifest"), makeEnv({ ENTORNO: "staging", ASSETS: assets }), makeCtx())).json();
+    expect(staging).toMatchObject({ short_name: "CP Staging", id: "./?app=staging", icons: [{ src: "icons/staging/icon-192.png" }] });
+    expect(await (await worker.fetch(new Request(ORIGIN + "/icons/apple-touch-icon.png"), makeEnv({ ENTORNO: "staging", ASSETS: assets }), makeCtx())).text()).toBe("/icons/staging/apple-touch-icon.png");
+    const prod = await (await worker.fetch(new Request(ORIGIN + "/manifest.webmanifest"), makeEnv({ ASSETS: assets }), makeCtx())).json();
+    expect(prod.short_name).toBe("Contraplano");
   });
 });

@@ -9,7 +9,8 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*"]
+    // El manifiesto y los íconos pasan por el Worker para que staging se instale con otro nombre e ícono.
+    "run_worker_first": ["/api/*", "/manifest.webmanifest", "/icons/*"]
   },
   // ID de cliente OAuth de Google (no es secreto). El secreto va en GOOGLE_CLIENT_SECRET.
   "vars": { "GOOGLE_CLIENT_ID": "848350396885-r5k1ha0j3p5e74k9dj568fht5hm1n3nk.apps.googleusercontent.com" },
@@ -29,6 +30,8 @@
       "vars": {
         "GOOGLE_CLIENT_ID": "848350396885-r5k1ha0j3p5e74k9dj568fht5hm1n3nk.apps.googleusercontent.com",
         "CLOUDFLARE_ACCESS": "no",
+        // Se instala como «Contraplano Staging» con el ícono ámbar (public/icons/staging/).
+        "ENTORNO": "staging",
         // Modo simulado: la IA, WaveSpeed, ElevenLabs, YouTube y Deezer responden con ejemplos, sin gastar.
         // Para probar con los servicios reales, cámbialo a "no" (y registra las claves como Secret).
         "SIMULADO": "si"

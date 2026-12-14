@@ -5,6 +5,7 @@
 // proveedores/ (Access, proxy a las IA, streaming, cifrado, lista de servicios), comun/ (respuestas).
 import { json } from "./comun/respuestas.js";
 import { handleApi } from "./entrada/rutas.js";
+import { appDeEnsayo } from "./entrada/app-ensayo.js";
 
 export default {
   async fetch(request, env, ctx) {
@@ -15,6 +16,10 @@ export default {
       } catch {
         return json({ error: { message: "El intermediario no pudo completar la llamada." } }, 502);
       }
+    }
+    if (String(env.ENTORNO || "") === "staging") {
+      const propia = await appDeEnsayo(request, env, url);
+      if (propia) return propia;
     }
     return env.ASSETS.fetch(request);
   },
