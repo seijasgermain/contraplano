@@ -16433,7 +16433,6 @@ $("#vocal-offset").addEventListener("change", event => {
 $$('[name="project-kind"]').forEach(input => input.addEventListener("change", () => {
   state.kind = input.value;
   document.body.dataset.projectKind = state.kind;
-  document.body.dataset.format = state.plan?.format || state.format;
   if (state.kind === "music") state.demo = false;
   markInputsChanged();
   renderMusic();
