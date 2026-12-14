@@ -1,3 +1,20 @@
+# Lista «Antes de generar»: todo lo que piden los cortes y todavía no existe (14-dic-2026)
+
+- **Arriba de las fichas, en Referencias (paso 04)**, una lista compacta junta lo que falta resolver en todos los cortes, con cuántas cosas quedan («3 por resolver»). Cada cosa es una fila de una línea con su etiqueta, lo que es y los cortes que la piden. Al tocar la fila aparecen sus botones. Nada se crea ni se cobra hasta tocar uno.
+- **Ropa:** el prompt pide otra ropa que el look («vestido gris» cuando el look es top y leggings). Puedes poner otro look de la ficha que ya tenga esa ropa, usar la ropa del look en esos prompts (con la IA de prompts) o crear el look que pide el prompt (abre la ventana del corte con el formulario). Los prompts que no dicen la ropa del look están en otra fila, con **Poner la ropa del look en esos N prompts**.
+- **Fotos que faltan:** cara de un personaje, cuerpo entero de un look que usan los cortes, vista general de un escenario. Se crean con su precio, desde la ficha o, si un corte con ese look ya tiene imagen, **desde la imagen del corte**. La foto nueva aparece en la misma fila con **Usar** y **Repetir**. Con dos o más, **Crear las N fotos que faltan**. También puedes subir una foto tuya.
+- **Cortes sin look elegido:** un botón por cada look del personaje.
+- **Fichas que no dicen qué prenda es** («Top o vestido gris…»): **Leer la ropa de la foto** o escribirla en la ficha.
+- **Lugares sin ficha:** el corte pide un lugar que no es ningún escenario. Puedes crear el escenario con ese texto como descripción, o usar uno que ya existe.
+- **Personajes sin ficha:** lleva a Revisar referencias.
+- Lo que resuelves queda abajo en una línea verde (las últimas 3). Reemplaza los avisos sueltos de antes (foto de cara, cortes sin look, personajes sin ficha y «Crear las fotos que faltan»).
+
+# Arreglo: la ficha decía «✓ Lista» aunque a un look le faltara su foto (14-dic-2026)
+
+- La etiqueta del personaje solo revisaba la foto de la cara. Ahora, si un look que llevan los cortes no tiene foto de cuerpo entero, dice **«Falta foto de «Vestido gris»»** (o «Faltan N fotos de looks»).
+- En el hueco de esa foto se dice qué cortes llevan el look y cómo crearla: en «Crear la ficha con IA», desde la imagen de un corte que ya tenga esa ropa, o subiendo una foto propia.
+- Un look que ningún corte usa puede seguir sin foto: no cambia la etiqueta.
+
 # Arreglo: «Poner la ropa del look en ese prompt» no hacía nada en algunos cortes (13-dic-2026)
 
 - **Causa:** en planos cerrados o de detalle (el celular, las manos) la IA de los prompts devolvía el prompt sin la ropa. El aviso quedaba igual y solo salía un mensaje que se iba en segundos, así que parecía que el botón no hacía nada.

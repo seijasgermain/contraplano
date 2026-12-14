@@ -996,6 +996,36 @@ body[data-project-kind="narrative"] .steps { grid-template-columns: repeat(5, mi
 .refs-card { display: grid; gap: 10px; margin-bottom: 16px; padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .refs-card h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 17px; }
 .refs-card > .help, .refs-card > .audio-warn { margin: 0; }
+/* Antes de generar: lista compacta de lo que falta (una fila por cosa, se abre al tocarla). */
+.pending { display: grid; padding: 12px 12px 4px; border: 1px solid #654b3b; border-radius: 10px; background: #1f1b17; min-width: 0; }
+.pending-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pending-head h4 { margin: 0; font-size: 15px; }
+.pending-head h4:focus { outline: none; }
+.pending-head h4:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pending-help { margin: 4px 0 8px; color: var(--muted); font-size: 12.5px; }
+.pending > .pending-actions { margin-bottom: 8px; }
+.pending-list { list-style: none; margin: 0; padding: 0; }
+.pending-row, .pending-done { border-top: 1px solid #3a322a; }
+.pending-toggle { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 7px 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.pending-toggle .chevron { flex: none; margin-left: auto; color: var(--muted); transition: rotate .15s; }
+.pending-toggle[aria-expanded="true"] .chevron { rotate: 180deg; }
+.pending-tag { flex: none; width: 48px; text-align: center; padding: 2px 0; border-radius: 5px; border: 1px solid #654b3b; background: #362e29; color: var(--amber); font: 700 10px/1.3 var(--mono); text-transform: uppercase; letter-spacing: .04em; }
+.pending-text { display: grid; min-width: 0; }
+.pending-title { font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+.pending-meta { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.pending-body { display: grid; gap: 8px; padding: 0 0 12px; min-width: 0; }
+.pending-body > p { margin: 0; }
+.pending-detail { color: var(--text); font-size: 13px; }
+.pending-body .status:empty { display: none; }
+.pending-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pending-actions .button { min-height: 40px; }
+.pending-wait { display: flex; align-items: center; gap: 8px; color: var(--accent-soft); font-size: 13px; }
+.pending-review { display: flex; gap: 10px; align-items: flex-start; }
+.pending-review-side { display: grid; gap: 8px; min-width: 0; }
+.pending-review-side .help { margin: 0; }
+.pending-thumb { width: 72px; height: 96px; flex: none; object-fit: cover; border-radius: 7px; border: 1px solid var(--line); background: var(--input); }
+.pending-done { display: flex; align-items: center; gap: 10px; padding: 9px 0; color: var(--green); font-size: 13px; }
+.pending-done .pending-tag { border-color: #40584c; background: #26332c; color: var(--green); }
 .refs-group { margin: 6px 0 0; font: 700 11px var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .ref-item { border: 1px solid var(--line); border-radius: 9px; background: var(--input); }
 .ref-item > summary { display: flex; align-items: center; gap: 9px; padding: 10px 12px; cursor: pointer; list-style: none; min-height: 44px; }
@@ -9247,29 +9277,6 @@ function plannedCreatables() {
   return [...seen.values()];
 }
 
-const refCreate = { project: "", busy: false, status: "", tone: "" };
-
-// Referencias: crear de una vez todas las fotos que faltan. Cada una queda en su ficha para revisarla con «Usar».
-async function createRefsMissing() {
-  if (refCreate.busy) return;
-  const entries = plannedCreatables();
-  if (!entries.length) return;
-  const projectId = state.id;
-  Object.assign(refCreate, { project: projectId, busy: true, status: "Creando " + (entries.length === 1 ? "1 foto" : entries.length + " fotos, de a dos a la vez") + ": " + joinWhat(entries, "el ") + "…", tone: "busy" });
-  for (const entry of entries) {
-    refOpen.add(entry.item.id);
-    sheetGenOf(refGenAdapter(entry.item).key).open = true;
-  }
-  refreshRefsUi();
-  const queue = [...entries];
-  const worker = async () => { while (queue.length) await createMissingPhoto(queue.shift()); };
-  await Promise.all([worker(), worker()]);
-  const failed = entries.filter(entry => preResult(entry)?.state === "error").length;
-  Object.assign(refCreate, { busy: false, tone: failed ? "error" : "success",
-    status: (failed ? (failed === 1 ? "1 foto falló. " : failed + " fotos fallaron. ") : "") + "Revisa cada foto en su ficha, en «Crear la ficha con IA», y toca «Usar» en las que coincidan. Hasta entonces no se usan." });
-  if (state.id === projectId) refreshRefsUi();
-}
-
 // Crea lo que falta (de a dos a la vez) y lo deja para revisar. La imagen del corte se genera al usar la última.
 async function startPreCreate(cut, { only = "", thenImage = true } = {}) {
   const entries = creatableForCut(cut).filter(entry => !only || entry.key === only);
@@ -10130,8 +10137,23 @@ function refreshRefsUi() {
   if ($("#refs-dialog")?.open) renderRefReview();
 }
 
+// Cortes que llevan cada look de un personaje (los que todavía no tienen look elegido no cuentan).
+function lookCuts(item) {
+  const out = new Map();
+  for (const cut of state.plan?.cuts || []) {
+    for (const entry of cutRefs(cut).chars) if (entry.item === item && entry.look) out.set(entry.look.id, [...(out.get(entry.look.id) || []), cut]);
+  }
+  return out;
+}
+
 function refStatus(item) {
-  if (item.type === "character") return facePhoto(item) ? "" : "Falta foto de cara";
+  if (item.type === "character") {
+    if (!facePhoto(item)) return "Falta foto de cara";
+    // Un look que llevan los cortes sin su foto de cuerpo entero: esos cortes no se generan hasta crearla, así que no está lista.
+    const used = lookCuts(item);
+    const bare = item.looks.filter(look => used.has(look.id) && !bodyPhoto(item, look));
+    return bare.length === 1 ? "Falta foto de «" + bare[0].name + "»" : bare.length ? "Faltan " + bare.length + " fotos de looks" : "";
+  }
   if (item.type === "location") return viewPhoto(item) ? "" : "Sin foto";
   return viewPhoto(item) ? "" : "Sin foto";
 }
@@ -10173,7 +10195,12 @@ function refPhotoSlot(item, role, look) {
     remove.setAttribute("aria-label", "Quitar " + label.toLowerCase() + " de " + item.name);
     buttons.append(remove);
   }
-  const missing = photo && refStore.missing.has(photo.id) ? el("p", "audio-warn", "No está en este equipo ni en Drive. Súbela otra vez.") : "";
+  // Cuerpo entero de un look que llevan los cortes y no tiene foto: decir cuáles y cómo crearla.
+  const usedBy = role === "body" && !photo ? lookCuts(item).get(look?.id || "a") || [] : [];
+  const missing = photo && refStore.missing.has(photo.id) ? el("p", "audio-warn", "No está en este equipo ni en Drive. Súbela otra vez.") :
+    usedBy.length ? el("p", "audio-warn", "Falta: la llevan " + (usedBy.length === 1 ? "el corte " : "los cortes ") + joinWords(usedBy.map(cut => pad2(cut.index))) +
+      ". Créala en «Crear la ficha con IA» (abajo) o desde la imagen de un corte que ya tenga esta ropa, o sube una foto tuya.") : "";
+  if (usedBy.length) missing.id = id + "-falta";
   slot.append(thumb, el("div", "ref-slot-body", el("span", "ref-slot-label", label), buttons, missing));
   return slot;
 }
@@ -10325,18 +10352,535 @@ function refItemBlock(item, inPlan) {
   return details;
 }
 
+// ---------- Antes de generar: lo que piden los cortes y todavía no existe ----------
+// Lista compacta arriba de las fichas. Cada fila es algo que falta resolver antes de generar: ropa que no es la del look,
+// fotos que faltan, cortes sin look, fichas que no dicen qué prenda es, lugares y personajes sin ficha. Se toca la fila
+// para ver qué hacer; nada se crea ni se cobra hasta tocar un botón, y cada foto nueva se aprueba ahí mismo.
+const refPending = { project: "", open: "", job: "", done: [], notes: new Map() };
+
+function resetPending() {
+  if (refPending.project === state.id) return;
+  Object.assign(refPending, { project: state.id, open: "", job: "", done: [], notes: new Map() });
+}
+
+// «01–04, 06 y 08»: los cortes seguidos se juntan para que la fila no se alargue.
+function cutRange(cuts) {
+  const numbers = [...new Set(cuts.map(cut => cut.index))].sort((a, b) => a - b);
+  const runs = [];
+  for (const number of numbers) {
+    const last = runs.at(-1);
+    if (last && number === last[1] + 1) last[1] = number;
+    else runs.push([number, number]);
+  }
+  const parts = runs.flatMap(([from, to]) => to - from >= 2 ? [pad2(from) + "–" + pad2(to)] : from === to ? [pad2(from)] : [pad2(from), pad2(to)]);
+  return (numbers.length === 1 ? "corte " : "cortes ") + joinWords(parts);
+}
+const cutsWords = (cuts) => (cuts.length === 1 ? "el " : "los ") + cutRange(cuts);
+const upperFirst = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+const clipText = (text, max) => text.length > max ? text.slice(0, max - 1).trimEnd() + "…" : text;
+function pendingId(key) {
+  let hash = 0;
+  for (const char of key) hash = (hash * 31 + char.codePointAt(0)) >>> 0;
+  return "pend-" + nameKey(key).replace(/ /g, "-").slice(0, 32) + "-" + hash.toString(36);
+}
+function pendingNote(key, text = "", tone = "") {
+  if (text) refPending.notes.set(key, { text, tone });
+  else refPending.notes.delete(key);
+}
+// Lo resuelto en esta visita queda abajo en una línea verde (así se ve qué pasó con cada cosa).
+function pendingDone(text) {
+  refPending.done = [text, ...refPending.done.filter(other => other !== text)].slice(0, 3);
+}
+
+// Todas las filas, en el orden de la lista: ropa, fotos, looks, fichas del look, lugares y personajes.
+function pendingRows() {
+  const cuts = state.plan.cuts;
+  const conflicts = new Map();
+  const vague = new Map();
+  const missing = [];
+  for (const cut of cuts) {
+    for (const check of cutWardrobeChecks(cut)) {
+      if (!check.info?.look) continue;
+      if (check.conflict) {
+        const key = "ropa:" + check.key + ":" + (check.fromScript ? "guion" : "prompt") + ":" + check.extra.map(garmentName).sort().join("+");
+        if (!conflicts.has(key)) conflicts.set(key, { key, check, cuts: [] });
+        conflicts.get(key).cuts.push(cut);
+      } else if (check.vague) {
+        const key = "ficha:" + check.key;
+        if (!vague.has(key)) vague.set(key, { key, check, cuts: [] });
+        vague.get(key).cuts.push(cut);
+      } else if (check.missing && !missing.includes(cut)) missing.push(cut);
+    }
+  }
+  const rows = [...conflicts.values()].map(conflictRow);
+  if (missing.length) rows.push(missingRow(missing));
+  rows.push(...faceRows(), ...photoRows(), ...lookRows(), ...[...vague.values()].map(vagueRow), ...placeRows());
+  const unmatched = cuts.filter(cut => cutRefs(cut).unmatched);
+  if (unmatched.length) rows.push(castRow(unmatched));
+  return rows;
+}
+
+function pendingButton(label, style, symbol, handler, money = false) {
+  const button = action(label, "compact " + style, symbol, handler);
+  if (money) button.disabled = Boolean(refPending.job) || busy;
+  return button;
+}
+
+// Después de un cambio que toca las fichas o los prompts se dibuja todo; el foco vuelve a la lista.
+function pendingChanged(focusId = "refs-pending-title") {
+  keepDraft();
+  refreshRefsUi();
+  (document.getElementById(focusId) || document.getElementById("refs-pending-title"))?.focus({ preventScroll: true });
+}
+
+// La ropa que pide el prompt (o el guion) no es la del look. Se agrupa por personaje, look y prenda pedida.
+function conflictRow({ key, check, cuts }) {
+  const { item, look } = check.info;
+  const asked = check.phrases[0] || joinWords(check.extra.map(garmentName));
+  return {
+    key, tag: "Ropa", title: upperFirst(clipText(asked, 70)),
+    meta: item.name + " · " + cutRange(cuts) + " · " + (check.fromScript ? "el guion pide otra ropa que su look" : "no es su look «" + look.name + "»"),
+    detail: wardrobeIssue(check) + (cuts.length > 1 ? " Pasa en " + cutsWords(cuts) + "." : ""),
+    body: (box) => {
+      const tools = el("div", "pending-actions");
+      const swaps = lookSwaps(check);
+      for (const other of swaps) {
+        tools.append(pendingButton("Poner el look «" + other.name + "» en " + cutsWords(cuts), tools.childNodes.length ? "" : "primary", "user", () => {
+          for (const cut of cuts) setCutRefs(cut, next => {
+            const entry = next.chars.find(char => char.id === item.id);
+            if (entry) entry.look = other.id;
+          });
+          logAction("Antes de generar: " + item.id + " " + item.name + " pasa al look «" + other.name + "» en " + cutsWords(cuts) + " (" + (check.fromScript ? "el guion" : "el prompt") + " pide esa ropa)");
+          pendingDone(upperFirst(cutsWords(cuts)) + " con el look «" + other.name + "» de " + item.name + ".");
+          pendingChanged();
+        }));
+      }
+      const aiCuts = cuts.filter(cut => state.prompts?.[cut.index - 1]?.ai);
+      if (aiCuts.length) {
+        const pick = (cut) => {
+          const entry = state.prompts?.[cut.index - 1];
+          return entry?.ai ? cutWardrobeChecks(cut, entry.image).filter(other => other.key === check.key && other.conflict) : [];
+        };
+        tools.append(pendingButton((check.fromScript ? "Poner la ropa de «" : "Usar la ropa de «") + look.name + "» en " + (aiCuts.length === 1 ? "ese prompt" : "esos " + aiCuts.length + " prompts"),
+          tools.childNodes.length ? "" : "primary", "check", () => fixPendingWardrobe(key, aiCuts, pick), true));
+      }
+      const create = pendingButton("Crear el look que pide " + (check.fromScript ? "el guion" : "el prompt"), tools.childNodes.length ? "" : "primary", "plus", () => openLookFromList(cuts[0], check.key));
+      create.disabled = item.looks.length >= MAX_LOOKS;
+      tools.append(create);
+      box.append(tools);
+      const manual = cuts.filter(cut => !aiCuts.includes(cut));
+      if (manual.length) box.append(el("p", "help", upperFirst(cutsWords(manual)) + (manual.length === 1 ? " tiene" : " tienen") + " el prompt escrito sin IA: corrígelo en la ventana del corte."),
+        el("div", "pending-actions", pendingButton("Abrir el corte " + pad2(manual[0].index), "ghost", "image", () => openMedia(manual[0], "image"))));
+      if (item.looks.length >= MAX_LOOKS) box.append(el("p", "help", item.name + " ya tiene " + MAX_LOOKS + " looks, el máximo: borra uno en su ficha para crear otro."));
+    },
+  };
+}
+
+// «Crear el look que pide el prompt»: abre la ventana del corte con el formulario del look nuevo (nombre y ropa).
+function openLookFromList(cut, key) {
+  openMedia(cut, "image");
+  const check = mediaWardrobeChecks(cut).find(other => other.key === key && other.conflict);
+  if (!check) return;
+  openLookForm(cut, check, false);
+  $("#media-look-form")?.scrollIntoView({ block: "center" });
+}
+
+// La IA de los prompts pone la ropa del look en esos cortes (la que falta o en lugar de la que choca).
+async function fixPendingWardrobe(key, cuts, pick) {
+  if (refPending.job || wardrobeBulk.busy || busy) return;
+  const provider = promptProvider();
+  const name = PROVIDERS[provider].name;
+  refPending.job = key;
+  refPending.open = key;
+  pendingNote(key, name + " está poniendo la ropa del look en " + (cuts.length === 1 ? "1 prompt" : cuts.length + " prompts") + "…", "busy");
+  refreshPending();
+  try {
+    const result = await fixWardrobePrompts(cuts, "Ropa del look en los prompts (Antes de generar)", pick);
+    if (!result) throw new Error("Los prompts cambiaron mientras tanto. Vuelve a intentarlo.");
+    logAction("Antes de generar: ropa del look puesta en los prompts de " + (result.fixed === 1 ? "1 corte" : result.fixed + " cortes") +
+      (result.added.length ? " (en " + result.added.map(item => pad2(item.cut.index)).join(", ") + " con el texto de la ficha)" : "") + (result.left.length ? " · faltan " + result.left.map(item => pad2(item.cut.index)).join(", ") : ""));
+    keepDraft();
+    autoExport();
+    const report = wardrobeFixReport(result, provider);
+    if (result.left.length) pendingNote(key, report.text, report.tone);
+    else {
+      pendingNote(key);
+      pendingDone(report.text);
+    }
+  } catch (error) {
+    pendingNote(key, error.message, "error");
+  } finally {
+    refPending.job = "";
+  }
+  pendingChanged();
+}
+
+// Prompts que no nombran la ropa del look: la imagen la inventaría aunque vaya la foto.
+function missingRow(cuts) {
+  const aiCuts = cuts.filter(cut => wardrobeMissing(cut).length);
+  const manual = cuts.filter(cut => !aiCuts.includes(cut));
+  return {
+    key: "ropa-falta", tag: "Ropa", title: "El prompt no dice la ropa", meta: upperFirst(cutRange(cuts)) + " · la imagen podría inventarla",
+    detail: "La foto del look va adjunta, pero si el prompt no nombra la ropa la imagen puede salir con otra.",
+    body: (box) => {
+      if (aiCuts.length) box.append(el("div", "pending-actions", pendingButton("Poner la ropa del look en " + (aiCuts.length === 1 ? "ese prompt" : "esos " + aiCuts.length + " prompts"), "primary", "plus",
+        () => fixPendingWardrobe("ropa-falta", aiCuts, wardrobeMissing), true)));
+      if (manual.length) box.append(el("p", "help", upperFirst(cutsWords(manual)) + (manual.length === 1 ? " tiene" : " tienen") + " el prompt escrito sin IA: en la ventana del corte, «Agregar la ropa del look al prompt»."),
+        el("div", "pending-actions", pendingButton("Abrir el corte " + pad2(manual[0].index), aiCuts.length ? "ghost" : "primary", "image", () => openMedia(manual[0], "image"))));
+    },
+  };
+}
+
+// Abre la ficha y lleva el foco a un campo (la foto que falta, la ropa del look).
+function openRefFicha(item, focusId) {
+  refOpen.add(item.id);
+  refreshRefsUi();
+  const node = document.getElementById(focusId);
+  (node?.closest(".ref-slot, .ref-look") || node)?.scrollIntoView({ block: "center" });
+  node?.focus({ preventScroll: true });
+}
+
+function faceRows() {
+  return refItems("character").filter(item => !facePhoto(item) && cutsUsing(item).length).map(item => ({
+    key: "cara:" + item.id, tag: "Foto", title: "Foto de cara de " + item.name, meta: "Obligatoria · " + cutRange(cutsUsing(item)),
+    detail: "Sin la foto de cara, " + item.name + " no se puede generar. Súbela en su ficha; si no tienes una, «Crear la ficha con IA» la crea a partir de la descripción.",
+    body: (box) => box.append(el("div", "pending-actions", pendingButton("Abrir la ficha de " + item.name, "primary", "user", () => openRefFicha(item, "ref-" + item.id + "-face")))),
+  }));
+}
+
+// Cortes que llevan una foto que falta: los del look o los del escenario.
+const photoCuts = (entry) => entry.target.role === "body" ? lookCuts(entry.item).get(entry.target.look) || [] : cutsUsing(entry.item);
+
+function photoRows() {
+  const rows = plannedCreatables().map(photoRow);
+  // Un escenario sin foto ni descripción no se puede crear con IA: hay que escribirla o subir una foto.
+  for (const place of refItems("location")) {
+    if (place.photos.some(photo => ["view", "detail", "aerial"].includes(photo.role)) || plain(place.description) || !cutsUsing(place).length) continue;
+    rows.push({
+      key: "lugar-foto:" + place.id, tag: "Foto", title: "Escenario «" + place.name + "»", meta: upperFirst(cutRange(cutsUsing(place))) + " · sin foto ni descripción",
+      detail: "Para crear su vista general con IA hace falta la descripción del lugar. También puedes subir una foto tuya.",
+      body: (box) => box.append(el("div", "pending-actions", pendingButton("Abrir la ficha del escenario", "primary", "image", () => openRefFicha(place, "ref-desc-" + place.id)))),
+    });
+  }
+  return rows;
+}
+
+function photoRow(entry) {
+  const key = "foto:" + entry.key;
+  const body = entry.target.role === "body";
+  const look = body ? lookOf(entry.item, entry.target.look) : null;
+  const cuts = photoCuts(entry);
+  const result = preResult(entry);
+  const imageCut = body ? cuts.find(cut => lastImageFile(cut.index)) : null;
+  const cost = usd(preCost(entry));
+  return {
+    key, tag: "Foto", force: Boolean(result) && result.state !== "used",
+    title: body ? "Look «" + look.name + "» de " + entry.item.name : "Escenario «" + entry.item.name + "»",
+    meta: upperFirst(cutRange(cuts)) + (body ? " · sin foto de cuerpo entero" : " · sin vista general"),
+    detail: body ? "Sin esta foto, la ropa de esos cortes sale solo del texto y puede cambiar entre cortes. Se crea con la cara de la ficha, de pie y con fondo neutro, y te la muestro para que la apruebes." +
+      (imageCut ? " Desde la imagen del corte " + pad2(imageCut.index) + " copia la ropa de esa imagen; desde la ficha, la ropa sale del texto del look." : "") :
+      "Sin vista general, el lugar sale solo del texto y puede cambiar entre cortes. Se crea a partir de la descripción del escenario y te la muestro para que la apruebes.",
+    body: (box, id) => {
+      const upload = () => openRefFicha(entry.item, "ref-" + entry.item.id + "-" + entry.target.role + (body ? "-" + entry.target.look : ""));
+      if (!cloudKeys.wavespeed) {
+        box.append(el("p", "help", "Para crearla con IA hace falta la clave de WaveSpeed. También puedes subir una foto tuya en la ficha."),
+          el("div", "pending-actions", pendingButton("Subir una foto mía", "primary", "image", upload)));
+        return;
+      }
+      if (result?.state === "running") {
+        const wait = el("p", "pending-wait", el("span", "spinner"), el("span", "", "Creando la foto… "), el("span", "pending-phase", result.phase || "esperando a WaveSpeed"));
+        wait.querySelector(".pending-phase").id = id + "-phase";
+        box.append(wait);
+        return;
+      }
+      if (result?.state === "done") {
+        const img = el("img", "pending-thumb");
+        img.src = result.url;
+        img.alt = "Foto nueva: " + entry.target.label + " de " + entry.item.name;
+        const use = pendingButton("Usar", "primary", "check", () => usePendingPhoto(entry));
+        use.id = id + "-use";
+        use.setAttribute("aria-label", "Usar la foto nueva de " + (body ? "«" + look.name + "»" : "«" + entry.item.name + "»"));
+        const again = pendingButton("Repetir · aprox. " + cost, "", "back", () => createPendingPhoto(entry), true);
+        again.setAttribute("aria-label", "Repetir la foto de " + (body ? "«" + look.name + "»" : "«" + entry.item.name + "»") + " · aprox. " + cost);
+        box.append(el("div", "pending-review", img, el("div", "pending-review-side",
+          el("p", "help", "Revisa la foto: «Usar» la guarda en la ficha y va en " + cutsWords(cuts) + ". Tócala para verla en grande."), el("div", "pending-actions", use, again))));
+        return;
+      }
+      if (result?.state === "error") box.append(el("p", "audio-warn", result.error));
+      const tools = el("div", "pending-actions");
+      if (imageCut) tools.append(pendingButton("Crear desde la imagen del corte " + pad2(imageCut.index) + " · aprox. " + cost, "primary", "image", () => createPendingPhoto(entry, imageCut), true));
+      tools.append(pendingButton((imageCut ? "Crear desde la ficha" : result?.state === "error" ? "Repetir" : "Crear la foto") + " · aprox. " + cost, imageCut ? "" : "primary", "spark", () => createPendingPhoto(entry), true),
+        pendingButton("Subir una foto mía", "ghost", "image", upload));
+      box.append(tools);
+    },
+  };
+}
+
+// Crea la foto que falta. Desde la imagen de un corte, su ropa va como segunda referencia; desde la ficha, sale del texto.
+async function createPendingPhoto(entry, fromCut = null) {
+  const key = "foto:" + entry.key;
+  if (refPending.job || busy) return;
+  refPending.job = key;
+  refPending.open = key;
+  const sourceKey = refGenAdapter(entry.item).key + ":" + entry.target.look;
+  try {
+    if (fromCut) {
+      pendingNote(key, "Buscando la imagen del corte " + pad2(fromCut.index) + "…", "busy");
+      refreshPending();
+      const blob = await loadCutImage(fromCut.index);
+      if (!blob) {
+        pendingNote(key, "No encuentro la imagen del corte " + pad2(fromCut.index) + " en este equipo ni en Drive. Créala desde la ficha o sube una foto tuya.", "error");
+        return;
+      }
+      outfitSources.set(sourceKey, blob);
+      logAction("Antes de generar: foto del look «" + lookOf(entry.item, entry.target.look).name + "» de " + entry.item.id + " " + entry.item.name + " pedida con la ropa de la imagen del corte " + pad2(fromCut.index));
+    } else if (entry.target.role === "body") {
+      outfitSources.delete(sourceKey);
+    }
+    pendingNote(key);
+    await createMissingPhoto(entry, () => refreshPending(), (result) => {
+      const node = document.getElementById(pendingId(key) + "-phase");
+      if (node) node.textContent = result?.phase || "";
+    });
+  } finally {
+    refPending.job = "";
+    refreshPending();
+  }
+  if (preResult(entry)?.state === "done") document.getElementById(pendingId(key) + "-use")?.focus({ preventScroll: true });
+}
+
+// «Crear las N fotos que faltan»: de a dos a la vez; cada una queda en su fila para aprobarla.
+async function createPendingPhotos(entries) {
+  if (refPending.job || busy) return;
+  refPending.job = "fotos";
+  refreshPending();
+  const queue = [...entries];
+  const worker = async () => { while (queue.length) await createMissingPhoto(queue.shift(), () => refreshPending()); };
+  try {
+    await Promise.all([worker(), worker()]);
+  } finally {
+    refPending.job = "";
+    refreshPending();
+  }
+}
+
+async function usePendingPhoto(entry) {
+  const result = preResult(entry);
+  if (!result || result.state !== "done") return;
+  const body = entry.target.role === "body";
+  const cuts = photoCuts(entry);
+  await useSheetResult(refGenAdapter(entry.item), result);
+  if (result.state !== "used") return refreshPending();
+  pendingNote("foto:" + entry.key);
+  pendingDone((body ? "Foto de «" + lookOf(entry.item, entry.target.look).name + "» guardada en la ficha de " + entry.item.name : "Vista general de «" + entry.item.name + "» guardada en su ficha") + ": va en " + cutsWords(cuts) + ".");
+  pendingChanged();
+}
+
+// Cortes con un personaje de varios looks sin uno elegido: no se generan hasta elegirlo.
+function lookRows() {
+  const rows = [];
+  for (const cut of state.plan.cuts) {
+    const unknown = cutRefs(cut).chars.filter(entry => entry.unknownLook);
+    for (const { item } of unknown) {
+      const key = "look:" + cut.index + ":" + item.id;
+      rows.push({
+        key, tag: "Look", title: "Corte " + pad2(cut.index) + " sin look" + (unknown.length > 1 ? " de " + item.name : ""),
+        meta: item.name + " tiene " + item.looks.length + " looks: ¿cuál lleva?",
+        detail: "Hasta elegirlo, ese corte no se genera." + (plain(cut.wardrobe) ? " El guion dice: «" + clipText(plain(cut.wardrobe), 90) + "»." : ""),
+        body: (box) => {
+          const group = el("div", "pending-actions pending-choices");
+          group.setAttribute("role", "group");
+          group.setAttribute("aria-label", "Look de " + item.name + " en el corte " + pad2(cut.index));
+          for (const look of item.looks) {
+            const choice = pendingButton(look.name, "", "user", () => {
+              setCutRefs(cut, next => {
+                const entry = next.chars.find(char => char.id === item.id);
+                if (entry) entry.look = look.id;
+              });
+              logAction("Antes de generar: corte " + pad2(cut.index) + ", " + item.id + " " + item.name + " lleva el look «" + look.name + "»");
+              pendingDone("El corte " + pad2(cut.index) + " lleva el look «" + look.name + "» de " + item.name + ".");
+              if (refPending.open === key) refPending.open = "";
+              pendingChanged();
+            });
+            if (plain(look.wardrobe)) choice.title = plain(look.wardrobe);
+            group.append(choice);
+          }
+          box.append(group);
+        },
+      });
+    }
+  }
+  return rows;
+}
+
+// La ficha del look no dice qué prenda es («top o vestido…»): así no se puede comprobar la ropa de los prompts.
+function vagueRow({ key, check, cuts }) {
+  const { item, look } = check.info;
+  return {
+    key, tag: "Ficha", title: "«" + look.name + "» " + (check.ficha ? "no dice qué prenda es" : "no tiene la ropa escrita"), meta: item.name + " · " + cutRange(cuts),
+    detail: wardrobeIssue(check),
+    body: (box) => {
+      const tools = el("div", "pending-actions");
+      const photo = bodyPhoto(item, look);
+      if (photo && canDescribe()) tools.append(pendingButton("Leer la ropa de la foto · menos de US$ 0.01", "primary", "image", () => readPendingWardrobe(key, item, look), true));
+      tools.append(pendingButton("Escribirla yo", photo && canDescribe() ? "" : "primary", "pen", () => openRefFicha(item, "ref-look-wardrobe-" + item.id + look.id)));
+      box.append(tools);
+      if (!photo) box.append(el("p", "help", "Este look no tiene foto del vestuario: escribe en su ficha qué prenda es (vestido, top y leggings…) y su color."));
+    },
+  };
+}
+
+async function readPendingWardrobe(key, item, look) {
+  if (refPending.job || busy) return;
+  refPending.job = key;
+  pendingNote(key, "Gemini está leyendo la ropa de la foto del look «" + look.name + "»…", "busy");
+  refreshPending();
+  try {
+    const text = await readWardrobeFromPhoto(item, look);
+    pendingNote(key);
+    pendingDone("Ropa de «" + look.name + "» leída de la foto y guardada en la ficha de " + item.name + ": «" + text + "». Revísala en la ficha.");
+  } catch (error) {
+    pendingNote(key, error instanceof DriveAuthError ? "Reconecta Google Drive para traer la foto." : error.message, "error");
+  } finally {
+    refPending.job = "";
+  }
+  pendingChanged();
+}
+
+// Cortes cuyo lugar no tiene ficha de escenario: saldría solo del texto y podría cambiar entre cortes.
+// (Aunque el corte esté revisado: al crear un look se fijan todos los cortes, y eso no es elegir «sin escenario».)
+const nameOfPlace = (text) => upperFirst(clipText(plain(text).split(/[,.;:(]/)[0].trim() || plain(text), 60));
+
+function placeRows() {
+  const groups = new Map();
+  for (const cut of state.plan.cuts) {
+    const refs = cutRefs(cut);
+    const text = plain(cut.location);
+    if (refs.location || cut.locationId || text.length < 3 || /^(n\/?a|no aplica|ninguno|ninguna|sin escenario|sin lugar)\.?$/i.test(text)) continue;
+    const key = "lugar:" + nameKey(text);
+    if (!groups.has(key)) groups.set(key, { key, text, cuts: [] });
+    groups.get(key).cuts.push(cut);
+  }
+  return [...groups.values()].map(({ key, text, cuts }) => ({
+    key, tag: "Lugar", title: "«" + clipText(text, 50) + "» sin ficha", meta: upperFirst(cutRange(cuts)) + " · ningún escenario coincide",
+    detail: "Sin ficha, el lugar sale solo del texto y puede cambiar entre cortes.",
+    body: (box) => {
+      const tools = el("div", "pending-actions");
+      const name = nameOfPlace(text);
+      const create = pendingButton("Crear el escenario «" + name + "»", "primary", "plus", () => {
+        if (state.refs.items.length >= MAX_REF_ITEMS) return;
+        const id = nextRefCode("location");
+        state.refs.items.push({ id, type: "location", name, description: shortText(text, 800), looks: [], photos: [] });
+        for (const cut of cuts) setCutRefs(cut, next => { next.location = id; });
+        logAction("Antes de generar: escenario nuevo " + id + " «" + name + "» para " + cutsWords(cuts));
+        pendingDone("Escenario " + id + " «" + name + "» creado para " + cutsWords(cuts) + ". Falta su vista general: está en la lista.");
+        pendingChanged();
+      });
+      create.disabled = state.refs.items.length >= MAX_REF_ITEMS;
+      tools.append(create);
+      const places = refItems("location");
+      for (const place of places.slice(0, 4)) {
+        tools.append(pendingButton("Usar «" + place.id + " " + place.name + "»", "", "image", () => {
+          for (const cut of cuts) setCutRefs(cut, next => { next.location = place.id; });
+          logAction("Antes de generar: " + cutsWords(cuts) + " usa el escenario " + place.id + " " + place.name + " (pedía «" + text + "»)");
+          pendingDone(upperFirst(cutsWords(cuts)) + " usa el escenario «" + place.name + "».");
+          pendingChanged();
+        }));
+      }
+      if (places.length > 4) tools.append(pendingButton("Elegir otro en Revisar referencias", "ghost", "sliders", () => openRefReview(cuts[0].index)));
+      box.append(tools);
+      if (create.disabled) box.append(el("p", "help", "Llegaste al máximo de " + MAX_REF_ITEMS + " fichas: borra una para crear otra."));
+    },
+  }));
+}
+
+function castRow(cuts) {
+  return {
+    key: "personas", tag: "Ficha", title: "Personajes sin ficha", meta: upperFirst(cutRange(cuts)) + " · nombran a alguien sin ficha",
+    detail: cuts.slice(0, 3).map(cut => "Corte " + pad2(cut.index) + ": «" + clipText(plain(cut.cast), 50) + "».").join(" ") + (cuts.length > 3 ? " Y " + (cuts.length - 3) + " más." : "") + " Asígnalos a una ficha en Revisar referencias.",
+    body: (box) => box.append(el("div", "pending-actions", pendingButton("Revisar referencias por corte", "primary", "sliders", () => openRefReview(cuts[0].index)))),
+  };
+}
+
+function pendingRowNode(row) {
+  const id = pendingId(row.key);
+  const open = Boolean(row.force) || refPending.open === row.key;
+  const item = el("li", "pending-row");
+  const toggle = el("button", "pending-toggle", el("span", "pending-tag", row.tag),
+    el("span", "pending-text", el("span", "pending-title", row.title), el("span", "pending-meta", row.meta)), icon("chevron", "chevron"));
+  toggle.type = "button";
+  toggle.id = id + "-toggle";
+  toggle.setAttribute("aria-expanded", String(open));
+  toggle.setAttribute("aria-controls", id);
+  toggle.addEventListener("click", () => {
+    refPending.open = refPending.open === row.key ? "" : row.key;
+    refreshPending();
+  });
+  const body = el("div", "pending-body");
+  body.id = id;
+  body.hidden = !open;
+  if (open) {
+    body.append(el("p", "pending-detail", row.detail));
+    row.body(body, id);
+    const note = refPending.notes.get(row.key);
+    const line = el("p", "status");
+    line.id = id + "-status";
+    line.setAttribute("role", "status");
+    paintStatus(line, note?.text || "", note?.tone || "");
+    body.append(line);
+  }
+  item.append(toggle, body);
+  return item;
+}
+
+function pendingBlock() {
+  resetPending();
+  const rows = pendingRows();
+  if (!rows.length && !refPending.done.length) return null;
+  const box = el("section", "pending");
+  box.id = "refs-pending";
+  box.setAttribute("aria-labelledby", "refs-pending-title");
+  const title = el("h4", "", "Antes de generar");
+  title.id = "refs-pending-title";
+  title.tabIndex = -1;
+  box.append(el("div", "pending-head", title, rows.length ? el("span", "badge amber", rows.length === 1 ? "1 por resolver" : rows.length + " por resolver") : el("span", "badge green", "✓ Todo listo para generar")));
+  if (rows.length) box.append(el("p", "pending-help", "Toca una fila para resolverla. Nada se crea ni se cobra hasta que tocas un botón."));
+  const waiting = cloudKeys.wavespeed ? plannedCreatables().filter(entry => !preResult(entry) || preResult(entry).state === "error") : [];
+  if (waiting.length > 1) {
+    const cost = waiting.reduce((sum, entry) => sum + preCost(entry), 0);
+    const bulk = pendingButton("Crear las " + waiting.length + " fotos que faltan · aprox. " + usd(cost), "", "spark", () => createPendingPhotos(waiting), true);
+    bulk.id = "refs-pending-bulk";
+    box.append(el("div", "pending-actions", bulk));
+  }
+  const list = el("ul", "pending-list");
+  for (const row of rows) list.append(pendingRowNode(row));
+  for (const text of refPending.done) list.append(el("li", "pending-done", el("span", "pending-tag", "✓"), el("span", "", text)));
+  box.append(list);
+  return box;
+}
+
+// Vuelve a dibujar solo la lista (abrir una fila, avance de una foto), sin tocar el resto de la página.
+function refreshPending() {
+  const node = document.getElementById("refs-pending");
+  if (!node) return refreshRefsUi();
+  const focused = node.contains(document.activeElement) ? document.activeElement.id : "";
+  const next = pendingBlock();
+  if (next) node.replaceWith(next);
+  else node.remove();
+  if (focused) document.getElementById(focused)?.focus({ preventScroll: true });
+}
+
 function refsCard() {
   const plan = state.plan;
   const card = el("section", "refs-card");
   card.id = "refs-card";
   const map = refMapFor(plan);
   const inPlan = new Set(Object.values(map));
-  const lacking = refItems("character").filter(item => !facePhoto(item) && cutsUsing(item).length);
-  const pendingCuts = plan.cuts.filter(cut => cutRefs(cut).unmatched).length;
   const heading = el("div", "refs-heading", el("h3", "", icon("image"), "Referencias de personajes y escenarios"));
   card.append(heading, el("p", "help", "Cada corte usa al generar las fotos de sus fichas, en orden y con su papel escrito en el prompt. Un personaje sin foto de cara no se puede generar. Las fotos se guardan en Google Drive (carpeta Referencias) para seguir desde otro equipo."));
-  if (lacking.length) card.append(el("p", "audio-warn", (lacking.length === 1 ? "Falta la foto de cara de " : "Faltan las fotos de cara de ") + lacking.map(item => item.name + " (" + item.id + ")").join(", ") + "."));
-  if (pendingCuts) card.append(el("p", "audio-warn", pendingCuts + (pendingCuts === 1 ? " corte nombra" : " cortes nombran") + " personajes sin ficha. Asígnalos en Revisar referencias."));
+  // Lo que falta resolver antes de generar, en una lista compacta (ropa, fotos, looks, fichas, lugares y personajes).
+  const pending = pendingBlock();
+  if (pending) card.append(pending);
   const undescribed = canDescribe() ? state.refs.items.filter(refNeedsDescription).length : 0;
   const describeNote = refDescribe.project === state.id ? refDescribe.status : "";
   if (undescribed || refDescribe.busy || describeNote) {
@@ -10346,22 +10890,6 @@ function refsCard() {
     describeStatus.setAttribute("role", "status");
     if (undescribed || refDescribe.busy) card.append(el("div", "button-row", describeMissingButton(undescribed, refDescribe.busy, describeRefsMissing)));
     card.append(describeStatus);
-  }
-  const unknownCuts = plan.cuts.filter(cut => cutRefs(cut).chars.some(entry => entry.unknownLook)).length;
-  if (unknownCuts) card.append(el("p", "audio-warn", unknownCuts + (unknownCuts === 1 ? " corte no dice" : " cortes no dicen") + " qué look lleva un personaje que tiene varios. Elígelo en Revisar referencias o en la ventana del corte: hasta entonces ese corte no se genera."));
-  const creatable = cloudKeys.wavespeed ? plannedCreatables() : [];
-  const createNote = refCreate.project === state.id ? refCreate.status : "";
-  if (creatable.length || refCreate.busy || createNote) {
-    if (creatable.length && !refCreate.busy) {
-      const cost = creatable.reduce((sum, entry) => sum + preCost(entry), 0);
-      card.append(el("p", "help", "Los cortes usan " + joinWhat(creatable, "el ") + " y todavía no tienen foto: saldrían solo del texto y podrían cambiar entre cortes."),
-        el("div", "button-row", action("Crear las fotos que faltan (" + creatable.length + ") · aprox. " + usd(cost), "compact", "spark", createRefsMissing)));
-    }
-    const createStatus = el("p", "status");
-    createStatus.id = "refs-create-status";
-    paintStatus(createStatus, createNote, refCreate.tone);
-    createStatus.setAttribute("role", "status");
-    card.append(createStatus);
   }
   for (const type of Object.keys(REF_TYPES)) {
     const items = refItems(type);
@@ -14613,6 +15141,15 @@ function mediaWardrobeChecks(cut) {
   return cutWardrobeChecks(cut, media.imagePrompt).filter(check => check.conflict || check.vague || check.missing);
 }
 
+// Si otro look de la ficha ya lleva la ropa que se pide (la misma prenda y, si se pide un color, ese color), basta con
+// cambiar de look. Lo usan la ventana del corte y la lista «Antes de generar».
+function lookSwaps(check) {
+  const { item, look } = check.info;
+  const askedColors = lookTerms(check.phrases.join(" ")).entries.filter(entry => entry.kind === "color");
+  const sameColor = (wardrobe) => !askedColors.length || lookTerms(wardrobe).entries.some(entry => entry.kind === "color" && askedColors.some(other => sameGarment(entry, other)));
+  return item.looks.filter(candidate => candidate !== look && plain(candidate.wardrobe) && sameColor(candidate.wardrobe) && check.extra.every(entry => mainGarments(candidate.wardrobe).some(garment => sameGarment(entry, garment))));
+}
+
 function wardrobeBlock(cut, checks) {
   if (!checks.length) return null;
   const box = el("div", "media-wardrobe");
@@ -14657,10 +15194,7 @@ function wardrobeBlock(cut, checks) {
       fix.id = "media-wardrobe-fix-" + item.id;
       fix.disabled = busyNow;
       tools.append(fix);
-      // Si otro look de la ficha ya lleva esa ropa (la misma prenda y, si se pide un color, ese color), basta con cambiar de look.
-      const askedColors = lookTerms(check.phrases.join(" ")).entries.filter(entry => entry.kind === "color");
-      const sameColor = (wardrobe) => !askedColors.length || lookTerms(wardrobe).entries.some(entry => entry.kind === "color" && askedColors.some(other => sameGarment(entry, other)));
-      for (const other of item.looks.filter(candidate => candidate !== look && plain(candidate.wardrobe) && sameColor(candidate.wardrobe) && check.extra.every(entry => mainGarments(candidate.wardrobe).some(garment => sameGarment(entry, garment))))) {
+      for (const other of lookSwaps(check)) {
         const swap = action("Usar el look «" + other.name + "»", "compact", "user", () => {
           setCutRefs(cut, next => {
             const entry = next.chars.find(char => char.id === item.id);
@@ -14746,13 +15280,15 @@ function wardrobeMissing(cut) {
 }
 
 // Pone la ropa de su look en los prompts de esos cortes, de a PROMPT_BATCH por pedido. Devuelve cuántos quedaron bien.
-async function fixWardrobePrompts(cuts, purpose) {
+// pick dice qué revisar en cada corte: por defecto la ropa que el prompt no nombra; la lista «Antes de generar» también
+// manda la que pide otra ropa (la IA la reemplaza por la del look, con las mismas reglas).
+async function fixWardrobePrompts(cuts, purpose, pick = wardrobeMissing) {
   const provider = promptProvider();
   if (!(aiSettings[provider].key || cloudKeys[provider])) throw new Error("Para poner la ropa en los prompts hace falta la clave de " + PROVIDERS[provider].name + " (la IA de los prompts).");
   const override = promptConfig();
   const lang = state.promptLang || "en";
   const prompts = state.prompts;
-  const items = cuts.map(cut => ({ cut, checks: wardrobeMissing(cut) })).filter(item => item.checks.length);
+  const items = cuts.map(cut => ({ cut, checks: pick(cut) })).filter(item => item.checks.length);
   for (let start = 0; start < items.length; start += PROMPT_BATCH) {
     const batch = items.slice(start, start + PROMPT_BATCH);
     const request = [
@@ -14779,7 +15315,7 @@ async function fixWardrobePrompts(cuts, purpose) {
     saveFixedPrompt(cut, text, entry.animation, marks);
     added.push({ cut, looks: checks.map(check => "«" + check.info.look.name + "»") });
   }
-  const left = items.filter(({ cut }) => wardrobeMissing(cut).length);
+  const left = items.filter(({ cut }) => pick(cut).length || wardrobeMissing(cut).length);
   return { asked: items.length, fixed: items.length - left.length, left, added: added.filter(item => !left.some(other => other.cut === item.cut)) };
 }
 
@@ -14799,7 +15335,7 @@ function wardrobeFixReport(result, provider) {
 const wardrobeBulk = { busy: false, status: "", tone: "", project: "" };
 
 async function fixAllWardrobe(button) {
-  if (wardrobeBulk.busy || busy) return;
+  if (wardrobeBulk.busy || busy || refPending.job) return;
   const cuts = state.plan.cuts.filter(cut => wardrobeMissing(cut).length);
   if (!cuts.length) return;
   const provider = promptProvider();
@@ -14898,6 +15434,21 @@ async function fixPromptWardrobe(cut, key) {
   }
 }
 
+// Gemini mira la foto del vestuario de un look y escribe su ropa en la ficha. Devuelve el texto guardado.
+async function readWardrobeFromPhoto(item, look) {
+  const photo = bodyPhoto(item, look);
+  const blob = photo && await refBlob(photo);
+  if (!blob) throw new Error("No encuentro la foto del vestuario en este equipo ni en Drive.");
+  const result = await describeFromPhoto("wardrobe", blob, item.name + " · " + look.name);
+  const text = shortText(plain(result.wardrobe), 400);
+  if (!text) throw new Error("Gemini no pudo leer la ropa de la foto. Escríbela en Revisar referencias.");
+  const before = plain(look.wardrobe);
+  look.wardrobe = text;
+  logAction("Ropa del look «" + look.name + "» de " + item.id + " leída de su foto: " + text + (before ? " (antes: " + before + ")" : ""));
+  keepDraft();
+  return text;
+}
+
 // «Leer la ropa de la foto»: Gemini mira la foto del vestuario y escribe la ropa en la ficha del look.
 async function readLookWardrobe(cut, key) {
   const info = refPalette(cut).get(key);
@@ -14909,15 +15460,7 @@ async function readLookWardrobe(cut, key) {
   show("Gemini está leyendo la ropa de la foto del look «" + info.look.name + "»…", "busy");
   renderMedia();
   try {
-    const blob = await refBlob(photo);
-    if (!blob) throw new Error("No encuentro la foto del vestuario en este equipo ni en Drive.");
-    const result = await describeFromPhoto("wardrobe", blob, info.item.name + " · " + info.look.name);
-    const text = shortText(plain(result.wardrobe), 400);
-    if (!text) throw new Error("Gemini no pudo leer la ropa de la foto. Escríbela en Revisar referencias.");
-    const before = plain(info.look.wardrobe);
-    info.look.wardrobe = text;
-    logAction("Ropa del look «" + info.look.name + "» de " + info.item.id + " leída de su foto: " + text + (before ? " (antes: " + before + ")" : ""));
-    keepDraft();
+    const text = await readWardrobeFromPhoto(info.item, info.look);
     show("Ropa leída de la foto y guardada en la ficha: «" + text + "». Revísala; puedes cambiarla en Revisar referencias.", "success");
   } catch (error) {
     show(error instanceof DriveAuthError ? "Reconecta Google Drive para traer la foto." : error.message, "error");
