@@ -14453,6 +14453,18 @@ function dialogApi() {
       return lineas.every(l => lineClipInfo(cut, l).estado === "ready") ? "made" : "pending";
     },
     voz: (who) => refItem(who)?.voice?.id || "",
+    lipsync: {
+      activo: (cut) => cut.lipsync === true,
+      cambiar: (cut, on) => {
+        const target = planCutOf(cut.index);
+        if (!target) return;
+        target.lipsync = on;
+        target.lipsyncByHand = true;
+        keepDraft();
+        rerenderCutScreen();
+        toast(on ? "Corte " + pad2(cut.index) + " con lipsync: ya tiene su pestaña Lipsync." : "Corte " + pad2(cut.index) + " sin lipsync.");
+      },
+    },
     puedeGenerar: () => Boolean(cloudKeys.elevenlabs),
     costo: lineCost,
     cambio: () => { keepDraft(); rerenderCutScreen(); },

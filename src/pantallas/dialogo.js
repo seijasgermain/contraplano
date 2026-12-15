@@ -115,6 +115,17 @@ export function pintarDialogo(c, api, panel, barra) {
     }, "Agregar una línea de diálogo");
     caja.append(mas);
   }
+  // Lipsync sí o no, en cualquier momento: la boca se mueve con las líneas de este corte.
+  if (d.lipsync) {
+    const check = nodo("input", "");
+    check.type = "checkbox";
+    check.id = "dlg-lipsync-" + c.index;
+    check.checked = d.lipsync.activo(c);
+    check.addEventListener("change", () => d.lipsync.cambiar(c, check.checked));
+    const fila = nodo("label", "check-row dlg-lipsync", check, " Lipsync en este corte: la boca se mueve con el diálogo");
+    fila.htmlFor = check.id;
+    caja.append(fila);
+  }
   if (!lineas.length) caja.append(nodo("p", "help", "Este corte no tiene diálogo. Agrega una línea por cada intervención: quién habla, qué dice y cómo lo dice."));
   panel.append(caja);
 
