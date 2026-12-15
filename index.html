@@ -239,6 +239,7 @@
     <button type="button" class="menu-item" id="new-project"><i class="icon" data-icon="plus"></i><span>Nuevo proyecto</span></button>
     <button type="button" class="menu-item" id="open-projects"><i class="icon" data-icon="folder"></i><span>Abrir proyecto</span></button>
     <button type="button" class="menu-item" id="download-project"><i class="icon" data-icon="download"></i><span>Exportar ZIP</span></button>
+    <button type="button" class="menu-item" id="project-state-menu"><i class="icon" data-icon="archive"></i><span>Archivar o desechar</span><small>Este proyecto</small></button>
   </div>
   <div class="menu-group" aria-label="Archivos" role="group">
     <button type="button" class="menu-item drive-button" id="drive-button" hidden data-state="off"><i class="icon" data-icon="cloud"></i><span>Conectar Drive</span></button>
@@ -250,6 +251,32 @@
     <button type="button" class="menu-item" id="open-ai-usage"><i class="icon" data-icon="coin"></i><span>Gastos de IA</span></button>
     <button type="button" class="menu-item" id="open-settings"><i class="icon" data-icon="settings"></i><span>Ajustes de IA</span></button>
   </div>
+</dialog>
+<dialog id="project-actions-dialog" class="menu-sheet" aria-labelledby="project-actions-heading">
+  <div class="dialog-head"><div class="sheet-title"><h2 id="project-actions-heading">Proyecto</h2><small id="project-actions-detail"></small></div><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
+  <div class="menu-group" role="group" aria-labelledby="project-actions-heading">
+    <button type="button" class="menu-item" id="project-action-open"><i class="icon" data-icon="play"></i><span>Abrir</span><small>Seguir trabajando</small></button>
+    <button type="button" class="menu-item" id="project-action-archive"><i class="icon" data-icon="archive"></i><span>Archivar</span><small>Sale de la lista. Se recupera cuando quieras</small></button>
+    <button type="button" class="menu-item" id="project-action-restore" hidden><i class="icon" data-icon="undo"></i><span>Recuperar</span><small>Vuelve a la lista de proyectos</small></button>
+    <button type="button" class="menu-item" id="project-action-free" hidden><i class="icon" data-icon="cloud"></i><span>Liberar espacio en Drive</span><small>Quita imágenes y videos de los cortes</small></button>
+    <button type="button" class="menu-item danger" id="project-action-discard"><i class="icon" data-icon="trash"></i><span>Desechar…</span><small>Sale de la app. Drive queda, salvo que elijas</small></button>
+  </div>
+  <p id="project-actions-status" class="status" role="status"></p>
+</dialog>
+<dialog id="discard-dialog" class="menu-sheet" aria-labelledby="discard-heading">
+  <div class="dialog-head"><div class="sheet-title"><h2 id="discard-heading">¿Desechar?</h2><small>Deja de aparecer en la app.</small></div><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
+  <ul id="discard-lines" class="discard-lines"></ul>
+  <details id="discard-pending" class="import-box" hidden>
+    <summary><span id="discard-pending-title">Lo que espera subir</span> <i class="icon chevron" data-icon="chevron"></i></summary>
+    <div id="discard-pending-list" class="discard-pending-list"></div>
+  </details>
+  <label class="check-row discard-drive" id="discard-drive-row" hidden><input type="checkbox" id="discard-drive"> <span><b>Mandar también la carpeta de Drive a la papelera</b><small>Drive la guarda 30 días y desde ahí se recupera.</small></span></label>
+  <div class="inline-actions discard-actions">
+    <button type="button" class="button" data-close>Cancelar</button>
+    <button type="button" class="button danger-fill" id="discard-confirm">Desechar</button>
+  </div>
+  <p class="help">¿Solo quieres sacarlo de la lista? <button type="button" class="link-button" id="discard-archive-instead">Archivar</button> no quita nada.</p>
+  <p id="discard-status" class="status" role="status"></p>
 </dialog>
 <dialog id="settings-dialog" aria-labelledby="settings-heading">
   <div class="dialog-head"><h2 id="settings-heading">Ajustes de IA</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
@@ -301,7 +328,7 @@
   </form>
 </dialog>
 <dialog id="projects-dialog" aria-labelledby="projects-heading">
-  <div class="dialog-head"><h2 id="projects-heading">Abrir proyecto</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
+  <div class="dialog-head"><h2 id="projects-heading">Abrir proyecto</h2><button type="button" class="button ghost compact" id="projects-pick" aria-pressed="false">Elegir</button><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
   <section class="drive-box" id="drive-projects" aria-labelledby="drive-projects-heading" hidden>
     <h3 id="drive-projects-heading"><i class="icon" data-icon="cloud"></i> Google Drive</h3>
     <p id="drive-projects-note" role="status"></p>
@@ -323,6 +350,15 @@
     <summary>Borradores en este navegador <i class="icon chevron" data-icon="chevron"></i></summary>
     <div id="browser-project-list" class="project-list"></div>
   </details>
+  <details id="archived-projects" class="import-box archived-box" hidden>
+    <summary><span id="archived-title">Archivados</span> <i class="icon chevron" data-icon="chevron"></i></summary>
+    <div id="archived-project-list" class="project-list"></div>
+  </details>
+  <div id="projects-pick-bar" class="pick-bar" hidden>
+    <span id="projects-pick-count" role="status">Toca los proyectos que quieras elegir</span>
+    <button type="button" class="button compact" id="projects-pick-archive" disabled><i class="icon" data-icon="archive"></i> <span>Archivar</span></button>
+    <button type="button" class="button compact danger" id="projects-pick-discard" disabled><i class="icon" data-icon="trash"></i> <span>Desechar…</span></button>
+  </div>
   <details id="individual-project" class="import-box">
     <summary>Abrir un archivo individual <i class="icon chevron" data-icon="chevron"></i></summary>
     <div class="import-body">

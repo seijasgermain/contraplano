@@ -5,6 +5,7 @@ import "./estilos.css";
 import "./pantallas/cuentas.css";
 import "./pantallas/zonas.css";
 import "./pantallas/dialogo.css";
+import "./pantallas/archivar.css";
 import { llave, sesion } from "./equipo.js";
 import { iniciarCuentas, mostrarMenuCuenta } from "./pantallas/cuentas.js";
 import { iniciarLlave } from "./pantallas/llave.js";

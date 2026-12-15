@@ -1,3 +1,12 @@
+# Archivar o desechar un proyecto (15-dic-2026)
+
+- **Pedido de Belkis:** «no veo la forma de archivar o desechar algún video que esté en progreso». Diseño aprobado (lienzo «Archivar o desechar un proyecto»).
+- **⋯ en cada proyecto** de Abrir proyecto (Drive, carpeta local y borradores del navegador): Abrir · Archivar o Recuperar · Liberar espacio en Drive (antes botón suelto) · Desechar. **Menú ≡ › Archivar o desechar** hace lo mismo con el proyecto abierto. **Elegir** marca varios para archivarlos o desecharlos juntos.
+- **Archivar:** no borra nada. `estado: "archivado"` en proyecto.json (navegador, carpeta y Drive, donde esté; en Drive también en `appProperties.estado`). Pasa a «Archivados · n», plegado al final de la lista. Aviso con Deshacer.
+- **Desechar:** confirmación que dice qué se quita y qué queda. Se quita de este navegador el borrador, el de los cortes y lo generado que esperaba subir (se puede descargar antes). Drive y la carpeta local se quedan con `estado: "desechado"` y la app ya no los lista. La carpeta de Drive va a la papelera (30 días) solo si se marca la casilla. Aviso con Deshacer.
+- Si es el proyecto abierto, la app pasa a un proyecto nuevo y muestra Abrir proyecto.
+- **Lógica pura:** `src/dominio/estado-proyecto.js` (pruebas en `tests/unitarias/estado-proyecto.test.js`); e2e en `tests/e2e/archivar.spec.js`.
+
 # Música de fondo continua o por corte, con sentimientos; efectos por corte (15-dic-2026)
 
 - **Pedido de Belkis:** la música de fondo puede ser continua o por corte, algunos cortes con o sin música, y cambia de sentimiento (triste, alegre, nostálgica, enérgica, suspenso…). Los efectos siempre son por corte, con o sin. Diseño aprobado (lienzo de la serie, pantallas 12a a 12c).

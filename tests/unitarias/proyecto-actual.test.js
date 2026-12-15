@@ -8,6 +8,7 @@ function almacenFalso(inicial = {}) {
     datos,
     getItem: (k) => (datos.has(k) ? datos.get(k) : null),
     setItem: (k, v) => { datos.set(k, String(v)); },
+    removeItem: (k) => { datos.delete(k); },
     claves: () => [...datos.keys()],
   };
 }
@@ -22,6 +23,18 @@ describe("borradores en el navegador", () => {
     expect(almacen.datos.get(PROJECT_PREFIX + "p1")).toContain('"A"');
     expect(b.guardar({ id: "p2" })).toBe(true);
     expect(almacen.datos.get(ACTIVE_PROJECT)).toBe("p1");
+  });
+
+  it("quita un borrador (desechar) y olvida que estaba abierto", () => {
+    const almacen = almacenFalso();
+    const b = crearBorradores({ almacen });
+    b.guardar({ id: "p1" }, { activo: true });
+    b.guardar({ id: "p2" });
+    expect(b.quitar("p1")).toBe(true);
+    expect(b.leer("p1")).toBeNull();
+    expect(b.activo()).toBe("");
+    expect(b.leer("p2")).toEqual({ id: "p2" });
+    expect(crearBorradores({ almacen: { ...almacenFalso(), removeItem: () => { throw new Error(); } } }).quitar("x")).toBe(false);
   });
 
   it("si el navegador no deja guardar, avisa con false", () => {
