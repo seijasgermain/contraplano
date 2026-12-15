@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0f0f12">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client; style-src 'unsafe-inline' https://accounts.google.com/gsi/style; font-src data:; img-src 'self' data: blob:; manifest-src 'self'; frame-src https://accounts.google.com/gsi/; media-src blob: data: https://storage.googleapis.com; connect-src 'self' https://generativelanguage.googleapis.com https://api.anthropic.com https://api.openai.com https://www.googleapis.com https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client; style-src 'unsafe-inline' https://accounts.google.com/gsi/style; font-src data:; img-src 'self' data: blob:; manifest-src 'self'; frame-src 'self' https://accounts.google.com/gsi/; media-src blob: data: https://storage.googleapis.com; connect-src 'self' https://generativelanguage.googleapis.com https://api.anthropic.com https://api.openai.com https://www.googleapis.com https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -34,6 +34,7 @@
     <button type="button" class="step" data-step="cast" disabled><span class="step-number">3</span><span class="step-label">Reparto</span><span class="step-badge" data-badge="reparto"></span></button>
     <button type="button" class="step" data-step="prompts" disabled><span class="step-number">4</span><span class="step-label">Cortes</span><span class="step-badge" data-badge="cortes"></span></button>
     <button type="button" class="step" data-step="audio" disabled><span class="step-number">5</span><span class="step-label">Audio</span><span class="step-badge" data-badge="audio"></span></button>
+    <button type="button" class="step" data-step="final" disabled><span class="step-number">▷</span><span class="step-label">Final</span><span class="step-badge" data-badge="final"></span></button>
   </nav>
 
   <div class="demo-note" id="demo-note" hidden><i class="icon" data-icon="play"></i> Ejemplo de 1 min. Puedes revisar y aprobar sus cortes sin configurar la IA.</div>
@@ -225,6 +226,7 @@
       <div class="column" id="cast-view" hidden></div>
       <div class="column" id="prompts-view" hidden></div>
       <div class="column" id="audio-view" hidden></div>
+      <div class="column" id="final-view" hidden></div>
     </div>
   </div>
   <footer class="local-bar">

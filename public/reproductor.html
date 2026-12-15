@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob: data:; connect-src 'self' https://www.googleapis.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob: data:; connect-src 'self' https://www.googleapis.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#09090b">
 <title>Ver video · Contraplano</title>
 <link rel="icon" href="icons/icon-192.png">
@@ -220,6 +220,12 @@ dialog textarea { width: 100%; min-height: 200px; border-radius: 10px; border: 1
 .missing div { max-width: 420px; }
 .missing h1 { font-size: 18px; color: var(--ink); margin: 0 0 8px; }
 .missing p { margin: 0 0 14px; color: var(--muted); }
+/* Vista Final (dentro de Contraplano, zona Final): solo la imagen y los controles de reproducir. */
+body.final header, body.final .tl, body.final .ctx, body.final .tools, body.final .notice, body.final .side,
+body.final .transport .right, body.final #next, body.final .big-btn, body.final #st-badge, body.final #st-freeze { display: none !important; }
+body.final .app { display: flex !important; flex-direction: column; max-width: none; padding-top: 0; }
+body.final .stage { flex: 1 1 auto; min-height: 0; }
+body.final .transport { border: 0; }
 </style>
 </head>
 <body>
@@ -571,7 +577,9 @@ function audioModel(p) {
   const loops = new Set(), sfx = {};
   for (const c of au.plan?.cuts || []) { if (c.loop) loops.add(c.index); if (c.sfx) sfx[c.index] = String(c.sfx).split(/[,.;]/)[0].slice(0, 40); }
   const vo = narration === "continuous" && Array.isArray(au.voiceover?.[lang || "es"]) ? au.voiceover[lang || "es"].filter(x => x && typeof x.id === "string" && Number.isFinite(Number(x.at))) : [];
-  return { clips, lines: au.lines && typeof au.lines === "object" ? au.lines : {}, lang: lang || "es", names, loops, sfx, narration, vo };
+  const narrText = {};
+  for (const c of au.plan?.cuts || []) if (typeof c[lang || "es"] === "string") narrText[c.index] = c[lang || "es"];
+  return { clips, lines: au.lines && typeof au.lines === "object" ? au.lines : {}, lang: lang || "es", names, loops, sfx, narration, vo, narrText };
 }
 function addVersion(cut, info) {
   let v = info.driveId ? cut.versions.find(x => x.driveId === info.driveId) : null;
@@ -676,6 +684,7 @@ function ensureLoaded(cut, v) {
     }
     if (!blob) { v.error ||= "No encuentro " + v.name + " en este equipo ni en Google Drive."; return ""; }
     v.error = "";
+    v.file = blob;
     v.url = URL.createObjectURL(blob);
     keepUrl(v);
     // La duración real del archivo manda (la anotada al generarlo es la pedida).
@@ -793,6 +802,7 @@ async function loadSong() {
   useSong(blob);
 }
 async function useSong(blob) {
+  S.songBlob = blob;
   audio.src = URL.createObjectURL(blob);
   S.song = "ready"; renderNotice();
   audio.volume = Math.min(1, audioData().vol.song ?? 1);
@@ -2137,6 +2147,7 @@ async function start() {
   buildBlocks();
   setZoom(innerWidth < 600 ? (P.duration > 120 ? 10 : 24) : (P.duration > 120 ? 24 : 48));
   S.cur = cutAt(S.t); showPanel(); renderTools(); undoState(); onTime();
+  S.ready = true;
   requestAnimationFrame(frame);
   if (DEMO === "narrativo") return;
   if (DEMO) { S.song = "loading"; demoSong(); return; }
@@ -2146,6 +2157,141 @@ async function start() {
   loadSong();
   scanDrive();
 }
+
+/* ---------- Pantalla Final de Contraplano: estado, firma y exportar ---------- */
+// Contraplano abre este reproductor dentro de su zona Final (?vista=final) y le pide, por la misma página, qué falta
+// y que arme el video. Aquí ya están cargadas todas las piezas y lo que se movió en la línea de tiempo.
+const VISTA_FINAL = params.get("vista") === "final";
+if (VISTA_FINAL) document.body.classList.add("final");
+let motor = null;
+const cargarMotor = () => (motor ||= import(new URL("exportar.js", location.href).href));
+const resumen = (txt) => { let h = 2166136261; for (let i = 0; i < txt.length; i++) { h ^= txt.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
+function firmaFinal() {
+  const cortes = {};
+  for (const cut of P.cuts) { const v = shownVersion(cut); cortes[cut.index] = resumen(JSON.stringify([cut.start, cut.end, v?.id || "", v?.driveId || "", v?.at || "", v ? offsetOf(cut, v) : 0])); }
+  const clips = Object.fromEntries(Object.entries(P.clips).map(([k, c]) => [k, [c?.at || "", c?.duration || 0]]));
+  return { cortes, audio: resumen(JSON.stringify([data.audio || {}, clips, P.vo, P.narration, P.lang, P.song?.name || ""])) };
+}
+function estadoFinal() {
+  if (!P || !S.ready) return { listo: false };
+  const pistas = {};
+  for (const b of AU.blocks) if (!b.muted) pistas[b.track] = (pistas[b.track] || 0) + 1;
+  return {
+    listo: true, titulo: P.title, duracion: P.duration, formato: P.format, cortes: P.cuts.length,
+    sinNada: P.cuts.filter(c => !shownVersion(c)).map(c => c.index),
+    soloImagen: P.cuts.filter(c => shownVersion(c)?.kind === "image").map(c => c.index),
+    pistas, firma: firmaFinal(), demo: Boolean(DEMO),
+  };
+}
+async function piezaFinal(cut, ancho, alto) {
+  const v = shownVersion(cut);
+  const tramo = { desde: cut.start, hasta: cut.end, corte: cut, tipo: "vacio" };
+  if (!v) return tramo;
+  if (v.demo) {
+    const c = document.createElement("canvas"); c.width = ancho; c.height = alto;
+    drawDemo(c.getContext("2d"), ancho, alto, v, cut, 0);
+    return { ...tramo, tipo: "imagen", blob: await new Promise(r => c.toBlob(r, "image/png")) };
+  }
+  if (!v.file) await ensureLoaded(cut, v);
+  if (!v.file) return { ...tramo, falta: v.error || v.name };
+  return { ...tramo, tipo: v.kind === "video" ? "video" : "imagen", blob: v.file, off: offsetOf(cut, v), dur: v.dur, nombre: v.name };
+}
+async function audiosListos() {
+  buildBlocks();
+  while (audioPending()) await new Promise(r => setTimeout(r, 150));
+  if (P.song && !S.songBlob && S.song === "loading") for (let i = 0; i < 100 && S.song === "loading"; i++) await new Promise(r => setTimeout(r, 150));
+}
+// La mezcla igual que suena aquí: volúmenes, fundidos, bajar la música cuando alguien habla y capas silenciadas.
+async function mezclaFinal(pistas = null) {
+  const rate = 48000, ctx = new OfflineAudioContext(2, Math.max(1, Math.ceil(P.duration * rate)), rate);
+  const mute = audioData().mute, spans = voiceSpans();
+  let cancion = null;
+  if (P.song && S.songBlob && (!pistas || pistas.has("music"))) cancion = await ctx.decodeAudioData(await S.songBlob.arrayBuffer()).catch(() => null);
+  let algo = false;
+  for (const b of AU.blocks) {
+    if (b.muted || mute[b.track] || (pistas && !pistas.has(b.track))) continue;
+    const buf = b.song ? cancion : AU.buf.get(b.key), end = Math.min(P.duration, b.start + b.dur);
+    if (!buf || end <= 0) continue;
+    const from = Math.max(0, b.start);
+    let off = b.srcOff + (from - b.start);
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    if (b.loop && buf.duration > 0.2) { src.loop = true; off %= buf.duration; }
+    else if (off >= buf.duration) continue;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(envelope(b, from, spans), from);
+    if (b.fadeIn || b.fadeOut || b.duck) for (let x = from + 0.05; x < end; x += 0.05) g.gain.linearRampToValueAtTime(envelope(b, x, spans), x);
+    src.connect(g).connect(ctx.destination);
+    if (src.loop) { src.start(from, off); src.stop(end); } else src.start(from, off, Math.max(0.01, Math.min(buf.duration - off, end - from)));
+    algo = true;
+  }
+  return { buffer: await ctx.startRendering(), algo };
+}
+function subtitulosFinal() {
+  const items = [];
+  for (const cut of P.cuts) {
+    const lines = (P.lines[cut.index] || []).filter(l => String(l.text || "").trim());
+    for (const x of lineSlots(cut, lines)) items.push({ desde: x.from, hasta: x.from + x.len, texto: x.l.text, quien: P.names[x.l.who] || "" });
+  }
+  for (const b of AU.blocks) {
+    if (b.track !== "narr" || b.muted) continue;
+    const texto = b.key.startsWith("vo:") ? (P.vo || []).find(p => b.key.endsWith(":" + p.id))?.text : P.narrText?.[b.cut?.index];
+    if (texto) items.push({ desde: b.start, hasta: b.start + b.dur, texto });
+  }
+  if ((P.narration || "cut") === "continuous") {
+    // Párrafos que aún no tienen audio: con el largo estimado por palabras.
+    for (const p of P.vo || []) if (!AU.blocks.some(b => b.key === "vo:" + P.lang + ":" + p.id)) items.push({ desde: Number(p.at), hasta: Number(p.at) + motorSync.segundosEstimados(p.text, P.lang), texto: p.text });
+  }
+  return items;
+}
+let motorSync = null;
+const PISTAS = { voz: "voces", narr: "narracion", sfx: "efectos", music: "musica" };
+/**
+ * Arma lo pedido y lo devuelve como archivos { nombre: Blob }. Contraplano los guarda en la carpeta y en Drive.
+ * @param {{ calidad?: number, video?: boolean, wav?: boolean, pistas?: boolean, srt?: boolean, xml?: boolean, nombres?: Record<string,string>, base?: string }} o
+ */
+async function exportarFinal(o = {}, alAvanzar = () => {}, senal = undefined) {
+  const M = motorSync = await cargarMotor();
+  const base = o.base || M.nombreBase(P.title);
+  const { ancho, alto } = M.medidas(P.format, o.calidad || 1080);
+  const archivos = {}, avisos = [];
+  alAvanzar({ fase: "audio", hecho: 0, total: 1 });
+  await audiosListos();
+  for (const k of AU.missing) avisos.push("No encontré el audio " + k + ": no suena en lo exportado.");
+  let mezcla = null;
+  if (o.video !== false || o.wav) mezcla = await mezclaFinal();
+  if (o.wav && mezcla?.algo) archivos[base + "-mezcla.wav"] = new Blob([M.wav(mezcla.buffer)], { type: "audio/wav" });
+  if (o.pistas) for (const [id, nombre] of Object.entries(PISTAS)) {
+    if (!AU.blocks.some(b => b.track === id && !b.muted)) continue;
+    const m = await mezclaFinal(new Set([id]));
+    if (m.algo) archivos[base + "-pista-" + nombre + ".wav"] = new Blob([M.wav(m.buffer)], { type: "audio/wav" });
+  }
+  if (o.srt) { const t = M.srt(subtitulosFinal()); if (t) archivos[base + "-subtitulos-" + P.lang + ".srt"] = new Blob([t], { type: "application/x-subrip" }); }
+  if (o.xml) {
+    const video = [];
+    for (const cut of P.cuts) { const v = shownVersion(cut); if (v && !v.demo) video.push({ nombre: v.name, desde: cut.start, hasta: cut.end, entrada: offsetOf(cut, v) }); }
+    const audio = AU.blocks.filter(b => !b.muted && !audioData().mute[b.track]).map(b => ({
+      pista: b.track, nombre: b.song ? (P.song?.name || "cancion") : o.nombres?.[b.key] || b.m?.name || b.key, desde: b.start, hasta: Math.min(P.duration, b.start + b.dur), entrada: b.srcOff || 0, volumen: b.vol,
+    }));
+    archivos[base + "-linea-de-tiempo.xml"] = new Blob([M.lineaDeTiempoXml({ titulo: P.title, ancho, alto, duracion: P.duration, video, audio })], { type: "application/xml" });
+  }
+  let modo = "";
+  if (o.video !== false) {
+    const tramos = [];
+    for (const cut of P.cuts) {
+      if (senal?.aborted) throw new DOMException("Exportación cancelada", "AbortError");
+      const t = await piezaFinal(cut, ancho, alto);
+      if (t.falta) avisos.push("Corte " + cut.index + ": " + t.falta + " (salió en negro).");
+      tramos.push(t);
+    }
+    const hecho = await M.armarVideo({ ancho, alto, duracion: P.duration, tramos, audio: mezcla?.algo ? mezcla.buffer : null, senal,
+      alAvanzar: (h, total) => alAvanzar({ fase: "video", hecho: h, total }) });
+    modo = hecho.modo;
+    avisos.push(...hecho.avisos);
+    archivos[base + "-final-" + (o.calidad || 1080) + "p." + hecho.ext] = hecho.blob;
+  }
+  return { archivos, avisos, modo, firma: firmaFinal(), ancho, alto };
+}
+window.contraplanoFinal = { estado: estadoFinal, exportar: exportarFinal, puedeRapido: async () => (await cargarMotor()).puedeRapido() };
 // Para las pruebas automáticas del ejemplo.
 if (DEMO) window.__reproductor = { AU, S, get data() { return data; } };
 start();
