@@ -44,13 +44,21 @@ export function rellenar(esquema, nombre = "") {
 
 function guion(texto) {
   const musica = datosDelPedido(texto, "analisisMusical")?.analisisMusical;
-  const escenas = Math.max(1, Math.min(10, Array.isArray(musica?.sections) ? musica.sections.length : 3));
+  // Cortes de unos 4 s, como haría la IA: un video de 8 min no puede tener 6 cortes de 80 s.
+  const segundos = Number(datosDelPedido(texto, "segundos")?.segundos) || 60;
+  const secciones = Array.isArray(musica?.sections) ? musica.sections.slice(0, 10) : [];
+  const escenas = secciones.length || Math.max(1, Math.min(10, Math.round(segundos / 30)));
+  const largo = (i) => {
+    const s = secciones[i];
+    const tramo = s && Number.isFinite(s.end - s.start) && s.end > s.start ? s.end - s.start : segundos / escenas;
+    return Math.max(1, Math.min(Math.floor(180 / escenas), Math.round(tramo / 4)));
+  };
   const cuts = [];
   for (let chapter = 0; chapter < escenas; chapter++) {
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < largo(chapter); k++) {
       const cantada = Boolean(musica?.sections?.[chapter]?.vocals) && k === 0;
       cuts.push({
-        chapter, duration: 4, shot: k ? "Plano medio" : "Plano general", camera: k ? "Cámara en mano" : "Fija",
+        chapter, duration: 4, shot: ["Plano general", "Plano medio", "Primer plano"][k % 3], camera: k % 2 ? "Cámara en mano" : "Fija",
         action: "Acción de ejemplo " + (cuts.length + 1) + SIM, cast: "Protagonista", wardrobe: "Chaqueta negra y jeans azules",
         location: "Calle de noche", locationId: "E1", speed: "Normal", dialogue: "", castIds: ["P1"], castLooks: [], lipsync: cantada,
       });

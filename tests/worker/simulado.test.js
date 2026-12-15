@@ -12,12 +12,16 @@ describe("modo simulado: IA", () => {
 
   it("guion: una escena por sección de la canción, cortes en orden", () => {
     const esquema = shape({ chapters: list(shape({ title: s })), cuts: list(shape({ chapter: { type: "integer" } })) });
-    const texto = "Propón un videoclip\n" + JSON.stringify({ analisisMusical: { sections: [{ vocals: false }, { vocals: true }] } });
+    const texto = "Propón un videoclip\n" + JSON.stringify({ analisisMusical: { sections: [{ start: 0, end: 8, vocals: false }, { start: 8, end: 16, vocals: true }] } });
     const plan = datosDeIA(esquema, texto);
     expect(plan.chapters).toHaveLength(2);
     expect(plan.cuts.map((c) => c.chapter)).toEqual([0, 0, 1, 1]);
     expect(plan.cuts[2].lipsync).toBe(true);
-    expect(datosDeIA(esquema, "narrativo").chapters).toHaveLength(3);
+    // Narrativo: cortes de unos 4 s según la duración pedida (8 min no son 6 cortes de 80 s).
+    const largo = datosDeIA(esquema, "narrativo\n" + JSON.stringify({ relato: "x", segundos: 480 }));
+    expect(largo.chapters).toHaveLength(10);
+    expect(largo.cuts).toHaveLength(120);
+    expect(datosDeIA(esquema, "narrativo").cuts.length).toBeGreaterThanOrEqual(12);
   });
 
   it("prompts: uno por cada corte pedido", () => {
