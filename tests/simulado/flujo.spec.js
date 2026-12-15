@@ -165,3 +165,19 @@ test("Administración › Claves de servicios: registrar una clave y borrarla, c
   await page.locator("#llave-confirmar").click();
   await expect(panel.locator('.clave-fila[data-servicio="gemini"]')).toContainText("Sin clave");
 });
+
+test("analizar un video con la IA simulada trae el análisis completo y queda para la biblioteca", async ({ page }) => {
+  await entrar(page);
+  const tarjeta = page.locator("#reference-card");
+  if (await tarjeta.getAttribute("data-folded") === "true") await tarjeta.locator(":scope > .card-heading").click();
+  await page.locator("#reference-url").fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+  await page.locator("#analyze").click();
+  const llave = page.locator("#llave-dialog");
+  if (await llave.waitFor({ timeout: 3000 }).then(() => true, () => false)) await page.locator("#llave-confirmar").click();
+  await expect(page.locator("#reference-status")).toContainText("Análisis listo", { timeout: 15000 });
+  const referencia = await page.evaluate(() => window.contraplano.state.reference);
+  expect(referencia.data.scenes.length).toBeGreaterThan(0);
+  expect(referencia.data.suggestion.genre).toBe("Terror");
+  expect(referencia.lib.id).toMatch(/^[0-9a-f]{16}$/);
+  await expect(page.getByRole("checkbox", { name: /Escenas y arco/ })).toBeChecked();
+});

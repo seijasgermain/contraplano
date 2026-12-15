@@ -74,10 +74,21 @@ function analisisCancion(texto) {
   };
 }
 
-function referencia() {
-  return {
+function referencia(esquema) {
+  const base = {
     pattern: "Cortes cada 2 segundos, alternando plano general y primer plano" + SIM,
     cuts: Array.from({ length: 6 }, (_, i) => ({ start: i * 2, duration: 2, shot: i % 2 ? "Primer plano" : "Plano general", camera: "Fija", action: "Acción de referencia " + (i + 1), cast: "Persona", wardrobe: "", location: "Interior", speed: "Normal" })),
+  };
+  if (!tiene(esquema, "scenes", "arc")) return base;
+  // Análisis completo para la biblioteca: escenas, arco, paleta, sonido y recursos.
+  return {
+    ...base,
+    suggestion: { title: "Video de ejemplo" + SIM, kind: "narrative", genre: "Terror", format: "16:9" },
+    scenes: [{ start: 0, end: 6, title: "Casa en calma" + SIM, location: "Sala" }, { start: 6, end: 12, title: "El susto" + SIM, location: "Pasillo" }],
+    arc: [{ start: 0, beat: "Presentación", note: "Calma con planos largos" + SIM }, { start: 6, beat: "Clímax", note: "Cortes rápidos y golpe de sonido" + SIM }],
+    palette: [{ start: 0, end: 12, colors: ["#1b2433", "#3e4f5e", "#c9a46a"], light: "Noche azul" + SIM }],
+    sound: [{ start: 1, end: 3, kind: "diálogo", who: "Voz 1", text: "¿Hay alguien ahí?" + SIM }, { start: 6, end: 7, kind: "efecto", who: "", text: "Golpe" }],
+    devices: [{ name: "Plano fijo largo antes del susto" + SIM, how: "Mantener la cámara quieta varios segundos", start: 4 }],
   };
 }
 
@@ -89,7 +100,7 @@ export function datosDeIA(esquema, texto) {
   const cortes = itemsDe(esquema, "cuts");
   if (tiene(esquema, "chapters", "cuts")) return guion(texto);
   if (tiene(esquema, "bpm", "sections")) return analisisCancion(texto);
-  if (tiene(esquema, "pattern", "cuts")) return referencia();
+  if (tiene(esquema, "pattern", "cuts")) return referencia(esquema);
   if (tiene(esquema, "soundtrack", "cuts")) {
     return { soundtrack: "Música ambiental suave" + SIM, cuts: indicesDelPedido(texto).map((index) => ({ index, sfx: "Lluvia suave" + SIM, es: "Narración de ejemplo del corte " + index + ".", en: "Sample narration for cut " + index + ".", loop: false })) };
   }

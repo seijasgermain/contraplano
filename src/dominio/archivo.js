@@ -2,6 +2,7 @@
 // Sacado de app.js sin cambiar el código (Etapa 4). Sin DOM ni estado: se prueba en tests/unitarias.
 import { emptyArtist, emptyAudio, emptyMusic, emptyRefs, emptyStyle, isoDate, normalizeFormat, restoreAiUsage, restoreArtist, restoreAudio, restoreCutPins, restoreCutTimes, restoreHistory, restoreMusic, restorePromptLog, restoreRefs, restoreStyle, validatePlan, validateReference } from "./proyecto.js";
 import { normalizeMusicAnalysis, validMusicDuration } from "./audio.js";
+import { restoreReferenceExtras } from "./analisis.js";
 
 export const MODEL_ID = /^[A-Za-z0-9._-]{1,80}$/;
 
@@ -47,6 +48,8 @@ export function readProject(file, { prompts: leerPrompts, tomas: leerTomas = nul
   } else if (file.reference?.kind === "imported" && typeof file.reference.text === "string" && file.reference.text.trim()) {
     project.reference = { kind: "imported", text: file.reference.text.slice(0, 200000) };
   }
+  // Análisis completo, de qué ficha de la biblioteca viene y qué partes se toman (dominio/analisis.js).
+  if (project.reference) Object.assign(project.reference, restoreReferenceExtras(file.reference));
   if (file.plan) {
     const timing = file.plan.music && validMusicDuration(file.plan.duration) ?
       normalizeMusicAnalysis(file.plan.music, file.plan.duration) : null;

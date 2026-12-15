@@ -19,13 +19,14 @@ import { EFFORT_LABELS, ELEVEN_MODELS, MODEL_CATALOG, PROVIDERS, WAVE_IMAGE_MODE
 import { AUDIO_LANGS, AUDIO_MODES, DEEZER_SPAN, VOICE_EDGE, asBpm, clipAnalysis, clipExtension, clipLabel, countableBpm, formattedAudio, narrationScript, normalizeMusicAnalysis, tempoAt, tempoAutocorr, tempoFft, validMusicDuration, voiceEnvelope, voiceLevels, voiceLoudness } from "./dominio/audio.js";
 import { REF_ROLES, SHEET_ROLES, SHEET_STYLES, bodyPhoto, facePhoto, refHasPhoto, refPhotoKey, sheetPrompt, sheetRealistic, sheetRoleFor, sheetTargets, sheetTextPrompt, viewPhoto } from "./dominio/fichas.js";
 import { addLookWardrobe, garmentName, lookSpans, lookSwaps, lookTerms, nextLookId, sameGarment, scriptWardrobe, suggestedLookName, suggestedLookWardrobe, wardrobeCheck, wardrobeFixReport, wardrobeFixRules, wardrobeIssue } from "./dominio/vestuario.js";
-import { ARTIST_GENRES, ARTIST_TYPES, ARTIST_WHO, BPM_TOLERANCE, DRIVE_FILE_ID, LIB_ID, LOOK_ID, MAX_CUT_VERSIONS, MAX_LOOKS, MAX_REF_ITEMS, MAX_REF_PHOTOS, PHOTO_ID, REF_TYPES, STYLE_PALETTES, STYLE_TONES, STYLE_VISUALS, isDateText, isoDate, parseVideoURL, planKeyOf, safeMusicReference, songSignature, tempoSource, validEdgeUnits, validRange, validatePlan, validateReference, voiceTrimValue } from "./dominio/proyecto.js";
+import { ARTIST_GENRES, ARTIST_TYPES, ARTIST_WHO, BPM_TOLERANCE, DRIVE_FILE_ID, LIB_ID, LOOK_ID, MAX_CUT_VERSIONS, MAX_LOOKS, MAX_REF_ITEMS, MAX_REF_PHOTOS, PHOTO_ID, REF_TYPES, STYLE_PALETTES, STYLE_TONES, STYLE_VISUALS, isDateText, isoDate, parseVideoURL, planKeyOf, safeMusicReference, songSignature, tempoSource, validEdgeUnits, validRange, validatePlan, voiceTrimValue } from "./dominio/proyecto.js";
 import { anotarAccion, anotarGasto, gastoDeElevenLabs, gastoDeIA, gastoDeWaveSpeed } from "./dominio/registro.js";
 import { alternarUsado, estadoDelPrompt, limpiarEntrada, marcarCopiado } from "./dominio/prompts-usados.js";
 import { cambioEnOtroLado, esConflicto } from "./dominio/sincronia.js";
 import { cutRange, gapWarning, savedVideoText, secondsText, sectionColor } from "./dominio/cortes.js";
 import { looseSchema, modelEffort, modelProfile } from "./proveedores/ia-formatos.js";
 import { MODEL_ID, emptyProject, newId, readProject } from "./dominio/archivo.js";
+import { ANALYSIS_FORMATS, ANALYSIS_GENRES, ANALYSIS_KINDS, ANALYSIS_KINDS_PLURAL, ANALYSIS_PARTS, ANALYSIS_SCHEMA, DEFAULT_PARTS, MARKS, analysisPrompt, availableParts, cleanRecord, filterRecords, genreHint, markUsed, newRecord, parsePastedAnalysis, recordFileName, recordMarkdown, recordTitle, referencePayload, rhythmOf, sourceKey, suggestRecords, validateAnalysis } from "./dominio/analisis.js";
 
 "use strict";
 
@@ -732,6 +733,8 @@ function renderReference() {
   output.replaceChildren();
   const reference = state.reference;
   preview.hidden = !reference;
+  renderReferenceLib();
+  renderKnownAnalysis();
   if (!reference) return;
   if (reference.kind === "imported") {
     $("#reference-title").textContent = "Ver análisis importado";
@@ -739,8 +742,14 @@ function renderReference() {
     return;
   }
   const data = reference.data;
+  const rhythm = rhythmOf(data.cuts);
   $("#reference-title").textContent = "Ver análisis · " + data.cuts.length + " cortes aproximados";
-  output.append(factList([["Guía de montaje", data.pattern, true]]));
+  output.append(factList([
+    ["Ritmo (medido por la app)", rhythm.perMinute + " cortes por minuto · media " + rhythm.mean + " s · de " + rhythm.shortest + " s a " + rhythm.longest + " s", true],
+    ["Guía de montaje", data.pattern, true],
+    ["Arco (inferido por la IA)", (data.arc || []).map(item => timecode(item.start) + " " + [item.beat, item.note].filter(Boolean).join(": ")).join(" · "), true],
+    ["Recursos (inferidos por la IA)", (data.devices || []).map(item => item.name).join(" · "), true],
+  ]));
   const list = el("div", "cut-list");
   for (const [index, source] of data.cuts.entries()) {
     const cut = { ...source, index: index + 1, end: source.start + source.duration };
@@ -757,10 +766,6 @@ const types = {
 const shape = (properties) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 const listOf = (items, limit, min = 0) => ({ type: "array", items, minItems: min, maxItems: limit });
 const strings = (...keys) => Object.fromEntries(keys.map(key => [key, types.string]));
-const referenceSchema = shape({
-  pattern: types.string,
-  cuts: listOf(shape({ start: types.number, duration: types.number, ...strings("shot", "camera", "action", "cast", "wardrobe", "location", "speed") }), 220, 1),
-});
 const planSchema = shape({
   ...strings("title", "summary", "visual"),
   cast: listOf(shape({ ...strings("id", "name", "look", "wardrobe", "measures"), newLooks: listOf(shape(strings("name", "wardrobe")), 4) }), 18),
@@ -1246,7 +1251,7 @@ function needKey(provider, statusSelector) {
   return false;
 }
 
-async function analyzeVideo() {
+async function analyzeVideo({ force = false } = {}) {
   if (busy) return;
   let fileData;
   try { fileData = parseVideoURL(state.url); } catch (error) {
@@ -1254,28 +1259,38 @@ async function analyzeVideo() {
     $("#reference-url").focus();
     return;
   }
+  // Antes de pagar: si ese video ya está en la biblioteca, se ofrece el guardado.
+  if (!force) {
+    await syncVidLib().catch(() => false);
+    const key = sourceKey(fileData.fileUri);
+    const known = vidLibAll().find(record => record.data && record.source.key === key);
+    if (known) {
+      vidLib.known = known.id;
+      renderKnownAnalysis();
+      status("#reference-status");
+      return;
+    }
+  }
+  vidLib.known = null;
+  renderKnownAnalysis();
   if (!needKey("gemini", "#reference-status")) return;
   const button = $("#analyze");
   setBusy(true, button, "Analizando…");
   status("#reference-status", "Gemini está observando los cortes y la puesta en escena.", "busy");
   try {
-    const data = validateReference(await requestAI("gemini", [
+    const data = validateAnalysis(await requestAI("gemini", [
       { fileData, videoMetadata: { fps: 4 } },
-      { text: [
-        "Analiza el montaje de este video desde el inicio hasta el final. Registra hasta 220 cortes identificables, ordenados por tiempo.",
-        "Incluye segundo de inicio, duración, tipo de plano, movimiento de cámara, qué se ve, personajes, vestuario, escenario y velocidad aparente.",
-        "En speed usa normal, lenta, rápida o indeterminada. Distingue cambios de plano de movimientos dentro del plano.",
-        "Usa tiempos aproximados sustentados por los fotogramas. Cuando un detalle sea indeterminado escribe «No se distingue».",
-        "Resume en pattern la cadencia, el contraste entre planos, la cámara, los cambios de lugar y cuánto dura el video. Indica allí si agrupaste cortes demasiado rápidos para distinguir.",
-      ].join(" ") },
-    ], referenceSchema, { purpose: "Análisis del video de referencia" }));
+      { text: analysisPrompt() },
+    ], ANALYSIS_SCHEMA, { purpose: "Análisis del video de referencia" }));
     state.reference = { kind: "analysis", url: fileData.fileUri, data };
     state.demo = false;
     logAction("Video de referencia analizado con " + aiSettings.gemini.model + " · " + data.cuts.length + " cortes", { save: false });
     markInputsChanged();
     renderReference();
     $("#reference-preview").open = true;
-    status("#reference-status", "Análisis listo para usar.", "success");
+    status("#reference-status", "Análisis listo para usar. Guardándolo en tu biblioteca…", "success");
+    const saved = await keepAnalysisInLib({ data, url: fileData.fileUri, origin: "app" });
+    status("#reference-status", saved === "saved" ? "Análisis listo y guardado en tu biblioteca." : "Análisis listo. Se guardará en tu biblioteca al conectar Drive.", "success");
   } catch (error) {
     status("#reference-status", error.message, "error");
   } finally {
@@ -1294,7 +1309,9 @@ function useReference() {
     status("#reference-status", "Este análisis ya está activo.", "success");
     return;
   }
-  state.reference = { kind: "imported", text };
+  // El JSON del prompt (hecho por fuera) se lee como análisis completo; cualquier otra tabla queda como texto.
+  const data = parsePastedAnalysis(text);
+  state.reference = data ? { kind: "analysis", url: "", data } : { kind: "imported", text };
   state.demo = false;
   logAction("Análisis de referencia importado", { save: false });
   markInputsChanged();
@@ -1302,10 +1319,13 @@ function useReference() {
   $("#import-box").open = false;
   $("#reference-preview").open = true;
   status("#reference-status", "Análisis importado y listo para usar.", "success");
+  keepAnalysisInLib({ data, text, origin: data ? "fuera" : "tabla" }).then(saved => {
+    if (state.reference?.text === text || state.reference?.data === data) status("#reference-status", saved === "saved" ? "Análisis importado, listo y guardado en tu biblioteca." : "Análisis importado. Se guardará en tu biblioteca al conectar Drive.", "success");
+  });
 }
 
 function planRequest(notes) {
-  const reference = state.reference?.kind === "imported" ? state.reference.text : state.reference?.data;
+  const reference = referencePayload(state.reference);
   const currentDraft = notes && isCurrentPlan() ? state.plan : undefined;
   if (state.kind === "music") return [
     "Propón un videoclip musical. Usa las secciones y el tempo de la canción para el montaje. Si hay análisis de referencia, toma su cadencia y variación de encuadres como guía.",
@@ -4114,6 +4134,706 @@ async function driveUploadAudio(job) {
   }
 }
 
+// ---------- Biblioteca de análisis de video (carpeta Contraplano › Análisis de video en Drive) ----------
+// Cada análisis (hecho en la app, pegado por fuera o tabla pegada) se guarda solo, con el tipo y el género que
+// sugiere la IA (se cambian aquí). Un JSON por análisis y su versión legible .md; el video nunca: solo su enlace.
+// Sin Drive, lo nuevo queda en este dispositivo (VIDLIB_PENDING) y sube al conectar. Reglas en dominio/analisis.js.
+const vidLib = {
+  folderId: "", items: [], files: new Map(), loaded: false, syncing: null, status: "", tone: "",
+  view: "list", openId: "", draft: null, confirm: "", filter: { kind: "narrative", genre: "", format: "", words: "" },
+  outside: { text: "", kind: "", genre: "", title: "", url: "", copied: false }, known: null,
+};
+const VIDLIB_PENDING = "contraplano:analisis:pendientes";
+const ORIGIN_LABEL = { app: "", fuera: "Hecho por fuera", tabla: "Tabla pegada", proyecto: "De un proyecto" };
+const MARK_TONE = { visto: "seen", oido: "heard", medido: "measured", inferido: "inferred", aproximado: "inferred", sugerido: "inferred" };
+
+function pendingAnalyses() {
+  try { return (JSON.parse(fromStorage(VIDLIB_PENDING) || "[]") || []).map(cleanRecord).filter(Boolean); } catch { return []; }
+}
+function setPendingAnalyses(records) {
+  toStorage(VIDLIB_PENDING, JSON.stringify(records.slice(-15)));
+}
+const isPendingAnalysis = (id) => pendingAnalyses().some(record => record.id === id);
+
+/** Todo lo que hay: lo de Drive y lo que aún no subió (lo pendiente manda: es lo más nuevo). */
+function vidLibAll() {
+  const byId = new Map(vidLib.items.map(record => [record.id, record]));
+  for (const record of pendingAnalyses()) byId.set(record.id, record);
+  return [...byId.values()];
+}
+const vidRecord = (id) => vidLibAll().find(record => record.id === id) || null;
+
+async function vidLibFolder() {
+  if (vidLib.folderId) return vidLib.folderId;
+  const root = await driveRoot();
+  const found = await driveList("mimeType=" + driveQuote(DRIVE_FOLDER_MIME) + " and " + driveQuote(root) + " in parents and appProperties has { key='contraplanoVideoLib' and value='1' }", "files(id)");
+  vidLib.folderId = found[0]?.id || (await driveCreateFolder("Análisis de video", root, { contraplanoVideoLib: "1" })).id;
+  return vidLib.folderId;
+}
+
+async function loadVidLibFromDrive() {
+  const folder = await vidLibFolder();
+  const [jsons, mds] = await Promise.all([
+    driveList(driveQuote(folder) + " in parents and appProperties has { key='contraplanoAnalysis' and value='1' }", "files(id,name,modifiedTime,appProperties)"),
+    driveList(driveQuote(folder) + " in parents and appProperties has { key='contraplanoAnalysisMd' and value!='' }", "files(id,appProperties)").catch(() => []),
+  ]);
+  const files = new Map();
+  for (const file of mds) {
+    const id = file.appProperties?.contraplanoAnalysisMd;
+    if (id) files.set(id, { md: file.id });
+  }
+  const items = await Promise.all(jsons.map(async file => {
+    try {
+      const record = cleanRecord(JSON.parse(await driveApi.leer(file.id, "text")));
+      if (record) files.set(record.id, { ...files.get(record.id), json: file.id });
+      return record;
+    } catch (error) {
+      if (error instanceof DriveAuthError) throw error;
+      return null;
+    }
+  }));
+  vidLib.items = items.filter(Boolean);
+  vidLib.files = files;
+  vidLib.loaded = true;
+}
+
+async function writeAnalysisFile(record) {
+  const folder = await vidLibFolder();
+  const known = vidLib.files.get(record.id) || {};
+  const saved = await driveUpload({
+    folderId: folder, fileId: known.json, name: recordFileName(record), content: JSON.stringify(record, null, 2) + "\n", mime: "application/json",
+    appProperties: { contraplanoAnalysis: "1", analysisId: record.id, kind: record.kind, genre: byteSlice(record.genre, 40), source: byteSlice(record.source.key, 90) },
+  });
+  const md = await driveUpload({ folderId: folder, fileId: known.md, name: recordFileName(record, "md"), content: recordMarkdown(record), mime: "text/markdown", appProperties: { contraplanoAnalysisMd: record.id } });
+  vidLib.files.set(record.id, { json: saved.id, md: md.id });
+  vidLib.items = [...vidLib.items.filter(other => other.id !== record.id), record];
+}
+
+/** Lee la biblioteca (una vez) y sube lo pendiente. Devuelve false si no hay Drive. Nunca a la vez dos veces. */
+function syncVidLib() {
+  if (!driveConfigured() || !driveLinked()) return Promise.resolve(false);
+  if (vidLib.syncing) return vidLib.syncing;
+  vidLib.syncing = (async () => {
+    if (!vidLib.loaded) await loadVidLibFromDrive();
+    for (const record of pendingAnalyses()) {
+      await writeAnalysisFile(record);
+      setPendingAnalyses(pendingAnalyses().filter(other => other.id !== record.id || other.updatedAt !== record.updatedAt));
+    }
+    adoptProjectReference();
+    return true;
+  })().finally(() => { vidLib.syncing = null; });
+  return vidLib.syncing;
+}
+
+/** Guarda (o actualiza) una ficha: primero aquí, luego en Drive si se puede. Devuelve "saved" o "pending". */
+async function saveAnalysis(record) {
+  record.updatedAt = isoDate();
+  setPendingAnalyses([...pendingAnalyses().filter(other => other.id !== record.id), record]);
+  try {
+    const ok = await syncVidLib();
+    return ok && !isPendingAnalysis(record.id) ? "saved" : "pending";
+  } catch {
+    return "pending";
+  } finally {
+    refreshVidLibViews();
+  }
+}
+
+// Un proyecto abierto con una referencia que aún no está en la biblioteca (de antes de la biblioteca): se guarda sola.
+function adoptProjectReference() {
+  const reference = state?.reference;
+  if (!reference || reference.lib || state.demo) return;
+  const record = newRecord({
+    id: newId(), data: reference.kind === "analysis" ? reference.data : null, text: reference.kind === "imported" ? reference.text : "",
+    url: reference.url || "", origin: "proyecto", projectKind: state.kind, now: isoDate(), used: { id: state.id, title: titleOf(state), at: isoDate() },
+  });
+  reference.lib = { id: record.id, title: recordTitle(record) };
+  keepDraft();
+  setPendingAnalyses([...pendingAnalyses(), record]);
+  setTimeout(() => syncVidLib().catch(() => {}).finally(refreshVidLibViews), 0);
+}
+
+/** El mismo análisis ya guardado (mismo texto pegado o mismos cortes): se reutiliza en vez de duplicarlo. */
+function sameAnalysis(record) {
+  const cuts = record.data ? JSON.stringify(record.data.cuts) : "";
+  return vidLibAll().find(other => other.id !== record.id && (record.data ? other.data && JSON.stringify(other.data.cuts) === cuts : other.text === record.text)) || null;
+}
+
+/** Guarda un análisis nuevo del proyecto actual y lo enlaza con la referencia. Avisa en la tarjeta. */
+async function keepAnalysisInLib({ data = null, text = "", url = "", origin }) {
+  const project = { id: state.id, title: titleOf(state), at: isoDate() };
+  let record = newRecord({ id: newId(), data, text, url, origin, model: origin === "app" ? aiSettings.gemini.model : "", projectKind: state.kind, now: isoDate(), used: project });
+  const twin = sameAnalysis(record);
+  if (twin) {
+    record = twin;
+    markUsed(record, project, isoDate());
+  }
+  if (state.reference) state.reference.lib = { id: record.id, title: recordTitle(record) };
+  keepDraft();
+  const result = await saveAnalysis(record);
+  renderReference();
+  return result;
+}
+
+function refreshVidLibViews() {
+  if ($("#vidlib-dialog")?.open) renderVidLib();
+  renderReferenceLib();
+}
+
+// ---------- En el paso Referencia: sugerencias, «qué tomar», tramo y otro análisis ----------
+function referenceProjectGenre() {
+  return genreHint({ kind: state.kind, story: state.story, artistGenre: state.artist?.genre });
+}
+
+let vidLibAutoLoad = false;
+function renderReferenceLib() {
+  const card = $("#reference-card");
+  if (!card || !state) return;
+  let box = $("#reference-lib");
+  if (!box) {
+    box = el("div", "reference-lib");
+    box.id = "reference-lib";
+    $("#reference-help").after(box);
+  }
+  if (!vidLib.loaded && !vidLibAutoLoad && driveLinked()) {
+    vidLibAutoLoad = true;
+    syncVidLib().catch(() => {}).finally(refreshVidLibViews);
+  }
+  const nodes = [];
+  const all = vidLibAll();
+  if (!state.reference) {
+    const genre = referenceProjectGenre();
+    const picks = suggestRecords(all, { kind: state.kind, genre });
+    if (picks.length) {
+      nodes.push(el("p", "help", (genre ? "De tu biblioteca, primero los de " + genre.toLowerCase() + " (" : "De tu biblioteca (") + ANALYSIS_KINDS_PLURAL[state.kind].toLowerCase() + "). Solo es una sugerencia:"));
+      const row = el("div", "reference-lib-picks");
+      for (const record of picks) {
+        const button = action(recordTitle(record), "compact ghost", "film", () => useAnalysisInProject(record));
+        button.title = [ANALYSIS_KINDS[record.kind] || "Sin tipo", record.genre || "sin género", record.data ? record.data.cuts.length + " cortes" : "tabla"].join(" · ");
+        row.append(button);
+      }
+      nodes.push(row);
+    }
+  }
+  const open = action(state.reference ? "Cambiar por otro de tu biblioteca" : all.length ? "Ver toda tu biblioteca de análisis" : "Biblioteca de análisis", "compact ghost", "list", () => openVidLib("use"));
+  nodes.push(el("div", "inline-actions", open));
+  box.replaceChildren(...nodes);
+  drawIcons(box);
+  renderReferenceUse();
+}
+
+function referenceLibLine() {
+  const reference = state.reference;
+  const record = reference?.lib ? vidRecord(reference.lib.id) : null;
+  if (!reference?.lib) return null;
+  if (!record) return el("p", "help", "De tu biblioteca: «" + reference.lib.title + "».");
+  const pending = isPendingAnalysis(record.id);
+  const facts = [ANALYSIS_KINDS[record.kind] || "Sin tipo", record.genre ? record.genre + (record.genre === record.suggested.genre ? " (sugerido por la IA)" : "") : "sin género"].join(" · ");
+  const line = el("div", "reference-lib-line" + (pending ? " pending" : ""), el("span", "", el("strong", "", pending ? "Se guardará en tu biblioteca al conectar Drive" : "Guardado en tu biblioteca"), " · " + facts));
+  line.append(action("Cambiar tipo o género", "compact ghost", "pen", () => openVidLib("", record.id)));
+  return line;
+}
+
+function renderReferenceUse() {
+  let box = $("#reference-use");
+  if (!box) {
+    box = el("div", "reference-use");
+    box.id = "reference-use";
+    $("#reference-preview").before(box);
+  }
+  const reference = state.reference;
+  const nodes = [];
+  const libLine = referenceLibLine();
+  if (libLine) nodes.push(libLine);
+  if (reference?.kind === "analysis" && reference.data) {
+    const offered = availableParts(reference.data);
+    const use = reference.use || (reference.use = { parts: DEFAULT_PARTS.filter(part => offered.includes(part)), from: null, to: null });
+    const group = el("fieldset", "reference-parts");
+    group.append(el("legend", "", "Qué tomar de este análisis"));
+    for (const part of offered) {
+      const input = el("input", "");
+      input.type = "checkbox";
+      input.checked = use.parts.includes(part);
+      input.addEventListener("change", () => {
+        use.parts = offered.filter(other => other === part ? input.checked : use.parts.includes(other));
+        markInputsChanged();
+      });
+      group.append(el("label", "check-row", input, el("span", "", ANALYSIS_PARTS[part].label), el("span", "mark-tag", MARKS[ANALYSIS_PARTS[part].mark])));
+    }
+    const rhythm = rhythmOf(reference.data.cuts);
+    const from = el("input", "");
+    const to = el("input", "");
+    from.value = timecode(use.from ?? 0);
+    to.value = use.to != null ? timecode(use.to) : timecode(rhythm.seconds + (reference.data.cuts[0]?.start || 0));
+    for (const [input, key, label] of [[from, "from", "Desde"], [to, "to", "Hasta"]]) {
+      input.inputMode = "decimal";
+      input.setAttribute("aria-label", label + " (minutos:segundos)");
+      input.addEventListener("change", () => {
+        const value = parseClock(input.value);
+        use[key] = Number.isFinite(value) && value > 0 ? Math.round(value * 10) / 10 : null;
+        if (use.from != null && use.to != null && use.to <= use.from) use[key] = null;
+        markInputsChanged();
+        renderReferenceUse();
+      });
+    }
+    const whole = use.from == null && use.to == null;
+    group.append(el("div", "reference-range", el("span", "", "Tramo"), from, el("span", "help", "a"), to, el("span", "help", whole ? "todo el video" : "solo ese tramo")));
+    nodes.push(group);
+  }
+  if (reference) {
+    const extra = reference.extra;
+    if (extra?.data) {
+      const offered = availableParts(extra.data);
+      const group = el("fieldset", "reference-parts reference-extra");
+      group.append(el("legend", "", "Además, de «" + (extra.title || "otro análisis") + "»"));
+      for (const part of offered) {
+        const input = el("input", "");
+        input.type = "checkbox";
+        input.checked = extra.parts.includes(part);
+        input.addEventListener("change", () => {
+          extra.parts = offered.filter(other => other === part ? input.checked : extra.parts.includes(other));
+          markInputsChanged();
+        });
+        group.append(el("label", "check-row", input, el("span", "", ANALYSIS_PARTS[part].label), el("span", "mark-tag", MARKS[ANALYSIS_PARTS[part].mark])));
+      }
+      group.append(el("div", "inline-actions", action("Quitar este análisis", "compact ghost", "close", () => { delete reference.extra; markInputsChanged(); renderReferenceUse(); })));
+      nodes.push(group);
+    } else if (vidLibAll().some(record => record.data && record.id !== reference.lib?.id)) {
+      nodes.push(el("div", "inline-actions", action("Sumar otro análisis (por ejemplo, su paleta)", "compact ghost", "plus", () => openVidLib("extra"))));
+    }
+    if (reference.kind === "analysis" || reference.extra) nodes.push(el("p", "help", "Va al guion como guía, no como copia: tu relato, tus fichas y tu duración mandan. Lo inferido se envía marcado como inferido."));
+  }
+  box.hidden = !nodes.length;
+  box.replaceChildren(...nodes);
+  drawIcons(box);
+}
+
+/** Usa una ficha de la biblioteca como referencia del proyecto (o la suma como segundo análisis). */
+function useAnalysisInProject(record, { extra = false } = {}) {
+  if (busy) return;
+  const project = { id: state.id, title: titleOf(state) };
+  if (extra) {
+    if (!state.reference || !record.data) return;
+    const main = new Set(state.reference.use?.parts || []);
+    const offered = availableParts(record.data);
+    state.reference.extra = { lib: { id: record.id, title: recordTitle(record) }, title: recordTitle(record), parts: [offered.find(part => !main.has(part)) || offered[0]], data: record.data };
+  } else {
+    state.reference = record.data ?
+      { kind: "analysis", url: record.source.url, data: record.data, lib: { id: record.id, title: recordTitle(record) }, use: { parts: DEFAULT_PARTS.filter(part => availableParts(record.data).includes(part)), from: null, to: null } } :
+      { kind: "imported", text: record.text, lib: { id: record.id, title: recordTitle(record) } };
+    let parsed = "";
+    try { parsed = parseVideoURL(record.source.url).fileUri; } catch { /* Sin enlace analizable (hecho por fuera). */ }
+    if (parsed) { state.url = parsed; $("#reference-url").value = parsed; }
+    state.demo = false;
+  }
+  logAction((extra ? "Análisis sumado desde la biblioteca: " : "Referencia desde la biblioteca: ") + recordTitle(record), { save: false });
+  if (markUsed(record, project, isoDate())) saveAnalysis(record);
+  markInputsChanged();
+  renderReference();
+  $("#vidlib-dialog")?.close();
+  status("#reference-status", extra ? "Sumado: elige qué tomar de «" + recordTitle(record) + "»." : "Usando «" + recordTitle(record) + "» de tu biblioteca. No costó nada.", "success");
+}
+
+// Aviso antes de pagar otra vez por un video que ya está en la biblioteca.
+function renderKnownAnalysis() {
+  let box = $("#reference-known");
+  if (!box) {
+    box = el("div", "reference-known");
+    box.id = "reference-known";
+    $("#reference-status").after(box);
+  }
+  const record = vidLib.known ? vidRecord(vidLib.known) : null;
+  box.hidden = !record;
+  if (!record) { box.replaceChildren(); return; }
+  const when = record.createdAt ? formatWhen(record.createdAt) : "antes";
+  box.replaceChildren(
+    el("p", "", el("strong", "", "Ya analizaste este video (" + when + ")."), " Usar el guardado no cuesta nada."),
+    el("div", "inline-actions",
+      action("Usar el guardado", "compact", "check", () => { vidLib.known = null; renderKnownAnalysis(); useAnalysisInProject(record); }),
+      action("Analizar otra vez", "compact ghost", "refresh", () => { vidLib.known = null; renderKnownAnalysis(); analyzeVideo({ force: true }); })));
+  drawIcons(box);
+}
+
+// ---------- La ventana de la biblioteca de análisis ----------
+// pick: "use" (elegir la referencia del proyecto), "extra" (sumar un segundo análisis) o vacío (solo ver).
+async function openVidLib(pick = "", openId = "") {
+  let dialog = $("#vidlib-dialog");
+  if (!dialog) {
+    dialog = el("dialog", "refs-dialog vidlib-dialog");
+    dialog.id = "vidlib-dialog";
+    dialog.setAttribute("aria-labelledby", "vidlib-title");
+    document.body.append(dialog);
+    dialog.addEventListener("close", () => { vidLib.confirm = ""; vidLib.draft = null; });
+  }
+  dialog.dataset.pick = pick;
+  if (!pick) toStorage(LIB_TAB_KEY, "videos");
+  vidLib.view = openId ? "detail" : "list";
+  vidLib.openId = openId;
+  vidLib.draft = null;
+  vidLib.status = "";
+  const record = openId ? vidRecord(openId) : null;
+  if (!openId) vidLib.filter.kind = state?.kind === "music" ? "music" : "narrative";
+  else if (record?.kind) vidLib.filter.kind = record.kind;
+  renderVidLib();
+  if (!dialog.open) dialog.showModal();
+  if (driveLinked() && !vidLib.loaded) {
+    vidLibStatus("Cargando tu biblioteca…");
+    try {
+      await syncVidLib();
+      vidLibStatus();
+    } catch (error) {
+      vidLibStatus(error instanceof DriveAuthError ? "Reconecta Google Drive para ver tu biblioteca." : "No se pudo leer la biblioteca: " + error.message, "error");
+    }
+    renderVidLib();
+  }
+}
+
+function vidLibStatus(text = "", tone = "") {
+  vidLib.status = text;
+  vidLib.tone = tone;
+  if ($("#vidlib-status")) status("#vidlib-status", text, tone);
+}
+
+function chip(label, pressed, handler) {
+  const button = el("button", "filter-chip", label);
+  button.type = "button";
+  button.setAttribute("aria-pressed", String(pressed));
+  button.addEventListener("click", handler);
+  return button;
+}
+
+function selectField(label, value, options, handler) {
+  const select = el("select", "");
+  for (const [optionValue, optionLabel] of options) {
+    const option = el("option", "", optionLabel);
+    option.value = optionValue;
+    select.append(option);
+  }
+  select.value = value;
+  select.addEventListener("change", () => handler(select.value));
+  return el("label", "vidlib-field", el("span", "field-label", label), select);
+}
+
+const kindOptions = (withEmpty = true) => [...(withEmpty ? [["", "Sin tipo"]] : []), ...Object.entries(ANALYSIS_KINDS)];
+const genreOptions = (kind) => [["", "Sin género"], ...(ANALYSIS_GENRES[kind] || []).map(genre => [genre, genre])];
+const formatOptions = () => [["", "Sin dato"], ...ANALYSIS_FORMATS.map(format => [format, format])];
+
+function sourceLabel(record) {
+  const key = record.source.key;
+  if (key.startsWith("yt:")) return "YouTube";
+  if (key.startsWith("drive:")) return "Archivo en Drive";
+  if (record.source.url) return "Enlace";
+  return "Sin enlace";
+}
+
+function vidLibHead(dialog, titleText) {
+  const title = el("h2", "", titleText);
+  title.id = "vidlib-title";
+  return el("div", "dialog-head", title, action("Cerrar", "ghost compact", "close", () => dialog.close()));
+}
+
+function renderVidLib() {
+  const dialog = $("#vidlib-dialog");
+  if (!dialog) return;
+  if (vidLib.view === "detail" && vidRecord(vidLib.openId)) return renderVidLibDetail(dialog);
+  if (vidLib.view === "outside") return renderVidLibOutside(dialog);
+  const pick = dialog.dataset.pick || "";
+  const nodes = [vidLibHead(dialog, pick === "extra" ? "Sumar otro análisis" : pick === "use" ? "Elige un análisis" : "Biblioteca de análisis")];
+  if (!pick) nodes.push(el("div", "lib-switch", libSwitch("videos")));
+  nodes.push(el("p", "help", pick === "extra" ? "Elige otro análisis para tomar solo una parte, por ejemplo su paleta." :
+    "Los análisis de tus videos de referencia, guardados en tu Google Drive (Contraplano › Análisis de video) como texto. El video no se guarda: solo su enlace."));
+  if (!driveLinked() && driveConfigured()) {
+    const connect = action("Conectar Drive", "compact", "cloud", async () => {
+      connect.disabled = true;
+      vidLibStatus("Conectando con Google Drive…");
+      const ok = await connectDrive().catch(() => false);
+      if (ok) return openVidLib(pick);
+      connect.disabled = false;
+      vidLibStatus(drive.connectError || "No se pudo conectar Google Drive.", "error");
+    });
+    nodes.push(el("div", "library-connect", el("p", "", "Sin Drive, los análisis quedan en este dispositivo y suben al conectarlo."), connect));
+  }
+  const statusNode = el("p", "status", "");
+  statusNode.id = "vidlib-status";
+  statusNode.setAttribute("role", "status");
+  nodes.push(statusNode);
+  const all = vidLibAll().filter(record => pick !== "extra" || (record.data && record.id !== state.reference?.lib?.id));
+  const filter = vidLib.filter;
+  const segment = el("div", "vidlib-kinds");
+  segment.setAttribute("role", "group");
+  segment.setAttribute("aria-label", "Tipo de video");
+  const unclassified = filterRecords(all, { kind: "unclassified" }).length;
+  for (const [kind, label] of Object.entries(ANALYSIS_KINDS_PLURAL)) {
+    const count = filterRecords(all, { kind }).length;
+    if (kind === "unclassified" && !unclassified) continue;
+    segment.append(chip(label + " · " + count, filter.kind === kind, () => { filter.kind = kind; filter.genre = ""; renderVidLib(); }));
+  }
+  nodes.push(segment);
+  const search = el("input", "vidlib-search");
+  search.type = "search";
+  search.placeholder = "Buscar por título, etiqueta o recurso";
+  search.setAttribute("aria-label", "Buscar análisis");
+  search.value = filter.words;
+  search.addEventListener("input", () => { filter.words = search.value; renderVidLibList(listNode, all, pick); });
+  nodes.push(search);
+  const ofKind = filterRecords(all, { kind: filter.kind });
+  const genres = [...new Set(ofKind.map(record => record.genre).filter(Boolean))];
+  const formats = [...new Set(ofKind.map(record => record.format).filter(Boolean))];
+  if (genres.length || formats.length) {
+    const chips = el("div", "chip-row");
+    for (const genre of genres) chips.append(chip(genre + " · " + ofKind.filter(record => record.genre === genre).length, filter.genre === genre, () => { filter.genre = filter.genre === genre ? "" : genre; renderVidLib(); }));
+    for (const format of formats) chips.append(chip(format, filter.format === format, () => { filter.format = filter.format === format ? "" : format; renderVidLib(); }));
+    nodes.push(chips);
+  }
+  if (filter.kind === "unclassified") nodes.push(el("p", "help", "Ponles tipo y género para que aparezcan en los filtros y en las sugerencias."));
+  const listNode = el("div", "reflib-list vidlib-list");
+  renderVidLibList(listNode, all, pick);
+  nodes.push(listNode);
+  if (pick !== "extra") {
+    nodes.push(el("div", "button-row vidlib-actions",
+      action("Analizar un video", "primary compact", "spark", () => { dialog.close(); setStage("reference", true); $("#reference-url").focus(); }),
+      action("Hacerlo por fuera", "compact ghost", "copy", () => { vidLib.view = "outside"; vidLib.status = ""; renderVidLib(); })));
+  }
+  dialog.replaceChildren(...nodes);
+  drawIcons(dialog);
+  if (vidLib.status) status("#vidlib-status", vidLib.status, vidLib.tone);
+}
+
+function renderVidLibList(listNode, all, pick) {
+  const records = filterRecords(all, vidLib.filter);
+  listNode.replaceChildren();
+  if (!records.length) {
+    listNode.append(el("p", "help", all.length ? "No hay análisis con esos filtros." : "Todavía no tienes análisis guardados. Cada video que analices se guardará aquí solo."));
+    return;
+  }
+  for (const record of records) {
+    const rhythm = record.data ? rhythmOf(record.data.cuts) : null;
+    const tags = el("div", "vidlib-tags");
+    if (record.genre) tags.append(el("span", "vidlib-tag genre", record.genre));
+    if (record.format || record.duration) tags.append(el("span", "vidlib-tag measured", [record.format, record.duration ? timecode(record.duration) : ""].filter(Boolean).join(" · ")));
+    if (rhythm) tags.append(el("span", "vidlib-tag measured", rhythm.count + " cortes · " + rhythm.perMinute + "/min"));
+    if (ORIGIN_LABEL[record.origin]) tags.append(el("span", "vidlib-tag inferred", ORIGIN_LABEL[record.origin]));
+    if (isPendingAnalysis(record.id)) tags.append(el("span", "vidlib-tag inferred", "Aún no está en Drive"));
+    const meta = el("span", "help", sourceLabel(record) + " · " + (record.usedIn.length ? "usado en " + record.usedIn.length + (record.usedIn.length === 1 ? " proyecto" : " proyectos") : "sin usar") + (record.updatedAt ? " · " + formatWhen(record.updatedAt) : ""));
+    const info = el("div", "reflib-info", el("strong", "", recordTitle(record)), tags, meta);
+    const actions = el("div", "inline-actions");
+    if (pick) actions.append(action(pick === "extra" ? "Sumar" : "Usar", "compact", "check", () => useAnalysisInProject(record, { extra: pick === "extra" })));
+    actions.append(action("Ver", "compact ghost", "arrow", () => { vidLib.view = "detail"; vidLib.openId = record.id; vidLib.draft = null; vidLib.status = ""; renderVidLib(); }));
+    listNode.append(el("article", "reflib-item vidlib-item", info, actions));
+  }
+  drawIcons(listNode);
+}
+
+function markLabel(mark) {
+  return el("span", "mark-tag " + MARK_TONE[mark], MARKS[mark]);
+}
+
+function foldSection(title, mark, children, open = false) {
+  const details = el("details", "vidlib-section");
+  details.open = open;
+  details.append(el("summary", "", el("strong", "", title), mark ? markLabel(mark) : "", icon("chevron", "chevron")), el("div", "vidlib-section-body", ...children));
+  return details;
+}
+
+function renderVidLibDetail(dialog) {
+  const saved = vidRecord(vidLib.openId);
+  const draft = vidLib.draft || (vidLib.draft = structuredClone(saved));
+  const pick = dialog.dataset.pick || "";
+  const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
+  const back = action("Volver", "ghost compact", "back", () => { vidLib.view = "list"; vidLib.draft = null; vidLib.confirm = ""; renderVidLib(); });
+  const nodes = [vidLibHead(dialog, recordTitle(draft)), el("div", "inline-actions", back)];
+  const statusNode = el("p", "status", "");
+  statusNode.id = "vidlib-status";
+  statusNode.setAttribute("role", "status");
+  const body = el("div", "reflib-editor vidlib-detail");
+  const titleInput = el("input", "");
+  titleInput.maxLength = 120;
+  titleInput.value = draft.title;
+  titleInput.placeholder = recordTitle({ ...draft, title: "" });
+  titleInput.addEventListener("input", () => { draft.title = titleInput.value; refreshSave(); });
+  body.append(el("label", "vidlib-field", el("span", "field-label", "Título"), titleInput));
+  const fields = el("div", "vidlib-fields",
+    selectField("Tipo", draft.kind, kindOptions(), value => { draft.kind = value; if (!ANALYSIS_GENRES[value]?.includes(draft.genre)) draft.genre = ""; renderVidLib(); }),
+    selectField("Género", draft.genre, genreOptions(draft.kind), value => { draft.genre = value; refreshSave(); }),
+    selectField("Formato", draft.format, formatOptions(), value => { draft.format = value; refreshSave(); }));
+  body.append(fields);
+  if (draft.suggested.kind || draft.suggested.genre) body.append(el("p", "help", "La IA sugirió: " + [ANALYSIS_KINDS[draft.suggested.kind], draft.suggested.genre].filter(Boolean).join(" · ") + ". Tú decides."));
+  const tagsInput = el("input", "");
+  tagsInput.value = draft.tags.join(", ");
+  tagsInput.placeholder = "Etiquetas separadas por comas";
+  tagsInput.addEventListener("input", () => { draft.tags = tagsInput.value.split(",").map(tag => tag.trim().slice(0, 40)).filter(Boolean).slice(0, 12); refreshSave(); });
+  body.append(el("label", "vidlib-field", el("span", "field-label", "Etiquetas"), tagsInput));
+  const source = el("p", "help", ({ app: "Analizado en Contraplano", fuera: "Hecho por fuera y pegado", tabla: "Tabla pegada a mano", proyecto: "Venía de un proyecto" })[draft.origin] + (draft.model ? " con " + draft.model : "") + (draft.createdAt ? " · " + formatWhen(draft.createdAt) : "") + " · ");
+  if (/^https:\/\//.test(draft.source.url)) {
+    const link = el("a", "", "Abrir la fuente ↗");
+    link.href = draft.source.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    source.append(link);
+  } else source.append(draft.source.url || "sin enlace a la fuente");
+  body.append(source);
+  const data = draft.data;
+  if (data) {
+    const rhythm = rhythmOf(data.cuts);
+    const bars = el("div", "vidlib-bars");
+    bars.setAttribute("aria-hidden", "true");
+    for (const value of rhythm.bars) {
+      const bar = el("span", "");
+      bar.style.height = Math.max(6, value * 100) + "%";
+      bars.append(bar);
+    }
+    body.append(el("div", "vidlib-rhythm", el("div", "vidlib-rhythm-head", el("strong", "", "Ritmo"), markLabel("medido")), bars,
+      el("p", "", rhythm.count + " cortes · " + rhythm.perMinute + " por minuto · media " + rhythm.mean + " s · mediana " + rhythm.median + " s · de " + rhythm.shortest + " s a " + rhythm.longest + " s")));
+    body.append(foldSection("Guía de montaje", "visto", [el("p", "", data.pattern)]));
+    if (data.arc.length) body.append(foldSection("Arco de la historia", "inferido", data.arc.map(item => el("p", "", el("strong", "", timecode(item.start) + " "), [item.beat, item.note].filter(Boolean).join(": "))), true));
+    if (data.scenes.length) body.append(foldSection("Escenas · " + data.scenes.length, "visto", data.scenes.map(item => el("p", "", el("strong", "", timecode(item.start) + "–" + timecode(item.end) + " "), [item.title, item.location].filter(Boolean).join(" · ")))));
+    body.append(foldSection("Cortes · " + data.cuts.length, "visto", data.cuts.map(item => el("p", "vidlib-cut", el("strong", "", timecode(item.start) + " · " + item.duration + " s "), [item.shot, item.camera, item.action].filter(Boolean).join(" · ")))));
+    if (data.palette.length) {
+      body.append(foldSection("Paleta y luz", "aproximado", data.palette.map(item => {
+        const swatches = el("span", "vidlib-swatches");
+        for (const color of item.colors) { const swatch = el("span", ""); swatch.style.background = color; swatch.title = color; swatches.append(swatch); }
+        return el("p", "", el("strong", "", timecode(item.start) + "–" + timecode(item.end) + " "), swatches, " " + [item.colors.join(" "), item.light].filter(Boolean).join(" · "));
+      })));
+    }
+    if (data.sound.length) body.append(foldSection("Sonido y texto · " + data.sound.length, "oido", data.sound.map(item => el("p", "", el("strong", "", timecode(item.start) + " "), item.kind + (item.who ? " · " + item.who : "") + (item.text ? ": " + item.text : "")))));
+    if (data.devices.length) body.append(foldSection("Recursos que funcionan · " + data.devices.length, "inferido", data.devices.map(item => el("p", "", el("strong", "", item.name), (item.how ? ": " + item.how : "") + (item.start != null ? " (" + timecode(item.start) + ")" : "")))));
+  } else {
+    body.append(foldSection("Análisis pegado", "", [el("pre", "", draft.text)], true));
+  }
+  const notes = el("textarea", "");
+  notes.maxLength = 4000;
+  notes.value = draft.notes;
+  notes.placeholder = "Lo que quieras recordar de este video";
+  notes.addEventListener("input", () => { draft.notes = notes.value; refreshSave(); });
+  const used = draft.usedIn.length ? el("p", "help", "Usado en: " + draft.usedIn.map(item => item.title || "proyecto").join(", ")) : el("p", "help", "Todavía no se usó en ningún proyecto.");
+  body.append(foldSection("Tus notas", "", [notes, used], Boolean(draft.notes)));
+  nodes.push(statusNode, body);
+  const saveButton = action("Guardar cambios", "compact", "save", async () => {
+    saveButton.disabled = true;
+    const record = structuredClone(draft);
+    const result = await saveAnalysis(record);
+    vidLib.draft = null;
+    if (state.reference?.lib?.id === record.id) { state.reference.lib.title = recordTitle(record); keepDraft(); renderReferenceUse(); }
+    vidLibStatus(result === "saved" ? "Cambios guardados en tu Drive." : "Cambios guardados en este dispositivo; suben a Drive al conectarlo.", "success");
+    renderVidLib();
+  });
+  function refreshSave() { saveButton.disabled = JSON.stringify(draft) === JSON.stringify(saved); }
+  saveButton.disabled = !dirty;
+  const actions = el("div", "button-row vidlib-actions", saveButton);
+  if (pick === "extra") actions.append(action("Sumar a la referencia", "compact", "plus", () => useAnalysisInProject(saved, { extra: true })));
+  else if (state) actions.append(action(pick === "use" ? "Usar este análisis" : "Usar en este proyecto", pick === "use" ? "primary compact" : "compact", "check", () => useAnalysisInProject(saved)));
+  actions.append(
+    action("Copiar", "compact ghost", "copy", async () => {
+      try { await navigator.clipboard.writeText(recordMarkdown(saved)); toast("Análisis copiado como texto."); } catch { toast("No se pudo copiar."); }
+    }),
+    action("Descargar .md", "compact ghost", "download", () => downloadBlob(new Blob([recordMarkdown(saved)], { type: "text/markdown" }), recordFileName(saved, "md"))),
+    action(vidLib.confirm === saved.id ? "Confirmar: quitar" : "Quitar", "compact ghost", "trash", async () => {
+      if (vidLib.confirm !== saved.id) { vidLib.confirm = saved.id; renderVidLib(); return; }
+      vidLib.confirm = "";
+      await removeAnalysis(saved);
+      vidLib.view = "list";
+      vidLib.draft = null;
+      vidLibStatus("Análisis quitado. Está en la papelera de tu Drive por si lo necesitas.", "success");
+      renderVidLib();
+    }));
+  nodes.push(actions);
+  dialog.replaceChildren(...nodes);
+  drawIcons(dialog);
+  if (vidLib.status) status("#vidlib-status", vidLib.status, vidLib.tone);
+}
+
+async function removeAnalysis(record) {
+  setPendingAnalyses(pendingAnalyses().filter(other => other.id !== record.id));
+  const files = vidLib.files.get(record.id) || {};
+  for (const id of [files.json, files.md]) if (id) await driveApi.papelera(id);
+  vidLib.items = vidLib.items.filter(other => other.id !== record.id);
+  vidLib.files.delete(record.id);
+  if (state.reference?.lib?.id === record.id) { delete state.reference.lib; keepDraft(); }
+  logAction("Análisis quitado de la biblioteca: " + recordTitle(record), { save: false });
+  renderReferenceLib();
+}
+
+// Hacerlo por fuera: el mismo prompt de la app, pegado en Gemini con el video; la respuesta se pega aquí.
+function renderVidLibOutside(dialog) {
+  const draft = vidLib.outside;
+  const nodes = [vidLibHead(dialog, "Analizar por fuera"), el("div", "inline-actions", action("Volver", "ghost compact", "back", () => { vidLib.view = "list"; renderVidLib(); }))];
+  const statusNode = el("p", "status", "");
+  statusNode.id = "vidlib-status";
+  statusNode.setAttribute("role", "status");
+  nodes.push(el("p", "help", "El mismo prompt que usa la app. Sirve también para videos que la app no puede abrir, como los de tu teléfono, y no gasta desde Contraplano."), statusNode);
+  const prompt = analysisPrompt({ external: true });
+  const copy = action(draft.copied ? "Copiado · prompt usado" : "1 · Copiar prompt", draft.copied ? "compact ghost" : "compact", draft.copied ? "check" : "copy", async () => {
+    try { await navigator.clipboard.writeText(prompt); draft.copied = true; toast("Prompt copiado. Pégalo en Gemini con tu video."); renderVidLib(); } catch { toast("No se pudo copiar: ábrelo y cópialo a mano."); }
+  });
+  nodes.push(el("div", "vidlib-step", copy, foldSection("Ver el prompt completo", "", [el("pre", "", prompt)])));
+  nodes.push(el("p", "vidlib-step help", "2 · Pégalo en Gemini (AI Studio o la app) junto con tu video."));
+  const area = el("textarea", "vidlib-paste");
+  area.maxLength = 200000;
+  area.value = draft.text;
+  area.placeholder = "3 · Pega aquí la respuesta de Gemini (o tu propia tabla de cortes)";
+  area.setAttribute("aria-label", "Respuesta de Gemini");
+  const reading = el("div", "vidlib-reading");
+  const fields = el("div", "vidlib-fields");
+  const titleInput = el("input", "");
+  const urlInput = el("input", "");
+  const paint = () => {
+    const parsed = parsePastedAnalysis(draft.text);
+    reading.replaceChildren();
+    if (!draft.text.trim()) return;
+    if (parsed) {
+      reading.append(el("p", "status", "Leído: " + [parsed.cuts.length + " cortes", parsed.scenes.length + " escenas", parsed.sound.length + " líneas de sonido"].join(", ") + "."));
+      const missing = [["escenas", parsed.scenes.length], ["arco", parsed.arc.length], ["paleta", parsed.palette.length], ["sonido", parsed.sound.length], ["recursos", parsed.devices.length]].filter(([, count]) => !count).map(([name]) => name);
+      if (missing.length) reading.append(el("p", "help warn", "Sin " + joinWords(missing) + ": queda vacío, no se completa solo."));
+      if (!draft.kind && parsed.suggestion.kind) draft.kind = parsed.suggestion.kind;
+      if (!draft.genre && parsed.suggestion.genre) draft.genre = parsed.suggestion.genre;
+      if (!draft.title && parsed.suggestion.title) { draft.title = parsed.suggestion.title; titleInput.value = draft.title; }
+    } else {
+      reading.append(el("p", "help warn", "No es el JSON del prompt: se guardará como texto, igual que una tabla pegada."));
+    }
+    paintFields();
+  };
+  function paintFields() {
+    fields.replaceChildren(
+      selectField("Tipo", draft.kind, kindOptions(), value => { draft.kind = value; if (!ANALYSIS_GENRES[value]?.includes(draft.genre)) draft.genre = ""; paintFields(); }),
+      selectField("Género", draft.genre, genreOptions(draft.kind), value => { draft.genre = value; }));
+  }
+  area.addEventListener("input", () => { draft.text = area.value; paint(); });
+  titleInput.maxLength = 120;
+  titleInput.value = draft.title;
+  titleInput.placeholder = "Título (opcional)";
+  titleInput.addEventListener("input", () => { draft.title = titleInput.value; });
+  urlInput.type = "url";
+  urlInput.value = draft.url;
+  urlInput.placeholder = "YouTube, Drive o nombre del archivo";
+  urlInput.addEventListener("input", () => { draft.url = urlInput.value; });
+  nodes.push(area, reading, fields,
+    el("label", "vidlib-field", el("span", "field-label", "Título"), titleInput),
+    el("label", "vidlib-field", el("span", "field-label", "Enlace a la fuente (opcional)"), urlInput));
+  const save = async (use) => {
+    const text = draft.text.trim();
+    if (!text) { vidLibStatus("Pega primero la respuesta.", "error"); area.focus(); return; }
+    const data = parsePastedAnalysis(text);
+    const record = newRecord({ id: newId(), data, text, url: draft.url.trim(), origin: data ? "fuera" : "tabla", projectKind: state?.kind || "", now: isoDate() });
+    if (draft.title.trim()) record.title = draft.title.trim().slice(0, 120);
+    record.kind = draft.kind in ANALYSIS_KINDS ? draft.kind : record.kind;
+    record.genre = ANALYSIS_GENRES[record.kind]?.includes(draft.genre) ? draft.genre : "";
+    const result = await saveAnalysis(record);
+    vidLib.outside = { text: "", kind: "", genre: "", title: "", url: "", copied: draft.copied };
+    logAction("Análisis guardado en la biblioteca (por fuera): " + recordTitle(record), { save: false });
+    if (use && state) { useAnalysisInProject(record); return; }
+    vidLib.view = "detail";
+    vidLib.openId = record.id;
+    vidLib.draft = null;
+    vidLibStatus(result === "saved" ? "Guardado en tu biblioteca." : "Guardado en este dispositivo; sube a Drive al conectarlo.", "success");
+    renderVidLib();
+  };
+  nodes.push(el("div", "button-row vidlib-actions", action("Guardar en la biblioteca", "primary compact", "save", () => save(false)), action("Guardar y usar en este proyecto", "compact ghost", "check", () => save(true))));
+  dialog.replaceChildren(...nodes);
+  paint();
+  drawIcons(dialog);
+  if (vidLib.status) status("#vidlib-status", vidLib.status, vidLib.tone);
+}
+
 // ---------- Biblioteca de canciones (carpeta Contraplano/Canciones en Drive) ----------
 // target: "song" elige para el proyecto (trae canción y voz); "browse" es solo ver y subir (desde el botón Biblioteca de arriba).
 const library = { folderId: "", groups: [], loaded: false, busy: false, target: "song", draft: null, partTarget: null };
@@ -4121,7 +4841,9 @@ const LIB_TAB_KEY = "contraplano:library:tab";
 
 // El botón «Biblioteca» de arriba abre la última biblioteca que se usó: canciones o personajes y escenarios.
 function openMainLibrary() {
-  if (fromStorage(LIB_TAB_KEY) === "songs") openLibrary("browse");
+  const tab = fromStorage(LIB_TAB_KEY);
+  if (tab === "songs") openLibrary("browse");
+  else if (tab === "videos") openVidLib();
   else openRefLib();
 }
 
@@ -4129,12 +4851,14 @@ function libSwitch(current) {
   const group = el("div", "lib-switch-buttons");
   group.setAttribute("role", "group");
   group.setAttribute("aria-label", "Bibliotecas");
-  for (const [id, text, symbol] of [["songs", "Canciones", "music"], ["refs", "Personajes y escenarios", "user"]]) {
+  for (const [id, text, symbol] of [["songs", "Canciones", "music"], ["refs", "Personajes y escenarios", "user"], ["videos", "Análisis", "film"]]) {
     const button = action(text, "compact" + (id === current ? " accent-outline" : " ghost"), symbol, () => {
       if (id === current) return;
       toStorage(LIB_TAB_KEY, id);
-      if (id === "songs") { $("#reflib-dialog")?.close(); openLibrary("browse"); }
-      else { $("#library-dialog").close(); openRefLib(); }
+      for (const other of ["#reflib-dialog", "#library-dialog", "#vidlib-dialog"]) $(other)?.close();
+      if (id === "songs") openLibrary("browse");
+      else if (id === "videos") openVidLib();
+      else openRefLib();
     });
     button.setAttribute("aria-pressed", String(id === current));
     group.append(button);
@@ -14533,6 +15257,7 @@ $("#project-name").addEventListener("input", event => {
 $("#reference-url").addEventListener("input", event => {
   state.url = event.target.value;
   status("#reference-status");
+  if (vidLib.known) { vidLib.known = null; renderKnownAnalysis(); }
   if (state.reference?.kind === "analysis") {
     let normalized;
     try { normalized = parseVideoURL(state.url).fileUri; } catch { /* A partial URL is not ready to analyze. */ }
@@ -15909,4 +16634,5 @@ window.contraplano = Object.freeze({
   get stage() { return stage; },
   loadDemo,
   setStage,
+  openVidLib,
 });

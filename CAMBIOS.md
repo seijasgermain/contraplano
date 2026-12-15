@@ -1,3 +1,13 @@
+# Análisis de video en la Biblioteca (15-dic-2026)
+
+- **Para qué:** un análisis de un video de referencia (por ejemplo, uno de terror) se guarda y se reutiliza en otro proyecto del mismo tipo sin pagar otra vez. Diseño aprobado por Belkis; eligió guardar siempre.
+- **Se guarda solo:** cada análisis hecho en la app, pegado por fuera o tabla pegada va a Drive, en Contraplano › Análisis de video, como JSON y como .md legible. El video nunca: solo su enlace. Sin Drive queda en el dispositivo y sube al conectarlo. Una referencia de un proyecto anterior se guarda al abrirlo.
+- **Pestaña «Análisis»** en la Biblioteca: Narrativos / Musicales (y «Sin clasificar» si hay), filtros por género y formato, buscador. Ficha con tipo, género y formato (la IA sugiere y se dice), etiquetas, notas, «usado en», ritmo medido, y las partes plegadas con su marca: visto, oído, medido por la app, inferido por la IA, aproximado. Copiar, Descargar .md y Quitar (a la papelera de Drive).
+- **Análisis más rico:** además de cortes y guía, Gemini devuelve escenas, arco, paleta y luz, sonido y transcripción por líneas, recursos que funcionan y una sugerencia de título, tipo, género y formato. «No se distingue» cuando no se ve; lo vacío no se completa solo (`src/dominio/analisis.js`).
+- **Paso Referencia:** sugiere primero los del mismo tipo y género (el del artista o una palabra del relato, como «terror»); solo sugiere. «Qué tomar» (partes), tramo, y sumar otro análisis para tomar una parte (por ejemplo, su paleta). Si pegas un enlace ya analizado: «Usar el guardado» o «Analizar otra vez». Al guion va solo lo elegido, con lo inferido nombrado como inferido.
+- **Por fuera:** «Hacerlo por fuera» copia el mismo prompt con la forma exacta de la respuesta; se pega lo que responde Gemini (aunque traiga texto alrededor) y se guarda marcado «Hecho por fuera». «Usar un análisis que ya tengo» también lee ese JSON.
+- **Staging:** la IA simulada devuelve un análisis completo. Pruebas: `tests/unitarias/analisis.test.js`, `tests/e2e/analisis.spec.js` (Drive en memoria) y una más en `tests/simulado/flujo.spec.js`.
+
 # Llave del dispositivo para gastar (14-dic-2026)
 
 - **Para qué:** quien robe la contraseña o la sesión no puede gastar en IA. Cada dispositivo se activa una vez con la huella o la cara (llave de acceso, WebAuthn) y puede gastar 30 días sin pedir nada. Aprobado por Belkis con las 5 opciones recomendadas.
