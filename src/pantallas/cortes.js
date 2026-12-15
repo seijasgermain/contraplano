@@ -128,6 +128,8 @@ function filaCorte(c, api) {
   const fila = boton("cut-row" + (corteListo(e) ? " ready" : ""), "", () => abrir(c, api));
   fila.append(miniatura, texto);
   fila.dataset.cutIndex = c.index;
+  // Algo de este corte se está generando (sigue aunque estés en otro corte).
+  if (api.busy?.(c)) fila.setAttribute("data-busy", "");
   fila.setAttribute("aria-label", "Corte " + pad2(c.index) + " · " + c.shot + " · " + api.seconds(c.duration) + " · " + chips.querySelectorAll(".piece-chip").length + " piezas: " +
     [...chips.querySelectorAll(".piece-chip")].map((n) => n.title).join(", "));
   if (vistaCortes.abierto === c.index) fila.setAttribute("aria-current", "true");
@@ -168,12 +170,10 @@ function pintarCorte(c, api) {
   prev.disabled = !anterior;
   const next = boton("button ghost icon-button", "›", () => siguiente && abrir(siguiente, api), "Corte siguiente");
   next.disabled = !siguiente;
+  const ver = api.verVideo ? boton("button ghost icon-button", "", () => api.verVideo(c), "Ver este corte en el video") : null;
+  ver?.append(api.icon("play"));
   const cabeza = nodo("header", "cut-screen-head", volver,
-    nodo("div", "cut-screen-name", titulo, nodo("span", "", c.shot + " · " + api.range(c) + " · " + api.seconds(c.duration))), prev, next);
-
-  const resumen = nodo("div", "cut-summary", nodo("p", "cut-summary-action", c.action || ""));
-  const refs = api.refLine(c);
-  if (refs) resumen.append(refs);
+    nodo("div", "cut-screen-name", titulo, nodo("span", "", c.shot + " · " + api.range(c) + " · " + api.seconds(c.duration))), ver, prev, next);
 
   // Pestañas con su punto de estado.
   const pestanas = [["image", "Imagen", e.img], ["animation", "Video", e.vid]];
@@ -201,11 +201,21 @@ function pintarCorte(c, api) {
   panel.setAttribute("role", "tabpanel");
   panel.setAttribute("aria-labelledby", "cut-tab-" + vistaCortes.pestana);
   const barra = nodo("div", "cut-bar");
-  if (vistaCortes.pestana === "lipsync") pintarLipsync(c, api, panel, barra);
-  else if (vistaCortes.pestana === "dialogo") pintarDialogo(c, api, panel, barra);
-  else pintarPrompt(c, vistaCortes.pestana, api, panel, barra);
+  // Imagen, Video y Lipsync: la generación va aquí mismo (vista previa, secciones plegadas y su barra abajo).
+  // Sin ella (pruebas sueltas), el prompt reordenado como antes.
+  const genera = vistaCortes.pestana !== "dialogo" && api.generar;
+  let resumen = null;
+  if (genera) api.generar(c, vistaCortes.pestana, panel);
+  else {
+    resumen = nodo("div", "cut-summary", nodo("p", "cut-summary-action", c.action || ""));
+    const refs = api.refLine(c);
+    if (refs) resumen.append(refs);
+    if (vistaCortes.pestana === "lipsync") pintarLipsync(c, api, panel, barra);
+    else if (vistaCortes.pestana === "dialogo") pintarDialogo(c, api, panel, barra);
+    else pintarPrompt(c, vistaCortes.pestana, api, panel, barra);
+  }
 
-  const pantalla = nodo("section", "card cut-screen", cabeza, resumen, tabs, panel, barra);
+  const pantalla = nodo("section", "card cut-screen" + (genera ? " generating" : ""), cabeza, resumen, tabs, panel, genera ? null : barra);
   pantalla.id = "cut-screen";
   pantalla.setAttribute("aria-labelledby", "cut-screen-title");
   pantalla.dataset.cutIndex = c.index;

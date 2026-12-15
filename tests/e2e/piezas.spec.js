@@ -1,4 +1,4 @@
-// Piezas que llegaron de main después de la etapa 3 (PR 59–74): la ventana del corte, las tomas largas y el
+// Piezas que llegaron de main después de la etapa 3 (PR 59–74): generar dentro del corte, las tomas largas y el
 // reproductor aparte. Comprueban que siguen abriendo y mostrando lo suyo, para que el rediseño no las rompa.
 import { expect, test } from "@playwright/test";
 import { apisFalsas, sinRedExterna } from "./apis-falsas.js";
@@ -24,30 +24,38 @@ test.afterEach(async ({}, testInfo) => {
   expect(testInfo.errores, "errores de JavaScript en la página").toEqual([]);
 });
 
-test("la ventana del corte abre con su imagen, su video y el prompt para copiar", async ({ page }) => {
+test("se genera dentro del corte, sin ventana aparte: imagen, video y el prompt para copiar", async ({ page }) => {
   await hastaPrompts(page);
   await page.locator('.cut-row[data-cut-index="1"]').click();
-  await page.getByRole("button", { name: "Generar imagen del corte 01" }).click();
-  const ventana = page.locator("#media-dialog");
-  await expect(ventana).toBeVisible();
-  await expect(ventana.locator("#media-heading")).toContainText("Corte 01");
-  await expect(ventana).toContainText("Cinematic still for cut 1");
-  await expect(ventana.getByRole("button", { name: /Generar imagen/ }).first()).toBeVisible();
-  // Una parte a la vez: en Imagen no está lo del video; la pestaña Video lo trae, con su acción en la barra fija.
-  await expect(ventana.locator("#media-video")).toHaveCount(0);
-  await expect(ventana.locator(".media-bar #media-image-go")).toBeVisible();
-  await ventana.locator("#media-tab-video").click();
-  await expect(ventana.locator("#media-image")).toHaveCount(0);
-  await expect(ventana).toContainText("Prompt de video");
-  await expect(ventana.locator(".media-bar #media-video-go")).toBeVisible();
+  const corte = page.locator("#cut-screen");
+  const genera = corte.locator("#media-dialog");
+  await expect(genera).toBeVisible();
+  // No es una ventana encima de la página: va dentro de la pantalla del corte, sin modal ni su propia cabecera.
+  expect(await genera.evaluate((n) => n.matches(":modal"))).toBe(false);
+  await expect(genera.locator(".dialog-head")).toBeHidden();
+  await expect(genera).toContainText("Cinematic still for cut 1");
+  // Una parte a la vez: en Imagen no está lo del video; la pestaña Video del corte lo trae, con su acción en la barra.
+  await expect(genera.locator("#media-video")).toHaveCount(0);
+  await expect(corte.locator(".media-bar #media-image-go")).toBeVisible();
+  await expect(corte.locator(".media-bar #media-image-go")).toContainText("US$");
+  await page.getByRole("tab", { name: "Video" }).click();
+  await expect(genera.locator("#media-image")).toHaveCount(0);
+  await expect(genera).toContainText("Prompt de video");
+  await expect(corte.locator(".media-bar #media-video-go")).toBeVisible();
   // Las secciones plegadas: solo una abierta a la vez.
-  await ventana.locator("#media-fold-prompt summary").click();
-  await expect(ventana.locator("#media-video-prompt")).toBeVisible();
-  await ventana.locator("#media-fold-model summary").click();
-  await expect(ventana.locator("#media-fold-prompt")).not.toHaveAttribute("open", "");
-  await expect(ventana.locator("#media-video-model")).toBeVisible();
-  await ventana.locator("[data-close]").click();
-  await expect(ventana).toBeHidden();
+  await genera.locator("#media-fold-prompt summary").click();
+  await expect(genera.locator("#media-video-prompt")).toBeVisible();
+  await genera.locator("#media-fold-model summary").click();
+  await expect(genera.locator("#media-fold-prompt")).not.toHaveAttribute("open", "");
+  await expect(genera.locator("#media-video-model")).toBeVisible();
+  // Al pasar a otro corte, la generación pasa con él.
+  await page.getByRole("button", { name: "Corte siguiente" }).click();
+  await expect(page.locator("#cut-screen-title")).toHaveText("Corte 02");
+  await expect(page.locator("#cut-screen #media-dialog")).toBeVisible();
+  await expect(page.locator("#cut-screen #media-dialog")).toContainText("Cinematic still for cut 2");
+  // En otra zona se cierra (lo que se esté generando sigue).
+  await page.evaluate(() => app().setStage("cast"));
+  await expect(page.locator("#media-dialog")).toBeHidden();
 });
 
 test("tomas largas abre su ventana y el módulo está cargado", async ({ page }) => {
@@ -75,14 +83,12 @@ test("«Ver video» abre el reproductor con este proyecto", async ({ page, conte
   await expect(reproductor.locator("body")).toContainText("Antes de que amanezca");
 });
 
-test("un corte con lipsync abre la ventana en su pestaña Lipsync", async ({ page }) => {
+test("un corte con lipsync genera su lipsync en la pestaña Lipsync", async ({ page }) => {
   await hastaPrompts(page);
   await page.evaluate(() => { app().state.plan.cuts[9].lipsync = true; });
   await page.locator('.cut-row[data-cut-index="10"]').click();
   await page.locator("#cut-tab-lipsync").click();
-  await page.locator(".cut-bar").getByRole("button", { name: /Lipsync/ }).first().click();
-  const ventana = page.locator("#media-dialog");
-  await expect(ventana.locator("#media-tab-lip")).toHaveAttribute("aria-selected", "true");
-  await expect(ventana.locator(".media-bar #media-lip-go")).toBeVisible();
-  await expect(ventana.locator("#media-image")).toHaveCount(0);
+  const corte = page.locator("#cut-screen");
+  await expect(corte.locator(".media-bar #media-lip-go")).toBeVisible();
+  await expect(corte.locator("#media-image")).toHaveCount(0);
 });

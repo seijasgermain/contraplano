@@ -31,7 +31,8 @@ test("del ejemplo a los prompts escritos por la IA", async ({ page }) => {
   await expect(page.locator(".filter-chip", { hasText: "Todos" })).toHaveText("Todos " + total);
   // Una sola llamada escribe los prompts. Si a la IA se le olvida la ropa del look, la app pide una segunda
   // solo para corregir la ropa (PR 60): el ejemplo falso no la trae, así que aquí hay dos.
-  const ia = llamadas.filter((llamada) => llamada.ruta.startsWith("/api/ai/"));
+  // El saldo de WaveSpeed (lo pide la pantalla del corte) no es una llamada a la IA.
+  const ia = llamadas.filter((llamada) => llamada.ruta.startsWith("/api/ai/") && !llamada.ruta.startsWith("/api/ai/wavespeed/"));
   expect(ia.filter((llamada) => llamada.cuerpo.includes("Escribe los prompts finales")).length).toBe(1);
   expect(ia.filter((llamada) => !llamada.cuerpo.includes("Escribe los prompts finales")).every((llamada) => llamada.cuerpo.includes("Corrige la ropa"))).toBe(true);
   const prompts = await page.evaluate(() => app().state.prompts.map((prompt) => prompt.image));
@@ -84,8 +85,8 @@ test("la pantalla del corte: una sección abierta a la vez y volver a la lista",
   await hastaPrompts(page);
   await page.locator('.cut-row[data-cut-index="2"]').click();
   await expect(page.locator("#cut-screen-title")).toHaveText("Corte 02");
-  const prompt = page.locator('.fold[data-fold="prompt"]');
-  const coincidir = page.locator('.fold[data-fold="coincidir"]');
+  const prompt = page.locator("#media-fold-prompt");
+  const coincidir = page.locator("#media-fold-matches");
   await prompt.locator("summary").click();
   await expect(prompt).toHaveAttribute("open", "");
   await expect(prompt).toContainText("Cinematic still for cut 2");

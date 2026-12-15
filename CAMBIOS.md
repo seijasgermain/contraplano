@@ -1,3 +1,10 @@
+# Se genera dentro del corte, sin ventana aparte (15-dic-2026)
+
+- **Pedido de Belkis:** quitar la ventana de generar imagen o video. Diseño aprobado (lienzo «Generar sin ventana», pantallas 6 a 9).
+- **Pantalla del corte:** en las pestañas Imagen, Video y Lipsync va la vista previa, lo que falta, las secciones plegadas (Referencias, Prompt, Qué debe coincidir, Modelo, Guardar en) y la barra Copiar · Usado · Generar con su precio. «Siguiente: animar» cambia la pestaña del corte. El botón ▷ del corte abre ese corte en el reproductor.
+- **Cómo:** `#media-dialog` se abre sin modal dentro de `#cut-screen` (`embedMedia` en `src/app.js`; la pantalla lo pide con `api.generar`). `openMedia` ahora lleva a la pantalla del corte, así los atajos (Abrir el corte, Tomas largas, la línea de cortes, crear el look) siguen funcionando.
+- **Mientras genera:** puedes ir a otro corte o a otra zona; lo que se genera sigue y se guarda. La fila del corte muestra un aro girando, y al volver el botón espera y luego aparece el resultado (`mediaBusy`).
+
 # La huella para gastos grandes vale 10 minutos (15-dic-2026)
 
 - **Pedido de Belkis:** que la huella no se pida en cada video y que, cuando haga falta, se pida directo.
