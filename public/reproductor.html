@@ -577,9 +577,23 @@ function audioModel(p) {
   const loops = new Set(), sfx = {};
   for (const c of au.plan?.cuts || []) { if (c.loop) loops.add(c.index); if (c.sfx) sfx[c.index] = String(c.sfx).split(/[,.;]/)[0].slice(0, 40); }
   const vo = narration === "continuous" && Array.isArray(au.voiceover?.[lang || "es"]) ? au.voiceover[lang || "es"].filter(x => x && typeof x.id === "string" && Number.isFinite(Number(x.at))) : [];
+  // Música de fondo: sin música, continua (callada en algunos cortes) o por corte (piezas de los cortes seguidos).
+  const mp = au.plan || {};
+  const musicMode = ["none", "continuous", "cut"].includes(mp.musicMode) ? mp.musicMode : "continuous";
+  const silent = Array.isArray(mp.silent) ? mp.silent.filter(Number.isInteger) : [];
+  const pieces = [];
+  let piece = null;
+  for (const c of p?.plan?.cuts || []) {
+    const a = (mp.cuts || []).find(x => x.index === c.index) || {};
+    const m = ["new", "follow", "none"].includes(a.music) ? a.music : "follow";
+    if (m === "none") { piece = null; continue; }
+    if (m === "new" || !piece) { piece = { key: "music:" + c.index, start: c.start, end: c.end }; pieces.push(piece); } else piece.end = c.end;
+  }
+  // Cortes sin efecto: su texto quedó vacío aunque el archivo exista.
+  const sfxOff = new Set((mp.cuts || []).filter(c => !String(c.sfx || "").trim()).map(c => c.index));
   const narrText = {};
   for (const c of au.plan?.cuts || []) if (typeof c[lang || "es"] === "string") narrText[c.index] = c[lang || "es"];
-  return { clips, lines: au.lines && typeof au.lines === "object" ? au.lines : {}, lang: lang || "es", names, loops, sfx, narration, vo, narrText };
+  return { clips, lines: au.lines && typeof au.lines === "object" ? au.lines : {}, lang: lang || "es", names, loops, sfx, narration, vo, narrText, musicMode, silent, pieces, sfxOff };
 }
 function addVersion(cut, info) {
   let v = info.driveId ? cut.versions.find(x => x.driveId === info.driveId) : null;
@@ -911,12 +925,34 @@ function block(track, key, start, dur, extra = {}) {
   return { track, key, id: extra.id || key, start, dur: Math.max(0.1, dur), srcOff: 0, vol: A.vol[extra.id || key] ?? 1, fadeIn: 0, fadeOut: 0, ...extra };
 }
 function musicOf(m) {
-  return block("music", m.src === "music" ? "music" : "pa:" + m.src, m.start, m.end - m.start, { id: m.id, srcOff: m.off || 0, vol: m.vol ?? 0.4, fadeIn: m.fi ?? 1, fadeOut: m.fo ?? 1, duck: m.duck !== false, loop: true, label: m.name || "música de fondo", m });
+  return block("music", m.src === "music" || /^music:\d+$/.test(m.src) ? m.src : "pa:" + m.src, m.start, m.end - m.start, { id: m.id, srcOff: m.off || 0, vol: m.vol ?? 0.4, fadeIn: m.fi ?? 1, fadeOut: m.fo ?? 1, duck: m.duck !== false, loop: true, label: m.name || "música de fondo", m });
 }
 function defaultMusic() {
-  return P.clips.music ? [{ id: "m1", src: "music", name: "musica-de-fondo", start: 0, end: P.duration, vol: 0.4, fi: 1, fo: 1, duck: true }] : [];
+  const mode = P.musicMode || "continuous";
+  if (mode === "none") return [];
+  if (mode === "cut") return (P.pieces || []).filter(x => P.clips[x.key]).map((x, i) => ({ id: "m" + (i + 1), src: x.key, name: "música " + (i + 1), start: x.start, end: x.end, off: 0, vol: 0.4, fi: 0.3, fo: 0.3, duck: true }));
+  if (!P.clips.music) return [];
+  // Continua: suena todo el video menos los cortes callados; al volver sigue donde iba (off = su segundo).
+  const quiet = new Set(P.silent || []), out = [];
+  let from = 0;
+  for (const c of P.cuts) {
+    if (!quiet.has(c.index)) continue;
+    if (c.start > from + 0.05) out.push([from, c.start]);
+    from = Math.max(from, c.end);
+  }
+  if (P.duration > from + 0.05) out.push([from, P.duration]);
+  return out.map(([a, b], i) => ({ id: "m" + (i + 1), src: "music", name: "musica-de-fondo", start: a, end: b, off: a, vol: 0.4, fi: a === 0 ? 1 : 0.5, fo: b >= P.duration ? 1 : 0.5, duck: true }));
 }
-function musicList() { return audioData().music || defaultMusic(); }
+// Si cambia la música del proyecto (modo, cortes callados o piezas generadas), se vuelve a armar desde el proyecto.
+const musicSig = () => JSON.stringify([P.musicMode || "continuous", P.silent || [], (P.pieces || []).map(x => [x.key, x.start, x.end, Boolean(P.clips[x.key])]), Boolean(P.clips.music)]);
+function ownMusic() {
+  const A = audioData(), sig = musicSig();
+  const legacy = A.music && A.musicSig === undefined && (P.musicMode || "continuous") === "continuous" && !(P.silent || []).length;
+  if (!A.music || (A.musicSig !== sig && !legacy)) A.music = defaultMusic();
+  A.musicSig = sig;
+  return A.music;
+}
+function musicList() { return ownMusic(); }
 function buildBlocks() {
   const A = audioData(), out = [];
   for (const cut of P.cuts) {
@@ -928,7 +964,7 @@ function buildBlocks() {
       const lip = cut.lipsync && !slots.length;
       out.push(block(lip ? "voz" : "narr", nk, lip ? cut.start : A.moves[nk] ?? cut.start, nc.duration || cutDur(cut), { cut, locked: lip, label: lip ? "Narración" : "" }));
     }
-    const sk = "sfx:" + cut.index, sc = P.clips[sk];
+    const sk = "sfx:" + cut.index, sc = !P.sfxOff?.has(cut.index) && P.clips[sk];
     if (sc) { const loop = P.loops.has(cut.index); out.push(block("sfx", sk, A.moves[sk] ?? cut.start, loop ? cutDur(cut) : sc.duration || cutDur(cut), { cut, loop, label: P.sfx[cut.index] || "efecto" })); }
   }
   // Voz en off continua: cada párrafo entra en su segundo y se mueve libre, sin pegarse a un corte.
@@ -1422,9 +1458,7 @@ $("#redo").addEventListener("click", () => { if (!AU.fut.length) return; AU.hist
 
 /* La música de fondo: se estira, se divide, se funde y se cambia */
 function materialize(id) {
-  const A = audioData();
-  A.music ||= defaultMusic();
-  return A.music.find(m => m.id === id);
+  return ownMusic().find(m => m.id === id);
 }
 function musicChange(fn) {
   const b = selBlock(); if (!b || b.track !== "music" || b.song) return;
@@ -1437,10 +1471,13 @@ function musicChange(fn) {
 function newMusicId() { const ids = (audioData().music || []).map(m => Number(m.id.slice(1)) || 0); return "m" + (Math.max(0, ...ids) + 1); }
 function addMusic() {
   const A = audioData();
-  if (!P.clips.music && !(A.music || []).length) { $("#music-in").dataset.mode = "add"; $("#music-in").click(); return; }
+  if (!P.clips.music && !(P.pieces || []).some(x => P.clips[x.key]) && !(A.music || []).length) { $("#music-in").dataset.mode = "add"; $("#music-in").click(); return; }
   remember_();
-  A.music ||= defaultMusic();
-  if (!A.music.length) A.music.push({ ...defaultMusic()[0], id: newMusicId() });
+  ownMusic();
+  if (!A.music.length) {
+    const src = P.clips.music ? "music" : (P.pieces || []).find(x => P.clips[x.key])?.key || "music";
+    A.music.push({ ...(defaultMusic()[0] || { src, name: "musica-de-fondo", start: 0, end: P.duration, off: 0, vol: 0.4, fi: 1, fo: 1, duck: true }), id: newMusicId() });
+  }
   else {
     const last = A.music[A.music.length - 1];
     const at = Math.min(tenth(S.t), P.duration - 1);
@@ -1456,7 +1493,7 @@ $("#music-in").addEventListener("change", async (e) => {
   const apply = (m) => { m.src = src; m.name = file.name.replace(/\.[^.]+$/, ""); m.off = 0; };
   if (mode === "add") {
     remember_();
-    const A = audioData(); A.music ||= defaultMusic();
+    const A = audioData(); ownMusic();
     const m = { id: newMusicId(), src, name: "", start: 0, end: P.duration, vol: 0.4, fi: 1, fo: 1, duck: true }; apply(m); A.music.push(m);
     saveData(); buildBlocks(); select(m.id);
   } else musicChange(apply);

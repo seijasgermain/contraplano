@@ -345,3 +345,26 @@ button.final-item:hover { background: #24242b; }
 .final-option select { background: var(--input, #1a1a20); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 13px; }
 .final-sheet .where { padding: 10px 0 12px; }
 .final-close { width: 100%; margin-top: 6px; }
+
+/* ---------- Música de fondo: sin, continua o por corte (lienzo 12a–12c) ---------- */
+.choices.music-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 4px 0 10px; }
+.music-strip { display: flex; gap: 2px; margin: 4px 0 8px; }
+.music-cell { min-width: 0; height: 22px; border-radius: 4px; font: 600 9.5px ui-monospace, monospace; color: #8d8998; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #5a4a2a; color: #f2e4c4; }
+.music-cell[data-on="false"] { background: transparent; border: 1px dashed #4c4c58; color: #8d8998; }
+.music-cell[data-piece="1"] { background: #4a3a52; }
+.music-cell[data-piece="2"] { background: #2f4a3c; }
+.music-cell[data-piece="3"] { background: #3b3460; }
+.music-silent { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.music-chip { min-width: 40px; min-height: 34px; border-radius: 8px; border: 1px solid #5c4a33; background: #2a2318; color: #e8d3a8; font: 600 12.5px ui-monospace, monospace; cursor: pointer; }
+.music-chip[aria-pressed="true"] { background: transparent; border-style: dashed; border-color: var(--amber); color: var(--amber); text-decoration: line-through; }
+.music-moods { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
+.mood-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.mood-row select, .music-of-cut { background: var(--input, #1a1a20); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; font: inherit; font-size: 13px; min-height: 38px; }
+.music-cuts { display: flex; flex-direction: column; margin: 4px 0 10px; border-top: 1px solid #2c2c35; }
+.music-cut-row { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid #2c2c35; }
+.music-cut-row .cut-num { font: 600 12px ui-monospace, monospace; color: var(--muted); }
+.music-cut-action { font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.music-piece-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.music-piece-head b { color: var(--ink); }
+.music-moods .mood-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.music-moods .mood-row select { width: 100%; min-width: 0; }

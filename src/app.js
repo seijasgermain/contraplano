@@ -12,6 +12,7 @@ import { insigniasDePasos, lineaDelPaso, PASO_DE_ETAPA } from "./pantallas/pasos
 import { pintarReparto } from "./pantallas/reparto.js";
 import { pintarCortes, vistaCortes } from "./pantallas/cortes.js";
 import { pintarFinal } from "./pantallas/final.js";
+import { MODOS_MUSICA, MUSICA_CORTE, SENTIMIENTOS, modoMusica, musicaDelCorte, nombrePieza, piezasPorCorte, promptMusica, sentimiento, textoPieza, tramosSentimiento } from "./dominio/musica.js";
 import { cambiosDesde, nombreBase, restaurarFinal, textoCambios, textoFaltan } from "./dominio/exportar.js";
 import { abrirTeleprompter } from "./pantallas/teleprompter-lineas.js";
 import { archivoLinea, claveLinea, huecos as huecosDeLineas, lineasDesdeTexto, sinEtiquetas, textoEleven, velocidad as velocidadLinea } from "./dominio/dialogo.js";
@@ -6129,7 +6130,11 @@ function audioDone() {
 
 // Huella de lo que produjo cada audio: si cambia el texto, la voz o la duración, el audio queda "por actualizar".
 function clipHash(key, source = state.audio.clips[key]?.source) {
-  if (key === "music") return hashText("music|" + (state.audio.plan?.soundtrack || "").trim() + "|" + Math.round(state.plan.duration));
+  if (key === "music") return hashText("music|" + musicRequestText("music").trim() + "|" + Math.round(state.plan.duration));
+  if (key.startsWith("music:")) {
+    const piece = musicPiece(key);
+    return hashText("music|" + musicRequestText(key).trim() + "|" + (piece ? musicSeconds(piece.desde, piece.hasta) : 0));
+  }
   const [kind, a, b] = key.split(":");
   if (kind === "line") {
     const linea = lineOf(Number(a), b);
@@ -6208,6 +6213,7 @@ function setClipBlob(key, blob) {
 function clipFileName(key, mime = state.audio.clips[key]?.mime || "audio/mpeg") {
   const ext = "." + clipExtension(mime);
   if (key === "music") return "musica-de-fondo" + ext;
+  if (key.startsWith("music:")) return nombrePieza(musicPiece(key)?.cortes || [Number(key.slice(6))]) + ext;
   const [kind, a, b] = key.split(":");
   if (kind === "sfx") return "corte-" + pad2(a) + "-efecto" + ext;
   if (kind === "line") {
@@ -14681,12 +14687,15 @@ async function generateSfx(index) {
   logAction(clipLabel(key) + " generado con ElevenLabs", { save: false });
 }
 
-async function generateMusic() {
-  const prompt = speakable(state.audio.plan?.soundtrack);
-  if (!prompt) throw new Error("Escribe el prompt de la música de fondo.");
-  const seconds = Math.min(600, Math.max(3, Math.round(state.plan.duration)));
+async function generateMusic(key = "music") {
+  const piece = key === "music" ? { desde: 0, hasta: state.plan.duration } : musicPiece(key);
+  if (!piece) throw new Error("Esa música ya no está en los cortes.");
+  const base = key === "music" ? speakable(state.audio.plan?.soundtrack) : speakable(audioCutOf(piece.cortes[0]).musicPrompt);
+  if (!base) throw new Error("Escribe el prompt de la música de fondo.");
+  const prompt = musicRequestText(key);
+  const seconds = musicSeconds(piece.desde, piece.hasta);
   const projectId = state.id;
-  const hash = clipHash("music");
+  const hash = clipHash(key);
   const response = await elevenFetch("/v1/music", {
     method: "POST", timeout: 900000,
     body: { prompt, music_length_ms: seconds * 1000, model_id: ELEVEN_MUSIC_MODEL, force_instrumental: true },
@@ -14696,9 +14705,10 @@ async function generateMusic() {
   const charged = Number(response.headers.get("character-cost"));
   if (state.id !== projectId) return;
   const buffer = await decodeBlob(blob);
-  storeClip("music", blob, { source: "eleven", hash, duration: buffer.duration });
-  recordElevenUsage({ model: ELEVEN_MUSIC_MODEL, purpose: "Música de fondo", units: seconds, unit: "segundos", credits: charged, cost: seconds * ELEVEN_MUSIC_PER_SECOND });
-  logAction("Música de fondo generada con ElevenLabs · " + timecode(seconds), { save: false });
+  storeClip(key, blob, { source: "eleven", hash, duration: buffer.duration });
+  const what = key === "music" ? "Música de fondo" : "Música · " + textoPieza(piece.cortes).toLowerCase();
+  recordElevenUsage({ model: ELEVEN_MUSIC_MODEL, purpose: what, units: seconds, unit: "segundos", credits: charged, cost: seconds * ELEVEN_MUSIC_PER_SECOND });
+  logAction(what + " generada con ElevenLabs · " + timecode(seconds), { save: false });
 }
 
 // Ejecuta una o varias generaciones seguidas, con progreso y opción de detener.
@@ -15029,7 +15039,7 @@ function playVoiceSample(voice) {
 // ---------- Preparar el audio con la IA del guion ----------
 const audioPlanSchema = shape({
   soundtrack: types.string,
-  cuts: listOf(shape({ index: types.integer, ...strings("sfx", "es", "en"), loop: types.bool }), 180, 1),
+  cuts: listOf(shape({ index: types.integer, ...strings("sfx", "es", "en", "music", "musicPrompt", "mood"), loop: types.bool }), 180, 1),
 });
 const strictAudioPlanSchema = looseSchema(audioPlanSchema);
 
@@ -15041,6 +15051,7 @@ function audioPlanRequest() {
     "2. Para cada corte (index = número de corte): sfx, un prompt en inglés para ElevenLabs Sound Effects con lo que se oye en ese corte (ambiente, acciones, foley), concreto, en una o dos frases y sin música ni voces; vacío si no hace falta. loop=true solo si es un ambiente continuo que puede repetirse sin cortes.",
     "3. es: la narración en off en español que se lee durante ese corte. Cuenta la historia con continuidad de un corte al siguiente, sin repetir lo que dicen los personajes en cuadro. Respeta la voz en off que ya traiga el relato. Escribe para leer en voz alta: frases naturales, números y siglas escritos con palabras, sin acotaciones, comillas tipográficas ni emojis. No superes maxPalabrasEs de cada corte; puedes dejar cortes sin narración para dar respiro.",
     "4. en: la misma narración en inglés, natural y no literal, con una longitud parecida y sin superar maxPalabrasEn. Si es vacía en español, también en inglés.",
+    "5. Música por corte: mood, el sentimiento de la música en ese corte, uno de: " + Object.keys(SENTIMIENTOS).join(", ") + " (vacío si ese corte va sin música). music: \"new\" si ahí empieza una música distinta, \"follow\" si sigue la del corte anterior y \"none\" si el corte va sin música (silencio dramático, diálogo íntimo). musicPrompt: solo en los cortes con \"new\", un prompt en inglés para Eleven Music de esa pieza (género, instrumentos, tempo, sin voces ni nombres reales); vacío en los demás.",
     "Devuelve un elemento por cada corte, en orden.",
     JSON.stringify({
       relato: state.story, titulo: plan.title, sinopsis: plan.summary, direccionVisual: plan.visual,
@@ -15056,13 +15067,23 @@ function audioPlanRequest() {
 function validateAudioPlan(raw) {
   const byIndex = new Map((Array.isArray(raw?.cuts) ? raw.cuts : []).filter(item => item && Number.isInteger(item.index)).map(item => [item.index, item]));
   if (!byIndex.size) throw new Error("La IA no devolvió el audio de los cortes. Intenta otra vez.");
-  return {
+  const plan = {
     revision: state.plan.revision, at: isoDate(), soundtrack: plain(raw.soundtrack).slice(0, 4000),
     cuts: state.plan.cuts.map(cut => {
       const item = byIndex.get(cut.index) || {};
-      return { index: cut.index, sfx: plain(item.sfx).slice(0, 600), loop: item.loop === true, es: plain(item.es).slice(0, 1500), en: plain(item.en).slice(0, 1500) };
+      return {
+        index: cut.index, sfx: plain(item.sfx).slice(0, 600), loop: item.loop === true, es: plain(item.es).slice(0, 1500), en: plain(item.en).slice(0, 1500),
+        music: musicaDelCorte(item.music), musicPrompt: plain(item.musicPrompt).slice(0, 2000), mood: sentimiento(item.mood),
+      };
     }),
   };
+  // Para la música continua: callada donde la IA no puso música y el sentimiento donde cambia.
+  plan.silent = plan.cuts.filter(cut => cut.music === "none").map(cut => cut.index);
+  plan.moods = {};
+  let last = "";
+  for (const cut of plan.cuts) if (cut.mood && cut.mood !== last) { plan.moods[String(cut.index)] = cut.mood; last = cut.mood; }
+  plan.musicMode = modoMusica(state.audio.plan?.musicMode);
+  return plan;
 }
 
 async function prepareAudioPlan(button) {
@@ -15522,7 +15543,16 @@ function sfxBlock(cut) {
   const copy = action("Copiar prompt", "compact ghost", "copy", async () => {
     try { await navigator.clipboard.writeText(item.sfx); toast("Prompt de efectos del corte " + pad2(cut.index) + " copiado."); } catch { toast("No se pudo copiar."); }
   });
-  box.append(wrap, loop, clipSlot(key, () => speakable(item.sfx) ? [generateButton(key, "Generar efecto", sfxWorker), copy] : []));
+  // Cada corte lleva su efecto o ninguno: «Sin efecto» lo deja limpio aunque la IA haya propuesto uno.
+  const none = action("Sin efecto", "compact ghost", "close", () => {
+    const before = item.sfx;
+    item.sfx = "";
+    keepDraft();
+    renderAudio(true);
+    toast("Corte " + pad2(cut.index) + " sin efecto.", () => { item.sfx = before; keepDraft(); renderAudio(true); });
+  });
+  none.id = "sfx-none-" + cut.index;
+  box.append(wrap, loop, clipSlot(key, () => speakable(item.sfx) ? [generateButton(key, "Generar efecto", sfxWorker), copy, none] : []));
   return box;
 }
 
@@ -15627,20 +15657,170 @@ function langPanel(lang) {
   return panel;
 }
 
+// ---------- Música de fondo: sin música, continua o por corte (src/dominio/musica.js, lienzo 12a–12c) ----------
+const musicMode = () => modoMusica(state.audio.plan?.musicMode);
+const musicPieces = () => piezasPorCorte(state.plan.cuts, audioCutOf);
+const musicPiece = (key) => musicPieces().find(p => p.key === key) || null;
+const musicSeconds = (desde, hasta) => Math.min(600, Math.max(3, Math.round(hasta - desde)));
+function musicMoodTramos() {
+  return tramosSentimiento(state.plan.cuts, state.audio.plan?.moods || {}, state.plan.duration);
+}
+// Lo que se le manda a Eleven Music para cada pieza (el prompt más su sentimiento).
+function musicRequestText(key) {
+  if (key === "music") return promptMusica(state.audio.plan?.soundtrack, musicMoodTramos());
+  const piece = musicPiece(key);
+  return piece ? promptMusica(piece.prompt, [{ desde: 0, mood: piece.mood }]) : "";
+}
+function moodSelect(id, value, onChange, label = "Sentimiento") {
+  const select = el("select", "mood-select");
+  select.id = id;
+  select.setAttribute("aria-label", label);
+  select.append(new Option("Sin sentimiento", ""));
+  for (const [k, [name]] of Object.entries(SENTIMIENTOS)) select.append(new Option(name, k, false, value === k));
+  select.value = value || "";
+  select.addEventListener("change", () => { onChange(select.value); keepDraft(); });
+  return select;
+}
+// Tira de cortes: dónde suena la música (cada pieza con su color) y dónde no.
+function musicStrip() {
+  const strip = el("div", "music-strip");
+  strip.id = "music-strip";
+  const total = state.plan.duration || 1;
+  const mode = musicMode();
+  const pieces = mode === "cut" ? musicPieces() : [];
+  const silent = new Set(state.audio.plan.silent || []);
+  for (const cut of state.plan.cuts) {
+    const cell = el("span", "music-cell");
+    cell.style.flex = String(Math.max(0.2, (cut.end - cut.start) / total * 100));
+    const piece = pieces.findIndex(p => p.cortes.includes(cut.index));
+    const on = mode === "continuous" ? !silent.has(cut.index) : piece >= 0;
+    cell.dataset.on = String(on);
+    if (piece >= 0) cell.dataset.piece = String(piece % 4);
+    cell.title = "Corte " + pad2(cut.index) + (on ? "" : " · sin música");
+    cell.textContent = pad2(cut.index);
+    strip.append(cell);
+  }
+  return strip;
+}
+function setMusicMode(mode) {
+  const plan = state.audio.plan;
+  if (plan.musicMode === mode) return;
+  plan.musicMode = mode;
+  keepDraft();
+  renderAudio(true);
+  $("#music-mode input:checked")?.focus();
+}
 function musicCard() {
   const plan = state.audio.plan;
+  const mode = musicMode();
   const card = el("section", "audio-section");
-  const seconds = Math.min(600, Math.max(3, Math.round(state.plan.duration)));
-  card.append(el("h3", "", icon("music"), "Música de fondo"),
-    el("p", "help", "Instrumental de " + timecode(seconds) + " con Eleven Music. Edita el prompt si quieres otro estilo; queda por debajo de la narración."));
-  const { wrap } = audioTextField("soundtrack", "Prompt de música (en inglés)", plan.soundtrack, value => {
-    plan.soundtrack = value;
-    refreshClipSlot("music");
-  }, { rows: 5, max: 4000, placeholder: "Sin música de fondo" });
-  const copy = action("Copiar prompt", "compact ghost", "copy", async () => {
-    try { await navigator.clipboard.writeText(plan.soundtrack); toast("Prompt de música copiado."); } catch { toast("No se pudo copiar."); }
-  });
-  card.append(wrap, clipSlot("music", () => speakable(plan.soundtrack) ? [generateButton("music", "Generar música · " + timecode(seconds), generateMusic), copy] : []));
+  card.id = "bg-music";
+  card.append(el("h3", "", icon("music"), "Música de fondo"));
+  const chooser = el("div", "choices music-modes");
+  chooser.id = "music-mode";
+  chooser.setAttribute("role", "radiogroup");
+  chooser.setAttribute("aria-label", "Música de fondo");
+  for (const [value, name] of Object.entries(MODOS_MUSICA)) {
+    const label = el("label", "choice");
+    const input = el("input", "");
+    input.type = "radio"; input.name = "music-mode"; input.value = value; input.checked = mode === value;
+    input.addEventListener("change", () => setMusicMode(value));
+    label.append(input, el("span", "", name));
+    chooser.append(label);
+  }
+  card.append(chooser);
+  if (mode === "none") {
+    card.append(el("p", "help", "Sin música de fondo. Si después quieres una canción tuya, súmala en la línea de tiempo (▷)."));
+    return card;
+  }
+  card.append(musicStrip());
+  if (mode === "continuous") {
+    const seconds = musicSeconds(0, state.plan.duration);
+    const silent = new Set(plan.silent || []);
+    card.append(el("p", "help", "Una pieza instrumental de " + timecode(seconds) + " con Eleven Music. Toca los cortes donde no debe sonar: ahí se calla con fundido y vuelve donde iba."));
+    const chips = el("div", "music-silent");
+    chips.id = "music-silent";
+    for (const cut of state.plan.cuts) {
+      const chip = el("button", "music-chip", pad2(cut.index));
+      chip.type = "button";
+      chip.setAttribute("aria-pressed", String(silent.has(cut.index)));
+      chip.setAttribute("aria-label", "Corte " + pad2(cut.index) + (silent.has(cut.index) ? ": sin música" : ": con música"));
+      chip.addEventListener("click", () => {
+        const set = new Set(plan.silent || []);
+        if (set.has(cut.index)) set.delete(cut.index); else set.add(cut.index);
+        plan.silent = [...set].sort((a, b) => a - b);
+        keepDraft();
+        renderAudio(true);
+        $("#music-silent")?.querySelectorAll("button")[state.plan.cuts.indexOf(cut)]?.focus();
+      });
+      chips.append(chip);
+    }
+    card.append(el("p", "field-label", "Cortes donde no suena"), chips);
+    // Sentimiento por tramos: cada cambio empieza en un corte.
+    const moods = el("div", "music-moods");
+    moods.id = "music-moods";
+    const changes = Object.entries(plan.moods || {}).map(([k, v]) => [Number(k), v]).sort((a, b) => a[0] - b[0]);
+    const setMoods = (list) => { plan.moods = Object.fromEntries(list.filter(([, v]) => v).map(([k, v]) => [String(k), v])); keepDraft(); refreshClipSlot("music"); };
+    changes.forEach(([index, mood], i) => {
+      const from = el("select", "mood-from");
+      from.setAttribute("aria-label", "Desde qué corte");
+      for (const cut of state.plan.cuts) from.append(new Option("Desde el corte " + pad2(cut.index), String(cut.index), false, cut.index === index));
+      from.addEventListener("change", () => { const list = changes.slice(); list[i] = [Number(from.value), mood]; setMoods(list); renderAudio(true); });
+      const pick = moodSelect("music-mood-" + index, mood, value => { const list = changes.slice(); list[i] = [index, value]; setMoods(list); if (!value) renderAudio(true); });
+      moods.append(el("div", "mood-row", from, pick));
+    });
+    const add = action(changes.length ? "Cambiar de sentimiento en otro corte" : "Elegir sentimiento", "compact ghost", "plus", () => {
+      const used = new Set(changes.map(([k]) => k));
+      const next = state.plan.cuts.find(cut => !used.has(cut.index) && cut.index > (changes.at(-1)?.[0] || 0)) || state.plan.cuts.find(cut => !used.has(cut.index));
+      if (!next) return;
+      setMoods([...changes, [next.index, changes.at(-1)?.[1] === "suspenso" ? "tension" : "suspenso"]]);
+      renderAudio(true);
+    });
+    add.id = "music-mood-add";
+    card.append(el("p", "field-label", "Sentimiento"), moods, add);
+    const { wrap } = audioTextField("soundtrack", "Prompt de música (en inglés)", plan.soundtrack, value => {
+      plan.soundtrack = value;
+      refreshClipSlot("music");
+    }, { rows: 4, max: 4000, placeholder: "Describe la música de fondo" });
+    const copy = action("Copiar prompt", "compact ghost", "copy", async () => {
+      try { await navigator.clipboard.writeText(musicRequestText("music")); toast("Prompt de música copiado."); } catch { toast("No se pudo copiar."); }
+    });
+    card.append(wrap, clipSlot("music", () => speakable(plan.soundtrack) ? [generateButton("music", "Generar música · " + timecode(seconds), generateMusic), copy] : []));
+    return card;
+  }
+  // Por corte: qué lleva cada corte y, debajo, cada pieza con su sentimiento, prompt y archivo.
+  card.append(el("p", "help", "Cada corte lleva música nueva, sigue la anterior o va sin música. Los cortes seguidos que comparten música son una sola pieza del largo exacto, con fundido corto en el borde."));
+  const rows = el("div", "music-cuts");
+  rows.id = "music-cuts";
+  for (const cut of state.plan.cuts) {
+    const item = audioCutOf(cut.index);
+    const select = el("select", "music-of-cut");
+    select.id = "music-of-" + cut.index;
+    select.setAttribute("aria-label", "Música del corte " + pad2(cut.index));
+    for (const [value, name] of Object.entries(MUSICA_CORTE)) select.append(new Option(name, value));
+    const first = state.plan.cuts[0] === cut;
+    select.value = musicaDelCorte(item.music) || (first ? "new" : "follow");
+    select.addEventListener("change", () => { item.music = select.value; keepDraft(); renderAudio(true); $("#music-of-" + cut.index)?.focus(); });
+    rows.append(el("div", "music-cut-row", el("span", "cut-num", pad2(cut.index)), el("span", "music-cut-action", shortText(cut.action, 60)), select));
+  }
+  card.append(rows);
+  for (const piece of musicPieces()) {
+    const start = audioCutOf(piece.cortes[0]);
+    const seconds = musicSeconds(piece.desde, piece.hasta);
+    const box = el("section", "audio-box music-piece");
+    box.dataset.piece = piece.key;
+    box.append(el("div", "music-piece-head", el("b", "", "Música · " + textoPieza(piece.cortes)), el("span", "help", timecode(seconds))));
+    box.append(el("div", "mood-row", moodSelect("music-mood-" + piece.cortes[0], piece.mood, value => { start.mood = value; refreshClipSlot(piece.key); })));
+    const { wrap } = audioTextField("music-prompt-" + piece.cortes[0], "Prompt de esta música (en inglés)", start.musicPrompt || "", value => {
+      start.musicPrompt = value;
+      refreshClipSlot(piece.key);
+    }, { rows: 3, max: 2000, placeholder: "Describe esta música" });
+    const copy = action("Copiar prompt", "compact ghost", "copy", async () => {
+      try { await navigator.clipboard.writeText(musicRequestText(piece.key)); toast("Prompt de música copiado."); } catch { toast("No se pudo copiar."); }
+    });
+    box.append(wrap, clipSlot(piece.key, () => speakable(audioCutOf(piece.cortes[0]).musicPrompt) ? [generateButton(piece.key, "Generar · " + timecode(seconds), generateMusic), copy] : []));
+    card.append(box);
+  }
   return card;
 }
 
