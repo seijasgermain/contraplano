@@ -67,7 +67,6 @@ body.big .screen { border-radius: 0; box-shadow: none; }
 .clock { flex: 1; min-width: 0; padding-left: 4px; }
 #now { font-size: 20px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
 .total { color: var(--faint); font-size: 14px; font-variant-numeric: tabular-nums; }
-#now-cut { display: block; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Línea de tiempo */
 .tl { position: relative; height: 152px; flex: none; background: #0d0d10; border-block: 1px solid var(--line); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -216,7 +215,6 @@ dialog textarea { width: 100%; min-height: 200px; border-radius: 10px; border: 1
     <button class="icon-btn" id="next" aria-label="Corte siguiente" title="Corte siguiente"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l9 7-9 7z"/></svg></button>
     <div class="clock" aria-live="off">
       <span><span id="now">0:00,0</span> <span class="total" id="total">/ 0:00,0</span></span>
-      <span id="now-cut"></span>
     </div>
   </div>
 
@@ -941,7 +939,6 @@ function onTime() {
   $("#big-time").textContent = fmt(S.t) + " / " + fmt(P.duration);
   const cut = cutAt(S.t);
   if (S.cur !== cut) { S.cur = cut; renderCutMarks(); if (!S.trimFor) renderPanel(); }
-  $("#now-cut").textContent = "Corte " + nn(cut.index) + " · " + cut.shot;
   renderStage();
   drawWave();
   if (performance.now() - lastPrefetch > 500) { lastPrefetch = performance.now(); prefetch(); }
