@@ -9247,6 +9247,8 @@ const media = {
   pre: null,
   // Prompt de imagen en modo edición (si no, se ve con las marcas de color) y respuestas Sí/No al comparar cada video.
   editImagePrompt: false, checks: {},
+  // Parte que se ve (image, video o lip) y sección plegada abierta.
+  tab: "image", fold: "",
   // Ropa del prompt: la IA trabajando (clave del look) y el formulario de look nuevo abierto.
   wardrobeJob: "", lookForm: null,
 };
@@ -12738,6 +12740,8 @@ function openMedia(cut, focus = "image") {
   media.duration = videoSeconds(cut, model);
   media.status = { image: ["", ""], video: ["", ""], lip: ["", ""], talk: ["", ""], audio: ["", ""] };
   media.lipSearch = "";
+  media.tab = focus === "lipsync" ? (cut.lipsync && media.lipMode !== "onestep" ? "lip" : "video") : focus === "video" ? "video" : "image";
+  media.fold = "";
   renderMedia();
   $("#media-dialog").showModal();
   const refSession = media.session;
@@ -12745,14 +12749,7 @@ function openMedia(cut, focus = "image") {
   loadWaveBalance();
   // La imagen ya generada se muestra y es la que se anima, sin volver a generarla.
   restoreCutImage(cut.index);
-  if (focus === "lipsync") {
-    const target = media.lipMode === "onestep" ? $("#media-video") : $("#media-lipsync");
-    target?.scrollIntoView({ block: "start" });
-    target?.querySelector("button:not([disabled]), select")?.focus({ preventScroll: true });
-  } else {
-    (focus === "video" ? $("#media-video-prompt") : $("#media-image-edit"))?.focus({ preventScroll: true });
-    if (focus === "video") $("#media-video")?.scrollIntoView({ block: "start" });
-  }
+  $("#media-tab-" + media.tab)?.focus({ preventScroll: true });
   // Para el lipsync se busca solo el último video del corte en la carpeta del proyecto (si ya hay permiso de lectura).
   if (cut.lipsync && rootFolder) {
     const session = media.session;
@@ -13079,7 +13076,8 @@ function lipsyncSection(cut) {
   if (!model.prices[media.lipRes]) media.lipRes = model.resolution;
   const section = el("section", "media-step");
   section.id = "media-lipsync";
-  section.append(el("h3", "", el("span", "media-num", "3"), "Lipsync sobre el video"));
+  if (media.lip) section.append(resultVideo(media.lip, "Video con lipsync del corte " + pad2(cut.index)));
+  else if (media.video) section.append(mediaPreview(Object.assign(el("video", "media-result"), { src: media.video.url, muted: true, playsInline: true, controls: true }), el("span", "media-chip", "Video que se sincroniza")));
   const pendingLip = cutDraftBlock(cut, "media-cutdraft-lip");
   if (pendingLip) section.append(pendingLip);
   const source = media.video || media.lipVideo;
@@ -13087,7 +13085,7 @@ function lipsyncSection(cut) {
   from.append(icon("video"), el("p", "", media.video ? "Se sincroniza el video que acabas de animar (" + media.video.saved.file + ")." :
     media.lipVideo ? (media.lipVideo.from === "folder" ? "Se sincroniza el último video del corte en tu carpeta: " : "Se sincroniza tu video: ") + media.lipVideo.name +
       (media.lipVideo.duration ? " · " + secondsText(media.lipVideo.duration) : "") + "." :
-    "Anima el corte en el paso 2 o usa un video que ya tengas."));
+    "Anima el corte en la pestaña Video o usa un video que ya tengas."));
   if (!media.video) {
     if (rootFolder) {
       const find = action("Buscar en mi carpeta", "compact", "folder", async () => {
@@ -13110,8 +13108,7 @@ function lipsyncSection(cut) {
   if (!media.video && media.lipSearch === "denied") section.append(el("p", "help", "Sin permiso para leer tu carpeta. Elige el video a mano."));
   const info = lipAudioInfo(cut);
   const seconds = lipSeconds(cut, info);
-  section.append(lipAudioBlock(cut, info, seconds),
-    el("div", "media-grid",
+  const lipControls = el("div", "media-grid",
       labeled("media-lip-model", "Modelo de lipsync", choiceSelect("media-lip-model", WAVE_LIPSYNC_MODELS, media.lipModel, value => {
         media.lipModel = value;
         media.lipRes = WAVE_LIPSYNC_MODELS[value].prices[media.lipRes] ? media.lipRes : WAVE_LIPSYNC_MODELS[value].resolution;
@@ -13122,8 +13119,8 @@ function lipsyncSection(cut) {
         media.lipRes = value;
         remember("lip-res", value);
         renderMedia();
-      }, (key, price) => RES_LABEL[key] + " · " + usdRate(price) + "/s"))),
-    el("p", "help", model.note));
+      }, (key, price) => RES_LABEL[key] + " · " + usdRate(price) + "/s")));
+  section.append(lipAudioBlock(cut, info, seconds));
   // Kling solo acepta videos de 2 a 10 s y de 720p o más: se avisa antes de gastar.
   const length = media.video ? media.video.duration : media.lipVideo?.duration || 0;
   const side = media.video ? (parseInt(media.video.res, 10) || 0) : Math.min(media.lipVideo?.width || 0, media.lipVideo?.height || 0);
@@ -13132,17 +13129,18 @@ function lipsyncSection(cut) {
   else if (source && model.minSide && side && side < model.minSide) blocked = model.name + " necesita un video de 720p o 1080p. Elige otro modelo o anima en 720p.";
   if (blocked) section.append(el("p", "audio-warn", blocked));
   const billed = billSeconds(model, seconds);
-  const go = action((media.lip ? "Sincronizar otra vez" : "Sincronizar labios") + " · aprox. " + usd(model.prices[media.lipRes] * billed), "primary", "mic", () => runLipsync());
+  const go = action((media.lip ? "Sincronizar otra vez" : "Sincronizar labios") + " · " + usd(model.prices[media.lipRes] * billed), "primary", "mic", () => runLipsync());
   go.id = "media-lip-go";
+  go.setAttribute("aria-label", (media.lip ? "Sincronizar otra vez" : "Sincronizar labios") + " · aprox. " + usd(model.prices[media.lipRes] * billed));
   go.disabled = Boolean(media.jobs.lip) || !cloudKeys.wavespeed || !source || !info.ready || Boolean(blocked);
   const status = el("p", "status");
   status.id = "media-lip-status";
   paintStatus(status, media.status.lip[0], media.status.lip[1]);
   status.setAttribute("role", "status");
-  section.append(el("p", "help", lipKeepText(cut, seconds) + " Se cobra por segundo de audio" + (model.minBill > 1 ? ", con un mínimo de " + model.minBill + " s." : ".")),
-    el("div", "button-row", go), status);
-  if (media.lip) section.append(resultVideo(media.lip, "Video con lipsync del corte " + pad2(cut.index)));
-  return section;
+  section.append(status, el("div", "media-folds",
+    mediaFold("model", "Modelo", model.name.split(" · ")[0] + " · " + (RES_LABEL[media.lipRes] || media.lipRes), blocked ? "warn" : "", lipControls, el("p", "help", model.note),
+      el("p", "help", lipKeepText(cut, seconds) + " Se cobra por segundo de audio" + (model.minBill > 1 ? ", con un mínimo de " + model.minBill + " s." : ".")))));
+  return { section, go };
 }
 
 async function runLipsync() {
@@ -13733,22 +13731,126 @@ function imagePromptBlock(cut, textarea, assembled) {
   return box;
 }
 
+// Ventana de generar (rediseño 14-dic): una parte a la vez (Imagen, Video o Lipsync), vista previa arriba,
+// lo que falta a la vista, el detalle plegado con su dato a la derecha y la acción principal en una barra fija.
+function mediaTabs(cut) {
+  const oneStep = cut.lipsync && media.lipMode === "onestep";
+  const tabs = [["image", "Imagen", media.image ? "made" : "pending"], ["video", oneStep ? "Video con lipsync" : "Video", (oneStep ? media.talk : media.video) ? "made" : "pending"]];
+  if (cut.lipsync && !oneStep) tabs.push(["lip", "Lipsync", media.lip ? "made" : "pending"]);
+  if (!tabs.some(([key]) => key === media.tab)) media.tab = oneStep && media.tab === "lip" ? "video" : "image";
+  const bar = el("div", "cut-tabs media-tabs");
+  bar.setAttribute("role", "tablist");
+  bar.setAttribute("aria-label", "Partes del corte");
+  for (const [key, name, status] of tabs) {
+    const tab = el("button", "cut-tab media-tab");
+    tab.type = "button";
+    tab.id = "media-tab-" + key;
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-selected", String(media.tab === key));
+    const dot = el("span", "tab-dot");
+    dot.dataset.status = status;
+    tab.append(dot, name);
+    tab.addEventListener("click", () => mediaGoTab(key));
+    bar.append(tab);
+  }
+  return bar;
+}
+
+function mediaGoTab(key) {
+  media.tab = key;
+  media.fold = "";
+  renderMedia();
+  $("#media-dialog").scrollTop = 0;
+  $("#media-tab-" + key)?.focus({ preventScroll: true });
+}
+
+// Sección plegada: título, dato a la derecha y el detalle dentro. Solo una abierta a la vez.
+function mediaFold(key, title, data, tone, ...children) {
+  const fold = el("details", "fold media-fold");
+  fold.id = "media-fold-" + key;
+  fold.open = media.fold === key;
+  if (tone) fold.dataset.tone = tone;
+  fold.append(el("summary", "", el("span", "fold-title", title), el("span", "fold-data", data || "")), el("div", "fold-body media-fold-body", ...children.filter(Boolean)));
+  fold.addEventListener("toggle", () => {
+    if (fold.open) {
+      media.fold = key;
+      for (const other of $$("#media-body details.media-fold[open]")) if (other !== fold) other.open = false;
+    } else if (media.fold === key) media.fold = "";
+  });
+  return fold;
+}
+
+
+function mediaPromptData(cut, kind, text) {
+  const current = promptState(cut, kind);
+  if (current === "used") return ["usado ✓", "used"];
+  if (current === "stale") return ["cambió, revísalo", "warn"];
+  return [wordCount(text) + " palabras", ""];
+}
+
+function mediaBar(cut, kind, main, extra = []) {
+  const bar = el("div", "media-bar");
+  if (kind) {
+    const text = kind === "image" ? media.imagePrompt : media.videoPrompt;
+    const copy = action("Copiar", "compact", "copy", async () => { await copyPrompt(text, kind, cut, $("#media-body")); renderMedia(); });
+    copy.id = "media-copy";
+    copy.setAttribute("aria-label", "Copiar el prompt de " + (kind === "image" ? "imagen" : "video") + " del corte " + pad2(cut.index));
+    const isUsed = promptState(cut, kind) === "used";
+    const used = action(isUsed ? "Usado" : "Usado", "compact used-toggle" + (isUsed ? " is-used" : ""), "check", () => { toggleUsed(cut, kind); renderMedia(); });
+    used.id = "media-used";
+    used.setAttribute("aria-pressed", String(isUsed));
+    used.setAttribute("aria-label", (isUsed ? "Quitar la marca de usado" : "Marcar como usado") + " el prompt de " + (kind === "image" ? "imagen" : "video") + " del corte " + pad2(cut.index));
+    bar.append(copy, used);
+  }
+  bar.append(...extra, main);
+  return bar;
+}
+
+function mediaNext(text, key) {
+  const next = action(text, "primary", "arrow", () => mediaGoTab(key));
+  next.id = "media-next";
+  return next;
+}
+
+function mediaPreview(content, ...overlay) {
+  const box = el("div", "media-preview");
+  box.style.aspectRatio = String(state.plan?.format || "16:9").replace(":", " / ");
+  box.append(content, ...overlay.filter(Boolean));
+  return box;
+}
+
+function mediaEmptyPreview(cut, text) {
+  return el("div", "media-empty", icon("image"), el("p", "", cut.action || ""), el("small", "", text));
+}
+
 function renderMedia() {
   const body = $("#media-body");
   const cut = planCutOf(media.cut);
   if (!body || !cut || !state.plan) return;
   const plan = state.plan;
-  $("#media-heading").textContent = "Corte " + pad2(cut.index) + (cut.lipsync ? " · imagen, video y lipsync" : " · imagen y video");
+  $("#media-heading").textContent = "Corte " + pad2(cut.index);
   const top = [];
+  top.push(el("p", "help media-cut", cut.shot + " · " + sec(cut.duration) + " · " + plan.format + (cut.lipsync ? " · con lipsync" : "")));
   if (!cloudKeys.wavespeed) top.push(el("p", "audio-warn", "Para generar registra WAVESPEED_API_KEY como Secret en Cloudflare (Settings › Variables and Secrets) y recarga la página."));
-  const balance = el("p", "help", balanceText());
-  balance.id = "media-balance";
-  top.push(el("p", "help media-cut", cut.shot + " · " + sec(cut.duration) + " · " + plan.format), balance, mediaDestination());
-  if (plan.music) top.push(el("div", "inline-actions media-cutbar", cutBarLink(cut)));
   const pendingTop = cutDraftBlock(cut, "media-cutdraft");
   if (pendingTop) top.push(pendingTop);
+  top.push(mediaTabs(cut));
+  const balance = el("p", "help media-balance-line", balanceText());
+  balance.id = "media-balance";
+  const destination = mediaFold("save", "Guardar en", rootFolder ? (driveConfigured() && driveLinked() ? "carpeta y Drive" : "tu carpeta") : useFolderInput ? "Descargas" : "falta elegir carpeta", rootFolder ? "" : "warn",
+    mediaDestination(),
+    el("p", "help", "Al terminar, cada archivo se guarda en tu carpeta y se comprueba que quedó completo (si no se puede escribir ahí, se descarga)" +
+      (driveConfigured() ? " y se copia en la carpeta del proyecto en Google Drive" : "") +
+      ". Los videos no quedan en la app: los ves con ▷ «Ver video», que los trae de tu carpeta" + (driveConfigured() ? " o de Drive" : "") +
+      ". La última imagen de cada corte sí queda en este navegador. El prompt queda marcado como usado. Los precios son aproximados según la tarifa publicada por WaveSpeed."),
+    plan.music ? el("div", "inline-actions media-cutbar", cutBarLink(cut)) : null);
 
-  // 1 · Imagen
+  const parts = media.tab === "video" ? videoPart(cut) : media.tab === "lip" ? lipPart(cut) : imagePart(cut);
+  body.replaceChildren(...top, parts.section, destination, balance, parts.bar);
+  drawIcons(body);
+}
+
+function imagePart(cut) {
   const imageModel = WAVE_IMAGE_MODELS[media.imageModel];
   if (!imageModel.prices[media.imageRes]) media.imageRes = imageModel.resolution;
   const imagePrompt = el("textarea", "media-prompt");
@@ -13768,59 +13870,92 @@ function renderMedia() {
       try { almacen.setItem("contraplano:wave:image-res", value); } catch { /* Solo se recuerda si se puede. */ }
       renderMedia();
     }, (key, price) => RES_LABEL[key] + " · " + usd(price))));
-  const imageSection = el("section", "media-step");
-  imageSection.id = "media-image";
+  const section = el("section", "media-part");
+  section.id = "media-image";
   const refsBlock = refsMediaBlock(cut, imageModel);
-  imageSection.append(el("h3", "", el("span", "media-num", "1"), "Imagen"), imagePromptBlock(cut, imagePrompt, refsBlock.assembled), imageControls, el("p", "help", imageModel.note));
-  imageSection.append(refsBlock.box);
-  const preBox = preCreateBlock(cut);
-  if (preBox) imageSection.append(preBox);
-  const pending = !media.pre && !refsBlock.assembled.block ? creatableForCut(cut) : [];
-  const imageCost = imageModel.prices[media.imageRes] + refCost(imageModel, refsBlock.assembled.list.length + pending.length) + pending.reduce((sum, entry) => sum + preCost(entry), 0);
-  // La ropa del prompt contra la del look: se avisa y se ofrecen las dos salidas antes de generar.
-  const wardrobeChecks = refsBlock.assembled.block ? [] : mediaWardrobeChecks(cut);
-  const wardrobeBox = wardrobeBlock(cut, wardrobeChecks);
-  if (wardrobeBox) imageSection.append(wardrobeBox);
-  const imageGo = action((pending.length ? "Crear lo que falta y generar" : media.image ? "Generar otra imagen" : "Generar imagen") + " · aprox. " + usd(imageCost), "primary", "spark", () => runImage());
+  const assembled = refsBlock.assembled;
+  const pending = !media.pre && !assembled.block ? creatableForCut(cut) : [];
+  const imageCost = imageModel.prices[media.imageRes] + refCost(imageModel, assembled.list.length + pending.length) + pending.reduce((sum, entry) => sum + preCost(entry), 0);
+  const wardrobeChecks = assembled.block ? [] : mediaWardrobeChecks(cut);
+  const imageGo = action((pending.length ? "Crear y generar" : media.image ? "Otra imagen" : "Generar") + " · " + usd(imageCost), media.image ? "compact" : "primary", "spark", () => runImage());
   imageGo.id = "media-image-go";
+  imageGo.setAttribute("aria-label", (pending.length ? "Crear lo que falta y generar la imagen" : media.image ? "Generar otra imagen" : "Generar imagen") + " · aprox. " + usd(imageCost));
   if (wardrobeChecks.length) imageGo.setAttribute("aria-describedby", "media-wardrobe");
-  // Mientras se revisan las fotos nuevas, la imagen espera a «Usar». Con la ropa sin resolver, no se genera.
-  imageGo.disabled = Boolean(media.jobs.image) || !cloudKeys.wavespeed || Boolean(refsBlock.assembled.block) || Boolean(media.pre) || Boolean(media.wardrobeJob) || wardrobeChecks.length > 0;
-  if (refsBlock.assembled.block) imageGo.setAttribute("aria-describedby", "media-refs-block");
-  const imageStatus = el("p", "status");
-  imageStatus.id = "media-image-status";
-  paintStatus(imageStatus, media.status.image[0], media.status.image[1]);
-  imageStatus.setAttribute("role", "status");
-  imageSection.append(el("div", "button-row", imageGo), imageStatus);
-  const restore = restoreNote(cut);
-  if (restore) imageSection.append(restore);
+  imageGo.disabled = Boolean(media.jobs.image) || !cloudKeys.wavespeed || Boolean(assembled.block) || Boolean(media.pre) || Boolean(media.wardrobeJob) || wardrobeChecks.length > 0;
+  if (assembled.block) imageGo.setAttribute("aria-describedby", "media-refs-block");
+
+  // Vista previa: la imagen del corte, o lo que debe verse.
   if (media.image) {
     const picture = el("img", "media-result");
     picture.src = media.image.url;
     picture.alt = "Imagen generada para el corte " + pad2(cut.index);
+    section.append(mediaPreview(picture, el("span", "media-chip", media.image.saved?.file || "imagen")));
+  } else if (media.imageRestore === "loading") {
+    section.append(mediaPreview(mediaEmptyPreview(cut, "Cargando la imagen ya generada…")));
+  } else {
+    section.append(mediaPreview(mediaEmptyPreview(cut, "Aquí aparece la imagen cuando esté lista")));
+  }
+  if (media.image) {
     const done = media.image.restored;
-    imageSection.append(el("figure", "media-figure", picture, savedCaption(media.image, done ?
-      "Ya generada el " + formatWhen(done.at) + (done.model ? " con " + done.model : "") + " y guardada" : "Guardada")));
+    section.append(savedCaption(media.image, done ? "Ya generada el " + formatWhen(done.at) + (done.model ? " con " + done.model : "") + " y guardada" : "Guardada"));
     if (done && promptState(cut, "image") === "stale") {
       const warn = el("p", "audio-warn", "El prompt de imagen cambió después de generar esta imagen: revísala antes de animarla.");
       warn.id = "media-image-stale";
-      imageSection.append(warn);
+      section.append(warn);
     }
+  }
+  const restore = restoreNote(cut);
+  if (restore) section.append(restore);
+  // Lo que falta, a la vista: sin resolverlo no se genera.
+  const preBox = preCreateBlock(cut);
+  if (preBox) section.append(preBox);
+  const wardrobeBox = wardrobeBlock(cut, wardrobeChecks);
+  if (wardrobeBox) section.append(wardrobeBox);
+  const imageStatus = el("p", "status");
+  imageStatus.id = "media-image-status";
+  paintStatus(imageStatus, media.status.image[0], media.status.image[1]);
+  imageStatus.setAttribute("role", "status");
+  section.append(imageStatus);
+  if (media.image) {
     const saveLook = saveLookBlock(cut);
-    if (saveLook) imageSection.append(saveLook);
+    if (saveLook) section.append(saveLook);
   }
 
-  // 2 · Video (en cortes con lipsync, también se puede animar y sincronizar en un solo paso)
+  // Detalle plegado.
+  const promptBlock = imagePromptBlock(cut, imagePrompt, assembled);
+  const matches = promptBlock.querySelector(".match-block");
+  const matchHelp = [];
+  if (matches) {
+    let node = matches.nextElementSibling;
+    while (node && node.classList.contains("help")) { matchHelp.push(node); node = node.nextElementSibling; }
+  }
+  const gaps = promptBlock.querySelector("#media-image-gaps");
+  const refsData = assembled.block ? ["falta una foto", "warn"] : assembled.list.length ? [assembled.list.length + (assembled.list.length === 1 ? " foto" : " fotos"), "ok"] : ["sin fotos", ""];
+  const refsFold = mediaFold("refs", "Referencias", refsData[0], refsData[1], refsBlock.box);
+  if (assembled.block) refsFold.open = true;
+  const [promptData, promptTone] = mediaPromptData(cut, "image", media.imagePrompt);
+  const folds = [refsFold, mediaFold("prompt", "Prompt de imagen", media.editImagePrompt ? "ajustando" : promptData, promptTone, promptBlock)];
+  if (matches) {
+    const rows = matches.querySelectorAll("li").length;
+    folds.push(mediaFold("matches", "Qué debe coincidir", gaps ? "revisar" : rows ? rows + (rows === 1 ? " referencia" : " referencias") : "", gaps ? "warn" : "", matches, ...matchHelp, gaps));
+  }
+  folds.push(mediaFold("model", "Modelo", imageModel.name.split(" · ")[0] + " · " + (RES_LABEL[media.imageRes] || media.imageRes), "", imageControls, el("p", "help", imageModel.note)));
+  section.append(el("div", "media-folds", ...folds));
+
+  const main = media.image ? mediaNext("Siguiente: animar", "video") : imageGo;
+  return { section, bar: mediaBar(cut, "image", main, media.image ? [imageGo] : []) };
+}
+
+function videoPart(cut) {
   const videoModel = WAVE_VIDEO_MODELS[media.videoModel];
   if (!videoModel.prices[media.videoRes]) media.videoRes = videoModel.resolution;
   media.duration = Math.min(videoModel.max, Math.max(videoModel.min, media.duration));
   const oneStep = cut.lipsync && media.lipMode === "onestep";
-  const videoSection = el("section", "media-step");
-  videoSection.id = "media-video";
-  videoSection.append(el("h3", "", el("span", "media-num", "2"), oneStep ? "Animar con lipsync" : "Animar"));
+  const section = el("section", "media-part");
+  section.id = "media-video";
   if (cut.lipsync) {
     const modes = el("div", "choices formats media-modes");
-    for (const [value, text] of [["normal", "Animar normal"], ["onestep", "Animar con lipsync en un paso"]]) {
+    for (const [value, text] of [["normal", "Animar y luego lipsync"], ["onestep", "Lipsync en un paso"]]) {
       const radio = el("input", "");
       radio.type = "radio";
       radio.name = "media-lip-mode";
@@ -13835,27 +13970,19 @@ function renderMedia() {
       modes.append(el("label", "choice", radio, el("span", "", text)));
     }
     const legend = el("legend", "field-label", "Este corte lleva lipsync");
-    videoSection.append(el("fieldset", "media-mode", legend, modes));
+    section.append(el("fieldset", "media-mode", legend, modes));
   }
-  // Qué debe pasar (antes de animar); con el video listo se compara punto por punto debajo de él.
-  if (!(oneStep ? media.talk : media.video)) videoSection.append(videoSummaryBlock(cut, null));
+  // Vista previa: el video listo, o la imagen que se anima.
+  const result = oneStep ? media.talk : media.video;
+  const startImage = media.image || media.source;
   const start = el("div", "media-source");
-  if (media.image) {
-    const thumb = el("img", "");
-    thumb.src = media.image.url;
-    thumb.alt = "";
-    start.append(thumb, el("p", "", media.image.restored ? "Se anima la imagen ya generada: " + media.image.saved.file + "." : "Se anima la imagen que acabas de generar."));
+  if (startImage) {
+    start.append(el("p", "", media.image ? (media.image.restored ? "Se anima la imagen ya generada: " + media.image.saved.file + "." : "Se anima la imagen que acabas de generar.") : "Se anima tu imagen: " + (media.source.file.name || "imagen") + "."));
   } else if (media.imageRestore === "loading") {
     start.append(el("p", "", "Cargando la imagen ya generada…"));
-  } else if (media.source) {
-    const thumb = el("img", "");
-    thumb.src = media.source.url;
-    thumb.alt = "";
-    start.append(thumb, el("p", "", "Se anima tu imagen: " + (media.source.file.name || "imagen") + "."));
   } else {
-    start.append(el("p", "", "Genera la imagen arriba o elige una imagen tuya como primer fotograma."));
+    start.append(el("p", "", "Genera la imagen en la pestaña Imagen o elige una imagen tuya como primer fotograma."));
   }
-  // La imagen ya generada se puede cambiar por una propia; la recién generada en esta ventana, no.
   if (!media.image || media.image.restored) start.append(filePicker("media-source-input", media.source ? "Cambiar imagen" : media.image ? "Usar otra imagen mía" : "Usar una imagen mía", false, files => {
     const file = files.find(item => /^image\//.test(item.type));
     if (!file) return;
@@ -13868,20 +13995,36 @@ function renderMedia() {
     media.source = { file, url: URL.createObjectURL(file), remote: "" };
     renderMedia();
   }));
-  videoSection.append(...mediaTimingBlocks(cut));
+  if (result) {
+    section.append(resultVideo(result, (oneStep ? "Video con lipsync generado" : "Video generado") + " para el corte " + pad2(cut.index)));
+  } else if (startImage) {
+    const thumb = el("img", "media-result");
+    thumb.src = startImage.url;
+    thumb.alt = "Primer fotograma del corte " + pad2(cut.index);
+    section.append(mediaPreview(thumb, el("span", "media-chip", "Primer fotograma")));
+  } else {
+    section.append(mediaPreview(mediaEmptyPreview(cut, "Falta la imagen de inicio")));
+  }
+  section.append(start, ...mediaTimingBlocks(cut));
   const videoPrompt = el("textarea", "media-prompt");
   videoPrompt.id = "media-video-prompt";
   videoPrompt.rows = 4;
   videoPrompt.value = media.videoPrompt;
   videoPrompt.addEventListener("input", () => { media.videoPrompt = videoPrompt.value; });
+  const [promptData, promptTone] = mediaPromptData(cut, "animation", media.videoPrompt);
+  const folds = [];
+  let main;
   if (oneStep) {
     const talkModel = WAVE_TALK_MODELS[media.talkModel];
     if (!talkModel.prices[media.talkRes]) media.talkRes = talkModel.resolution;
     const info = lipAudioInfo(cut);
     const seconds = lipSeconds(cut, info);
     const billed = billSeconds(talkModel, seconds);
-    videoSection.append(start, labeled("media-video-prompt", talkModel.prompt ? "Prompt de video (guía de gestos y expresión)" : "Prompt de video (este modelo no lo usa)", videoPrompt),
-      lipAudioBlock(cut, info, seconds),
+    section.append(lipAudioBlock(cut, info, seconds));
+    folds.push(mediaFold("prompt", "Prompt de video", talkModel.prompt ? promptData : "este modelo no lo usa", talkModel.prompt ? promptTone : "",
+      labeled("media-video-prompt", talkModel.prompt ? "Prompt de video (guía de gestos y expresión)" : "Prompt de video (este modelo no lo usa)", videoPrompt)));
+    folds.push(mediaFold("happen", "Qué debe pasar", "", "", videoSummaryBlock(cut, media.talk || null)));
+    folds.push(mediaFold("model", "Modelo", talkModel.name.split(" · ")[0] + " · " + (RES_LABEL[media.talkRes] || media.talkRes), "",
       el("div", "media-grid",
         labeled("media-talk-model", "Modelo de lipsync en un paso", choiceSelect("media-talk-model", WAVE_TALK_MODELS, media.talkModel, value => {
           media.talkModel = value;
@@ -13894,19 +14037,20 @@ function renderMedia() {
           remember("talk-res", value);
           renderMedia();
         }, (key, price) => RES_LABEL[key] + " · " + usdRate(price) + "/s"))),
-      el("p", "help", talkModel.note + (talkModel.max && seconds > talkModel.max ? " Este audio dura más: se usarán sus primeros " + talkModel.max + " segundos." : "")));
+      el("p", "help", talkModel.note + (talkModel.max && seconds > talkModel.max ? " Este audio dura más: se usarán sus primeros " + talkModel.max + " segundos." : "")),
+      el("p", "help", lipKeepText(cut, seconds) + " Se cobra por segundo de audio" + (talkModel.minBill > 1 ? ", con un mínimo de " + talkModel.minBill + " s." : "."))));
     const talkCost = talkModel.prices[media.talkRes] * billed;
-    const talkGo = action((media.talk ? "Animar con lipsync otra vez" : "Animar con lipsync") + " · aprox. " + usd(talkCost), "primary", "video", () => runTalk());
+    const talkGo = action((media.talk ? "Otra vez" : "Animar con lipsync") + " · " + usd(talkCost), media.talk ? "compact" : "primary", "video", () => runTalk());
     talkGo.id = "media-talk-go";
+    talkGo.setAttribute("aria-label", (media.talk ? "Animar con lipsync otra vez" : "Animar con lipsync") + " · aprox. " + usd(talkCost));
     talkGo.disabled = Boolean(media.jobs.talk) || !cloudKeys.wavespeed || (!media.image && !media.source) || !info.ready || videoPromptStale(cut);
     if (videoPromptStale(cut)) talkGo.setAttribute("aria-describedby", "media-stale-" + cut.index);
     const talkStatus = el("p", "status");
     talkStatus.id = "media-talk-status";
     paintStatus(talkStatus, media.status.talk[0], media.status.talk[1]);
     talkStatus.setAttribute("role", "status");
-    videoSection.append(el("p", "help", lipKeepText(cut, seconds) + " Se cobra por segundo de audio" + (talkModel.minBill > 1 ? ", con un mínimo de " + talkModel.minBill + " s." : ".")),
-      el("div", "button-row", talkGo), talkStatus);
-    if (media.talk) videoSection.append(resultVideo(media.talk, "Video con lipsync generado para el corte " + pad2(cut.index)), videoSummaryBlock(cut, media.talk));
+    section.append(talkStatus);
+    main = talkGo;
   } else {
     const duration = el("input", "");
     duration.type = "number";
@@ -13933,11 +14077,13 @@ function renderMedia() {
         renderMedia();
       }, (key, price) => RES_LABEL[key] + " · " + usd(price) + "/s")),
       labeled("media-duration", "Segundos (corte: " + sec(cut.duration) + ")", duration));
-    const exactNote = media.duration + 0.001 < cut.duration ?
+    const short = media.duration + 0.001 < cut.duration;
+    const exactNote = short ?
       el("p", "audio-warn", "Ojo: " + media.duration + " s no alcanzan para el corte (" + secondsText(cut.duration) + "). Sube los segundos o el video quedará corto.") :
-      el("p", "help", "Se guarda exacto al corte (" + secondsText(cut.duration) + ")" + (media.duration > cut.duration + 0.05 ? ", y el video entero también, como «-completo»." : "."));
+      el("p", "help media-exact", media.duration + " s · se guarda exacto al corte (" + secondsText(cut.duration) + ")" + (media.duration > cut.duration + 0.05 ? ", y el video entero también, como «-completo»." : ". ✓"));
     exactNote.id = "media-video-exact";
-    videoSection.append(start, labeled("media-video-prompt", "Prompt de video", videoPrompt), videoControls, exactNote, el("p", "help", videoModel.note));
+    section.append(exactNote);
+    const modelExtras = [videoControls, el("p", "help", videoModel.note)];
     if (videoModel.audio === "option") {
       const check = el("input", "");
       check.type = "checkbox";
@@ -13946,31 +14092,36 @@ function renderMedia() {
       check.addEventListener("change", () => { media.videoAudio = check.checked; });
       const row = el("label", "check-row", check, " Generar sonido ambiente");
       row.htmlFor = "media-video-audio";
-      videoSection.append(row);
+      modelExtras.push(row);
     }
-    if (cut.lipsync) videoSection.append(el("p", "help", "Este video sale sin sincronizar la boca. Cuando esté listo, sincronízalo en el paso 3 con el audio del corte."));
+    if (cut.lipsync) modelExtras.push(el("p", "help", "Este video sale sin sincronizar la boca. Cuando esté listo, sincronízalo en la pestaña Lipsync con el audio del corte."));
+    folds.push(mediaFold("prompt", "Prompt de video", promptData, promptTone, labeled("media-video-prompt", "Prompt de video", videoPrompt)));
+    folds.push(mediaFold("happen", "Qué debe pasar", "", "", videoSummaryBlock(cut, media.video || null)));
+    const seconds = Object.keys(videoModel.prices).length > 1 ? (RES_LABEL[media.videoRes] || media.videoRes) + " · " : "";
+    folds.push(mediaFold("model", "Modelo", videoModel.name.split(" · ")[0] + " · " + seconds + media.duration + " s", short ? "warn" : "", ...modelExtras));
     const videoCost = videoModel.prices[media.videoRes] * media.duration;
-    const videoGo = action((media.video ? "Animar otra vez" : "Animar") + " · aprox. " + usd(videoCost), "primary", "video", () => runVideo());
+    const videoGo = action((media.video ? "Animar otra vez" : "Animar") + " · " + usd(videoCost), media.video ? "compact" : "primary", "video", () => runVideo());
     videoGo.id = "media-video-go";
+    videoGo.setAttribute("aria-label", (media.video ? "Animar otra vez" : "Animar") + " · aprox. " + usd(videoCost));
     videoGo.disabled = Boolean(media.jobs.video) || !cloudKeys.wavespeed || (!media.image && !media.source) || videoPromptStale(cut);
     if (videoPromptStale(cut)) videoGo.setAttribute("aria-describedby", "media-stale-" + cut.index);
     const videoStatus = el("p", "status");
     videoStatus.id = "media-video-status";
     paintStatus(videoStatus, media.status.video[0], media.status.video[1]);
     videoStatus.setAttribute("role", "status");
-    videoSection.append(el("div", "button-row", videoGo), videoStatus);
-    if (media.video) videoSection.append(resultVideo(media.video, "Video generado para el corte " + pad2(cut.index)), videoSummaryBlock(cut, media.video));
+    section.append(videoStatus);
+    main = videoGo;
   }
-  const sections = [imageSection, videoSection];
-  if (cut.lipsync && !oneStep) sections.push(lipsyncSection(cut));
-  const close = action("Cerrar", "ghost", "close", () => $("#media-dialog").close());
-  body.replaceChildren(...top, ...sections,
-    el("p", "help", "Al terminar, cada archivo se guarda en tu carpeta y se comprueba que quedó completo (si no se puede escribir ahí, se descarga)" +
-      (driveConfigured() ? " y se copia en la carpeta del proyecto en Google Drive" : "") +
-      ". Los videos no quedan en la app: los ves con ▷ «Ver video», que los trae de tu carpeta" + (driveConfigured() ? " o de Drive" : "") +
-      ". La última imagen de cada corte sí queda en este navegador. El prompt queda marcado como usado. Los precios son aproximados según la tarifa publicada por WaveSpeed."),
-    el("div", "button-row", close));
-  drawIcons(body);
+  section.append(el("div", "media-folds", ...folds));
+  const done = oneStep ? media.talk : media.video;
+  if (done && cut.lipsync && !oneStep) return { section, bar: mediaBar(cut, "animation", mediaNext("Siguiente: lipsync", "lip"), [main]) };
+  return { section, bar: mediaBar(cut, "animation", main) };
+}
+
+function lipPart(cut) {
+  const { section, go } = lipsyncSection(cut);
+  section.classList.replace("media-step", "media-part");
+  return { section, bar: mediaBar(cut, "", go) };
 }
 
 async function runImage() {

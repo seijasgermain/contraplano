@@ -33,7 +33,19 @@ test("la ventana del corte abre con su imagen, su video y el prompt para copiar"
   await expect(ventana.locator("#media-heading")).toContainText("Corte 01");
   await expect(ventana).toContainText("Cinematic still for cut 1");
   await expect(ventana.getByRole("button", { name: /Generar imagen/ }).first()).toBeVisible();
+  // Una parte a la vez: en Imagen no está lo del video; la pestaña Video lo trae, con su acción en la barra fija.
+  await expect(ventana.locator("#media-video")).toHaveCount(0);
+  await expect(ventana.locator(".media-bar #media-image-go")).toBeVisible();
+  await ventana.locator("#media-tab-video").click();
+  await expect(ventana.locator("#media-image")).toHaveCount(0);
   await expect(ventana).toContainText("Prompt de video");
+  await expect(ventana.locator(".media-bar #media-video-go")).toBeVisible();
+  // Las secciones plegadas: solo una abierta a la vez.
+  await ventana.locator("#media-fold-prompt summary").click();
+  await expect(ventana.locator("#media-video-prompt")).toBeVisible();
+  await ventana.locator("#media-fold-model summary").click();
+  await expect(ventana.locator("#media-fold-prompt")).not.toHaveAttribute("open", "");
+  await expect(ventana.locator("#media-video-model")).toBeVisible();
   await ventana.locator("[data-close]").click();
   await expect(ventana).toBeHidden();
 });
@@ -61,4 +73,16 @@ test("«Ver video» abre el reproductor con este proyecto", async ({ page, conte
   await reproductor.waitForLoadState();
   expect(new URL(reproductor.url()).searchParams.get("p")).toBe(id);
   await expect(reproductor.locator("body")).toContainText("Antes de que amanezca");
+});
+
+test("un corte con lipsync abre la ventana en su pestaña Lipsync", async ({ page }) => {
+  await hastaPrompts(page);
+  await page.evaluate(() => { app().state.plan.cuts[9].lipsync = true; });
+  await page.locator('.cut-row[data-cut-index="10"]').click();
+  await page.locator("#cut-tab-lipsync").click();
+  await page.locator(".cut-bar").getByRole("button", { name: /Lipsync/ }).first().click();
+  const ventana = page.locator("#media-dialog");
+  await expect(ventana.locator("#media-tab-lip")).toHaveAttribute("aria-selected", "true");
+  await expect(ventana.locator(".media-bar #media-lip-go")).toBeVisible();
+  await expect(ventana.locator("#media-image")).toHaveCount(0);
 });
