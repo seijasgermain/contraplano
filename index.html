@@ -412,6 +412,7 @@
 </dialog>
 <dialog id="ai-usage-dialog" aria-labelledby="ai-usage-heading">
   <div class="dialog-head"><h2 id="ai-usage-heading">Gastos de IA del proyecto</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
+  <section class="ai-budget" id="ai-budget" aria-label="Presupuesto aprobado contra lo gastado" hidden></section>
   <p id="ai-usage-empty">Todavía no hay consultas de IA en este proyecto.</p>
   <div id="ai-usage-summary">
     <p class="ai-usage-total"><span>Total estimado</span><strong id="ai-usage-total">US$ 0.00</strong><span class="help" id="ai-usage-count"></span></p>
@@ -420,6 +421,10 @@
   <ol class="ai-usage-list" id="ai-usage-list" tabindex="0" aria-label="Consultas de IA"></ol>
   <p class="help">Estimación con las tarifas estándar de cada modelo según los tokens que informa el proveedor. En ElevenLabs se calcula por caracteres o segundos de audio y, con tu plan, se descuenta de tus créditos. En WaveSpeed, por imagen o por segundo de video según su tarifa publicada. La factura real está en el panel de cada proveedor.</p>
   <p class="help" id="ai-usage-searches" hidden>Las búsquedas de Google de Gemini no se suman: las primeras 5.000 al mes son gratis y después cuestan US$ 14 por cada 1.000.</p>
+</dialog>
+<dialog id="prices-dialog" aria-labelledby="prices-heading">
+  <div class="dialog-head"><h2 id="prices-heading">Precios y fuentes</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
+  <div id="prices-body"></div>
 </dialog>
 <dialog id="drive-conflict-dialog" aria-labelledby="drive-conflict-heading">
   <div class="dialog-head"><h2 id="drive-conflict-heading">Hay otra versión en Drive</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>

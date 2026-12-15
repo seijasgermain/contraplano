@@ -43,4 +43,7 @@ export const ELEVEN_MODELS = {
   eleven_flash_v2_5: { name: "Flash v2.5 · mitad de créditos", price: 0.04, credits: 0.5, langCode: true, context: true },
 };
 
+// Efectos de sonido y música de ElevenLabs, US$ por minuto (página de precios de la API, revisada el 15-dic-2026).
+export const SONIDO_PRECIOS = { efectos: 0.12, musica: 0.15 };
+
 export { WAVE_IMAGE_MODELS, WAVE_VIDEO_MODELS, WAVE_LIPSYNC_MODELS, WAVE_TALK_MODELS } from "../../compartido/modelos-wavespeed.js";
