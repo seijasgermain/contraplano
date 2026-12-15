@@ -30,6 +30,10 @@ import { looseSchema, modelEffort, modelProfile } from "./proveedores/ia-formato
 import { MODEL_ID, emptyProject, newId, readProject } from "./dominio/archivo.js";
 import { ANALYSIS_FORMATS, ANALYSIS_GENRES, ANALYSIS_KINDS, ANALYSIS_KINDS_PLURAL, ANALYSIS_PARTS, ANALYSIS_SCHEMA, DEFAULT_PARTS, MARKS, analysisPrompt, availableParts, cleanRecord, filterRecords, genreHint, markUsed, newRecord, parsePastedAnalysis, recordFileName, recordMarkdown, recordTitle, referencePayload, rhythmOf, sourceKey, suggestRecords, validateAnalysis } from "./dominio/analisis.js";
 
+// La generación de imagen, video y lipsync: va dentro de la pantalla del corte (ver embedMedia).
+const mediaNode = document.getElementById("media-dialog");
+const CUT_TAB = { image: "image", video: "animation", lip: "lipsync" };
+
 "use strict";
 
 const $ = (selector) => document.querySelector(selector);
@@ -623,7 +627,12 @@ function setStage(next, focus = false) {
   if (next === "proposal" && !state.plan) return;
   if ((next === "prompts" || next === "cast") && (!state.prompts || !isCurrentPlan())) return;
   if (next === "audio" && !audioAvailable()) return;
-  if (stage === "prompts" && next !== "prompts") stopVoicePreview();
+  if (stage === "prompts" && next !== "prompts") {
+    stopVoicePreview();
+    // La generación vive en la pantalla del corte: al ir a otra zona se cierra (lo que se está generando sigue).
+    const generator = document.getElementById("media-dialog");
+    if (generator?.open) generator.close();
+  }
   if (stage === "audio" && next !== "audio") stopVoiceSample();
   if (next !== stage) hideToast();
   stage = next;
@@ -1970,7 +1979,11 @@ function renderPrompts(preferredKind = "image", preserveOpen = false) {
     toCast: () => setStage("cast", true),
     toAudio: state.kind !== "music" ? () => setStage("audio", true) : null,
     dialogo: dialogApi(),
+    generar: (cut, kind, panel) => embedMedia(cut, kind, panel),
+    busy: (cut) => cutBusy(cut.index),
+    verVideo: (cut) => openPlayer(cut.index),
   });
+  releaseMedia();
   promptKind = ["lipsync", "dialogo"].includes(vistaCortes.pestana) ? "animation" : vistaCortes.pestana;
   drawIcons(view);
   if ($("#cut-screen")) fillCutImages($("#cut-screen"));
@@ -5360,7 +5373,7 @@ async function driveDownloadAudio(key) {
     if (state.id + ":" + key !== id || !sameAudio(state.music[key], decoded.info)) return;
     audioFiles[key] = decoded;
     if (stage === "prompts" && key === "vocal") renderPrompts("animation", true);
-    if (key === "vocal" && $("#media-dialog")?.open) renderMedia();
+    if (key === "vocal" && mediaNode.open) renderMedia();
     refreshCutBar();
   } catch (error) {
     if (error instanceof DriveAuthError) drive.state = "auth";
@@ -5372,7 +5385,7 @@ async function driveDownloadAudio(key) {
   } finally {
     drive.audioLoading.delete(id);
     renderMusic();
-    if (key === "vocal" && !audioFiles.vocal && $("#media-dialog")?.open) renderMedia();
+    if (key === "vocal" && !audioFiles.vocal && mediaNode.open) renderMedia();
     if (!audioFiles[key]) refreshCutBar();
   }
 }
@@ -8269,7 +8282,7 @@ function refreshRefsUi() {
   if (stage === "prompts" && state.prompts) rerenderPrompts();
   if (stage === "cast" && state.prompts) renderCast();
   else refreshNavigation();
-  if ($("#media-dialog")?.open) renderMedia();
+  if (mediaNode.open) renderMedia();
   if ($("#refs-dialog")?.open) renderRefReview();
 }
 
@@ -9123,7 +9136,7 @@ function openRefReview(focusIndex = 0) {
     document.body.append(dialog);
     dialog.addEventListener("close", () => {
       if (stage === "prompts" && state.prompts) rerenderPrompts();
-      if ($("#media-dialog")?.open) renderMedia();
+      if (mediaNode.open) renderMedia();
     });
   }
   refReviewFocus = focusIndex;
@@ -9498,7 +9511,7 @@ async function resumeTask(task) {
 
 // Si la ventana de ese corte está abierta, se muestra lo recuperado.
 function showRecovered(task, saved, blob, result) {
-  if (!$("#media-dialog").open || media.projectId !== task.projectId || media.cut !== task.cutIndex) return;
+  if (!mediaNode.open || media.projectId !== task.projectId || media.cut !== task.cutIndex) return;
   const shown = saved.blob || blob;
   if (task.slot === "image") {
     if (media.image?.url) URL.revokeObjectURL(media.image.url);
@@ -12671,7 +12684,7 @@ function acceptVideoPrompt(cut) {
 // Tras actualizar prompts: la lista del paso 04, la ventana del corte abierta y el aviso de la línea de cortes.
 function refreshPromptViews(cuts) {
   rerenderPrompts();
-  if ($("#media-dialog")?.open && cuts.some(cut => cut.index === media.cut)) {
+  if (mediaNode.open && cuts.some(cut => cut.index === media.cut)) {
     const cut = planCutOf(media.cut);
     if (cut && !promptRefresh.busy) media.videoPrompt = promptText(state, cut, "animation");
     renderMedia();
@@ -12708,7 +12721,6 @@ function cutDraftBlock(cut, id) {
   if (cutMoved(next)) parts.push(cutClock(tenths(cut.start)) + "–" + cutClock(tenths(cut.end)) + " → " + cutClock(tenths(next.start)) + "–" + cutClock(tenths(next.end)));
   if (cutLipChanged(next)) parts.push(next.lipsync ? "lipsync: sí" : "lipsync: no");
   const review = action("Revisar y aplicar", "compact", "wave", () => {
-    $("#media-dialog").close();
     openCutBar(cut.index);
     setCutBarMode("apply");
   });
@@ -12719,7 +12731,6 @@ function cutDraftBlock(cut, id) {
 
 function cutBarLink(cut) {
   const link = action("Ajustar en la barra de cortes", "compact ghost", "wave", () => {
-    $("#media-dialog").close();
     openCutBar(cut.index);
   });
   link.id = "media-cutbar";
@@ -12729,8 +12740,95 @@ function cutBarLink(cut) {
 // Segundos que se piden: los del corte redondeados hacia arriba (el video nunca queda más corto), dentro de lo que acepta el modelo.
 const videoSeconds = (cut, model) => Math.min(model.max, Math.max(model.min, Math.ceil(cut.duration - 0.001) || 5));
 
-// ---------- Ventana ----------
+// ---------- Generar dentro de la pantalla del corte ----------
+// Ya no hay ventana aparte: #media-dialog vive dentro de la pantalla del corte (zona Cortes), abierto sin modal,
+// debajo de las pestañas del corte. openMedia lleva a esa pantalla; la pestaña del corte decide la parte.
+
 function openMedia(cut, focus = "image") {
+  if (!cut || !state?.plan) return;
+  for (const id of ["takes-dialog", "cuts-dialog", "menu-dialog"]) {
+    const node = document.getElementById(id);
+    if (node?.open) node.close();
+  }
+  const tab = focus === "lipsync" && cut.lipsync ? "lipsync" : focus === "video" ? "animation" : "image";
+  vistaCortes.abierto = cut.index;
+  vistaCortes.pestana = tab;
+  vistaCortes.plegado = "";
+  if (stage !== "prompts") setStage("prompts");
+  vistaCortes.abierto = cut.index;
+  vistaCortes.pestana = tab;
+  renderPrompts(tab, true);
+  scrollToCutScreen();
+}
+
+function scrollToCutScreen() {
+  const target = $("#cut-screen");
+  if (!target) return;
+  const root = getComputedStyle(document.documentElement);
+  const covered = (parseFloat(root.getPropertyValue("--topbar-h")) || 60) + (parseFloat(root.getPropertyValue("--steps-h")) || 0);
+  scrollTo(0, Math.max(0, target.getBoundingClientRect().top + scrollY - covered - 8));
+}
+
+// La parte que corresponde a la pestaña del corte (en «lipsync en un paso» el lipsync va dentro de Video).
+function mediaTabFor(cut, focus) {
+  return focus === "lipsync" ? (cut.lipsync && media.lipMode !== "onestep" ? "lip" : "video") : focus === "video" ? "video" : "image";
+}
+
+// Lo llama la pantalla del corte en las pestañas Imagen, Video y Lipsync.
+function embedMedia(cut, kind, panel) {
+  const focus = kind === "animation" ? "video" : kind === "lipsync" ? "lipsync" : "image";
+  panel.append(mediaNode);
+  if (mediaNode.open && media.cut === cut.index && media.projectId === state.id) {
+    const want = mediaTabFor(cut, focus);
+    if (media.tab !== want) { media.tab = want; media.fold = ""; }
+    renderMedia();
+  } else startMediaSession(cut, focus);
+}
+
+// Si la pantalla del corte ya no muestra la generación (otra pestaña, la lista, otra zona), se cierra la sesión.
+function releaseMedia() {
+  if (mediaNode.open && !mediaNode.closest("#cut-screen")) mediaNode.close();
+  if (!mediaNode.open && mediaNode.parentElement !== document.body) document.body.append(mediaNode);
+}
+
+// Lo que se está generando, por proyecto, corte y parte: sigue aunque cambies de corte o de zona.
+const mediaBusy = new Map();
+const busyKey = (projectId, cutIndex, kind) => projectId + "|" + cutIndex + "|" + kind;
+const BUSY_TEXT = "Generando… sigue aunque cambies de corte, y al terminar se guarda y aparece aquí.";
+
+function mediaBusyStart(job, kind) {
+  mediaBusy.set(busyKey(job.projectId, job.cutIndex, kind), job.session);
+  paintBusyRows();
+}
+
+function mediaBusyEnd(job, kind) {
+  mediaBusy.delete(busyKey(job.projectId, job.cutIndex, kind));
+  // Si saliste del corte y volviste mientras se generaba, esta pantalla lo esperaba: se muestra lo guardado.
+  if (job.session !== media.session && mediaNode.open && media.projectId === job.projectId && media.cut === job.cutIndex && media.jobs[kind] === -1) {
+    media.jobs[kind] = 0;
+    media.status[kind] = ["", ""];
+    if (kind === "image") restoreCutImage(job.cutIndex);
+    renderMedia();
+  }
+  paintBusyRows();
+}
+
+const cutBusy = (cutIndex) => [...mediaBusy.keys()].some(key => key.startsWith(state?.id + "|" + cutIndex + "|"));
+
+function paintBusyRows() {
+  for (const row of $$(".cut-row[data-cut-index]")) row.toggleAttribute("data-busy", cutBusy(Number(row.dataset.cutIndex)));
+}
+
+// Al abrir un corte que todavía se está generando: el botón queda en espera y lo dice.
+function mediaResume(cut) {
+  for (const kind of ["image", "video", "lip", "talk"]) {
+    if (!mediaBusy.has(busyKey(state.id, cut.index, kind))) continue;
+    media.jobs[kind] = -1;
+    media.status[kind] = [BUSY_TEXT, "busy"];
+  }
+}
+
+function startMediaSession(cut, focus = "image") {
   closeMediaSession();
   media.cut = cut.index;
   media.projectId = state.id;
@@ -12740,16 +12838,21 @@ function openMedia(cut, focus = "image") {
   media.duration = videoSeconds(cut, model);
   media.status = { image: ["", ""], video: ["", ""], lip: ["", ""], talk: ["", ""], audio: ["", ""] };
   media.lipSearch = "";
-  media.tab = focus === "lipsync" ? (cut.lipsync && media.lipMode !== "onestep" ? "lip" : "video") : focus === "video" ? "video" : "image";
+  media.tab = mediaTabFor(cut, focus);
   media.fold = "";
+  mediaResume(cut);
   renderMedia();
-  $("#media-dialog").showModal();
+  if (!mediaNode.open) {
+    // Abrir sin modal no debe mover la página.
+    const y = scrollY;
+    mediaNode.show();
+    if (scrollY !== y) scrollTo(0, y);
+  }
   const refSession = media.session;
   loadCutRefPhotos(cut).then(() => { if (refSession === media.session) renderMedia(); });
   loadWaveBalance();
   // La imagen ya generada se muestra y es la que se anima, sin volver a generarla.
   restoreCutImage(cut.index);
-  $("#media-tab-" + media.tab)?.focus({ preventScroll: true });
   // Para el lipsync se busca solo el último video del corte en la carpeta del proyecto (si ya hay permiso de lectura).
   if (cut.lipsync && rootFolder) {
     const session = media.session;
@@ -12765,7 +12868,7 @@ function openMedia(cut, focus = "image") {
 function closeMediaSession() {
   media.session += 1;
   // Revocar la dirección no para un video que ya está sonando: se pausa y se suelta.
-  for (const node of $$("#media-dialog video, #media-dialog audio")) {
+  for (const node of mediaNode.querySelectorAll("video, audio")) {
     node.pause();
     node.removeAttribute("src");
     node.load();
@@ -13000,7 +13103,7 @@ function lipAudioBlock(cut, info, seconds) {
     const file = files.find(item => /^audio\//.test(item.type) || /\.(?:wav|mp3|m4a|aac|ogg|flac)$/i.test(item.name));
     if (!file) return;
     await loadMusicAudio(file, "vocal");
-    if ($("#media-dialog")?.open) renderMedia();
+    if (mediaNode.open) renderMedia();
   }, "audio/*,.wav,.mp3,.m4a,.aac,.ogg,.flac", "music"));
   if (info.langs?.length > 1) {
     const langs = Object.fromEntries(info.langs.map(lang => [lang, AUDIO_LANGS[lang]]));
@@ -13155,6 +13258,7 @@ async function runLipsync() {
   const name = model.name.split(" · ")[0];
   const show = (message, tone) => mediaStatus("lip", job.session, message, tone);
   media.jobs.lip = job.session;
+  mediaBusyStart(job, "lip");
   renderMedia();
   try {
     show("Preparando el audio del corte…");
@@ -13197,6 +13301,7 @@ async function runLipsync() {
   } finally {
     if (task.id) waveRelease(task.id);
     if (media.jobs.lip === job.session) media.jobs.lip = 0;
+    mediaBusyEnd(job, "lip");
     if (job.session === media.session) renderMedia();
   }
 }
@@ -13215,6 +13320,7 @@ async function runTalk() {
   const prompt = media.videoPrompt.trim();
   const show = (message, tone) => mediaStatus("talk", job.session, message, tone);
   media.jobs.talk = job.session;
+  mediaBusyStart(job, "talk");
   renderMedia();
   try {
     show("Preparando el audio del corte…");
@@ -13256,6 +13362,7 @@ async function runTalk() {
   } finally {
     if (task.id) waveRelease(task.id);
     if (media.jobs.talk === job.session) media.jobs.talk = 0;
+    mediaBusyEnd(job, "talk");
     if (job.session === media.session) renderMedia();
   }
 }
@@ -13756,12 +13863,16 @@ function mediaTabs(cut) {
   return bar;
 }
 
+// «Siguiente: animar» y «Siguiente: lipsync»: cambian la pestaña del corte.
 function mediaGoTab(key) {
   media.tab = key;
   media.fold = "";
-  renderMedia();
-  $("#media-dialog").scrollTop = 0;
-  $("#media-tab-" + key)?.focus({ preventScroll: true });
+  const tab = CUT_TAB[key] || "image";
+  vistaCortes.pestana = tab === "lipsync" && !$("#cut-tab-lipsync") ? "animation" : tab;
+  vistaCortes.plegado = "";
+  renderPrompts(vistaCortes.pestana, true);
+  scrollToCutScreen();
+  $("#cut-tab-" + vistaCortes.pestana)?.focus({ preventScroll: true });
 }
 
 // Sección plegada: título, dato a la derecha y el detalle dentro. Solo una abierta a la vez.
@@ -13794,12 +13905,13 @@ function mediaBar(cut, kind, main, extra = []) {
     const text = kind === "image" ? media.imagePrompt : media.videoPrompt;
     const copy = action("Copiar", "compact", "copy", async () => { await copyPrompt(text, kind, cut, $("#media-body")); renderMedia(); });
     copy.id = "media-copy";
-    copy.setAttribute("aria-label", "Copiar el prompt de " + (kind === "image" ? "imagen" : "video") + " del corte " + pad2(cut.index));
+    copy.setAttribute("aria-label", "Copiar prompt de " + (kind === "image" ? "imagen" : "video") + " del corte " + pad2(cut.index));
     const isUsed = promptState(cut, kind) === "used";
     const used = action(isUsed ? "Usado" : "Usado", "compact used-toggle" + (isUsed ? " is-used" : ""), "check", () => { toggleUsed(cut, kind); renderMedia(); });
     used.id = "media-used";
+    used.dataset.usedKey = promptKey(cut, kind);
     used.setAttribute("aria-pressed", String(isUsed));
-    used.setAttribute("aria-label", (isUsed ? "Quitar la marca de usado" : "Marcar como usado") + " el prompt de " + (kind === "image" ? "imagen" : "video") + " del corte " + pad2(cut.index));
+    used.setAttribute("aria-label", "Marcar como usado el prompt de " + (kind === "image" ? "imagen" : "video") + " del corte " + pad2(cut.index));
     bar.append(copy, used);
   }
   bar.append(...extra, main);
@@ -13824,11 +13936,12 @@ function mediaEmptyPreview(cut, text) {
 }
 
 function renderMedia() {
-  const body = $("#media-body");
+  // Se busca dentro del nodo: al redibujar la pantalla del corte, todavía no está en la página.
+  const body = mediaNode.querySelector("#media-body");
   const cut = planCutOf(media.cut);
   if (!body || !cut || !state.plan) return;
   const plan = state.plan;
-  $("#media-heading").textContent = "Corte " + pad2(cut.index);
+  mediaNode.querySelector("#media-heading").textContent = "Corte " + pad2(cut.index);
   const top = [];
   top.push(el("p", "help media-cut", cut.shot + " · " + sec(cut.duration) + " · " + plan.format + (cut.lipsync ? " · con lipsync" : "")));
   if (!cloudKeys.wavespeed) top.push(el("p", "audio-warn", "Para generar registra WAVESPEED_API_KEY como Secret en Cloudflare (Settings › Variables and Secrets) y recarga la página."));
@@ -14142,6 +14255,7 @@ async function runImage() {
   // Primero la foto del look o escenario que falta: se revisa y, al usarla, se vuelve aquí. Siempre: sin ella se inventa.
   if (!assembleRefs(cut, model).block && await startPreCreate(cut)) return;
   media.jobs.image = job.session;
+  mediaBusyStart(job, "image");
   renderMedia();
   try {
     await loadCutRefPhotos(cut);
@@ -14180,6 +14294,7 @@ async function runImage() {
   } finally {
     if (task.id) waveRelease(task.id);
     if (media.jobs.image === job.session) media.jobs.image = 0;
+    mediaBusyEnd(job, "image");
     if (job.session === media.session) renderMedia();
   }
 }
@@ -14199,6 +14314,7 @@ async function runVideo() {
   const show = (message, tone) => mediaStatus("video", job.session, message, tone);
   if (!prompt) return show("Escribe el prompt del video.", "error");
   media.jobs.video = job.session;
+  mediaBusyStart(job, "video");
   renderMedia();
   try {
     if (!source.remote) {
@@ -14235,12 +14351,13 @@ async function runVideo() {
   } finally {
     if (task.id) waveRelease(task.id);
     if (media.jobs.video === job.session) media.jobs.video = 0;
+    mediaBusyEnd(job, "video");
     if (job.session === media.session) renderMedia();
   }
 }
 
 // El aviso «close» llega después: si la ventana ya se abrió otra vez (otro corte), no se borra la sesión nueva.
-$("#media-dialog").addEventListener("close", () => { if (!$("#media-dialog").open) closeMediaSession(); });
+mediaNode.addEventListener("close", () => { if (!mediaNode.open) closeMediaSession(); });
 
 // ---------- ElevenLabs ----------
 const eleven = { voices: null, voicesError: "", voicesLoading: false, subscription: null, working: "", cancel: false, preview: null };

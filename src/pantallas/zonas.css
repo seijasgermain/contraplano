@@ -253,3 +253,18 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
 .media-preview { max-height: 56vh; display: grid; }
 .media-preview > .media-result { width: 100%; height: 100%; max-height: none; }
 .media-preview > .media-empty { min-height: 0; }
+
+/* Generar dentro del corte: #media-dialog va abierto sin modal en la pantalla del corte, sin ventana encima. */
+#cut-screen #media-dialog { position: static; inset: auto; display: block; width: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: inherit; box-shadow: none; overflow: visible; }
+#cut-screen #media-dialog:not([open]) { display: none; }
+#cut-screen #media-dialog > .dialog-head, #cut-screen #media-body > .media-tabs, #cut-screen #media-body > .media-cut { display: none; }
+#cut-screen #media-body > :first-child { margin-top: 0; }
+#cut-screen .media-bar { margin: 12px -14px 0; padding-inline: 14px; border-radius: 0 0 13px 13px; background: var(--surface); }
+@media (max-width: 560px) { #cut-screen .media-bar { margin-inline: -12px; padding-inline: 12px; } }
+#media-dialog:not([open]) { display: none; }
+
+/* Un corte que se está generando: un aro que gira sobre su miniatura. */
+.cut-row[data-busy] .cut-thumb::after { content: ""; position: absolute; inset: 50% auto auto 50%; width: 20px; height: 20px; margin: -10px 0 0 -10px; border: 2px solid #ff8ca155; border-top-color: #ff8ca1; border-radius: 50%; animation: cut-busy 0.9s linear infinite; }
+.cut-row[data-busy] .cut-thumb-num { opacity: 0.35; }
+@keyframes cut-busy { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .cut-row[data-busy] .cut-thumb::after { animation: none; border-color: #ff8ca1; } }
