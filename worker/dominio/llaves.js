@@ -7,8 +7,11 @@ const DIA = 86400;
 export const PERMISO_DIAS = 30;
 export const PERMISO_SEGUNDOS = PERMISO_DIAS * DIA;
 export const UMBRAL_GASTO_GRANDE = 2;
-// Una firma con huella vale para un gasto grande o una acción de seguridad durante 5 minutos.
+// Una firma con huella vale 5 minutos para una acción de seguridad (y sirve una sola vez).
 export const FIRMA_FRESCA = 5 * 60;
+// Para gastos grandes, la huella vale 10 minutos en este dispositivo: los gastos grandes de esos 10 minutos no la
+// vuelven a pedir (pedido de Belkis, 14-dic-2026 22:35 Lima). Pasado ese tiempo, se pide otra vez.
+export const FIRMA_GASTO = 10 * 60;
 export const RETO_SEGUNDOS = 5 * 60;
 
 /** Estado visible de una llave: activa, vencida, pendiente (sin aprobar) o quitada. */
@@ -70,7 +73,7 @@ export function gasta(servicio, ruta, metodo) {
 }
 
 /** Firma reciente (para gasto grande o acción de seguridad). */
-export const firmaFresca = (firmadoEn, ahora) => Number(firmadoEn) > 0 && ahora - Number(firmadoEn) <= FIRMA_FRESCA;
+export const firmaFresca = (firmadoEn, ahora, ventana = FIRMA_FRESCA) => Number(firmadoEn) > 0 && ahora - Number(firmadoEn) <= ventana;
 
 /** Lo que el navegador puede saber de una llave (nunca la clave pública ni el contador). */
 export const publicoLlave = (llave) => llave && ({ id: llave.id, nombre: llave.nombre, estado: llave.estado, vence: llave.vence || null });

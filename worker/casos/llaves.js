@@ -4,7 +4,7 @@
 import { asegurarEsquema } from "../datos/esquema.js";
 import { huella, tokenAleatorio } from "./cuentas.js";
 import {
-  PERMISO_SEGUNDOS, RETO_SEGUNDOS, activaAlCrear, esGastoGrande, estadoDeLlave, firmaFresca, nombreDeEquipo,
+  FIRMA_GASTO, PERMISO_SEGUNDOS, RETO_SEGUNDOS, activaAlCrear, esGastoGrande, estadoDeLlave, firmaFresca, nombreDeEquipo,
 } from "../dominio/llaves.js";
 
 export const COOKIE_GASTO = "cp_gasto";
@@ -150,12 +150,13 @@ async function usarFirma(env, permiso) {
   return resultado.meta.changes === 1;
 }
 
-/** "" si puede gastar `costo`; si no, el código del motivo. Un gasto grande pide una huella de hace menos de 5 minutos. */
+/** "" si puede gastar `costo`; si no, el código del motivo. Un gasto grande pide una huella de hace menos de 10 minutos
+ *  en este dispositivo; la misma huella sirve para todos los gastos grandes de esos 10 minutos. */
 export async function autorizarGasto(request, env, sesion, costo) {
   const leido = await leerPermiso(request, env, sesion);
   if (!leido.permiso) return leido.codigo;
   if (esGastoGrande(costo)) {
-    if (!firmaFresca(leido.permiso.firmado_en, ahora()) || !(await usarFirma(env, leido.permiso))) return "firma";
+    if (!firmaFresca(leido.permiso.firmado_en, ahora(), FIRMA_GASTO)) return "firma";
     await auditar(env, sesion.usuario.id, "gasto-grande", "US$ " + Number(costo).toFixed(2) + " · " + leido.llave.nombre);
   }
   await env.DB.prepare("UPDATE llaves SET ultimo_uso = ? WHERE id = ?").bind(ahora(), leido.llave.id).run();

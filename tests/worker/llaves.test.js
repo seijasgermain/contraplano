@@ -88,24 +88,31 @@ describe("llave del dispositivo", () => {
     expect(falsa.status).toBe(400);
   });
 
-  it("un gasto grande (más de US$ 2) pide la huella al momento, y cada huella sirve una sola vez", async () => {
+  it("un gasto grande (más de US$ 2) pide la huella, y esa huella vale 10 minutos para los siguientes", async () => {
     const { calls } = mockUpstream();
     const env = cuentasEnv();
     const admin = await crearAdmin(env);
     const telefono = await crearAutenticador(ORIGIN);
+    const inicio = Date.now();
     await activar(admin, telefono);
-    // Recién activada, la huella de la activación sirve para el primero.
+    // Recién activada, la huella de la activación sirve para los gastos grandes de los 10 minutos siguientes.
     expect((await videoLargo(admin)).status).toBe(200);
-    const segundo = await videoLargo(admin);
-    expect(segundo.status).toBe(403);
-    expect((await segundo.json()).error.code).toBe("firma");
+    expect((await videoLargo(admin)).status).toBe(200);
+    vi.spyOn(Date, "now").mockReturnValue(inicio + 9 * 60000);
+    expect((await videoLargo(admin)).status).toBe(200);
+    // A los 10 minutos y algo, se vuelve a pedir.
+    vi.spyOn(Date, "now").mockReturnValue(inicio + 10 * 60000 + 5000);
+    const tarde = await videoLargo(admin);
+    expect(tarde.status).toBe(403);
+    expect((await tarde.json()).error.code).toBe("firma");
+    // Lo que declara la app también cuenta (lipsync: la nube no sabe cuánto dura el audio).
+    const lip = await admin.pedir("/api/ai/wavespeed/api/v3/sync/lipsync-3", { method: "POST", body: { video: "v", audio: "a" }, headers: { "X-Contraplano-Costo": "2.5" } });
+    expect((await lip.json()).error.code).toBe("firma");
     const antes = calls.length;
     expect((await huella(admin, telefono)).status).toBe(200);
     expect((await videoLargo(admin)).status).toBe(200);
     expect(calls.length).toBe(antes + 1);
-    // Lo que declara la app también cuenta (lipsync: la nube no sabe cuánto dura el audio).
-    const lip = await admin.pedir("/api/ai/wavespeed/api/v3/sync/lipsync-3", { method: "POST", body: { video: "v", audio: "a" }, headers: { "X-Contraplano-Costo": "2.5" } });
-    expect((await lip.json()).error.code).toBe("firma");
+    vi.restoreAllMocks();
     // Un gasto chico no pide nada.
     expect((await admin.pedir("/api/ai/wavespeed/api/v3/sand-ai/magi-2/image-to-video", { method: "POST", body: { duration: 5 } })).status).toBe(200);
   });

@@ -113,18 +113,16 @@ test("sin activar el dispositivo, la nube no deja gastar", async ({ page }) => {
   await expect(page.locator("#cuenta-menu .llave-candado")).toHaveAttribute("data-estado", "falta");
 });
 
-test("un gasto de más de US$ 2 pide la huella en ese momento", async ({ page }) => {
+test("un gasto de más de US$ 2 pide la huella, que vale 10 minutos", async ({ page }) => {
   await entrar(page);
   await activarDispositivo(page);
   const largo = () => page.evaluate(() => fetch("/api/ai/wavespeed/api/v3/bytedance/seedance-2.5-flash/image-to-video", {
     method: "POST", headers: { "X-Contraplano": "1", "Content-Type": "application/json" }, body: JSON.stringify({ image: "x", prompt: "x", duration: 15, resolution: "720p" }),
   }).then((r) => r.status));
-  // La huella de la activación sirve para el primero; el segundo la pide otra vez.
+  // La huella de la activación vale 10 minutos: los gastos grandes de ese rato no la vuelven a pedir.
   expect(await largo()).toBe(200);
-  const segundo = largo();
-  await expect(page.locator("#llave-dialog")).toContainText("Confirma este gasto");
-  await page.locator("#llave-confirmar").click();
-  expect(await segundo).toBe(200);
+  expect(await largo()).toBe(200);
+  await expect(page.locator("#llave-dialog")).toHaveCount(0);
 });
 
 test("Administración › Llaves de gasto: renovar pide la huella y queda en el historial", async ({ page }) => {
@@ -144,6 +142,12 @@ test("Administración › Llaves de gasto: renovar pide la huella y queda en el 
   await page.locator("#llave-confirmar").click();
   await expect(panel.locator(".status")).toContainText("Renovada por 30 días");
   await expect(panel.locator("#llaves-historial")).toContainText("renovó 30 días");
+  // Ese cambio usó la huella: el próximo gasto grande la pide, pero directo, sin la ventana de antes.
+  const largo = await page.evaluate(() => fetch("/api/ai/wavespeed/api/v3/bytedance/seedance-2.5-flash/image-to-video", {
+    method: "POST", headers: { "X-Contraplano": "1", "Content-Type": "application/json" }, body: JSON.stringify({ image: "x", prompt: "x", duration: 15, resolution: "720p" }),
+  }).then((r) => r.status));
+  expect(largo).toBe(200);
+  await expect(page.locator("#llave-dialog")).toHaveCount(0);
 });
 
 test("Administración › Claves de servicios: registrar una clave y borrarla, con huella", async ({ page }) => {

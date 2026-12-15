@@ -6,7 +6,7 @@ export const MOTIVOS_DE_LLAVE = ["llave-falta", "llave-vencida", "llave-pendient
 
 /** Texto del botón y de la explicación para cada motivo. */
 export function pedidoDeLlave(motivo, { recordada = false } = {}) {
-  if (motivo === "firma") return { titulo: "Confirma este gasto", texto: "Esta operación cuesta más de US$ 2. Confírmala con tu huella o tu cara.", boton: "Confirmar con mi huella" };
+  if (motivo === "firma") return { titulo: "Confirma este gasto", texto: "Esta operación cuesta más de US$ 2. Confírmala con tu huella o tu cara: vale 10 minutos en este dispositivo.", boton: "Confirmar con mi huella" };
   if (motivo === "firma-admin") return { titulo: "Confirma el cambio", texto: "Los cambios de seguridad se confirman con tu huella o tu cara.", boton: "Confirmar con mi huella" };
   if (motivo === "llave-vencida") return { titulo: "Renueva el permiso de gasto", texto: "Pasaron 30 días. Pon tu huella o tu cara y este dispositivo puede gastar 30 días más.", boton: "Renovar con mi huella" };
   if (motivo === "llave-pendiente") return { titulo: "Esperando aprobación", texto: "Quien administra Contraplano tiene que aprobar este dispositivo en Administración › Llaves de gasto. Cuando lo haga, toca de nuevo.", boton: "Ya lo aprobaron" };

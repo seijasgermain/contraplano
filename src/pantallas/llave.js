@@ -78,6 +78,7 @@ export function pedirLlave(motivo) {
   return abierta;
 }
 
+const DIRECTO = ["firma", "llave-vencida"];
 // Cuando la nube frena un gasto por la llave, se pide la huella y se repite el mismo pedido.
 function vigilarGastos() {
   const original = window.fetch.bind(window);
@@ -88,6 +89,21 @@ function vigilarGastos() {
     if (destino.origin !== location.origin || !destino.pathname.startsWith("/api/ai/")) return response;
     const codigo = (await response.clone().json().catch(() => null))?.error?.code;
     if (!MOTIVOS_DE_LLAVE.includes(codigo)) return response;
+    // Con la llave ya creada en este equipo, se pide la huella directamente, sin la ventana de antes.
+    // La ventana aparece solo si eso no funcionó (por ejemplo, si el navegador lo frenó o la llave cambió).
+    if (DIRECTO.includes(codigo) && llave.recordada() && llave.disponible() && !abierta) {
+      const desde = performance.now();
+      try {
+        await llave.resolver(codigo);
+        actualizarCandado();
+        return window.fetch(...argumentos);
+      } catch (error) {
+        // Si la persona cerró el pedido de huella, no se insiste. Si el navegador lo frenó al instante
+        // (algunos piden tocar un botón antes), se muestra la ventana con su botón.
+        if (error.cancelado && performance.now() - desde > 1500) return response;
+        actualizarCandado();
+      }
+    }
     return (await pedirLlave(codigo)) ? window.fetch(...argumentos) : response;
   };
 }
