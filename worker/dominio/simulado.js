@@ -44,13 +44,21 @@ export function rellenar(esquema, nombre = "") {
 
 function guion(texto) {
   const musica = datosDelPedido(texto, "analisisMusical")?.analisisMusical;
-  const escenas = Math.max(1, Math.min(10, Array.isArray(musica?.sections) ? musica.sections.length : 3));
+  // Cortes de unos 4 s, como haría la IA: un video de 8 min no puede tener 6 cortes de 80 s.
+  const segundos = Number(datosDelPedido(texto, "segundos")?.segundos) || 60;
+  const secciones = Array.isArray(musica?.sections) ? musica.sections.slice(0, 10) : [];
+  const escenas = secciones.length || Math.max(1, Math.min(10, Math.round(segundos / 30)));
+  const largo = (i) => {
+    const s = secciones[i];
+    const tramo = s && Number.isFinite(s.end - s.start) && s.end > s.start ? s.end - s.start : segundos / escenas;
+    return Math.max(1, Math.min(Math.floor(180 / escenas), Math.round(tramo / 4)));
+  };
   const cuts = [];
   for (let chapter = 0; chapter < escenas; chapter++) {
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < largo(chapter); k++) {
       const cantada = Boolean(musica?.sections?.[chapter]?.vocals) && k === 0;
       cuts.push({
-        chapter, duration: 4, shot: k ? "Plano medio" : "Plano general", camera: k ? "Cámara en mano" : "Fija",
+        chapter, duration: 4, shot: ["Plano general", "Plano medio", "Primer plano"][k % 3], camera: k % 2 ? "Cámara en mano" : "Fija",
         action: "Acción de ejemplo " + (cuts.length + 1) + SIM, cast: "Protagonista", wardrobe: "Chaqueta negra y jeans azules",
         location: "Calle de noche", locationId: "E1", speed: "Normal", dialogue: "", castIds: ["P1"], castLooks: [], lipsync: cantada,
       });
@@ -74,10 +82,21 @@ function analisisCancion(texto) {
   };
 }
 
-function referencia() {
-  return {
+function referencia(esquema) {
+  const base = {
     pattern: "Cortes cada 2 segundos, alternando plano general y primer plano" + SIM,
     cuts: Array.from({ length: 6 }, (_, i) => ({ start: i * 2, duration: 2, shot: i % 2 ? "Primer plano" : "Plano general", camera: "Fija", action: "Acción de referencia " + (i + 1), cast: "Persona", wardrobe: "", location: "Interior", speed: "Normal" })),
+  };
+  if (!tiene(esquema, "scenes", "arc")) return base;
+  // Análisis completo para la biblioteca: escenas, arco, paleta, sonido y recursos.
+  return {
+    ...base,
+    suggestion: { title: "Video de ejemplo" + SIM, kind: "narrative", genre: "Terror", format: "16:9" },
+    scenes: [{ start: 0, end: 6, title: "Casa en calma" + SIM, location: "Sala" }, { start: 6, end: 12, title: "El susto" + SIM, location: "Pasillo" }],
+    arc: [{ start: 0, beat: "Presentación", note: "Calma con planos largos" + SIM }, { start: 6, beat: "Clímax", note: "Cortes rápidos y golpe de sonido" + SIM }],
+    palette: [{ start: 0, end: 12, colors: ["#1b2433", "#3e4f5e", "#c9a46a"], light: "Noche azul" + SIM }],
+    sound: [{ start: 1, end: 3, kind: "diálogo", who: "Voz 1", text: "¿Hay alguien ahí?" + SIM }, { start: 6, end: 7, kind: "efecto", who: "", text: "Golpe" }],
+    devices: [{ name: "Plano fijo largo antes del susto" + SIM, how: "Mantener la cámara quieta varios segundos", start: 4 }],
   };
 }
 
@@ -89,9 +108,17 @@ export function datosDeIA(esquema, texto) {
   const cortes = itemsDe(esquema, "cuts");
   if (tiene(esquema, "chapters", "cuts")) return guion(texto);
   if (tiene(esquema, "bpm", "sections")) return analisisCancion(texto);
-  if (tiene(esquema, "pattern", "cuts")) return referencia();
+  if (tiene(esquema, "pattern", "cuts")) return referencia(esquema);
+  if (tiene(esquema, "paragraphs")) {
+    // Voz en off continua: un párrafo cada tres cortes.
+    return { paragraphs: indicesDelPedido(texto).filter((_, i) => i % 3 === 0).map((cut) => ({ cut, es: "Voz en off de ejemplo que entra en el corte " + cut + " y sigue sobre los siguientes.", en: "Sample voice-over that starts on cut " + cut + " and carries on." })) };
+  }
   if (tiene(esquema, "soundtrack", "cuts")) {
-    return { soundtrack: "Música ambiental suave" + SIM, cuts: indicesDelPedido(texto).map((index) => ({ index, sfx: "Lluvia suave" + SIM, es: "Narración de ejemplo del corte " + index + ".", en: "Sample narration for cut " + index + ".", loop: false })) };
+    return { soundtrack: "Música ambiental suave" + SIM, cuts: indicesDelPedido(texto).map((index, i) => ({
+      index, sfx: "Lluvia suave" + SIM, es: "Narración de ejemplo del corte " + index + ".", en: "Sample narration for cut " + index + ".", loop: false,
+      // Música de ejemplo: cambia cada 3 cortes y calla el quinto.
+      music: i === 4 ? "none" : i % 3 === 0 ? "new" : "follow", musicPrompt: i % 3 === 0 ? "Soft piano and strings" + SIM : "", mood: ["nostalgica", "suspenso", "calma"][Math.floor(i / 3) % 3],
+    })) };
   }
   if (cortes && tiene(cortes, "index", "image", "inicio")) {
     return { cuts: indicesDelPedido(texto).map((index) => ({ index, image: promptImagen(index), video: promptVideo(index), inicio: "Plano general de la protagonista.", pasa: "Camina hacia la cámara.", camara: "La sigue lentamente.", final: "Se detiene.", marcas: [] })) };

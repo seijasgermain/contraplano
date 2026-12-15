@@ -6,18 +6,29 @@ const list = (items) => ({ type: "array", items, minItems: 1 });
 const s = { type: "string" };
 
 describe("modo simulado: IA", () => {
+  it("la voz en off continua: un párrafo cada tres cortes, en español e inglés", () => {
+    const esquema = { type: "object", properties: { paragraphs: { type: "array", items: { type: "object", properties: { cut: { type: "integer" }, es: { type: "string" }, en: { type: "string" } } } } } };
+    const texto = JSON.stringify({ cortes: [1, 2, 3, 4, 5].map((index) => ({ index })) });
+    const datos = datosDeIA(esquema, texto);
+    expect(datos.paragraphs.map((p) => p.cut)).toEqual([1, 4]);
+    expect(datos.paragraphs[0].es).toContain("corte 1");
+  });
   it("lee los índices de cortes del pedido", () => {
     expect(indicesDelPedido('[{"index":3,"escena":1},{\\"index\\":5},{"index":3}]')).toEqual([3, 5]);
   });
 
   it("guion: una escena por sección de la canción, cortes en orden", () => {
     const esquema = shape({ chapters: list(shape({ title: s })), cuts: list(shape({ chapter: { type: "integer" } })) });
-    const texto = "Propón un videoclip\n" + JSON.stringify({ analisisMusical: { sections: [{ vocals: false }, { vocals: true }] } });
+    const texto = "Propón un videoclip\n" + JSON.stringify({ analisisMusical: { sections: [{ start: 0, end: 8, vocals: false }, { start: 8, end: 16, vocals: true }] } });
     const plan = datosDeIA(esquema, texto);
     expect(plan.chapters).toHaveLength(2);
     expect(plan.cuts.map((c) => c.chapter)).toEqual([0, 0, 1, 1]);
     expect(plan.cuts[2].lipsync).toBe(true);
-    expect(datosDeIA(esquema, "narrativo").chapters).toHaveLength(3);
+    // Narrativo: cortes de unos 4 s según la duración pedida (8 min no son 6 cortes de 80 s).
+    const largo = datosDeIA(esquema, "narrativo\n" + JSON.stringify({ relato: "x", segundos: 480 }));
+    expect(largo.chapters).toHaveLength(10);
+    expect(largo.cuts).toHaveLength(120);
+    expect(datosDeIA(esquema, "narrativo").cuts.length).toBeGreaterThanOrEqual(12);
   });
 
   it("prompts: uno por cada corte pedido", () => {

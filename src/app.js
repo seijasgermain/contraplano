@@ -11,6 +11,11 @@ import { WAVE_ID, WAVE_PHASES, crearWaveSpeed, waveProgress } from "./proveedore
 import { insigniasDePasos, lineaDelPaso, PASO_DE_ETAPA } from "./pantallas/pasos.js";
 import { pintarReparto } from "./pantallas/reparto.js";
 import { pintarCortes, vistaCortes } from "./pantallas/cortes.js";
+import { pintarFinal } from "./pantallas/final.js";
+import { MODOS_MUSICA, MUSICA_CORTE, SENTIMIENTOS, modoMusica, musicaDelCorte, nombrePieza, piezasPorCorte, promptMusica, sentimiento, textoPieza, tramosSentimiento } from "./dominio/musica.js";
+import { cambiosDesde, nombreBase, restaurarFinal, textoCambios, textoFaltan } from "./dominio/exportar.js";
+import { abrirTeleprompter } from "./pantallas/teleprompter-lineas.js";
+import { archivoLinea, claveLinea, huecos as huecosDeLineas, lineasDesdeTexto, sinEtiquetas, textoEleven, velocidad as velocidadLinea } from "./dominio/dialogo.js";
 import { estadoPieza } from "./pantallas/cortes-datos.js";
 import { plegarIdea } from "./pantallas/idea.js";
 import { cleanMarks, crc32, hashText, joinWhat, joinWords, list, nameKey, pad2, plain, promptToText, searchWords, shortText } from "./dominio/texto.js";
@@ -19,13 +24,20 @@ import { EFFORT_LABELS, ELEVEN_MODELS, MODEL_CATALOG, PROVIDERS, WAVE_IMAGE_MODE
 import { AUDIO_LANGS, AUDIO_MODES, DEEZER_SPAN, VOICE_EDGE, asBpm, clipAnalysis, clipExtension, clipLabel, countableBpm, formattedAudio, narrationScript, normalizeMusicAnalysis, tempoAt, tempoAutocorr, tempoFft, validMusicDuration, voiceEnvelope, voiceLevels, voiceLoudness } from "./dominio/audio.js";
 import { REF_ROLES, SHEET_ROLES, SHEET_STYLES, bodyPhoto, facePhoto, refHasPhoto, refPhotoKey, sheetPrompt, sheetRealistic, sheetRoleFor, sheetTargets, sheetTextPrompt, viewPhoto } from "./dominio/fichas.js";
 import { addLookWardrobe, garmentName, lookSpans, lookSwaps, lookTerms, nextLookId, sameGarment, scriptWardrobe, suggestedLookName, suggestedLookWardrobe, wardrobeCheck, wardrobeFixReport, wardrobeFixRules, wardrobeIssue } from "./dominio/vestuario.js";
-import { ARTIST_GENRES, ARTIST_TYPES, ARTIST_WHO, BPM_TOLERANCE, DRIVE_FILE_ID, LIB_ID, LOOK_ID, MAX_CUT_VERSIONS, MAX_LOOKS, MAX_REF_ITEMS, MAX_REF_PHOTOS, PHOTO_ID, REF_TYPES, STYLE_PALETTES, STYLE_TONES, STYLE_VISUALS, isDateText, isoDate, parseVideoURL, planKeyOf, safeMusicReference, songSignature, tempoSource, validEdgeUnits, validRange, validatePlan, validateReference, voiceTrimValue } from "./dominio/proyecto.js";
+import { ARTIST_GENRES, ARTIST_TYPES, ARTIST_WHO, BPM_TOLERANCE, DRIVE_FILE_ID, LIB_ID, LOOK_ID, MAX_CUT_VERSIONS, MAX_LOOKS, MAX_REF_ITEMS, MAX_REF_PHOTOS, PHOTO_ID, REF_TYPES, STYLE_PALETTES, STYLE_TONES, STYLE_VISUALS, isDateText, isoDate, parseVideoURL, planKeyOf, safeMusicReference, songSignature, tempoSource, validEdgeUnits, validRange, validatePlan, voiceTrimValue } from "./dominio/proyecto.js";
 import { anotarAccion, anotarGasto, gastoDeElevenLabs, gastoDeIA, gastoDeWaveSpeed } from "./dominio/registro.js";
 import { alternarUsado, estadoDelPrompt, limpiarEntrada, marcarCopiado } from "./dominio/prompts-usados.js";
 import { cambioEnOtroLado, esConflicto } from "./dominio/sincronia.js";
 import { cutRange, gapWarning, savedVideoText, secondsText, sectionColor } from "./dominio/cortes.js";
 import { looseSchema, modelEffort, modelProfile } from "./proveedores/ia-formatos.js";
-import { MODEL_ID, emptyProject, newId, readProject } from "./dominio/archivo.js";
+import { MODEL_ID, emptyProject, newId, readProject, validFolderName } from "./dominio/archivo.js";
+import { conEstado, estadoDe, juntarSinRepetir, repartirPorEstado, resumenPendientes } from "./dominio/estado-proyecto.js";
+import { ANALYSIS_FORMATS, ANALYSIS_GENRES, ANALYSIS_KINDS, ANALYSIS_KINDS_PLURAL, ANALYSIS_PARTS, ANALYSIS_SCHEMA, DEFAULT_PARTS, MARKS, analysisPrompt, availableParts, cleanRecord, filterRecords, genreHint, markUsed, newRecord, parsePastedAnalysis, recordFileName, recordMarkdown, recordTitle, referencePayload, rhythmOf, sourceKey, suggestRecords, validateAnalysis } from "./dominio/analisis.js";
+import { MAX_PARRAFOS, NARRACIONES, corteEn, idNuevo, leerParrafos, modoNarracion, palabrasQueCaben, parrafosDesdeCortes, partirTexto, repartirEnCortes, repasar, segundosDeTexto } from "./dominio/voz-en-off.js";
+
+// La generación de imagen, video y lipsync: va dentro de la pantalla del corte (ver embedMedia).
+const mediaNode = document.getElementById("media-dialog");
+const CUT_TAB = { image: "image", video: "animation", lip: "lipsync" };
 
 "use strict";
 
@@ -54,6 +66,8 @@ const SVG_PATHS = {
   save: "M5 3H17L21 7V19Q21 21 19 21H5Q3 21 3 19V5Q3 3 5 3ZM8 3V9H16V3M7 21V14H17V21",
   close: "M6 6L18 18M18 6L6 18",
   trash: "M4 7H20M9 7V4H15V7M6 7L7 20H17L18 7M10 11V16M14 11V16",
+  archive: "M3 4H21V8H3ZM5 8V19Q5 20 6 20H18Q19 20 19 19V8M10 12H14",
+  more: "M5 11.5V12.5M12 11.5V12.5M19 11.5V12.5",
   download: "M4 15V20H20V15M12 3V15M8 11L12 15L16 11",
   upload: "M4 15V20H20V15M12 15V4M8 8L12 4L16 8",
   check: "M4 12L9 17L20 6",
@@ -477,7 +491,8 @@ function refreshNavigation() {
     const name = tab.dataset.step;
     if (name === "proposal") tab.disabled = !state.plan || busy;
     else if (name === "prompts" || name === "cast") tab.disabled = !state.prompts || !isCurrentPlan() || busy;
-    else if (name === "audio") { tab.hidden = state.kind === "music"; tab.disabled = !audioAvailable() || busy; }
+    else if (name === "audio") { tab.hidden = state.kind === "music"; tab.disabled = !audioAvailable() || busy; tab.toggleAttribute("data-optional", narrationMode() === "none"); }
+    else if (name === "final") tab.disabled = !finalAvailable() || busy;
     else tab.disabled = busy;
     if (PASO_DE_ETAPA[name] === PASO_DE_ETAPA[stage]) tab.setAttribute("aria-current", "step");
     else tab.removeAttribute("aria-current");
@@ -495,6 +510,7 @@ function refreshNavigation() {
   $("#cast-view").hidden = stage !== "cast";
   $("#prompts-view").hidden = stage !== "prompts";
   $("#audio-view").hidden = stage !== "audio";
+  $("#final-view").hidden = stage !== "final";
   $("#project-fields").hidden = !prepare;
   $("#project-summary").hidden = prepare;
   $("#prepare-actions").hidden = !prepare;
@@ -503,6 +519,7 @@ function refreshNavigation() {
   $("#music-card").hidden = !musical;
   $("#music-references").hidden = !musical;
   $("#narrative-duration").hidden = musical;
+  $("#narration-field").hidden = musical;
   $("#song-duration-field").hidden = !musical;
   $("#song-duration").textContent = state.music.song ? "Canción completa · " + timecode(state.music.song.duration) : "Canción completa";
   renderClip();
@@ -523,6 +540,7 @@ function refreshNavigation() {
   renderProjectTitle();
   renderHistory();
   if (prepare) foldIdea();
+  watchFinalComplete();
 }
 
 // Paso 1 · Idea: cada tarjeta plegada con su resumen de una línea (src/zonas/idea.js).
@@ -533,7 +551,7 @@ function foldIdea() {
   const fixed = state.refs.items.filter(item => ["character", "location"].includes(item.type)).length;
   const length = musical ? (state.music.clip ? "fragmento" : "canción completa") : timecode(state.duration);
   plegarIdea([
-    { id: "project-card", listo: Boolean(state.name.trim()), resumen: [state.name.trim() || "Sin nombre", musical ? "Videoclip" : "Narrativo", length, state.format].join(" · ") },
+    { id: "project-card", listo: Boolean(state.name.trim()), resumen: [state.name.trim() || "Sin nombre", musical ? "Videoclip" : "Narrativo", length, state.format, musical ? "" : NARRACIONES[narrationMode()].toLowerCase()].filter(Boolean).join(" · ") },
     { id: "music-card", listo: Boolean(song && state.music.vocal && state.music.analysis),
       resumen: !song ? "Falta la canción" : !state.music.vocal ? "Falta la voz aislada" : !state.music.analysis ? "Falta analizarla" : [stripExtension(song.name), state.music.bpm && Math.round(state.music.bpm) + " BPM", timecode(song.duration)].filter(Boolean).join(" · ") },
     { id: "reference-card", listo: Boolean(state.reference), opcional: musical,
@@ -572,7 +590,8 @@ function stepData() {
     guion: { plan: Boolean(state.plan), current: isCurrentPlan(), approved: Boolean(state.approved) },
     reparto: { available, pending },
     cortes: { available, ...readyCuts() },
-    audio: { available: audioAvailable(), done: audioDone() },
+    audio: { available: audioAvailable(), done: audioDone(), optional: state.kind !== "music" && narrationMode() === "none" },
+    final: { available, complete: finalComplete(), changed: Boolean(finalChanges()) },
   };
 }
 
@@ -582,7 +601,7 @@ function renderProjectTitle() {
   const box = $("#project-title");
   box.classList.toggle("untitled", !state.name.trim());
   box.title = title;
-  $("#project-title-kind").textContent = lineaDelPaso(stage, state.kind === "music", readyCuts());
+  $("#project-title-kind").textContent = lineaDelPaso(stage, state.kind === "music", readyCuts(), narrationMode() === "none");
   $("#project-title-name").textContent = title;
   document.title = state.name.trim() ? title + " · Contraplano" : "Contraplano — Planificador de video";
 }
@@ -620,8 +639,16 @@ function setStage(next, focus = false) {
   if (next === "proposal" && !state.plan) return;
   if ((next === "prompts" || next === "cast") && (!state.prompts || !isCurrentPlan())) return;
   if (next === "audio" && !audioAvailable()) return;
-  if (stage === "prompts" && next !== "prompts") stopVoicePreview();
+  if (next === "final" && !finalAvailable()) return;
+  if (stage === "prompts" && next !== "prompts") {
+    stopVoicePreview();
+    // La generación vive en la pantalla del corte: al ir a otra zona se cierra (lo que se está generando sigue).
+    const generator = document.getElementById("media-dialog");
+    if (generator?.open) generator.close();
+  }
   if (stage === "audio" && next !== "audio") stopVoiceSample();
+  // Al salir de Final se suelta la vista previa (libera memoria), salvo si está exportando.
+  if (stage === "final" && next !== "final") dropFinalFrame();
   if (next !== stage) hideToast();
   stage = next;
   refreshNavigation();
@@ -629,10 +656,11 @@ function setStage(next, focus = false) {
   if (next === "prompts") renderPrompts();
   if (next === "cast") renderCast();
   if (next === "audio") enterAudioStage();
+  if (next === "final") renderFinal();
   if (focus && next === "story") $("#story").focus();
   else if (focus && next === "reference") $(state.kind === "music" ? "#select-song" : "#reference-url").focus();
   else if (focus) {
-    const heading = $(next === "proposal" ? "#proposal-title" : next === "audio" ? "#audio-title" : next === "cast" ? "#cast-title" : "#prompts-title");
+    const heading = $(next === "proposal" ? "#proposal-title" : next === "audio" ? "#audio-title" : next === "cast" ? "#cast-title" : next === "final" ? "#final-title" : "#prompts-title");
     heading?.focus({ preventScroll: true });
     const motion = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
     const target = heading?.closest("section") || heading;
@@ -659,6 +687,7 @@ function initializeProject(project, next = "reference", saveNew = false) {
   $$('[name="project-kind"]').forEach(input => { input.checked = input.value === state.kind; });
   $$('[name="duration"]').forEach(input => { input.checked = Number(input.value) === state.duration; });
   $$('[name="format"]').forEach(input => { input.checked = input.value === state.format; });
+  $$('[name="narration"]').forEach(input => { input.checked = input.value === narrationMode(); });
   updateStoryCount();
   status("#reference-status");
   status("#proposal-status");
@@ -732,6 +761,8 @@ function renderReference() {
   output.replaceChildren();
   const reference = state.reference;
   preview.hidden = !reference;
+  renderReferenceLib();
+  renderKnownAnalysis();
   if (!reference) return;
   if (reference.kind === "imported") {
     $("#reference-title").textContent = "Ver análisis importado";
@@ -739,8 +770,14 @@ function renderReference() {
     return;
   }
   const data = reference.data;
+  const rhythm = rhythmOf(data.cuts);
   $("#reference-title").textContent = "Ver análisis · " + data.cuts.length + " cortes aproximados";
-  output.append(factList([["Guía de montaje", data.pattern, true]]));
+  output.append(factList([
+    ["Ritmo (medido por la app)", rhythm.perMinute + " cortes por minuto · media " + rhythm.mean + " s · de " + rhythm.shortest + " s a " + rhythm.longest + " s", true],
+    ["Guía de montaje", data.pattern, true],
+    ["Arco (inferido por la IA)", (data.arc || []).map(item => timecode(item.start) + " " + [item.beat, item.note].filter(Boolean).join(": ")).join(" · "), true],
+    ["Recursos (inferidos por la IA)", (data.devices || []).map(item => item.name).join(" · "), true],
+  ]));
   const list = el("div", "cut-list");
   for (const [index, source] of data.cuts.entries()) {
     const cut = { ...source, index: index + 1, end: source.start + source.duration };
@@ -757,10 +794,6 @@ const types = {
 const shape = (properties) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 const listOf = (items, limit, min = 0) => ({ type: "array", items, minItems: min, maxItems: limit });
 const strings = (...keys) => Object.fromEntries(keys.map(key => [key, types.string]));
-const referenceSchema = shape({
-  pattern: types.string,
-  cuts: listOf(shape({ start: types.number, duration: types.number, ...strings("shot", "camera", "action", "cast", "wardrobe", "location", "speed") }), 220, 1),
-});
 const planSchema = shape({
   ...strings("title", "summary", "visual"),
   cast: listOf(shape({ ...strings("id", "name", "look", "wardrobe", "measures"), newLooks: listOf(shape(strings("name", "wardrobe")), 4) }), 18),
@@ -1246,7 +1279,7 @@ function needKey(provider, statusSelector) {
   return false;
 }
 
-async function analyzeVideo() {
+async function analyzeVideo({ force = false } = {}) {
   if (busy) return;
   let fileData;
   try { fileData = parseVideoURL(state.url); } catch (error) {
@@ -1254,33 +1287,47 @@ async function analyzeVideo() {
     $("#reference-url").focus();
     return;
   }
+  // Antes de pagar: si ese video ya está en la biblioteca, se ofrece el guardado.
+  if (!force) {
+    await syncVidLib().catch(() => false);
+    const key = sourceKey(fileData.fileUri);
+    const known = vidLibAll().find(record => record.data && record.source.key === key);
+    if (known) {
+      vidLib.known = known.id;
+      renderKnownAnalysis();
+      status("#reference-status");
+      return;
+    }
+  }
+  vidLib.known = null;
+  renderKnownAnalysis();
   if (!needKey("gemini", "#reference-status")) return;
   const button = $("#analyze");
   setBusy(true, button, "Analizando…");
+  let analyzed = null;
   status("#reference-status", "Gemini está observando los cortes y la puesta en escena.", "busy");
   try {
-    const data = validateReference(await requestAI("gemini", [
+    const data = validateAnalysis(await requestAI("gemini", [
       { fileData, videoMetadata: { fps: 4 } },
-      { text: [
-        "Analiza el montaje de este video desde el inicio hasta el final. Registra hasta 220 cortes identificables, ordenados por tiempo.",
-        "Incluye segundo de inicio, duración, tipo de plano, movimiento de cámara, qué se ve, personajes, vestuario, escenario y velocidad aparente.",
-        "En speed usa normal, lenta, rápida o indeterminada. Distingue cambios de plano de movimientos dentro del plano.",
-        "Usa tiempos aproximados sustentados por los fotogramas. Cuando un detalle sea indeterminado escribe «No se distingue».",
-        "Resume en pattern la cadencia, el contraste entre planos, la cámara, los cambios de lugar y cuánto dura el video. Indica allí si agrupaste cortes demasiado rápidos para distinguir.",
-      ].join(" ") },
-    ], referenceSchema, { purpose: "Análisis del video de referencia" }));
+      { text: analysisPrompt() },
+    ], ANALYSIS_SCHEMA, { purpose: "Análisis del video de referencia" }));
     state.reference = { kind: "analysis", url: fileData.fileUri, data };
     state.demo = false;
     logAction("Video de referencia analizado con " + aiSettings.gemini.model + " · " + data.cuts.length + " cortes", { save: false });
     markInputsChanged();
     renderReference();
     $("#reference-preview").open = true;
-    status("#reference-status", "Análisis listo para usar.", "success");
+    status("#reference-status", "Análisis listo para usar. Guardándolo en tu biblioteca…", "success");
+    analyzed = data;
   } catch (error) {
     status("#reference-status", error.message, "error");
   } finally {
     setBusy(false, button);
   }
+  // Se guarda en la biblioteca sin bloquear la app: mientras sube a Drive se puede seguir escribiendo la historia.
+  if (!analyzed) return;
+  const saved = await keepAnalysisInLib({ data: analyzed, url: fileData.fileUri, origin: "app" });
+  if (state.reference?.data === analyzed) status("#reference-status", saved === "saved" ? "Análisis listo y guardado en tu biblioteca." : "Análisis listo. Se guardará en tu biblioteca al conectar Drive.", "success");
 }
 
 function useReference() {
@@ -1294,7 +1341,9 @@ function useReference() {
     status("#reference-status", "Este análisis ya está activo.", "success");
     return;
   }
-  state.reference = { kind: "imported", text };
+  // El JSON del prompt (hecho por fuera) se lee como análisis completo; cualquier otra tabla queda como texto.
+  const data = parsePastedAnalysis(text);
+  state.reference = data ? { kind: "analysis", url: "", data } : { kind: "imported", text };
   state.demo = false;
   logAction("Análisis de referencia importado", { save: false });
   markInputsChanged();
@@ -1302,10 +1351,13 @@ function useReference() {
   $("#import-box").open = false;
   $("#reference-preview").open = true;
   status("#reference-status", "Análisis importado y listo para usar.", "success");
+  keepAnalysisInLib({ data, text, origin: data ? "fuera" : "tabla" }).then(saved => {
+    if (state.reference?.text === text || state.reference?.data === data) status("#reference-status", saved === "saved" ? "Análisis importado, listo y guardado en tu biblioteca." : "Análisis importado. Se guardará en tu biblioteca al conectar Drive.", "success");
+  });
 }
 
 function planRequest(notes) {
-  const reference = state.reference?.kind === "imported" ? state.reference.text : state.reference?.data;
+  const reference = referencePayload(state.reference);
   const currentDraft = notes && isCurrentPlan() ? state.plan : undefined;
   if (state.kind === "music") return [
     "Propón un videoclip musical. Usa las secciones y el tempo de la canción para el montaje. Si hay análisis de referencia, toma su cadencia y variación de encuadres como guía.",
@@ -1332,7 +1384,7 @@ function planRequest(notes) {
     "Para cada escena, escribe qué ocurre y su audio (diálogo, voz en off, ambiente o silencio). Usa el campo chapter como índice de escena empezando por cero. Cada escena requiere uno o más cortes. Ordena los cortes de inicio a fin.",
     "La columna action debe especificar la acción visible, su composición y una acción principal que físicamente cabe en el corte. Los campos cast, wardrobe y location deben identificar rasgos, prendas y lugares con suficiente detalle para que cada corte funcione como insumo para un prompt independiente. Evita repetir el tipo de plano por inercia o cambiar de vestuario sin motivo. Deja los campos opcionales vacíos cuando no apliquen.",
     "Propón duraciones positivas en segundos y haz que en total sumen la duración pedida. Equilibra la velocidad de referencia y el tiempo que necesita la acción. Evita cortar un diálogo a mitad de frase salvo decisión deliberada. Distingue cámara lenta de cámara normal.",
-    "Marca lipsync=true únicamente cuando alguien hable en cuadro y su boca sea visible para sincronizarla después. Copia el parlamento en dialogue e identifica al hablante; para voz en off o habla fuera de cuadro, usa lipsync=false. Respeta el relato y los diálogos proporcionados.",
+    "Marca lipsync=true únicamente cuando alguien hable en cuadro y su boca sea visible para sincronizarla después. Copia el parlamento en dialogue con una intervención por renglón y el formato «Nombre: texto», usando el nombre exacto del personaje; para voz en off o habla fuera de cuadro, usa lipsync=false. Respeta el relato y los diálogos proporcionados.",
     "Usa descripciones concisas. El número de cortes debe corresponder al ritmo de la referencia y a la nueva duración; límite 180.",
     CODES_RULE,
     fixedRefs() ? FIXED_RULE : "",
@@ -1515,13 +1567,18 @@ function buildStoryCard(plan) {
     track.append(button);
   });
   card.append(track, el("div", "track-time", el("span", "", "00:00"), el("span", "", timecode(plan.duration))), scenes);
-  const production = el("details", "result-details", el("summary", "", icon("sliders"), "Dirección visual, personajes y escenarios", icon("chevron", "chevron")));
-  const productionBody = el("div", "production-details", factList([["Dirección visual", plan.visual, true]]));
-  if (plan.cast.length) productionBody.append(el("section", "", el("h3", "", "Personajes y vestuario"),
-    ...plan.cast.map(person => factList([["Personaje", person.id + " · " + person.name, true], ["Rasgos", person.look], ["Vestuario", person.wardrobe],
-      ...(person.newLooks?.length ? [["Looks nuevos", person.newLooks.map(look => look.name + (look.wardrobe ? ": " + look.wardrobe : "")).join(" · ")]] : [])]))));
-  if (plan.locations.length) productionBody.append(el("section", "", el("h3", "", "Escenarios"),
-    factList(plan.locations.map(location => [location.id + " · " + location.name, location.description || "Sin descripción adicional."]))));
+  // Compacto (pedido de Belkis, 14-dic): una fila por personaje o escenario con su código, nombre y lo esencial en una línea.
+  const plural = (count, one, many) => count + " " + (count === 1 ? one : many);
+  const productionCount = [plan.cast.length && plural(plan.cast.length, "personaje", "personajes"), plan.locations.length && plural(plan.locations.length, "escenario", "escenarios")].filter(Boolean).join(" · ");
+  const production = el("details", "result-details", el("summary", "", icon("sliders"), el("span", "production-title", "Dirección visual, personajes y escenarios"), productionCount ? el("span", "production-count", productionCount) : "", icon("chevron", "chevron")));
+  const prodRow = (code, name, lines) => el("li", "prod-row", el("span", "prod-code", code), el("div", "prod-text", el("strong", "", name), ...lines.filter(([, value]) => value).map(([label, value]) => el("p", "", el("span", "prod-label", label + " "), value))));
+  const productionBody = el("div", "production-details");
+  if (plan.visual) productionBody.append(el("p", "prod-visual", el("span", "prod-label", "Dirección visual "), plan.visual));
+  if (plan.cast.length) productionBody.append(el("section", "", el("h3", "", "Personajes y vestuario"), el("ul", "prod-list",
+    ...plan.cast.map(person => prodRow(person.id, person.name, [["Rasgos", person.look], ["Vestuario", person.wardrobe],
+      ["Looks nuevos", (person.newLooks || []).map(look => look.name + (look.wardrobe ? ": " + look.wardrobe : "")).join(" · ")]])))));
+  if (plan.locations.length) productionBody.append(el("section", "", el("h3", "", "Escenarios"), el("ul", "prod-list",
+    ...plan.locations.map(location => prodRow(location.id, location.name, [["", location.description || "Sin descripción adicional."]])))));
   production.append(productionBody);
   card.append(production);
   return card;
@@ -1533,13 +1590,26 @@ function renderProposal() {
   const list = el("div", "cut-list", ...plan.cuts.map(cut => buildCutRow(cut, badge => makeCutDetails(cut, badge))));
   const cuts = el("section", "card", makeCardHeading("Plan de cortes", "Abre cada corte para ver su puesta en escena y el marcador de lipsync.", "film"), ...(plan.music ? [cutBarEntry()] : []), list);
   const controls = proposalControls();
-  view.replaceChildren(buildStoryCard(plan), cuts, controls);
+  const story = buildStoryCard(plan);
+  if (state.approved && isCurrentPlan()) {
+    // Pedido de Belkis (14-dic): al aprobar, la propuesta queda plegada en una línea; se abre para revisarla.
+    const heading = story.querySelector("#proposal-title");
+    heading.removeAttribute("id");
+    const title = el("span", "approved-title", plan.title);
+    title.id = "proposal-title";
+    title.tabIndex = -1;
+    const facts = [plan.chapters.length + (plan.chapters.length === 1 ? " escena" : " escenas"), plan.cuts.length + (plan.cuts.length === 1 ? " corte" : " cortes"), timecode(plan.duration)].join(" · ");
+    const folded = el("details", "card approved-proposal",
+      el("summary", "", icon("check"), el("span", "approved-text", title, el("span", "approved-facts", facts)), el("span", "badge green", "Aprobada"), icon("chevron", "chevron")),
+      el("div", "approved-body", story, cuts));
+    view.replaceChildren(folded, controls);
+  } else view.replaceChildren(story, cuts, controls);
   renderProjectSummary(plan);
   drawIcons(view);
 }
 
 function proposalControls() {
-  const card = el("section", "card", makeCardHeading("Revisar propuesta", "Cuando el guion y los cortes estén listos, apruébalos para pasar a los prompts.", "check"));
+  const card = el("section", "card", state.approved && isCurrentPlan() ? makeCardHeading("Siguiente: prompts", "La propuesta está aprobada. Ábrela arriba si quieres revisarla.", "check") : makeCardHeading("Revisar propuesta", "Cuando el guion y los cortes estén listos, apruébalos para pasar a los prompts.", "check"));
   const controls = el("div", "review-actions");
   const current = isCurrentPlan();
   if (current && !state.approved) {
@@ -1887,7 +1957,7 @@ function renderPrompts(preferredKind = "image", preserveOpen = false) {
   if (syncRefItems()) keepDraft();
   const view = $("#prompts-view");
   stopVoicePreview();
-  if (!preserveOpen && ["image", "animation", "lipsync"].includes(preferredKind) && vistaCortes.abierto) vistaCortes.pestana = preferredKind;
+  if (!preserveOpen && ["image", "animation", "lipsync", "dialogo"].includes(preferredKind) && vistaCortes.abierto) vistaCortes.pestana = preferredKind;
   pintarCortes(view, {
     plan,
     projectId: state.id,
@@ -1925,8 +1995,13 @@ function renderPrompts(preferredKind = "image", preserveOpen = false) {
     action,
     toCast: () => setStage("cast", true),
     toAudio: state.kind !== "music" ? () => setStage("audio", true) : null,
+    dialogo: dialogApi(),
+    generar: (cut, kind, panel) => embedMedia(cut, kind, panel),
+    busy: (cut) => cutBusy(cut.index),
+    verVideo: (cut) => openPlayer(cut.index),
   });
-  promptKind = vistaCortes.pestana === "lipsync" ? "animation" : vistaCortes.pestana;
+  releaseMedia();
+  promptKind = ["lipsync", "dialogo"].includes(vistaCortes.pestana) ? "animation" : vistaCortes.pestana;
   drawIcons(view);
   if ($("#cut-screen")) fillCutImages($("#cut-screen"));
   renderProjectSummary(plan);
@@ -2365,16 +2440,8 @@ async function readSelectedFolder(files) {
 }
 
 function displayProjects(node, projects, fromFolder = false) {
-  const order = [...projects].sort((a, b) => b.updated.localeCompare(a.updated));
-  node.replaceChildren(...order.map(project => {
-    const label = titleOf(project);
-    const duration = project.kind === "music" ? (project.music.song ? timecode(project.music.song.duration) : "Videoclip musical") : project.duration / 60 + " min";
-    const detail = el("small", "", fromFolder ? project.folder : duration + " · " + project.format);
-    const button = el("button", "button project-entry", el("span", "", label), detail);
-    button.type = "button";
-    button.addEventListener("click", () => loadProject(project));
-    return button;
-  }));
+  const source = fromFolder ? "folder" : "draft";
+  return showProjectEntries(node, projects.map(project => entryFromProject(project, source)), source);
 }
 
 let listRequest = 0;
@@ -2388,12 +2455,10 @@ async function listProjects() {
   const showDrafts = (diskProjects = []) => {
     const ids = new Set(diskProjects.map(project => project.id));
     const drafts = recentDrafts.filter(project => !ids.has(project.id));
-    $("#browser-projects").hidden = !drafts.length;
-    displayProjects($("#browser-project-list"), drafts);
+    $("#browser-projects").hidden = !displayProjects($("#browser-project-list"), drafts);
   };
   const showFolderProjects = ({ projects, skipped }) => {
-    displayProjects(list, projects, true);
-    if (!projects.length) list.append(el("p", "", "Todavía no hay proyectos de Contraplano en esta carpeta."));
+    if (!displayProjects(list, projects, true)) list.append(el("p", "", "Todavía no hay proyectos de Contraplano en esta carpeta."));
     if (skipped) list.append(el("p", "help", "Se omitieron " + skipped + (skipped === 1 ? " archivo de proyecto que no se pudo abrir." : " archivos de proyecto que no se pudieron abrir.")));
     showDrafts(projects);
   };
@@ -2402,6 +2467,9 @@ async function listProjects() {
   $("#authorize-folder").hidden = !root || rootWritable;
   $("#open-project-tab").hidden = !useFolderInput || window.top === window || !["https:", "http:"].includes(location.protocol);
   list.replaceChildren();
+  projectLists.folder = [];
+  projectLists.draft = [];
+  renderArchivedProjects();
   listDriveProjects();
   if (folderForReading) {
     source.textContent = "Carpeta de solo lectura · " + folderForReading.name;
@@ -2461,6 +2529,443 @@ function loadProject(project) {
     status("#project-file-status", error.message, "error");
   }
 }
+
+// ---------- Archivar o desechar proyectos ----------
+// Pedido de Belkis, 15-dic-2026 (diseño aprobado). Cada proyecto de Abrir proyecto tiene ⋯ (Abrir · Archivar o
+// Recuperar · Liberar espacio en Drive · Desechar); el menú ≡ hace lo mismo con el proyecto abierto. Archivar no borra
+// nada: marca estado «archivado» en proyecto.json (navegador, carpeta y Drive) y el proyecto pasa a «Archivados».
+// Desechar marca «desechado» en Drive y en la carpeta (sus archivos se quedan) y quita de este navegador el borrador,
+// el de los cortes y lo generado que esperaba subir. La carpeta de Drive va a la papelera solo si se marca la casilla.
+// Reglas puras en dominio/estado-proyecto.js.
+const projectLists = { drive: [], folder: [], draft: [] };
+const projectPick = { on: false, picked: new Map() };
+const projectAction = { entry: null };
+const discardFlow = { entries: [], info: null, run: 0 };
+const SOURCE_LABEL = { drive: "Drive", folder: "carpeta", draft: "navegador", current: "" };
+const byUpdated = (a, b) => String(b.updated || "").localeCompare(String(a.updated || ""));
+
+function projectDetail(project) {
+  return project.kind === "music" ? (project.music.song ? timecode(project.music.song.duration) : "Videoclip musical") : project.duration / 60 + " min";
+}
+
+function entryFromProject(project, source) {
+  return { id: project.id, title: titleOf(project), detail: source === "folder" ? project.folder : projectDetail(project) + " · " + project.format,
+    source, project, estado: project.estado, updated: project.updated };
+}
+
+function entryFromDrive(file) {
+  return { id: file.appProperties?.contraplanoId || "", title: file.appProperties?.title || "Proyecto sin título",
+    detail: (file.appProperties?.kind === "music" ? "Videoclip · " : "") + formatWhen(file.modifiedTime), source: "drive", file,
+    estado: estadoDe(file), updated: file.modifiedTime };
+}
+
+function openEntry(entry, button) {
+  if (entry.source === "drive") return openDriveProject(entry.file, button);
+  if (entry.source === "current") return;
+  loadProject(entry.project);
+}
+
+function projectRow(entry, { archived = false } = {}) {
+  const row = el("div", "project-row");
+  const main = el("button", "button project-entry", el("span", "", entry.title),
+    el("small", "", archived ? "Archivado " + formatShort(entry.updated) + (SOURCE_LABEL[entry.source] ? " · " + SOURCE_LABEL[entry.source] : "") : entry.detail));
+  main.type = "button";
+  const pick = el("label", "project-pick");
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.setAttribute("aria-label", "Elegir " + entry.title);
+  pick.append(box);
+  const paint = () => {
+    const on = projectPick.picked.has(entry.id);
+    box.checked = on;
+    row.dataset.picked = String(on);
+  };
+  const toggle = () => {
+    if (projectPick.picked.has(entry.id)) projectPick.picked.delete(entry.id);
+    else projectPick.picked.set(entry.id, entry);
+    for (const other of $$(".project-row", $("#projects-dialog"))) if (other !== row && other._entry?.id === entry.id) other._paint();
+    paint();
+    renderPickBar();
+  };
+  box.addEventListener("change", toggle);
+  main.addEventListener("click", () => (projectPick.on && entry.id ? toggle() : openEntry(entry, main)));
+  row.append(pick, main);
+  if (entry.id) {
+    const more = el("button", "button ghost compact project-more", icon("more"));
+    more.type = "button";
+    more.setAttribute("aria-label", "Opciones de " + entry.title);
+    more.addEventListener("click", () => openProjectActions(entry));
+    row.append(more);
+  } else {
+    pick.hidden = true;
+  }
+  row._entry = entry;
+  row._paint = paint;
+  paint();
+  drawIcons(row);
+  return row;
+}
+
+/** Pinta los activos en `node`, guarda aparte los archivados de esa fuente; devuelve cuántos activos hay. */
+function showProjectEntries(node, entries, source) {
+  const { activos, archivados } = repartirPorEstado([...entries].sort(byUpdated));
+  projectLists[source] = archivados;
+  node.replaceChildren(...activos.map(entry => projectRow(entry)));
+  renderArchivedProjects();
+  return activos.length;
+}
+
+function renderArchivedProjects() {
+  const all = juntarSinRepetir([projectLists.drive, projectLists.folder, projectLists.draft]).sort(byUpdated);
+  const box = $("#archived-projects");
+  box.hidden = !all.length;
+  $("#archived-title").textContent = "Archivados · " + all.length;
+  $("#archived-project-list").replaceChildren(...all.map(entry => projectRow(entry, { archived: true })));
+}
+
+function setProjectPicking(on) {
+  projectPick.on = on;
+  projectPick.picked.clear();
+  $("#projects-dialog").classList.toggle("picking", on);
+  $("#projects-pick").setAttribute("aria-pressed", String(on));
+  $("#projects-pick").textContent = on ? "Listo" : "Elegir";
+  for (const row of $$(".project-row", $("#projects-dialog"))) row._paint?.();
+  renderPickBar();
+}
+
+function renderPickBar() {
+  const count = projectPick.picked.size;
+  $("#projects-pick-bar").hidden = !projectPick.on;
+  $("#projects-pick-count").textContent = count ? count + (count === 1 ? " elegido" : " elegidos") : "Toca los proyectos que quieras elegir";
+  $("#projects-pick-archive").disabled = !count;
+  $("#projects-pick-discard").disabled = !count;
+}
+
+function currentEntry() {
+  return { id: state.id, title: titleOf(state), detail: projectDetail(state) + " · " + state.format, source: "current", project: snapshot(), estado: state.estado, updated: state.updated };
+}
+
+/** Un archivo de Drive «de mentira» para Liberar espacio cuando el proyecto llega de la carpeta o del navegador. */
+function driveFileFor(entry) {
+  if (entry.file) return entry.file;
+  const folderId = driveSyncInfo()[entry.id]?.folderId;
+  return folderId ? { appProperties: { contraplanoId: entry.id, title: entry.title }, parents: [folderId] } : null;
+}
+
+function openProjectActions(entry) {
+  projectAction.entry = entry;
+  $("#project-actions-heading").textContent = entry.title;
+  $("#project-actions-detail").textContent = entry.source === "current" ? "Abierto ahora · " + entry.detail : entry.detail;
+  const archived = entry.estado === "archivado";
+  $("#project-action-open").hidden = entry.source === "current";
+  $("#project-action-archive").hidden = archived;
+  $("#project-action-restore").hidden = !archived;
+  $("#project-action-free").hidden = !(driveConfigured() && driveLinked() && driveFileFor(entry));
+  status("#project-actions-status");
+  const dialog = $("#project-actions-dialog");
+  if (!dialog.open) dialog.showModal();
+}
+
+async function readFolderProject(folder) {
+  if (!rootFolder || !rootWritable || !validFolderName(folder)) return null;
+  const directory = await findEntry(rootFolder.getDirectoryHandle(folder));
+  if (!directory) return null;
+  const handle = await findEntry(directory.getFileHandle("proyecto.json"));
+  if (!handle) return null;
+  const project = projectFrom(await readProjectFile(await handle.getFile()));
+  project.folder = folder;
+  return project;
+}
+
+async function findDriveProjectFile(id) {
+  const found = await driveList("name='proyecto.json' and appProperties has { key='contraplanoId' and value=" + driveQuote(id) + " }");
+  return found[0] || null;
+}
+
+/**
+ * Cambia el estado del proyecto en todos los lugares donde está: abierto, borrador de este navegador, carpeta y Drive.
+ * Devuelve { drive: "ok" | "none" | "later" | mensaje de error, file } para avisar si Drive quedó pendiente.
+ */
+async function setProjectStateEverywhere(entry, estado) {
+  const id = entry.id;
+  const now = isoDate();
+  const current = state.id === id;
+  if (current) {
+    checkpointInFolder();
+    await diskQueue;
+    state.estado = estado;
+    state.updated = now;
+  }
+  const draft = current ? snapshot() : borradores.leer(id);
+  if (draft) borradores.guardar(conEstado(draft, estado, now));
+  const folder = entry.project?.folder || draft?.folder || "";
+  if (folder) {
+    try {
+      const stored = await readFolderProject(folder);
+      if (stored?.id === id) await saveInFolder(conEstado(current ? snapshot() : stored, estado, now), { quiet: true });
+    } catch { /* La carpeta sigue como estaba; el borrador y Drive llevan el estado. */ }
+  }
+  const result = { drive: "none", file: entry.file || null };
+  if (!driveConfigured()) return result;
+  colaDrive.olvidar(id);
+  if (!driveLinked()) {
+    if (current || draft) { queueDriveSave(conEstado(current ? snapshot() : projectFrom(draft), estado, now)); result.drive = "later"; }
+    return result;
+  }
+  try {
+    const file = entry.file || await findDriveProjectFile(id);
+    result.file = file;
+    if (!file) return result;
+    if (file.parents?.[0]) setDriveSyncInfo(id, { folderId: file.parents[0] });
+    let base = current ? snapshot() : await driveReadProject(file.id);
+    try {
+      await driveSaveProject(conEstado(base, estado, now), { force: !current });
+    } catch (error) {
+      if (!error.conflict) throw error;
+      base = error.conflict.remote;
+      await driveSaveProject(conEstado(base, estado, now), { force: true });
+    }
+    result.drive = "ok";
+  } catch (error) {
+    if (error instanceof DriveAuthError) { drive.state = "auth"; refreshDriveUi(); }
+    result.drive = error.message === "offline" ? "Sin conexión con Google Drive." : error instanceof DriveAuthError ? "Reconecta Google Drive." : error.message || "Drive no respondió.";
+  }
+  return result;
+}
+
+function leaveCurrentProject() {
+  initializeProject(emptyProject(), "reference", true);
+  setStage("reference", true);
+}
+
+function refreshProjectsAfterChange() {
+  if ($("#projects-dialog").open) listProjects();
+  else openProjects();
+}
+
+const driveNote = (results) => {
+  const failed = results.find(result => result.drive !== "ok" && result.drive !== "none" && result.drive !== "later");
+  if (failed) return " En Drive quedó pendiente: " + failed.drive;
+  return results.some(result => result.drive === "later") ? " Se marcará en Drive al reconectar." : "";
+};
+
+async function changeProjectsState(entries, estado, { undoable = true } = {}) {
+  const wasCurrent = entries.some(entry => entry.id === state.id);
+  const currentId = wasCurrent ? state.id : "";
+  const before = new Map(entries.map(entry => [entry.id, entry.estado || "activo"]));
+  if (busy) { toast("Espera a que termine lo que está en curso."); return; }
+  setBusy(true);
+  const results = [];
+  try {
+    for (const entry of entries) results.push(await setProjectStateEverywhere(entry, estado));
+  } finally {
+    setBusy(false);
+  }
+  if (wasCurrent && estado !== "activo") leaveCurrentProject();
+  refreshProjectsAfterChange();
+  const names = entries.length === 1 ? "«" + entries[0].title + "»" : entries.length + " proyectos";
+  const verb = estado === "archivado" ? (entries.length === 1 ? " archivado." : " archivados.") : (entries.length === 1 ? " recuperado." : " recuperados.");
+  const undo = undoable ? async () => {
+    const back = entries.map((entry, index) => ({ ...entry, file: results[index]?.file || entry.file, estado: estado }));
+    for (const previous of new Set(before.values())) {
+      await changeProjectsState(back.filter(entry => before.get(entry.id) === previous), previous, { undoable: false });
+    }
+    const draft = currentId ? borradores.leer(currentId) : null;
+    if (draft) loadProject(projectFrom(draft));
+  } : undefined;
+  toast(names + verb + driveNote(results), undo);
+}
+
+async function openDiscard(entries) {
+  const run = ++discardFlow.run;
+  discardFlow.entries = entries;
+  discardFlow.info = null;
+  const one = entries.length === 1;
+  $("#discard-heading").textContent = one ? "¿Desechar «" + entries[0].title + "»?" : "¿Desechar " + entries.length + " proyectos?";
+  $("#discard-drive").checked = false;
+  $("#discard-drive-row").hidden = true;
+  $("#discard-pending").hidden = true;
+  $("#discard-pending").open = false;
+  $("#discard-confirm").disabled = true;
+  $("#discard-lines").replaceChildren(el("li", "", "Revisando dónde está…"));
+  status("#discard-status");
+  const dialog = $("#discard-dialog");
+  if (!dialog.open) dialog.showModal();
+  const info = { drive: [], folders: [], pending: [], local: 0, errors: 0 };
+  for (const entry of entries) {
+    if (entry.id === state.id || borradores.leer(entry.id)) info.local++;
+    const folder = entry.project?.folder || borradores.leer(entry.id)?.folder || "";
+    if (folder && rootWritable && await readFolderProject(folder).then(project => project?.id === entry.id).catch(() => false)) info.folders.push(folder);
+    for (const key of await idbKeys(PENDING_MEDIA + entry.id + ":")) {
+      const item = await idbClip("get", key);
+      if (item?.blob) info.pending.push({ key, item });
+    }
+    if (driveConfigured() && driveLinked()) {
+      try {
+        const file = entry.file || await findDriveProjectFile(entry.id);
+        if (file?.parents?.[0]) {
+          const [files, folder] = await Promise.all([
+            driveList(driveQuote(file.parents[0]) + " in parents", "files(id,size,mimeType)"),
+            driveFetch(DRIVE_API + "/files/" + encodeURIComponent(file.parents[0]) + "?fields=name").catch(() => null),
+          ]);
+          info.drive.push({ id: entry.id, file, folderId: file.parents[0], name: folder?.name || entry.title, count: files.filter(item => item.mimeType !== DRIVE_FOLDER_MIME).length, bytes: driveFreeBytes(files) });
+        }
+      } catch { info.errors++; }
+    }
+  }
+  if (run !== discardFlow.run) return;
+  discardFlow.info = info;
+  const lines = [];
+  const line = (text, kind = "queda") => { const item = el("li", "", text); item.dataset.kind = kind; lines.push(item); };
+  if (info.local || info.pending.length) {
+    line("Se quita de este navegador: " + [info.local ? "el borrador y el de sus cortes" : "", resumenPendientes(info.pending)].filter(Boolean).join(" y ") + ".", "quita");
+  }
+  for (const place of info.drive) {
+    line((one ? "Queda en Drive: carpeta «" : "Queda en Drive: «") + place.name + "» · " + place.count + (place.count === 1 ? " archivo" : " archivos") + (place.bytes ? " · " + sizeText(place.bytes) : "") + ".");
+  }
+  for (const folder of info.folders) line("Queda en tu carpeta local: «" + (rootFolder?.name ? rootFolder.name + "/" : "") + folder + "».");
+  if (info.errors) line("No pude revisar Drive: lo que esté allí se queda.");
+  line("Queda la Biblioteca: canciones, personajes y escenarios.");
+  if (!info.drive.length && !info.folders.length && !info.errors) line("No está en Drive ni en tu carpeta: después solo se recupera con Deshacer.", "quita");
+  $("#discard-lines").replaceChildren(...lines);
+  if (info.pending.length) {
+    $("#discard-pending").hidden = false;
+    $("#discard-pending-title").textContent = "Ver lo que espera subir · " + info.pending.length;
+    $("#discard-pending-list").replaceChildren(...info.pending.map(({ item }) => {
+      const name = item.name || "archivo";
+      const save = action("Descargar", "compact ghost", "download", () => downloadBlob(item.blob, name));
+      save.setAttribute("aria-label", "Descargar " + name);
+      return el("div", "pending-row", el("span", "", name), save);
+    }));
+    drawIcons($("#discard-pending-list"));
+  }
+  $("#discard-drive-row").hidden = !info.drive.length;
+  $("#discard-confirm").disabled = false;
+}
+
+async function trashDriveFolder(folderId, trashed) {
+  await driveFetch(DRIVE_API + "/files/" + encodeURIComponent(folderId), {
+    method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ trashed }),
+  });
+}
+
+/** Quita de este navegador lo del proyecto y devuelve una copia para Deshacer. */
+async function discardLocal(id) {
+  const backup = { id, draft: borradores.leer(id), cutDraft: almacen.getItem(CUT_DRAFT_PREFIX + id), media: [] };
+  for (const key of await idbKeys(PENDING_MEDIA + id + ":")) {
+    const item = await idbClip("get", key);
+    if (item) backup.media.push([key, item]);
+    await idbClip("delete", key);
+  }
+  borradores.quitar(id);
+  try { almacen.removeItem(CUT_DRAFT_PREFIX + id); } catch { /* Nada que quitar. */ }
+  return backup;
+}
+
+async function restoreLocal(backup) {
+  if (backup.draft) borradores.guardar(backup.draft);
+  if (backup.cutDraft) try { almacen.setItem(CUT_DRAFT_PREFIX + backup.id, backup.cutDraft); } catch { /* Sin espacio: los cortes vuelven a su estado guardado. */ }
+  for (const [key, item] of backup.media) await idbClip("put", key, item);
+}
+
+async function confirmDiscard() {
+  const entries = discardFlow.entries;
+  const info = discardFlow.info;
+  if (!entries.length || !info) return;
+  if (busy) { status("#discard-status", "Espera a que termine lo que está en curso.", "error"); return; }
+  const trash = $("#discard-drive").checked && info.drive.length > 0;
+  const wasCurrent = entries.some(entry => entry.id === state.id);
+  const currentId = wasCurrent ? state.id : "";
+  $("#discard-confirm").disabled = true;
+  status("#discard-status", entries.length === 1 ? "Desechando…" : "Desechando " + entries.length + " proyectos…", "busy");
+  setBusy(true);
+  const done = [];
+  try {
+    for (const entry of entries) {
+      const place = info.drive.find(item => item.id === entry.id);
+      const result = await setProjectStateEverywhere({ ...entry, file: place?.file || entry.file }, "desechado");
+      let trashed = false;
+      if (trash && place) {
+        try { await trashDriveFolder(place.folderId, true); trashed = true; } catch (error) { result.drive = error.message === "offline" ? "Sin conexión con Google Drive." : "No se pudo mandar la carpeta a la papelera."; }
+      }
+      const backup = await discardLocal(entry.id);
+      done.push({ entry: { ...entry, file: result.file || entry.file }, result, backup, trashed, folderId: place?.folderId || "" });
+    }
+  } finally {
+    setBusy(false);
+  }
+  status("#discard-status");
+  $("#discard-dialog").close();
+  if ($("#project-actions-dialog").open) $("#project-actions-dialog").close();
+  if (projectPick.on) setProjectPicking(false);
+  if (wasCurrent) leaveCurrentProject();
+  refreshProjectsAfterChange();
+  const names = entries.length === 1 ? "«" + entries[0].title + "» desechado." : entries.length + " proyectos desechados.";
+  const trashedNote = done.some(item => item.trashed) ? " Su carpeta de Drive está en la papelera." : "";
+  toast(names + trashedNote + driveNote(done.map(item => item.result)), async () => {
+    if (busy) { toast("Espera a que termine lo que está en curso."); return; }
+    setBusy(true);
+    try {
+      for (const item of done) {
+        await restoreLocal(item.backup);
+        if (item.trashed) await trashDriveFolder(item.folderId, false).catch(() => {});
+        await setProjectStateEverywhere(item.entry, "activo");
+      }
+    } finally {
+      setBusy(false);
+    }
+    const reopen = wasCurrent ? borradores.leer(currentId) : null;
+    if (reopen) loadProject(projectFrom(reopen));
+    else refreshProjectsAfterChange();
+    toast(entries.length === 1 ? "Proyecto recuperado." : "Proyectos recuperados.");
+  });
+}
+
+$("#projects-pick").addEventListener("click", () => setProjectPicking(!projectPick.on));
+$("#projects-pick-archive").addEventListener("click", async () => {
+  const entries = [...projectPick.picked.values()].filter(entry => entry.estado !== "archivado");
+  setProjectPicking(false);
+  if (entries.length) await changeProjectsState(entries, "archivado");
+});
+$("#projects-pick-discard").addEventListener("click", () => openDiscard([...projectPick.picked.values()]));
+$("#projects-dialog").addEventListener("close", () => { if (projectPick.on) setProjectPicking(false); });
+$("#project-state-menu").addEventListener("click", () => {
+  $("#menu-dialog").close();
+  if (blankProject(state)) { toast("Este proyecto está vacío: no hace falta archivarlo ni desecharlo."); return; }
+  openProjectActions(currentEntry());
+});
+$("#project-action-open").addEventListener("click", (event) => {
+  const entry = projectAction.entry;
+  $("#project-actions-dialog").close();
+  if (entry) openEntry(entry, event.currentTarget);
+});
+$("#project-action-archive").addEventListener("click", async () => {
+  const entry = projectAction.entry;
+  $("#project-actions-dialog").close();
+  if (entry) await changeProjectsState([entry], "archivado");
+});
+$("#project-action-restore").addEventListener("click", async () => {
+  const entry = projectAction.entry;
+  $("#project-actions-dialog").close();
+  if (entry) await changeProjectsState([entry], "activo");
+});
+$("#project-action-free").addEventListener("click", (event) => {
+  const file = projectAction.entry && driveFileFor(projectAction.entry);
+  $("#project-actions-dialog").close();
+  if (file) openDriveFree(file, event.currentTarget);
+});
+$("#project-action-discard").addEventListener("click", () => {
+  const entry = projectAction.entry;
+  $("#project-actions-dialog").close();
+  if (entry) openDiscard([entry]);
+});
+$("#discard-confirm").addEventListener("click", confirmDiscard);
+$("#discard-archive-instead").addEventListener("click", async () => {
+  const entries = discardFlow.entries.filter(entry => entry.estado !== "archivado");
+  $("#discard-dialog").close();
+  if (projectPick.on) setProjectPicking(false);
+  if (entries.length) await changeProjectsState(entries, "archivado");
+});
 
 const demoReference = [
   "Ejemplo ficticio · Cadencia de un videoclip nocturno",
@@ -4049,7 +4554,7 @@ async function driveSaveProject(project, { exports = false, force = false } = {}
       name,
       content,
       mime: name.endsWith(".json") ? "application/json" : "text/markdown",
-      appProperties: isProject ? { contraplanoApp: "1", contraplanoId: project.id, title: titleOf(project).slice(0, 100), kind: project.kind } : undefined,
+      appProperties: isProject ? { contraplanoApp: "1", contraplanoId: project.id, title: titleOf(project).slice(0, 100), kind: project.kind, estado: project.estado || "activo" } : undefined,
     });
     if (isProject) saved = result;
   }
@@ -4114,6 +4619,706 @@ async function driveUploadAudio(job) {
   }
 }
 
+// ---------- Biblioteca de análisis de video (carpeta Contraplano › Análisis de video en Drive) ----------
+// Cada análisis (hecho en la app, pegado por fuera o tabla pegada) se guarda solo, con el tipo y el género que
+// sugiere la IA (se cambian aquí). Un JSON por análisis y su versión legible .md; el video nunca: solo su enlace.
+// Sin Drive, lo nuevo queda en este dispositivo (VIDLIB_PENDING) y sube al conectar. Reglas en dominio/analisis.js.
+const vidLib = {
+  folderId: "", items: [], files: new Map(), loaded: false, syncing: null, status: "", tone: "",
+  view: "list", openId: "", draft: null, confirm: "", filter: { kind: "narrative", genre: "", format: "", words: "" },
+  outside: { text: "", kind: "", genre: "", title: "", url: "", copied: false }, known: null,
+};
+const VIDLIB_PENDING = "contraplano:analisis:pendientes";
+const ORIGIN_LABEL = { app: "", fuera: "Hecho por fuera", tabla: "Tabla pegada", proyecto: "De un proyecto" };
+const MARK_TONE = { visto: "seen", oido: "heard", medido: "measured", inferido: "inferred", aproximado: "inferred", sugerido: "inferred" };
+
+function pendingAnalyses() {
+  try { return (JSON.parse(fromStorage(VIDLIB_PENDING) || "[]") || []).map(cleanRecord).filter(Boolean); } catch { return []; }
+}
+function setPendingAnalyses(records) {
+  toStorage(VIDLIB_PENDING, JSON.stringify(records.slice(-15)));
+}
+const isPendingAnalysis = (id) => pendingAnalyses().some(record => record.id === id);
+
+/** Todo lo que hay: lo de Drive y lo que aún no subió (lo pendiente manda: es lo más nuevo). */
+function vidLibAll() {
+  const byId = new Map(vidLib.items.map(record => [record.id, record]));
+  for (const record of pendingAnalyses()) byId.set(record.id, record);
+  return [...byId.values()];
+}
+const vidRecord = (id) => vidLibAll().find(record => record.id === id) || null;
+
+async function vidLibFolder() {
+  if (vidLib.folderId) return vidLib.folderId;
+  const root = await driveRoot();
+  const found = await driveList("mimeType=" + driveQuote(DRIVE_FOLDER_MIME) + " and " + driveQuote(root) + " in parents and appProperties has { key='contraplanoVideoLib' and value='1' }", "files(id)");
+  vidLib.folderId = found[0]?.id || (await driveCreateFolder("Análisis de video", root, { contraplanoVideoLib: "1" })).id;
+  return vidLib.folderId;
+}
+
+async function loadVidLibFromDrive() {
+  const folder = await vidLibFolder();
+  const [jsons, mds] = await Promise.all([
+    driveList(driveQuote(folder) + " in parents and appProperties has { key='contraplanoAnalysis' and value='1' }", "files(id,name,modifiedTime,appProperties)"),
+    driveList(driveQuote(folder) + " in parents and appProperties has { key='contraplanoAnalysisMd' and value!='' }", "files(id,appProperties)").catch(() => []),
+  ]);
+  const files = new Map();
+  for (const file of mds) {
+    const id = file.appProperties?.contraplanoAnalysisMd;
+    if (id) files.set(id, { md: file.id });
+  }
+  const items = await Promise.all(jsons.map(async file => {
+    try {
+      const record = cleanRecord(JSON.parse(await driveApi.leer(file.id, "text")));
+      if (record) files.set(record.id, { ...files.get(record.id), json: file.id });
+      return record;
+    } catch (error) {
+      if (error instanceof DriveAuthError) throw error;
+      return null;
+    }
+  }));
+  vidLib.items = items.filter(Boolean);
+  vidLib.files = files;
+  vidLib.loaded = true;
+}
+
+async function writeAnalysisFile(record) {
+  const folder = await vidLibFolder();
+  const known = vidLib.files.get(record.id) || {};
+  const saved = await driveUpload({
+    folderId: folder, fileId: known.json, name: recordFileName(record), content: JSON.stringify(record, null, 2) + "\n", mime: "application/json",
+    appProperties: { contraplanoAnalysis: "1", analysisId: record.id, kind: record.kind, genre: byteSlice(record.genre, 40), source: byteSlice(record.source.key, 90) },
+  });
+  const md = await driveUpload({ folderId: folder, fileId: known.md, name: recordFileName(record, "md"), content: recordMarkdown(record), mime: "text/markdown", appProperties: { contraplanoAnalysisMd: record.id } });
+  vidLib.files.set(record.id, { json: saved.id, md: md.id });
+  vidLib.items = [...vidLib.items.filter(other => other.id !== record.id), record];
+}
+
+/** Lee la biblioteca (una vez) y sube lo pendiente. Devuelve false si no hay Drive. Nunca a la vez dos veces. */
+function syncVidLib() {
+  if (!driveConfigured() || !driveLinked()) return Promise.resolve(false);
+  if (vidLib.syncing) return vidLib.syncing;
+  vidLib.syncing = (async () => {
+    if (!vidLib.loaded) await loadVidLibFromDrive();
+    for (const record of pendingAnalyses()) {
+      await writeAnalysisFile(record);
+      setPendingAnalyses(pendingAnalyses().filter(other => other.id !== record.id || other.updatedAt !== record.updatedAt));
+    }
+    adoptProjectReference();
+    return true;
+  })().finally(() => { vidLib.syncing = null; });
+  return vidLib.syncing;
+}
+
+/** Guarda (o actualiza) una ficha: primero aquí, luego en Drive si se puede. Devuelve "saved" o "pending". */
+async function saveAnalysis(record) {
+  record.updatedAt = isoDate();
+  setPendingAnalyses([...pendingAnalyses().filter(other => other.id !== record.id), record]);
+  try {
+    const ok = await syncVidLib();
+    return ok && !isPendingAnalysis(record.id) ? "saved" : "pending";
+  } catch {
+    return "pending";
+  } finally {
+    refreshVidLibViews();
+  }
+}
+
+// Un proyecto abierto con una referencia que aún no está en la biblioteca (de antes de la biblioteca): se guarda sola.
+function adoptProjectReference() {
+  const reference = state?.reference;
+  if (!reference || reference.lib || state.demo) return;
+  const record = newRecord({
+    id: newId(), data: reference.kind === "analysis" ? reference.data : null, text: reference.kind === "imported" ? reference.text : "",
+    url: reference.url || "", origin: "proyecto", projectKind: state.kind, now: isoDate(), used: { id: state.id, title: titleOf(state), at: isoDate() },
+  });
+  reference.lib = { id: record.id, title: recordTitle(record) };
+  keepDraft();
+  setPendingAnalyses([...pendingAnalyses(), record]);
+  setTimeout(() => syncVidLib().catch(() => {}).finally(refreshVidLibViews), 0);
+}
+
+/** El mismo análisis ya guardado (mismo texto pegado o mismos cortes): se reutiliza en vez de duplicarlo. */
+function sameAnalysis(record) {
+  const cuts = record.data ? JSON.stringify(record.data.cuts) : "";
+  return vidLibAll().find(other => other.id !== record.id && (record.data ? other.data && JSON.stringify(other.data.cuts) === cuts : other.text === record.text)) || null;
+}
+
+/** Guarda un análisis nuevo del proyecto actual y lo enlaza con la referencia. Avisa en la tarjeta. */
+async function keepAnalysisInLib({ data = null, text = "", url = "", origin }) {
+  const project = { id: state.id, title: titleOf(state), at: isoDate() };
+  let record = newRecord({ id: newId(), data, text, url, origin, model: origin === "app" ? aiSettings.gemini.model : "", projectKind: state.kind, now: isoDate(), used: project });
+  const twin = sameAnalysis(record);
+  if (twin) {
+    record = twin;
+    markUsed(record, project, isoDate());
+  }
+  if (state.reference) state.reference.lib = { id: record.id, title: recordTitle(record) };
+  keepDraft();
+  const result = await saveAnalysis(record);
+  renderReference();
+  return result;
+}
+
+function refreshVidLibViews() {
+  if ($("#vidlib-dialog")?.open) renderVidLib();
+  renderReferenceLib();
+}
+
+// ---------- En el paso Referencia: sugerencias, «qué tomar», tramo y otro análisis ----------
+function referenceProjectGenre() {
+  return genreHint({ kind: state.kind, story: state.story, artistGenre: state.artist?.genre });
+}
+
+let vidLibAutoLoad = false;
+function renderReferenceLib() {
+  const card = $("#reference-card");
+  if (!card || !state) return;
+  let box = $("#reference-lib");
+  if (!box) {
+    box = el("div", "reference-lib");
+    box.id = "reference-lib";
+    $("#reference-help").after(box);
+  }
+  if (!vidLib.loaded && !vidLibAutoLoad && driveLinked()) {
+    vidLibAutoLoad = true;
+    syncVidLib().catch(() => {}).finally(refreshVidLibViews);
+  }
+  const nodes = [];
+  const all = vidLibAll();
+  if (!state.reference) {
+    const genre = referenceProjectGenre();
+    const picks = suggestRecords(all, { kind: state.kind, genre });
+    if (picks.length) {
+      nodes.push(el("p", "help", (genre ? "De tu biblioteca, primero los de " + genre.toLowerCase() + " (" : "De tu biblioteca (") + ANALYSIS_KINDS_PLURAL[state.kind].toLowerCase() + "). Solo es una sugerencia:"));
+      const row = el("div", "reference-lib-picks");
+      for (const record of picks) {
+        const button = action(recordTitle(record), "compact ghost", "film", () => useAnalysisInProject(record));
+        button.title = [ANALYSIS_KINDS[record.kind] || "Sin tipo", record.genre || "sin género", record.data ? record.data.cuts.length + " cortes" : "tabla"].join(" · ");
+        row.append(button);
+      }
+      nodes.push(row);
+    }
+  }
+  const open = action(state.reference ? "Cambiar por otro de tu biblioteca" : all.length ? "Ver toda tu biblioteca de análisis" : "Biblioteca de análisis", "compact ghost", "list", () => openVidLib("use"));
+  nodes.push(el("div", "inline-actions", open));
+  box.replaceChildren(...nodes);
+  drawIcons(box);
+  renderReferenceUse();
+}
+
+function referenceLibLine() {
+  const reference = state.reference;
+  const record = reference?.lib ? vidRecord(reference.lib.id) : null;
+  if (!reference?.lib) return null;
+  if (!record) return el("p", "help", "De tu biblioteca: «" + reference.lib.title + "».");
+  const pending = isPendingAnalysis(record.id);
+  const facts = [ANALYSIS_KINDS[record.kind] || "Sin tipo", record.genre ? record.genre + (record.genre === record.suggested.genre ? " (sugerido por la IA)" : "") : "sin género"].join(" · ");
+  const line = el("div", "reference-lib-line" + (pending ? " pending" : ""), el("span", "", el("strong", "", pending ? "Se guardará en tu biblioteca al conectar Drive" : "Guardado en tu biblioteca"), " · " + facts));
+  line.append(action("Cambiar tipo o género", "compact ghost", "pen", () => openVidLib("", record.id)));
+  return line;
+}
+
+function renderReferenceUse() {
+  let box = $("#reference-use");
+  if (!box) {
+    box = el("div", "reference-use");
+    box.id = "reference-use";
+    $("#reference-preview").before(box);
+  }
+  const reference = state.reference;
+  const nodes = [];
+  const libLine = referenceLibLine();
+  if (libLine) nodes.push(libLine);
+  if (reference?.kind === "analysis" && reference.data) {
+    const offered = availableParts(reference.data);
+    const use = reference.use || (reference.use = { parts: DEFAULT_PARTS.filter(part => offered.includes(part)), from: null, to: null });
+    const group = el("fieldset", "reference-parts");
+    group.append(el("legend", "", "Qué tomar de este análisis"));
+    for (const part of offered) {
+      const input = el("input", "");
+      input.type = "checkbox";
+      input.checked = use.parts.includes(part);
+      input.addEventListener("change", () => {
+        use.parts = offered.filter(other => other === part ? input.checked : use.parts.includes(other));
+        markInputsChanged();
+      });
+      group.append(el("label", "check-row", input, el("span", "", ANALYSIS_PARTS[part].label), el("span", "mark-tag", MARKS[ANALYSIS_PARTS[part].mark])));
+    }
+    const rhythm = rhythmOf(reference.data.cuts);
+    const from = el("input", "");
+    const to = el("input", "");
+    from.value = timecode(use.from ?? 0);
+    to.value = use.to != null ? timecode(use.to) : timecode(rhythm.seconds + (reference.data.cuts[0]?.start || 0));
+    for (const [input, key, label] of [[from, "from", "Desde"], [to, "to", "Hasta"]]) {
+      input.inputMode = "decimal";
+      input.setAttribute("aria-label", label + " (minutos:segundos)");
+      input.addEventListener("change", () => {
+        const value = parseClock(input.value);
+        use[key] = Number.isFinite(value) && value > 0 ? Math.round(value * 10) / 10 : null;
+        if (use.from != null && use.to != null && use.to <= use.from) use[key] = null;
+        markInputsChanged();
+        renderReferenceUse();
+      });
+    }
+    const whole = use.from == null && use.to == null;
+    group.append(el("div", "reference-range", el("span", "", "Tramo"), from, el("span", "help", "a"), to, el("span", "help", whole ? "todo el video" : "solo ese tramo")));
+    nodes.push(group);
+  }
+  if (reference) {
+    const extra = reference.extra;
+    if (extra?.data) {
+      const offered = availableParts(extra.data);
+      const group = el("fieldset", "reference-parts reference-extra");
+      group.append(el("legend", "", "Además, de «" + (extra.title || "otro análisis") + "»"));
+      for (const part of offered) {
+        const input = el("input", "");
+        input.type = "checkbox";
+        input.checked = extra.parts.includes(part);
+        input.addEventListener("change", () => {
+          extra.parts = offered.filter(other => other === part ? input.checked : extra.parts.includes(other));
+          markInputsChanged();
+        });
+        group.append(el("label", "check-row", input, el("span", "", ANALYSIS_PARTS[part].label), el("span", "mark-tag", MARKS[ANALYSIS_PARTS[part].mark])));
+      }
+      group.append(el("div", "inline-actions", action("Quitar este análisis", "compact ghost", "close", () => { delete reference.extra; markInputsChanged(); renderReferenceUse(); })));
+      nodes.push(group);
+    } else if (vidLibAll().some(record => record.data && record.id !== reference.lib?.id)) {
+      nodes.push(el("div", "inline-actions", action("Sumar otro análisis (por ejemplo, su paleta)", "compact ghost", "plus", () => openVidLib("extra"))));
+    }
+    if (reference.kind === "analysis" || reference.extra) nodes.push(el("p", "help", "Va al guion como guía, no como copia: tu relato, tus fichas y tu duración mandan. Lo inferido se envía marcado como inferido."));
+  }
+  box.hidden = !nodes.length;
+  box.replaceChildren(...nodes);
+  drawIcons(box);
+}
+
+/** Usa una ficha de la biblioteca como referencia del proyecto (o la suma como segundo análisis). */
+function useAnalysisInProject(record, { extra = false } = {}) {
+  if (busy) return;
+  const project = { id: state.id, title: titleOf(state) };
+  if (extra) {
+    if (!state.reference || !record.data) return;
+    const main = new Set(state.reference.use?.parts || []);
+    const offered = availableParts(record.data);
+    state.reference.extra = { lib: { id: record.id, title: recordTitle(record) }, title: recordTitle(record), parts: [offered.find(part => !main.has(part)) || offered[0]], data: record.data };
+  } else {
+    state.reference = record.data ?
+      { kind: "analysis", url: record.source.url, data: record.data, lib: { id: record.id, title: recordTitle(record) }, use: { parts: DEFAULT_PARTS.filter(part => availableParts(record.data).includes(part)), from: null, to: null } } :
+      { kind: "imported", text: record.text, lib: { id: record.id, title: recordTitle(record) } };
+    let parsed = "";
+    try { parsed = parseVideoURL(record.source.url).fileUri; } catch { /* Sin enlace analizable (hecho por fuera). */ }
+    if (parsed) { state.url = parsed; $("#reference-url").value = parsed; }
+    state.demo = false;
+  }
+  logAction((extra ? "Análisis sumado desde la biblioteca: " : "Referencia desde la biblioteca: ") + recordTitle(record), { save: false });
+  if (markUsed(record, project, isoDate())) saveAnalysis(record);
+  markInputsChanged();
+  renderReference();
+  $("#vidlib-dialog")?.close();
+  status("#reference-status", extra ? "Sumado: elige qué tomar de «" + recordTitle(record) + "»." : "Usando «" + recordTitle(record) + "» de tu biblioteca. No costó nada.", "success");
+}
+
+// Aviso antes de pagar otra vez por un video que ya está en la biblioteca.
+function renderKnownAnalysis() {
+  let box = $("#reference-known");
+  if (!box) {
+    box = el("div", "reference-known");
+    box.id = "reference-known";
+    $("#reference-status").after(box);
+  }
+  const record = vidLib.known ? vidRecord(vidLib.known) : null;
+  box.hidden = !record;
+  if (!record) { box.replaceChildren(); return; }
+  const when = record.createdAt ? formatWhen(record.createdAt) : "antes";
+  box.replaceChildren(
+    el("p", "", el("strong", "", "Ya analizaste este video (" + when + ")."), " Usar el guardado no cuesta nada."),
+    el("div", "inline-actions",
+      action("Usar el guardado", "compact", "check", () => { vidLib.known = null; renderKnownAnalysis(); useAnalysisInProject(record); }),
+      action("Analizar otra vez", "compact ghost", "refresh", () => { vidLib.known = null; renderKnownAnalysis(); analyzeVideo({ force: true }); })));
+  drawIcons(box);
+}
+
+// ---------- La ventana de la biblioteca de análisis ----------
+// pick: "use" (elegir la referencia del proyecto), "extra" (sumar un segundo análisis) o vacío (solo ver).
+async function openVidLib(pick = "", openId = "") {
+  let dialog = $("#vidlib-dialog");
+  if (!dialog) {
+    dialog = el("dialog", "refs-dialog vidlib-dialog");
+    dialog.id = "vidlib-dialog";
+    dialog.setAttribute("aria-labelledby", "vidlib-title");
+    document.body.append(dialog);
+    dialog.addEventListener("close", () => { vidLib.confirm = ""; vidLib.draft = null; });
+  }
+  dialog.dataset.pick = pick;
+  if (!pick) toStorage(LIB_TAB_KEY, "videos");
+  vidLib.view = openId ? "detail" : "list";
+  vidLib.openId = openId;
+  vidLib.draft = null;
+  vidLib.status = "";
+  const record = openId ? vidRecord(openId) : null;
+  if (!openId) vidLib.filter.kind = state?.kind === "music" ? "music" : "narrative";
+  else if (record?.kind) vidLib.filter.kind = record.kind;
+  renderVidLib();
+  if (!dialog.open) dialog.showModal();
+  if (driveLinked() && !vidLib.loaded) {
+    vidLibStatus("Cargando tu biblioteca…");
+    try {
+      await syncVidLib();
+      vidLibStatus();
+    } catch (error) {
+      vidLibStatus(error instanceof DriveAuthError ? "Reconecta Google Drive para ver tu biblioteca." : "No se pudo leer la biblioteca: " + error.message, "error");
+    }
+    renderVidLib();
+  }
+}
+
+function vidLibStatus(text = "", tone = "") {
+  vidLib.status = text;
+  vidLib.tone = tone;
+  if ($("#vidlib-status")) status("#vidlib-status", text, tone);
+}
+
+function chip(label, pressed, handler) {
+  const button = el("button", "filter-chip", label);
+  button.type = "button";
+  button.setAttribute("aria-pressed", String(pressed));
+  button.addEventListener("click", handler);
+  return button;
+}
+
+function selectField(label, value, options, handler) {
+  const select = el("select", "");
+  for (const [optionValue, optionLabel] of options) {
+    const option = el("option", "", optionLabel);
+    option.value = optionValue;
+    select.append(option);
+  }
+  select.value = value;
+  select.addEventListener("change", () => handler(select.value));
+  return el("label", "vidlib-field", el("span", "field-label", label), select);
+}
+
+const kindOptions = (withEmpty = true) => [...(withEmpty ? [["", "Sin tipo"]] : []), ...Object.entries(ANALYSIS_KINDS)];
+const genreOptions = (kind) => [["", "Sin género"], ...(ANALYSIS_GENRES[kind] || []).map(genre => [genre, genre])];
+const formatOptions = () => [["", "Sin dato"], ...ANALYSIS_FORMATS.map(format => [format, format])];
+
+function sourceLabel(record) {
+  const key = record.source.key;
+  if (key.startsWith("yt:")) return "YouTube";
+  if (key.startsWith("drive:")) return "Archivo en Drive";
+  if (record.source.url) return "Enlace";
+  return "Sin enlace";
+}
+
+function vidLibHead(dialog, titleText) {
+  const title = el("h2", "", titleText);
+  title.id = "vidlib-title";
+  return el("div", "dialog-head", title, action("Cerrar", "ghost compact", "close", () => dialog.close()));
+}
+
+function renderVidLib() {
+  const dialog = $("#vidlib-dialog");
+  if (!dialog) return;
+  if (vidLib.view === "detail" && vidRecord(vidLib.openId)) return renderVidLibDetail(dialog);
+  if (vidLib.view === "outside") return renderVidLibOutside(dialog);
+  const pick = dialog.dataset.pick || "";
+  const nodes = [vidLibHead(dialog, pick === "extra" ? "Sumar otro análisis" : pick === "use" ? "Elige un análisis" : "Biblioteca de análisis")];
+  if (!pick) nodes.push(el("div", "lib-switch", libSwitch("videos")));
+  nodes.push(el("p", "help", pick === "extra" ? "Elige otro análisis para tomar solo una parte, por ejemplo su paleta." :
+    "Los análisis de tus videos de referencia, guardados en tu Google Drive (Contraplano › Análisis de video) como texto. El video no se guarda: solo su enlace."));
+  if (!driveLinked() && driveConfigured()) {
+    const connect = action("Conectar Drive", "compact", "cloud", async () => {
+      connect.disabled = true;
+      vidLibStatus("Conectando con Google Drive…");
+      const ok = await connectDrive().catch(() => false);
+      if (ok) return openVidLib(pick);
+      connect.disabled = false;
+      vidLibStatus(drive.connectError || "No se pudo conectar Google Drive.", "error");
+    });
+    nodes.push(el("div", "library-connect", el("p", "", "Sin Drive, los análisis quedan en este dispositivo y suben al conectarlo."), connect));
+  }
+  const statusNode = el("p", "status", "");
+  statusNode.id = "vidlib-status";
+  statusNode.setAttribute("role", "status");
+  nodes.push(statusNode);
+  const all = vidLibAll().filter(record => pick !== "extra" || (record.data && record.id !== state.reference?.lib?.id));
+  const filter = vidLib.filter;
+  const segment = el("div", "vidlib-kinds");
+  segment.setAttribute("role", "group");
+  segment.setAttribute("aria-label", "Tipo de video");
+  const unclassified = filterRecords(all, { kind: "unclassified" }).length;
+  for (const [kind, label] of Object.entries(ANALYSIS_KINDS_PLURAL)) {
+    const count = filterRecords(all, { kind }).length;
+    if (kind === "unclassified" && !unclassified) continue;
+    segment.append(chip(label + " · " + count, filter.kind === kind, () => { filter.kind = kind; filter.genre = ""; renderVidLib(); }));
+  }
+  nodes.push(segment);
+  const search = el("input", "vidlib-search");
+  search.type = "search";
+  search.placeholder = "Buscar por título, etiqueta o recurso";
+  search.setAttribute("aria-label", "Buscar análisis");
+  search.value = filter.words;
+  search.addEventListener("input", () => { filter.words = search.value; renderVidLibList(listNode, all, pick); });
+  nodes.push(search);
+  const ofKind = filterRecords(all, { kind: filter.kind });
+  const genres = [...new Set(ofKind.map(record => record.genre).filter(Boolean))];
+  const formats = [...new Set(ofKind.map(record => record.format).filter(Boolean))];
+  if (genres.length || formats.length) {
+    const chips = el("div", "chip-row");
+    for (const genre of genres) chips.append(chip(genre + " · " + ofKind.filter(record => record.genre === genre).length, filter.genre === genre, () => { filter.genre = filter.genre === genre ? "" : genre; renderVidLib(); }));
+    for (const format of formats) chips.append(chip(format, filter.format === format, () => { filter.format = filter.format === format ? "" : format; renderVidLib(); }));
+    nodes.push(chips);
+  }
+  if (filter.kind === "unclassified") nodes.push(el("p", "help", "Ponles tipo y género para que aparezcan en los filtros y en las sugerencias."));
+  const listNode = el("div", "reflib-list vidlib-list");
+  renderVidLibList(listNode, all, pick);
+  nodes.push(listNode);
+  if (pick !== "extra") {
+    nodes.push(el("div", "button-row vidlib-actions",
+      action("Analizar un video", "primary compact", "spark", () => { dialog.close(); setStage("reference", true); $("#reference-url").focus(); }),
+      action("Hacerlo por fuera", "compact ghost", "copy", () => { vidLib.view = "outside"; vidLib.status = ""; renderVidLib(); })));
+  }
+  dialog.replaceChildren(...nodes);
+  drawIcons(dialog);
+  if (vidLib.status) status("#vidlib-status", vidLib.status, vidLib.tone);
+}
+
+function renderVidLibList(listNode, all, pick) {
+  const records = filterRecords(all, vidLib.filter);
+  listNode.replaceChildren();
+  if (!records.length) {
+    listNode.append(el("p", "help", all.length ? "No hay análisis con esos filtros." : "Todavía no tienes análisis guardados. Cada video que analices se guardará aquí solo."));
+    return;
+  }
+  for (const record of records) {
+    const rhythm = record.data ? rhythmOf(record.data.cuts) : null;
+    const tags = el("div", "vidlib-tags");
+    if (record.genre) tags.append(el("span", "vidlib-tag genre", record.genre));
+    if (record.format || record.duration) tags.append(el("span", "vidlib-tag measured", [record.format, record.duration ? timecode(record.duration) : ""].filter(Boolean).join(" · ")));
+    if (rhythm) tags.append(el("span", "vidlib-tag measured", rhythm.count + " cortes · " + rhythm.perMinute + "/min"));
+    if (ORIGIN_LABEL[record.origin]) tags.append(el("span", "vidlib-tag inferred", ORIGIN_LABEL[record.origin]));
+    if (isPendingAnalysis(record.id)) tags.append(el("span", "vidlib-tag inferred", "Aún no está en Drive"));
+    const meta = el("span", "help", sourceLabel(record) + " · " + (record.usedIn.length ? "usado en " + record.usedIn.length + (record.usedIn.length === 1 ? " proyecto" : " proyectos") : "sin usar") + (record.updatedAt ? " · " + formatWhen(record.updatedAt) : ""));
+    const info = el("div", "reflib-info", el("strong", "", recordTitle(record)), tags, meta);
+    const actions = el("div", "inline-actions");
+    if (pick) actions.append(action(pick === "extra" ? "Sumar" : "Usar", "compact", "check", () => useAnalysisInProject(record, { extra: pick === "extra" })));
+    actions.append(action("Ver", "compact ghost", "arrow", () => { vidLib.view = "detail"; vidLib.openId = record.id; vidLib.draft = null; vidLib.status = ""; renderVidLib(); }));
+    listNode.append(el("article", "reflib-item vidlib-item", info, actions));
+  }
+  drawIcons(listNode);
+}
+
+function markLabel(mark) {
+  return el("span", "mark-tag " + MARK_TONE[mark], MARKS[mark]);
+}
+
+function foldSection(title, mark, children, open = false) {
+  const details = el("details", "vidlib-section");
+  details.open = open;
+  details.append(el("summary", "", el("strong", "", title), mark ? markLabel(mark) : "", icon("chevron", "chevron")), el("div", "vidlib-section-body", ...children));
+  return details;
+}
+
+function renderVidLibDetail(dialog) {
+  const saved = vidRecord(vidLib.openId);
+  const draft = vidLib.draft || (vidLib.draft = structuredClone(saved));
+  const pick = dialog.dataset.pick || "";
+  const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
+  const back = action("Volver", "ghost compact", "back", () => { vidLib.view = "list"; vidLib.draft = null; vidLib.confirm = ""; renderVidLib(); });
+  const nodes = [vidLibHead(dialog, recordTitle(draft)), el("div", "inline-actions", back)];
+  const statusNode = el("p", "status", "");
+  statusNode.id = "vidlib-status";
+  statusNode.setAttribute("role", "status");
+  const body = el("div", "reflib-editor vidlib-detail");
+  const titleInput = el("input", "");
+  titleInput.maxLength = 120;
+  titleInput.value = draft.title;
+  titleInput.placeholder = recordTitle({ ...draft, title: "" });
+  titleInput.addEventListener("input", () => { draft.title = titleInput.value; refreshSave(); });
+  body.append(el("label", "vidlib-field", el("span", "field-label", "Título"), titleInput));
+  const fields = el("div", "vidlib-fields",
+    selectField("Tipo", draft.kind, kindOptions(), value => { draft.kind = value; if (!ANALYSIS_GENRES[value]?.includes(draft.genre)) draft.genre = ""; renderVidLib(); }),
+    selectField("Género", draft.genre, genreOptions(draft.kind), value => { draft.genre = value; refreshSave(); }),
+    selectField("Formato", draft.format, formatOptions(), value => { draft.format = value; refreshSave(); }));
+  body.append(fields);
+  if (draft.suggested.kind || draft.suggested.genre) body.append(el("p", "help", "La IA sugirió: " + [ANALYSIS_KINDS[draft.suggested.kind], draft.suggested.genre].filter(Boolean).join(" · ") + ". Tú decides."));
+  const tagsInput = el("input", "");
+  tagsInput.value = draft.tags.join(", ");
+  tagsInput.placeholder = "Etiquetas separadas por comas";
+  tagsInput.addEventListener("input", () => { draft.tags = tagsInput.value.split(",").map(tag => tag.trim().slice(0, 40)).filter(Boolean).slice(0, 12); refreshSave(); });
+  body.append(el("label", "vidlib-field", el("span", "field-label", "Etiquetas"), tagsInput));
+  const source = el("p", "help", ({ app: "Analizado en Contraplano", fuera: "Hecho por fuera y pegado", tabla: "Tabla pegada a mano", proyecto: "Venía de un proyecto" })[draft.origin] + (draft.model ? " con " + draft.model : "") + (draft.createdAt ? " · " + formatWhen(draft.createdAt) : "") + " · ");
+  if (/^https:\/\//.test(draft.source.url)) {
+    const link = el("a", "", "Abrir la fuente ↗");
+    link.href = draft.source.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    source.append(link);
+  } else source.append(draft.source.url || "sin enlace a la fuente");
+  body.append(source);
+  const data = draft.data;
+  if (data) {
+    const rhythm = rhythmOf(data.cuts);
+    const bars = el("div", "vidlib-bars");
+    bars.setAttribute("aria-hidden", "true");
+    for (const value of rhythm.bars) {
+      const bar = el("span", "");
+      bar.style.height = Math.max(6, value * 100) + "%";
+      bars.append(bar);
+    }
+    body.append(el("div", "vidlib-rhythm", el("div", "vidlib-rhythm-head", el("strong", "", "Ritmo"), markLabel("medido")), bars,
+      el("p", "", rhythm.count + " cortes · " + rhythm.perMinute + " por minuto · media " + rhythm.mean + " s · mediana " + rhythm.median + " s · de " + rhythm.shortest + " s a " + rhythm.longest + " s")));
+    body.append(foldSection("Guía de montaje", "visto", [el("p", "", data.pattern)]));
+    if (data.arc.length) body.append(foldSection("Arco de la historia", "inferido", data.arc.map(item => el("p", "", el("strong", "", timecode(item.start) + " "), [item.beat, item.note].filter(Boolean).join(": "))), true));
+    if (data.scenes.length) body.append(foldSection("Escenas · " + data.scenes.length, "visto", data.scenes.map(item => el("p", "", el("strong", "", timecode(item.start) + "–" + timecode(item.end) + " "), [item.title, item.location].filter(Boolean).join(" · ")))));
+    body.append(foldSection("Cortes · " + data.cuts.length, "visto", data.cuts.map(item => el("p", "vidlib-cut", el("strong", "", timecode(item.start) + " · " + item.duration + " s "), [item.shot, item.camera, item.action].filter(Boolean).join(" · ")))));
+    if (data.palette.length) {
+      body.append(foldSection("Paleta y luz", "aproximado", data.palette.map(item => {
+        const swatches = el("span", "vidlib-swatches");
+        for (const color of item.colors) { const swatch = el("span", ""); swatch.style.background = color; swatch.title = color; swatches.append(swatch); }
+        return el("p", "", el("strong", "", timecode(item.start) + "–" + timecode(item.end) + " "), swatches, " " + [item.colors.join(" "), item.light].filter(Boolean).join(" · "));
+      })));
+    }
+    if (data.sound.length) body.append(foldSection("Sonido y texto · " + data.sound.length, "oido", data.sound.map(item => el("p", "", el("strong", "", timecode(item.start) + " "), item.kind + (item.who ? " · " + item.who : "") + (item.text ? ": " + item.text : "")))));
+    if (data.devices.length) body.append(foldSection("Recursos que funcionan · " + data.devices.length, "inferido", data.devices.map(item => el("p", "", el("strong", "", item.name), (item.how ? ": " + item.how : "") + (item.start != null ? " (" + timecode(item.start) + ")" : "")))));
+  } else {
+    body.append(foldSection("Análisis pegado", "", [el("pre", "", draft.text)], true));
+  }
+  const notes = el("textarea", "");
+  notes.maxLength = 4000;
+  notes.value = draft.notes;
+  notes.placeholder = "Lo que quieras recordar de este video";
+  notes.addEventListener("input", () => { draft.notes = notes.value; refreshSave(); });
+  const used = draft.usedIn.length ? el("p", "help", "Usado en: " + draft.usedIn.map(item => item.title || "proyecto").join(", ")) : el("p", "help", "Todavía no se usó en ningún proyecto.");
+  body.append(foldSection("Tus notas", "", [notes, used], Boolean(draft.notes)));
+  nodes.push(statusNode, body);
+  const saveButton = action("Guardar cambios", "compact", "save", async () => {
+    saveButton.disabled = true;
+    const record = structuredClone(draft);
+    const result = await saveAnalysis(record);
+    vidLib.draft = null;
+    if (state.reference?.lib?.id === record.id) { state.reference.lib.title = recordTitle(record); keepDraft(); renderReferenceUse(); }
+    vidLibStatus(result === "saved" ? "Cambios guardados en tu Drive." : "Cambios guardados en este dispositivo; suben a Drive al conectarlo.", "success");
+    renderVidLib();
+  });
+  function refreshSave() { saveButton.disabled = JSON.stringify(draft) === JSON.stringify(saved); }
+  saveButton.disabled = !dirty;
+  const actions = el("div", "button-row vidlib-actions", saveButton);
+  if (pick === "extra") actions.append(action("Sumar a la referencia", "compact", "plus", () => useAnalysisInProject(saved, { extra: true })));
+  else if (state) actions.append(action(pick === "use" ? "Usar este análisis" : "Usar en este proyecto", pick === "use" ? "primary compact" : "compact", "check", () => useAnalysisInProject(saved)));
+  actions.append(
+    action("Copiar", "compact ghost", "copy", async () => {
+      try { await navigator.clipboard.writeText(recordMarkdown(saved)); toast("Análisis copiado como texto."); } catch { toast("No se pudo copiar."); }
+    }),
+    action("Descargar .md", "compact ghost", "download", () => downloadBlob(new Blob([recordMarkdown(saved)], { type: "text/markdown" }), recordFileName(saved, "md"))),
+    action(vidLib.confirm === saved.id ? "Confirmar: quitar" : "Quitar", "compact ghost", "trash", async () => {
+      if (vidLib.confirm !== saved.id) { vidLib.confirm = saved.id; renderVidLib(); return; }
+      vidLib.confirm = "";
+      await removeAnalysis(saved);
+      vidLib.view = "list";
+      vidLib.draft = null;
+      vidLibStatus("Análisis quitado. Está en la papelera de tu Drive por si lo necesitas.", "success");
+      renderVidLib();
+    }));
+  nodes.push(actions);
+  dialog.replaceChildren(...nodes);
+  drawIcons(dialog);
+  if (vidLib.status) status("#vidlib-status", vidLib.status, vidLib.tone);
+}
+
+async function removeAnalysis(record) {
+  setPendingAnalyses(pendingAnalyses().filter(other => other.id !== record.id));
+  const files = vidLib.files.get(record.id) || {};
+  for (const id of [files.json, files.md]) if (id) await driveApi.papelera(id);
+  vidLib.items = vidLib.items.filter(other => other.id !== record.id);
+  vidLib.files.delete(record.id);
+  if (state.reference?.lib?.id === record.id) { delete state.reference.lib; keepDraft(); }
+  logAction("Análisis quitado de la biblioteca: " + recordTitle(record), { save: false });
+  renderReferenceLib();
+}
+
+// Hacerlo por fuera: el mismo prompt de la app, pegado en Gemini con el video; la respuesta se pega aquí.
+function renderVidLibOutside(dialog) {
+  const draft = vidLib.outside;
+  const nodes = [vidLibHead(dialog, "Analizar por fuera"), el("div", "inline-actions", action("Volver", "ghost compact", "back", () => { vidLib.view = "list"; renderVidLib(); }))];
+  const statusNode = el("p", "status", "");
+  statusNode.id = "vidlib-status";
+  statusNode.setAttribute("role", "status");
+  nodes.push(el("p", "help", "El mismo prompt que usa la app. Sirve también para videos que la app no puede abrir, como los de tu teléfono, y no gasta desde Contraplano."), statusNode);
+  const prompt = analysisPrompt({ external: true });
+  const copy = action(draft.copied ? "Copiado · prompt usado" : "1 · Copiar prompt", draft.copied ? "compact ghost" : "compact", draft.copied ? "check" : "copy", async () => {
+    try { await navigator.clipboard.writeText(prompt); draft.copied = true; toast("Prompt copiado. Pégalo en Gemini con tu video."); renderVidLib(); } catch { toast("No se pudo copiar: ábrelo y cópialo a mano."); }
+  });
+  nodes.push(el("div", "vidlib-step", copy, foldSection("Ver el prompt completo", "", [el("pre", "", prompt)])));
+  nodes.push(el("p", "vidlib-step help", "2 · Pégalo en Gemini (AI Studio o la app) junto con tu video."));
+  const area = el("textarea", "vidlib-paste");
+  area.maxLength = 200000;
+  area.value = draft.text;
+  area.placeholder = "3 · Pega aquí la respuesta de Gemini (o tu propia tabla de cortes)";
+  area.setAttribute("aria-label", "Respuesta de Gemini");
+  const reading = el("div", "vidlib-reading");
+  const fields = el("div", "vidlib-fields");
+  const titleInput = el("input", "");
+  const urlInput = el("input", "");
+  const paint = () => {
+    const parsed = parsePastedAnalysis(draft.text);
+    reading.replaceChildren();
+    if (!draft.text.trim()) return;
+    if (parsed) {
+      reading.append(el("p", "status", "Leído: " + [parsed.cuts.length + " cortes", parsed.scenes.length + " escenas", parsed.sound.length + " líneas de sonido"].join(", ") + "."));
+      const missing = [["escenas", parsed.scenes.length], ["arco", parsed.arc.length], ["paleta", parsed.palette.length], ["sonido", parsed.sound.length], ["recursos", parsed.devices.length]].filter(([, count]) => !count).map(([name]) => name);
+      if (missing.length) reading.append(el("p", "help warn", "Sin " + joinWords(missing) + ": queda vacío, no se completa solo."));
+      if (!draft.kind && parsed.suggestion.kind) draft.kind = parsed.suggestion.kind;
+      if (!draft.genre && parsed.suggestion.genre) draft.genre = parsed.suggestion.genre;
+      if (!draft.title && parsed.suggestion.title) { draft.title = parsed.suggestion.title; titleInput.value = draft.title; }
+    } else {
+      reading.append(el("p", "help warn", "No es el JSON del prompt: se guardará como texto, igual que una tabla pegada."));
+    }
+    paintFields();
+  };
+  function paintFields() {
+    fields.replaceChildren(
+      selectField("Tipo", draft.kind, kindOptions(), value => { draft.kind = value; if (!ANALYSIS_GENRES[value]?.includes(draft.genre)) draft.genre = ""; paintFields(); }),
+      selectField("Género", draft.genre, genreOptions(draft.kind), value => { draft.genre = value; }));
+  }
+  area.addEventListener("input", () => { draft.text = area.value; paint(); });
+  titleInput.maxLength = 120;
+  titleInput.value = draft.title;
+  titleInput.placeholder = "Título (opcional)";
+  titleInput.addEventListener("input", () => { draft.title = titleInput.value; });
+  urlInput.type = "url";
+  urlInput.value = draft.url;
+  urlInput.placeholder = "YouTube, Drive o nombre del archivo";
+  urlInput.addEventListener("input", () => { draft.url = urlInput.value; });
+  nodes.push(area, reading, fields,
+    el("label", "vidlib-field", el("span", "field-label", "Título"), titleInput),
+    el("label", "vidlib-field", el("span", "field-label", "Enlace a la fuente (opcional)"), urlInput));
+  const save = async (use) => {
+    const text = draft.text.trim();
+    if (!text) { vidLibStatus("Pega primero la respuesta.", "error"); area.focus(); return; }
+    const data = parsePastedAnalysis(text);
+    const record = newRecord({ id: newId(), data, text, url: draft.url.trim(), origin: data ? "fuera" : "tabla", projectKind: state?.kind || "", now: isoDate() });
+    if (draft.title.trim()) record.title = draft.title.trim().slice(0, 120);
+    record.kind = draft.kind in ANALYSIS_KINDS ? draft.kind : record.kind;
+    record.genre = ANALYSIS_GENRES[record.kind]?.includes(draft.genre) ? draft.genre : "";
+    const result = await saveAnalysis(record);
+    vidLib.outside = { text: "", kind: "", genre: "", title: "", url: "", copied: draft.copied };
+    logAction("Análisis guardado en la biblioteca (por fuera): " + recordTitle(record), { save: false });
+    if (use && state) { useAnalysisInProject(record); return; }
+    vidLib.view = "detail";
+    vidLib.openId = record.id;
+    vidLib.draft = null;
+    vidLibStatus(result === "saved" ? "Guardado en tu biblioteca." : "Guardado en este dispositivo; sube a Drive al conectarlo.", "success");
+    renderVidLib();
+  };
+  nodes.push(el("div", "button-row vidlib-actions", action("Guardar en la biblioteca", "primary compact", "save", () => save(false)), action("Guardar y usar en este proyecto", "compact ghost", "check", () => save(true))));
+  dialog.replaceChildren(...nodes);
+  paint();
+  drawIcons(dialog);
+  if (vidLib.status) status("#vidlib-status", vidLib.status, vidLib.tone);
+}
+
 // ---------- Biblioteca de canciones (carpeta Contraplano/Canciones en Drive) ----------
 // target: "song" elige para el proyecto (trae canción y voz); "browse" es solo ver y subir (desde el botón Biblioteca de arriba).
 const library = { folderId: "", groups: [], loaded: false, busy: false, target: "song", draft: null, partTarget: null };
@@ -4121,7 +5326,9 @@ const LIB_TAB_KEY = "contraplano:library:tab";
 
 // El botón «Biblioteca» de arriba abre la última biblioteca que se usó: canciones o personajes y escenarios.
 function openMainLibrary() {
-  if (fromStorage(LIB_TAB_KEY) === "songs") openLibrary("browse");
+  const tab = fromStorage(LIB_TAB_KEY);
+  if (tab === "songs") openLibrary("browse");
+  else if (tab === "videos") openVidLib();
   else openRefLib();
 }
 
@@ -4129,12 +5336,14 @@ function libSwitch(current) {
   const group = el("div", "lib-switch-buttons");
   group.setAttribute("role", "group");
   group.setAttribute("aria-label", "Bibliotecas");
-  for (const [id, text, symbol] of [["songs", "Canciones", "music"], ["refs", "Personajes y escenarios", "user"]]) {
+  for (const [id, text, symbol] of [["songs", "Canciones", "music"], ["refs", "Personajes y escenarios", "user"], ["videos", "Análisis", "film"]]) {
     const button = action(text, "compact" + (id === current ? " accent-outline" : " ghost"), symbol, () => {
       if (id === current) return;
       toStorage(LIB_TAB_KEY, id);
-      if (id === "songs") { $("#reflib-dialog")?.close(); openLibrary("browse"); }
-      else { $("#library-dialog").close(); openRefLib(); }
+      for (const other of ["#reflib-dialog", "#library-dialog", "#vidlib-dialog"]) $(other)?.close();
+      if (id === "songs") openLibrary("browse");
+      else if (id === "videos") openVidLib();
+      else openRefLib();
     });
     button.setAttribute("aria-pressed", String(id === current));
     group.append(button);
@@ -4611,7 +5820,7 @@ async function driveDownloadAudio(key) {
     if (state.id + ":" + key !== id || !sameAudio(state.music[key], decoded.info)) return;
     audioFiles[key] = decoded;
     if (stage === "prompts" && key === "vocal") renderPrompts("animation", true);
-    if (key === "vocal" && $("#media-dialog")?.open) renderMedia();
+    if (key === "vocal" && mediaNode.open) renderMedia();
     refreshCutBar();
   } catch (error) {
     if (error instanceof DriveAuthError) drive.state = "auth";
@@ -4623,7 +5832,7 @@ async function driveDownloadAudio(key) {
   } finally {
     drive.audioLoading.delete(id);
     renderMusic();
-    if (key === "vocal" && !audioFiles.vocal && $("#media-dialog")?.open) renderMedia();
+    if (key === "vocal" && !audioFiles.vocal && mediaNode.open) renderMedia();
     if (!audioFiles[key]) refreshCutBar();
   }
 }
@@ -4770,6 +5979,8 @@ async function listDriveProjects() {
   $("#drive-connect span").textContent = driveUsedBefore() ? "Reconectar Google Drive" : "Conectar Google Drive";
   $("#upload-drafts").hidden = !driveLinked();
   list.replaceChildren();
+  projectLists.drive = [];
+  renderArchivedProjects();
   if (!driveLinked()) {
     note.textContent = driveUsedBefore() ? "Vuelve a conectar Drive para ver tus proyectos guardados allí." : "Conecta tu Google Drive para guardar y abrir proyectos desde cualquier dispositivo.";
     return [];
@@ -4778,19 +5989,8 @@ async function listDriveProjects() {
   try {
     const files = await driveProjects();
     if (!$("#projects-dialog").open) return files;
-    note.textContent = files.length ? "Carpeta Contraplano de tu Google Drive." : "Todavía no hay proyectos en tu Drive. Se guardarán allí automáticamente.";
-    list.replaceChildren(...files.map(file => {
-      const title = file.appProperties?.title || "Proyecto sin título";
-      const button = el("button", "button project-entry",
-        el("span", "", title),
-        el("small", "", (file.appProperties?.kind === "music" ? "Videoclip · " : "") + formatWhen(file.modifiedTime)));
-      button.type = "button";
-      button.addEventListener("click", () => openDriveProject(file, button));
-      const free = action("Liberar espacio", "ghost compact drive-free-open", "trash", () => openDriveFree(file, free));
-      free.setAttribute("aria-label", "Liberar espacio en Drive: " + title);
-      drawIcons(free);
-      return el("div", "drive-project-row", button, free);
-    }));
+    const shown = showProjectEntries(list, files.map(entryFromDrive), "drive");
+    note.textContent = shown ? "Carpeta Contraplano de tu Google Drive." : files.length ? "No hay proyectos activos en tu Drive." : "Todavía no hay proyectos en tu Drive. Se guardarán allí automáticamente.";
     return files;
   } catch (error) {
     if (error instanceof DriveAuthError) { drive.state = "auth"; refreshDriveUi(); listDriveProjects(); return []; }
@@ -5112,6 +6312,197 @@ function openPlayer(cut = 0) {
   window.open("reproductor.html?p=" + encodeURIComponent(state.id) + cuentaEnDireccion() + (cut ? "&c=" + cut : ""), "contraplano-reproductor");
 }
 $("#open-player").addEventListener("click", () => openPlayer());
+// ---------- Zona Final: ver el resultado y exportar (src/pantallas/final.js, lienzo de Serie 11a–11d) ----------
+// La vista previa es el reproductor de capas dentro de la página (?vista=final): ya tiene cargadas las piezas y lo
+// que se movió en la línea de tiempo, y él arma el video (dist/exportar.js, sin IA ni Worker). La app guarda lo
+// exportado en la carpeta del proyecto (Final/) y en Drive (carpeta Final), nunca dentro de la app.
+const final = { marco: null, marcoDe: "", estado: null, intentos: 0, trabajo: null, control: null, resultado: null, completo: null, proyecto: "", url: "" };
+const finalAvailable = () => Boolean(state.prompts && isCurrentPlan() && state.plan?.cuts?.length);
+const finalMissing = () => (finalAvailable() ? state.plan.cuts : []).filter(cut => !Object.keys(PROMPT_KINDS).every(kind => promptState(cut, kind) === "used")).map(cut => cut.index);
+function finalComplete() {
+  if (!finalAvailable() || finalMissing().length) return false;
+  return state.kind === "music" || narrationMode() === "none" || audioDone();
+}
+const finalChanges = () => final.estado && state.final?.ultima ? textoCambios(cambiosDesde(state.final.ultima.firma, final.estado.firma)) : "";
+const finalSource = () => "reproductor.html?p=" + encodeURIComponent(state.id) + cuentaEnDireccion() + "&vista=final";
+function finalFrame() {
+  if (!finalAvailable()) return null;
+  const src = finalSource();
+  if (final.marco && final.marcoDe === src) return final.marco;
+  keepDraft({ touch: false });
+  const frame = document.createElement("iframe");
+  frame.className = "final-frame";
+  frame.title = "Vista previa del video";
+  frame.allow = "autoplay; fullscreen";
+  frame.src = src;
+  frame.addEventListener("load", () => { final.intentos = 0; setTimeout(readFinalStatus, 200); });
+  final.marco = frame; final.marcoDe = src; final.estado = null;
+  return frame;
+}
+function dropFinalFrame() {
+  if (final.trabajo) return;
+  final.marco?.remove();
+  final.marco = null; final.marcoDe = ""; final.estado = null;
+}
+const finalPlayer = () => { try { return final.marco?.contentWindow?.contraplanoFinal || null; } catch { return null; } };
+function readFinalStatus() {
+  const player = finalPlayer();
+  const status = player?.estado();
+  if (!status?.listo) {
+    if (final.marco && final.intentos++ < 40) setTimeout(readFinalStatus, 250);
+    return;
+  }
+  final.estado = status;
+  if (stage === "final") renderFinal();
+  refreshNavigation();
+}
+function finalChips() {
+  const { ready, total } = readyCuts();
+  const chips = [{ text: ready + " de " + total + " cortes", tone: ready === total ? "done" : "warn" }];
+  if (state.kind !== "music" && narrationMode() !== "none") chips.push(audioDone() ? { text: "Narración ✓", tone: "done" } : { text: "Narración falta", tone: "warn" });
+  const tracks = final.estado?.pistas || {};
+  if (tracks.voz) chips.push({ text: "Voces ✓", tone: "done" });
+  if (tracks.music) chips.push({ text: state.kind === "music" ? "Canción ✓" : "Música ✓", tone: "done" });
+  if (tracks.sfx) chips.push({ text: "Efectos " + tracks.sfx, tone: "" });
+  return chips;
+}
+// Peso aproximado del MP4 (H.264 a calidad alta): unos 6 Mb/s en 1080p y 3 en 720p, más el sonido.
+function finalWeight() {
+  const o = state.final.opciones;
+  if (!o.video || !state.plan) return "";
+  const mb = Math.round((state.plan.duration || 0) * ((o.calidad === 720 ? 3 : 6) + 0.2) / 8);
+  return mb ? "~" + mb + " MB" : "";
+}
+function renderFinal() {
+  if (stage !== "final") return;
+  state.final ||= restaurarFinal(null);
+  const missing = finalMissing();
+  const last = state.final.ultima;
+  const job = final.trabajo;
+  pintarFinal($("#final-view"), {
+    titulo: titleOf(state),
+    sub: titleOf(state) + " · " + (state.plan?.format || state.format) + " · " + timecode(state.plan?.duration || 0),
+    formato: state.plan?.format || state.format,
+    marco: finalFrame(),
+    chips: finalChips(),
+    faltan: missing, textoFaltan: textoFaltan(missing),
+    irA: (index) => openMedia(planCutOf(index), "image"),
+    cambios: job ? "" : finalChanges(),
+    ultima: last ? { texto: formatShort(last.at) + " · " + (last.archivos[0]?.nombre || "") } : null,
+    trabajo: job ? { texto: job.texto, hecho: job.hecho, total: job.total } : null,
+    cancelar: () => final.control?.abort(),
+    resultado: !job && final.resultado?.proyecto === state.id ? final.resultado : null,
+    abrirLinea: () => openPlayer(),
+    opciones: state.final.opciones,
+    cambiarOpcion: (key, value) => { state.final.opciones[key] = value; keepDraft({ touch: false }); renderFinal(); $("#export-sheet")?.showModal(); },
+    exportar: () => exportFinal(),
+    peso: finalWeight(),
+  });
+}
+// Cuando queda listo lo último que faltaba, la app lleva sola a Final (una vez por proyecto y sesión).
+function watchFinalComplete() {
+  if (!state?.id) return;
+  const done = finalComplete();
+  if (final.proyecto !== state.id) { final.proyecto = state.id; final.completo = done; return; }
+  if (done && final.completo === false && stage !== "final" && !busy) {
+    final.completo = true;
+    setStage("final", true);
+    toast("Video completo: aquí lo ves y lo exportas.");
+    return;
+  }
+  final.completo = done;
+}
+async function finalFolderLocal() {
+  if (!rootFolder || !rootWritable) return null;
+  state.folder ||= folderName(state);
+  const project = await rootFolder.getDirectoryHandle(state.folder, { create: true });
+  return project.getDirectoryHandle("Final", { create: true });
+}
+async function driveFinalFolder(project) {
+  const known = driveSyncInfo()[project.id]?.finalFolderId;
+  if (known) return known;
+  const parent = await driveProjectFolder(project);
+  const found = await driveList("mimeType=" + driveQuote(DRIVE_FOLDER_MIME) + " and " + driveQuote(parent) + " in parents and appProperties has { key='contraplanoFinal' and value=" + driveQuote(project.id) + " }", "files(id)");
+  const folderId = found[0]?.id || (await driveCreateFolder("Final", parent, { contraplanoFinal: project.id })).id;
+  setDriveSyncInfo(project.id, { finalFolderId: folderId });
+  return folderId;
+}
+// Guarda cada archivo exportado: en la carpeta del proyecto (Final/) y en Drive (Final). Si no hay ninguna, se descarga.
+async function saveFinalFiles(files) {
+  const saved = [], where = new Set();
+  let directory = null;
+  try { directory = await finalFolderLocal(); } catch { directory = null; }
+  const toDrive = driveConfigured() && driveLinked() && navigator.onLine;
+  let folderId = "";
+  if (toDrive) try { folderId = await driveFinalFolder(state); } catch (error) { noteDriveFailure(error); }
+  for (const [name, blob] of Object.entries(files)) {
+    const item = { nombre: name, tamano: blob.size, drive: "" };
+    if (directory) {
+      try { await writeFile(directory, name, blob); where.add("tu carpeta › Final"); } catch { directory = null; }
+    }
+    if (folderId) {
+      try {
+        item.drive = await driveUploadVerified({ name, parents: [folderId], mimeType: blob.type || "application/octet-stream", appProperties: { contraplanoId: state.id, contraplanoFinal: "1" } }, blob);
+        where.add("Drive › Final");
+      } catch (error) { noteDriveFailure(error); }
+    }
+    if (!directory && !item.drive) { downloadBlob(blob, name); where.add("Descargas"); }
+    saved.push(item);
+  }
+  return { saved, where: [...where].join(" y ") };
+}
+async function exportFinal() {
+  const player = finalPlayer();
+  if (!player || final.trabajo) return;
+  const control = new AbortController();
+  final.control = control;
+  final.resultado = null;
+  final.trabajo = { texto: "Preparando el sonido", hecho: 0, total: 1 };
+  renderFinal();
+  let lastPaint = 0;
+  const progress = ({ fase, hecho, total }) => {
+    final.trabajo = { texto: fase === "video" ? "Armando el video · " + timecode(hecho / 30) + " de " + timecode(total / 30) : "Preparando el sonido", hecho, total };
+    const now = performance.now();
+    if (now - lastPaint < 250 && hecho < total) return;
+    lastPaint = now;
+    const bar = $("#final-progress");
+    if (bar) { bar.querySelector("b").textContent = final.trabajo.texto; const pct = total ? Math.round(hecho / total * 100) : 0; bar.querySelector(".final-bar span").style.width = pct + "%"; bar.querySelector(".final-row .muted").textContent = pct + " %"; }
+  };
+  try {
+    const names = {};
+    for (const key of Object.keys(state.audio.clips || {})) names[key] = clipFileName(key);
+    const result = await player.exportar({ ...state.final.opciones, nombres: names, base: nombreBaseFinal() }, progress, control.signal);
+    final.trabajo = { texto: "Guardando en tu carpeta y en Drive", hecho: 1, total: 1 };
+    renderFinal();
+    const { saved, where } = await saveFinalFiles(result.archivos);
+    if (!saved.length) throw new Error("No había nada que exportar con lo elegido.");
+    state.final.ultima = { at: isoDate(), archivos: saved, firma: result.firma, donde: where };
+    keepDraft();
+    queueDriveSave(snapshot());
+    logAction("Exportado: " + saved.map(item => item.nombre).join(", "));
+    const main = saved.find(item => /\.(mp4|webm)$/.test(item.nombre)) || saved[0];
+    const blob = result.archivos[main.nombre];
+    if (final.url) URL.revokeObjectURL(final.url);
+    final.url = URL.createObjectURL(blob);
+    const file = new File([blob], main.nombre, { type: blob.type });
+    final.resultado = {
+      proyecto: state.id, nombre: main.nombre, tamano: main.tamano, donde: "en " + where + (saved.length > 1 ? " · " + saved.length + " archivos" : ""), avisos: result.avisos,
+      ver: () => window.open(final.url, "_blank"),
+      compartir: navigator.canShare?.({ files: [file] }) ? () => navigator.share({ files: [file], title: titleOf(state) }).catch(() => {}) : undefined,
+      drive: main.drive ? () => window.open("https://drive.google.com/file/d/" + encodeURIComponent(main.drive) + "/view", "_blank") : undefined,
+    };
+    toast("Listo: " + main.nombre + ".");
+  } catch (error) {
+    if (error?.name === "AbortError") toast("Exportación cancelada.");
+    else { toast("No se pudo exportar: " + (error?.message || error)); console.error(error); }
+  } finally {
+    final.trabajo = null; final.control = null;
+    renderFinal();
+    refreshNavigation();
+  }
+}
+const nombreBaseFinal = () => nombreBase(state.name.trim() || titleOf(state));
+
 // Desde la ventana del corte: abre el reproductor en ese corte.
 $("#media-player").addEventListener("click", () => openPlayer(media.cut));
 $("#drive-button").addEventListener("click", () => {
@@ -5149,22 +6540,40 @@ const audioCutOf = (index) => state.audio.plan?.cuts.find(cut => cut.index === i
 const planCutOf = (index) => state.plan?.cuts[index - 1] || null;
 const wordCount = (text) => String(text || "").trim().split(/\s+/).filter(Boolean).length;
 const maxWords = (cut, lang) => Math.max(1, Math.floor(cut.duration * AUDIO_LANGS[lang].wps));
-const narrationLangs = () => Object.keys(AUDIO_LANGS).filter(lang => state.audio.langs[lang].mode !== "off");
+// La narración por corte solo existe en ese modo: sin narración o con voz en off continua no hay trozos por corte.
+const narrationLangs = () => narrationMode() !== "cut" ? [] : Object.keys(AUDIO_LANGS).filter(lang => state.audio.langs[lang].mode !== "off");
 
 function audioDone() {
-  if (!audioAvailable() || !audioPlanReady()) return false;
+  if (!audioAvailable()) return false;
+  if (narrationMode() === "none") return false;
+  if (narrationMode() === "continuous") return voDone();
+  if (!audioPlanReady()) return false;
   const keys = narrationLangs().flatMap(lang => state.plan.cuts.filter(cut => speakable(audioCutOf(cut.index)?.[lang])).map(cut => "narr:" + lang + ":" + cut.index));
   return keys.length > 0 && keys.every(key => clipState(key) === "ready");
 }
 
 // Huella de lo que produjo cada audio: si cambia el texto, la voz o la duración, el audio queda "por actualizar".
 function clipHash(key, source = state.audio.clips[key]?.source) {
-  if (key === "music") return hashText("music|" + (state.audio.plan?.soundtrack || "").trim() + "|" + Math.round(state.plan.duration));
+  if (key === "music") return hashText("music|" + musicRequestText("music").trim() + "|" + Math.round(state.plan.duration));
+  if (key.startsWith("music:")) {
+    const piece = musicPiece(key);
+    return hashText("music|" + musicRequestText(key).trim() + "|" + (piece ? musicSeconds(piece.desde, piece.hasta) : 0));
+  }
   const [kind, a, b] = key.split(":");
+  if (kind === "line") {
+    const linea = lineOf(Number(a), b);
+    if (source === "record" || source === "upload") return hashText("rec|" + plain(linea?.text));
+    return hashText("line|" + (linea ? textoEleven(linea) : "") + "|" + (refItem(linea?.who || "")?.voice?.id || "") + "|" + velocidadLinea(linea || {}) + "|" + state.audio.model);
+  }
   if (kind === "sfx") {
     const cut = planCutOf(Number(a));
     const item = audioCutOf(Number(a));
     return hashText("sfx|" + (item?.sfx || "").trim() + "|" + Boolean(item?.loop) + "|" + (cut?.duration || 0));
+  }
+  if (kind === "vo") {
+    const text = plain(voParagraph(a, b)?.text);
+    if (source === "record" || source === "upload") return hashText("rec|" + a + "|" + text);
+    return hashText("vo|" + a + "|" + text + "|" + state.audio.langs[a].voiceId + "|" + state.audio.model);
   }
   const text = (audioCutOf(Number(b))?.[a] || "").trim();
   if (source === "record") return hashText("rec|" + a + "|" + text);
@@ -5228,8 +6637,15 @@ function setClipBlob(key, blob) {
 function clipFileName(key, mime = state.audio.clips[key]?.mime || "audio/mpeg") {
   const ext = "." + clipExtension(mime);
   if (key === "music") return "musica-de-fondo" + ext;
+  if (key.startsWith("music:")) return nombrePieza(musicPiece(key)?.cortes || [Number(key.slice(6))]) + ext;
   const [kind, a, b] = key.split(":");
   if (kind === "sfx") return "corte-" + pad2(a) + "-efecto" + ext;
+  if (kind === "line") {
+    const lineas = state.audio.lines?.[a] || [];
+    const pos = Math.max(0, lineas.findIndex(l => l.id === b)) + 1;
+    return archivoLinea(Number(a), pos, refItem(lineas[pos - 1]?.who || "")?.name || "", ext.slice(1));
+  }
+  if (kind === "vo") return "voz-en-off-" + a + "-parrafo-" + String(b).replace("v", "").padStart(2, "0") + ext;
   return "corte-" + pad2(b) + "-narracion-" + a + ext;
 }
 
@@ -7510,7 +8926,7 @@ function refreshRefsUi() {
   if (stage === "prompts" && state.prompts) rerenderPrompts();
   if (stage === "cast" && state.prompts) renderCast();
   else refreshNavigation();
-  if ($("#media-dialog")?.open) renderMedia();
+  if (mediaNode.open) renderMedia();
   if ($("#refs-dialog")?.open) renderRefReview();
 }
 
@@ -8364,7 +9780,7 @@ function openRefReview(focusIndex = 0) {
     document.body.append(dialog);
     dialog.addEventListener("close", () => {
       if (stage === "prompts" && state.prompts) rerenderPrompts();
-      if ($("#media-dialog")?.open) renderMedia();
+      if (mediaNode.open) renderMedia();
     });
   }
   refReviewFocus = focusIndex;
@@ -8488,6 +9904,8 @@ const media = {
   pre: null,
   // Prompt de imagen en modo edición (si no, se ve con las marcas de color) y respuestas Sí/No al comparar cada video.
   editImagePrompt: false, checks: {},
+  // Parte que se ve (image, video o lip) y sección plegada abierta.
+  tab: "image", fold: "",
   // Ropa del prompt: la IA trabajando (clave del look) y el formulario de look nuevo abierto.
   wardrobeJob: "", lookForm: null,
 };
@@ -8737,7 +10155,7 @@ async function resumeTask(task) {
 
 // Si la ventana de ese corte está abierta, se muestra lo recuperado.
 function showRecovered(task, saved, blob, result) {
-  if (!$("#media-dialog").open || media.projectId !== task.projectId || media.cut !== task.cutIndex) return;
+  if (!mediaNode.open || media.projectId !== task.projectId || media.cut !== task.cutIndex) return;
   const shown = saved.blob || blob;
   if (task.slot === "image") {
     if (media.image?.url) URL.revokeObjectURL(media.image.url);
@@ -11910,7 +13328,7 @@ function acceptVideoPrompt(cut) {
 // Tras actualizar prompts: la lista del paso 04, la ventana del corte abierta y el aviso de la línea de cortes.
 function refreshPromptViews(cuts) {
   rerenderPrompts();
-  if ($("#media-dialog")?.open && cuts.some(cut => cut.index === media.cut)) {
+  if (mediaNode.open && cuts.some(cut => cut.index === media.cut)) {
     const cut = planCutOf(media.cut);
     if (cut && !promptRefresh.busy) media.videoPrompt = promptText(state, cut, "animation");
     renderMedia();
@@ -11947,7 +13365,6 @@ function cutDraftBlock(cut, id) {
   if (cutMoved(next)) parts.push(cutClock(tenths(cut.start)) + "–" + cutClock(tenths(cut.end)) + " → " + cutClock(tenths(next.start)) + "–" + cutClock(tenths(next.end)));
   if (cutLipChanged(next)) parts.push(next.lipsync ? "lipsync: sí" : "lipsync: no");
   const review = action("Revisar y aplicar", "compact", "wave", () => {
-    $("#media-dialog").close();
     openCutBar(cut.index);
     setCutBarMode("apply");
   });
@@ -11958,7 +13375,6 @@ function cutDraftBlock(cut, id) {
 
 function cutBarLink(cut) {
   const link = action("Ajustar en la barra de cortes", "compact ghost", "wave", () => {
-    $("#media-dialog").close();
     openCutBar(cut.index);
   });
   link.id = "media-cutbar";
@@ -11968,8 +13384,95 @@ function cutBarLink(cut) {
 // Segundos que se piden: los del corte redondeados hacia arriba (el video nunca queda más corto), dentro de lo que acepta el modelo.
 const videoSeconds = (cut, model) => Math.min(model.max, Math.max(model.min, Math.ceil(cut.duration - 0.001) || 5));
 
-// ---------- Ventana ----------
+// ---------- Generar dentro de la pantalla del corte ----------
+// Ya no hay ventana aparte: #media-dialog vive dentro de la pantalla del corte (zona Cortes), abierto sin modal,
+// debajo de las pestañas del corte. openMedia lleva a esa pantalla; la pestaña del corte decide la parte.
+
 function openMedia(cut, focus = "image") {
+  if (!cut || !state?.plan) return;
+  for (const id of ["takes-dialog", "cuts-dialog", "menu-dialog"]) {
+    const node = document.getElementById(id);
+    if (node?.open) node.close();
+  }
+  const tab = focus === "lipsync" && cut.lipsync ? "lipsync" : focus === "video" ? "animation" : "image";
+  vistaCortes.abierto = cut.index;
+  vistaCortes.pestana = tab;
+  vistaCortes.plegado = "";
+  if (stage !== "prompts") setStage("prompts");
+  vistaCortes.abierto = cut.index;
+  vistaCortes.pestana = tab;
+  renderPrompts(tab, true);
+  scrollToCutScreen();
+}
+
+function scrollToCutScreen() {
+  const target = $("#cut-screen");
+  if (!target) return;
+  const root = getComputedStyle(document.documentElement);
+  const covered = (parseFloat(root.getPropertyValue("--topbar-h")) || 60) + (parseFloat(root.getPropertyValue("--steps-h")) || 0);
+  scrollTo(0, Math.max(0, target.getBoundingClientRect().top + scrollY - covered - 8));
+}
+
+// La parte que corresponde a la pestaña del corte (en «lipsync en un paso» el lipsync va dentro de Video).
+function mediaTabFor(cut, focus) {
+  return focus === "lipsync" ? (cut.lipsync && media.lipMode !== "onestep" ? "lip" : "video") : focus === "video" ? "video" : "image";
+}
+
+// Lo llama la pantalla del corte en las pestañas Imagen, Video y Lipsync.
+function embedMedia(cut, kind, panel) {
+  const focus = kind === "animation" ? "video" : kind === "lipsync" ? "lipsync" : "image";
+  panel.append(mediaNode);
+  if (mediaNode.open && media.cut === cut.index && media.projectId === state.id) {
+    const want = mediaTabFor(cut, focus);
+    if (media.tab !== want) { media.tab = want; media.fold = ""; }
+    renderMedia();
+  } else startMediaSession(cut, focus);
+}
+
+// Si la pantalla del corte ya no muestra la generación (otra pestaña, la lista, otra zona), se cierra la sesión.
+function releaseMedia() {
+  if (mediaNode.open && !mediaNode.closest("#cut-screen")) mediaNode.close();
+  if (!mediaNode.open && mediaNode.parentElement !== document.body) document.body.append(mediaNode);
+}
+
+// Lo que se está generando, por proyecto, corte y parte: sigue aunque cambies de corte o de zona.
+const mediaBusy = new Map();
+const busyKey = (projectId, cutIndex, kind) => projectId + "|" + cutIndex + "|" + kind;
+const BUSY_TEXT = "Generando… sigue aunque cambies de corte, y al terminar se guarda y aparece aquí.";
+
+function mediaBusyStart(job, kind) {
+  mediaBusy.set(busyKey(job.projectId, job.cutIndex, kind), job.session);
+  paintBusyRows();
+}
+
+function mediaBusyEnd(job, kind) {
+  mediaBusy.delete(busyKey(job.projectId, job.cutIndex, kind));
+  // Si saliste del corte y volviste mientras se generaba, esta pantalla lo esperaba: se muestra lo guardado.
+  if (job.session !== media.session && mediaNode.open && media.projectId === job.projectId && media.cut === job.cutIndex && media.jobs[kind] === -1) {
+    media.jobs[kind] = 0;
+    media.status[kind] = ["", ""];
+    if (kind === "image") restoreCutImage(job.cutIndex);
+    renderMedia();
+  }
+  paintBusyRows();
+}
+
+const cutBusy = (cutIndex) => [...mediaBusy.keys()].some(key => key.startsWith(state?.id + "|" + cutIndex + "|"));
+
+function paintBusyRows() {
+  for (const row of $$(".cut-row[data-cut-index]")) row.toggleAttribute("data-busy", cutBusy(Number(row.dataset.cutIndex)));
+}
+
+// Al abrir un corte que todavía se está generando: el botón queda en espera y lo dice.
+function mediaResume(cut) {
+  for (const kind of ["image", "video", "lip", "talk"]) {
+    if (!mediaBusy.has(busyKey(state.id, cut.index, kind))) continue;
+    media.jobs[kind] = -1;
+    media.status[kind] = [BUSY_TEXT, "busy"];
+  }
+}
+
+function startMediaSession(cut, focus = "image") {
   closeMediaSession();
   media.cut = cut.index;
   media.projectId = state.id;
@@ -11979,21 +13482,21 @@ function openMedia(cut, focus = "image") {
   media.duration = videoSeconds(cut, model);
   media.status = { image: ["", ""], video: ["", ""], lip: ["", ""], talk: ["", ""], audio: ["", ""] };
   media.lipSearch = "";
+  media.tab = mediaTabFor(cut, focus);
+  media.fold = "";
+  mediaResume(cut);
   renderMedia();
-  $("#media-dialog").showModal();
+  if (!mediaNode.open) {
+    // Abrir sin modal no debe mover la página.
+    const y = scrollY;
+    mediaNode.show();
+    if (scrollY !== y) scrollTo(0, y);
+  }
   const refSession = media.session;
   loadCutRefPhotos(cut).then(() => { if (refSession === media.session) renderMedia(); });
   loadWaveBalance();
   // La imagen ya generada se muestra y es la que se anima, sin volver a generarla.
   restoreCutImage(cut.index);
-  if (focus === "lipsync") {
-    const target = media.lipMode === "onestep" ? $("#media-video") : $("#media-lipsync");
-    target?.scrollIntoView({ block: "start" });
-    target?.querySelector("button:not([disabled]), select")?.focus({ preventScroll: true });
-  } else {
-    (focus === "video" ? $("#media-video-prompt") : $("#media-image-edit"))?.focus({ preventScroll: true });
-    if (focus === "video") $("#media-video")?.scrollIntoView({ block: "start" });
-  }
   // Para el lipsync se busca solo el último video del corte en la carpeta del proyecto (si ya hay permiso de lectura).
   if (cut.lipsync && rootFolder) {
     const session = media.session;
@@ -12009,7 +13512,7 @@ function openMedia(cut, focus = "image") {
 function closeMediaSession() {
   media.session += 1;
   // Revocar la dirección no para un video que ya está sonando: se pausa y se suelta.
-  for (const node of $$("#media-dialog video, #media-dialog audio")) {
+  for (const node of mediaNode.querySelectorAll("video, audio")) {
     node.pause();
     node.removeAttribute("src");
     node.load();
@@ -12141,6 +13644,8 @@ function lipAudioInfo(cut) {
     const range = voiceRange(cut);
     return { key: "vocal", ready: true, label: "Voz aislada · " + timecode(Math.max(0, range.from + state.music.offset)) + "–" + timecode(range.to + state.music.offset) + " en la canción" };
   }
+  const conAudio = cutLines(cut, false).filter(l => lineClipInfo(cut, l).estado === "ready");
+  if (conAudio.length) return { key: "dialog:" + cut.index, ready: true, label: "Diálogo del corte · " + conAudio.length + (conAudio.length === 1 ? " línea" : " líneas") + " en su hueco" };
   const langs = narrationLangs().filter(lang => state.audio.clips["narr:" + lang + ":" + cut.index]);
   if (!langs.length) return { key: "narr", label: "Narración del corte", missing: "Todavía no hay narración de este corte. Grábala o genérala en el paso 05 Audio, o elige un audio tuyo." };
   const lang = langs.includes(media.lipLang) ? media.lipLang : langs[0];
@@ -12151,6 +13656,7 @@ function lipSeconds(cut, info) {
   if (media.audio?.key === info.key) return media.audio.duration;
   if (info.key === "file") return media.audioFile.duration || cut.duration;
   if (info.key === "vocal") { const range = voiceRange(cut); return range.to - range.from; }
+  if (info.key.startsWith("dialog:")) return cut.duration;
   return state.audio.clips[info.key]?.duration || cut.duration;
 }
 
@@ -12169,6 +13675,9 @@ async function lipAudio(cut) {
     // A WaveSpeed se envía en mono: pesa la mitad y la boca solo necesita la voz.
     upload = waveBlob(buffer, from, to, { mono: true });
     duration = to - from;
+  } else if (info.key.startsWith("dialog:")) {
+    blob = upload = await cutDialogueWave(cut);
+    duration = cut.duration;
   } else {
     blob = upload = await ensureClip(info.key);
     if (!blob) throw new Error("No se pudo cargar la narración de este corte. Ábrela en el paso 05 Audio y vuelve a intentarlo.");
@@ -12184,7 +13693,7 @@ const lipKeepText = (cut, seconds) => "WaveSpeed lo entrega con lo que dura el a
   (seconds > cut.duration + 0.05 ? ", con el video entero aparte como «-completo»." : ".");
 
 // En qué segundo del lipsync empieza el corte (para el reproductor): 0 si es exacto; con ajuste a mano, lo que empieza antes.
-const lipLead = (cut, audio) => audio.key === "vocal" ? voiceRange(cut).before : audio.key.startsWith("narr:") ? 0 : undefined;
+const lipLead = (cut, audio) => audio.key === "vocal" ? voiceRange(cut).before : audio.key.startsWith("narr:") || audio.key.startsWith("dialog:") ? 0 : undefined;
 
 // Guarda el audio del corte junto a sus imágenes y videos (corte-07-voz.wav) para poder hacer el lipsync también por fuera.
 async function keepLipAudio(job, audio) {
@@ -12238,7 +13747,7 @@ function lipAudioBlock(cut, info, seconds) {
     const file = files.find(item => /^audio\//.test(item.type) || /\.(?:wav|mp3|m4a|aac|ogg|flac)$/i.test(item.name));
     if (!file) return;
     await loadMusicAudio(file, "vocal");
-    if ($("#media-dialog")?.open) renderMedia();
+    if (mediaNode.open) renderMedia();
   }, "audio/*,.wav,.mp3,.m4a,.aac,.ogg,.flac", "music"));
   if (info.langs?.length > 1) {
     const langs = Object.fromEntries(info.langs.map(lang => [lang, AUDIO_LANGS[lang]]));
@@ -12314,7 +13823,8 @@ function lipsyncSection(cut) {
   if (!model.prices[media.lipRes]) media.lipRes = model.resolution;
   const section = el("section", "media-step");
   section.id = "media-lipsync";
-  section.append(el("h3", "", el("span", "media-num", "3"), "Lipsync sobre el video"));
+  if (media.lip) section.append(resultVideo(media.lip, "Video con lipsync del corte " + pad2(cut.index)));
+  else if (media.video) section.append(mediaPreview(Object.assign(el("video", "media-result"), { src: media.video.url, muted: true, playsInline: true, controls: true }), el("span", "media-chip", "Video que se sincroniza")));
   const pendingLip = cutDraftBlock(cut, "media-cutdraft-lip");
   if (pendingLip) section.append(pendingLip);
   const source = media.video || media.lipVideo;
@@ -12322,7 +13832,7 @@ function lipsyncSection(cut) {
   from.append(icon("video"), el("p", "", media.video ? "Se sincroniza el video que acabas de animar (" + media.video.saved.file + ")." :
     media.lipVideo ? (media.lipVideo.from === "folder" ? "Se sincroniza el último video del corte en tu carpeta: " : "Se sincroniza tu video: ") + media.lipVideo.name +
       (media.lipVideo.duration ? " · " + secondsText(media.lipVideo.duration) : "") + "." :
-    "Anima el corte en el paso 2 o usa un video que ya tengas."));
+    "Anima el corte en la pestaña Video o usa un video que ya tengas."));
   if (!media.video) {
     if (rootFolder) {
       const find = action("Buscar en mi carpeta", "compact", "folder", async () => {
@@ -12345,8 +13855,7 @@ function lipsyncSection(cut) {
   if (!media.video && media.lipSearch === "denied") section.append(el("p", "help", "Sin permiso para leer tu carpeta. Elige el video a mano."));
   const info = lipAudioInfo(cut);
   const seconds = lipSeconds(cut, info);
-  section.append(lipAudioBlock(cut, info, seconds),
-    el("div", "media-grid",
+  const lipControls = el("div", "media-grid",
       labeled("media-lip-model", "Modelo de lipsync", choiceSelect("media-lip-model", WAVE_LIPSYNC_MODELS, media.lipModel, value => {
         media.lipModel = value;
         media.lipRes = WAVE_LIPSYNC_MODELS[value].prices[media.lipRes] ? media.lipRes : WAVE_LIPSYNC_MODELS[value].resolution;
@@ -12357,8 +13866,8 @@ function lipsyncSection(cut) {
         media.lipRes = value;
         remember("lip-res", value);
         renderMedia();
-      }, (key, price) => RES_LABEL[key] + " · " + usdRate(price) + "/s"))),
-    el("p", "help", model.note));
+      }, (key, price) => RES_LABEL[key] + " · " + usdRate(price) + "/s")));
+  section.append(lipAudioBlock(cut, info, seconds));
   // Kling solo acepta videos de 2 a 10 s y de 720p o más: se avisa antes de gastar.
   const length = media.video ? media.video.duration : media.lipVideo?.duration || 0;
   const side = media.video ? (parseInt(media.video.res, 10) || 0) : Math.min(media.lipVideo?.width || 0, media.lipVideo?.height || 0);
@@ -12367,17 +13876,18 @@ function lipsyncSection(cut) {
   else if (source && model.minSide && side && side < model.minSide) blocked = model.name + " necesita un video de 720p o 1080p. Elige otro modelo o anima en 720p.";
   if (blocked) section.append(el("p", "audio-warn", blocked));
   const billed = billSeconds(model, seconds);
-  const go = action((media.lip ? "Sincronizar otra vez" : "Sincronizar labios") + " · aprox. " + usd(model.prices[media.lipRes] * billed), "primary", "mic", () => runLipsync());
+  const go = action((media.lip ? "Sincronizar otra vez" : "Sincronizar labios") + " · " + usd(model.prices[media.lipRes] * billed), "primary", "mic", () => runLipsync());
   go.id = "media-lip-go";
+  go.setAttribute("aria-label", (media.lip ? "Sincronizar otra vez" : "Sincronizar labios") + " · aprox. " + usd(model.prices[media.lipRes] * billed));
   go.disabled = Boolean(media.jobs.lip) || !cloudKeys.wavespeed || !source || !info.ready || Boolean(blocked);
   const status = el("p", "status");
   status.id = "media-lip-status";
   paintStatus(status, media.status.lip[0], media.status.lip[1]);
   status.setAttribute("role", "status");
-  section.append(el("p", "help", lipKeepText(cut, seconds) + " Se cobra por segundo de audio" + (model.minBill > 1 ? ", con un mínimo de " + model.minBill + " s." : ".")),
-    el("div", "button-row", go), status);
-  if (media.lip) section.append(resultVideo(media.lip, "Video con lipsync del corte " + pad2(cut.index)));
-  return section;
+  section.append(status, el("div", "media-folds",
+    mediaFold("model", "Modelo", model.name.split(" · ")[0] + " · " + (RES_LABEL[media.lipRes] || media.lipRes), blocked ? "warn" : "", lipControls, el("p", "help", model.note),
+      el("p", "help", lipKeepText(cut, seconds) + " Se cobra por segundo de audio" + (model.minBill > 1 ? ", con un mínimo de " + model.minBill + " s." : ".")))));
+  return { section, go };
 }
 
 async function runLipsync() {
@@ -12392,6 +13902,7 @@ async function runLipsync() {
   const name = model.name.split(" · ")[0];
   const show = (message, tone) => mediaStatus("lip", job.session, message, tone);
   media.jobs.lip = job.session;
+  mediaBusyStart(job, "lip");
   renderMedia();
   try {
     show("Preparando el audio del corte…");
@@ -12434,6 +13945,7 @@ async function runLipsync() {
   } finally {
     if (task.id) waveRelease(task.id);
     if (media.jobs.lip === job.session) media.jobs.lip = 0;
+    mediaBusyEnd(job, "lip");
     if (job.session === media.session) renderMedia();
   }
 }
@@ -12452,6 +13964,7 @@ async function runTalk() {
   const prompt = media.videoPrompt.trim();
   const show = (message, tone) => mediaStatus("talk", job.session, message, tone);
   media.jobs.talk = job.session;
+  mediaBusyStart(job, "talk");
   renderMedia();
   try {
     show("Preparando el audio del corte…");
@@ -12493,6 +14006,7 @@ async function runTalk() {
   } finally {
     if (task.id) waveRelease(task.id);
     if (media.jobs.talk === job.session) media.jobs.talk = 0;
+    mediaBusyEnd(job, "talk");
     if (job.session === media.session) renderMedia();
   }
 }
@@ -12968,22 +14482,132 @@ function imagePromptBlock(cut, textarea, assembled) {
   return box;
 }
 
+// Ventana de generar (rediseño 14-dic): una parte a la vez (Imagen, Video o Lipsync), vista previa arriba,
+// lo que falta a la vista, el detalle plegado con su dato a la derecha y la acción principal en una barra fija.
+function mediaTabs(cut) {
+  const oneStep = cut.lipsync && media.lipMode === "onestep";
+  const tabs = [["image", "Imagen", media.image ? "made" : "pending"], ["video", oneStep ? "Video con lipsync" : "Video", (oneStep ? media.talk : media.video) ? "made" : "pending"]];
+  if (cut.lipsync && !oneStep) tabs.push(["lip", "Lipsync", media.lip ? "made" : "pending"]);
+  if (!tabs.some(([key]) => key === media.tab)) media.tab = oneStep && media.tab === "lip" ? "video" : "image";
+  const bar = el("div", "cut-tabs media-tabs");
+  bar.setAttribute("role", "tablist");
+  bar.setAttribute("aria-label", "Partes del corte");
+  for (const [key, name, status] of tabs) {
+    const tab = el("button", "cut-tab media-tab");
+    tab.type = "button";
+    tab.id = "media-tab-" + key;
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-selected", String(media.tab === key));
+    const dot = el("span", "tab-dot");
+    dot.dataset.status = status;
+    tab.append(dot, name);
+    tab.addEventListener("click", () => mediaGoTab(key));
+    bar.append(tab);
+  }
+  return bar;
+}
+
+// «Siguiente: animar» y «Siguiente: lipsync»: cambian la pestaña del corte.
+function mediaGoTab(key) {
+  media.tab = key;
+  media.fold = "";
+  const tab = CUT_TAB[key] || "image";
+  vistaCortes.pestana = tab === "lipsync" && !$("#cut-tab-lipsync") ? "animation" : tab;
+  vistaCortes.plegado = "";
+  renderPrompts(vistaCortes.pestana, true);
+  scrollToCutScreen();
+  $("#cut-tab-" + vistaCortes.pestana)?.focus({ preventScroll: true });
+}
+
+// Sección plegada: título, dato a la derecha y el detalle dentro. Solo una abierta a la vez.
+function mediaFold(key, title, data, tone, ...children) {
+  const fold = el("details", "fold media-fold");
+  fold.id = "media-fold-" + key;
+  fold.open = media.fold === key;
+  if (tone) fold.dataset.tone = tone;
+  fold.append(el("summary", "", el("span", "fold-title", title), el("span", "fold-data", data || "")), el("div", "fold-body media-fold-body", ...children.filter(Boolean)));
+  fold.addEventListener("toggle", () => {
+    if (fold.open) {
+      media.fold = key;
+      for (const other of $$("#media-body details.media-fold[open]")) if (other !== fold) other.open = false;
+    } else if (media.fold === key) media.fold = "";
+  });
+  return fold;
+}
+
+
+function mediaPromptData(cut, kind, text) {
+  const current = promptState(cut, kind);
+  if (current === "used") return ["usado ✓", "used"];
+  if (current === "stale") return ["cambió, revísalo", "warn"];
+  return [wordCount(text) + " palabras", ""];
+}
+
+function mediaBar(cut, kind, main, extra = []) {
+  const bar = el("div", "media-bar");
+  if (kind) {
+    const text = kind === "image" ? media.imagePrompt : media.videoPrompt;
+    const copy = action("Copiar", "compact", "copy", async () => { await copyPrompt(text, kind, cut, $("#media-body")); renderMedia(); });
+    copy.id = "media-copy";
+    copy.setAttribute("aria-label", "Copiar prompt de " + (kind === "image" ? "imagen" : "video") + " del corte " + pad2(cut.index));
+    const isUsed = promptState(cut, kind) === "used";
+    const used = action(isUsed ? "Usado" : "Usado", "compact used-toggle" + (isUsed ? " is-used" : ""), "check", () => { toggleUsed(cut, kind); renderMedia(); });
+    used.id = "media-used";
+    used.dataset.usedKey = promptKey(cut, kind);
+    used.setAttribute("aria-pressed", String(isUsed));
+    used.setAttribute("aria-label", "Marcar como usado el prompt de " + (kind === "image" ? "imagen" : "video") + " del corte " + pad2(cut.index));
+    bar.append(copy, used);
+  }
+  bar.append(...extra, main);
+  return bar;
+}
+
+function mediaNext(text, key) {
+  const next = action(text, "primary", "arrow", () => mediaGoTab(key));
+  next.id = "media-next";
+  return next;
+}
+
+function mediaPreview(content, ...overlay) {
+  const box = el("div", "media-preview");
+  box.style.aspectRatio = String(state.plan?.format || "16:9").replace(":", " / ");
+  box.append(content, ...overlay.filter(Boolean));
+  return box;
+}
+
+function mediaEmptyPreview(cut, text) {
+  return el("div", "media-empty", icon("image"), el("p", "", cut.action || ""), el("small", "", text));
+}
+
 function renderMedia() {
-  const body = $("#media-body");
+  // Se busca dentro del nodo: al redibujar la pantalla del corte, todavía no está en la página.
+  const body = mediaNode.querySelector("#media-body");
   const cut = planCutOf(media.cut);
   if (!body || !cut || !state.plan) return;
   const plan = state.plan;
-  $("#media-heading").textContent = "Corte " + pad2(cut.index) + (cut.lipsync ? " · imagen, video y lipsync" : " · imagen y video");
+  mediaNode.querySelector("#media-heading").textContent = "Corte " + pad2(cut.index);
   const top = [];
+  top.push(el("p", "help media-cut", cut.shot + " · " + sec(cut.duration) + " · " + plan.format + (cut.lipsync ? " · con lipsync" : "")));
   if (!cloudKeys.wavespeed) top.push(el("p", "audio-warn", "Para generar registra WAVESPEED_API_KEY como Secret en Cloudflare (Settings › Variables and Secrets) y recarga la página."));
-  const balance = el("p", "help", balanceText());
-  balance.id = "media-balance";
-  top.push(el("p", "help media-cut", cut.shot + " · " + sec(cut.duration) + " · " + plan.format), balance, mediaDestination());
-  if (plan.music) top.push(el("div", "inline-actions media-cutbar", cutBarLink(cut)));
   const pendingTop = cutDraftBlock(cut, "media-cutdraft");
   if (pendingTop) top.push(pendingTop);
+  top.push(mediaTabs(cut));
+  const balance = el("p", "help media-balance-line", balanceText());
+  balance.id = "media-balance";
+  const destination = mediaFold("save", "Guardar en", rootFolder ? (driveConfigured() && driveLinked() ? "carpeta y Drive" : "tu carpeta") : useFolderInput ? "Descargas" : "falta elegir carpeta", rootFolder ? "" : "warn",
+    mediaDestination(),
+    el("p", "help", "Al terminar, cada archivo se guarda en tu carpeta y se comprueba que quedó completo (si no se puede escribir ahí, se descarga)" +
+      (driveConfigured() ? " y se copia en la carpeta del proyecto en Google Drive" : "") +
+      ". Los videos no quedan en la app: los ves con ▷ «Ver video», que los trae de tu carpeta" + (driveConfigured() ? " o de Drive" : "") +
+      ". La última imagen de cada corte sí queda en este navegador. El prompt queda marcado como usado. Los precios son aproximados según la tarifa publicada por WaveSpeed."),
+    plan.music ? el("div", "inline-actions media-cutbar", cutBarLink(cut)) : null);
 
-  // 1 · Imagen
+  const parts = media.tab === "video" ? videoPart(cut) : media.tab === "lip" ? lipPart(cut) : imagePart(cut);
+  body.replaceChildren(...top, parts.section, destination, balance, parts.bar);
+  drawIcons(body);
+}
+
+function imagePart(cut) {
   const imageModel = WAVE_IMAGE_MODELS[media.imageModel];
   if (!imageModel.prices[media.imageRes]) media.imageRes = imageModel.resolution;
   const imagePrompt = el("textarea", "media-prompt");
@@ -13003,59 +14627,92 @@ function renderMedia() {
       try { almacen.setItem("contraplano:wave:image-res", value); } catch { /* Solo se recuerda si se puede. */ }
       renderMedia();
     }, (key, price) => RES_LABEL[key] + " · " + usd(price))));
-  const imageSection = el("section", "media-step");
-  imageSection.id = "media-image";
+  const section = el("section", "media-part");
+  section.id = "media-image";
   const refsBlock = refsMediaBlock(cut, imageModel);
-  imageSection.append(el("h3", "", el("span", "media-num", "1"), "Imagen"), imagePromptBlock(cut, imagePrompt, refsBlock.assembled), imageControls, el("p", "help", imageModel.note));
-  imageSection.append(refsBlock.box);
-  const preBox = preCreateBlock(cut);
-  if (preBox) imageSection.append(preBox);
-  const pending = !media.pre && !refsBlock.assembled.block ? creatableForCut(cut) : [];
-  const imageCost = imageModel.prices[media.imageRes] + refCost(imageModel, refsBlock.assembled.list.length + pending.length) + pending.reduce((sum, entry) => sum + preCost(entry), 0);
-  // La ropa del prompt contra la del look: se avisa y se ofrecen las dos salidas antes de generar.
-  const wardrobeChecks = refsBlock.assembled.block ? [] : mediaWardrobeChecks(cut);
-  const wardrobeBox = wardrobeBlock(cut, wardrobeChecks);
-  if (wardrobeBox) imageSection.append(wardrobeBox);
-  const imageGo = action((pending.length ? "Crear lo que falta y generar" : media.image ? "Generar otra imagen" : "Generar imagen") + " · aprox. " + usd(imageCost), "primary", "spark", () => runImage());
+  const assembled = refsBlock.assembled;
+  const pending = !media.pre && !assembled.block ? creatableForCut(cut) : [];
+  const imageCost = imageModel.prices[media.imageRes] + refCost(imageModel, assembled.list.length + pending.length) + pending.reduce((sum, entry) => sum + preCost(entry), 0);
+  const wardrobeChecks = assembled.block ? [] : mediaWardrobeChecks(cut);
+  const imageGo = action((pending.length ? "Crear y generar" : media.image ? "Otra imagen" : "Generar") + " · " + usd(imageCost), media.image ? "compact" : "primary", "spark", () => runImage());
   imageGo.id = "media-image-go";
+  imageGo.setAttribute("aria-label", (pending.length ? "Crear lo que falta y generar la imagen" : media.image ? "Generar otra imagen" : "Generar imagen") + " · aprox. " + usd(imageCost));
   if (wardrobeChecks.length) imageGo.setAttribute("aria-describedby", "media-wardrobe");
-  // Mientras se revisan las fotos nuevas, la imagen espera a «Usar». Con la ropa sin resolver, no se genera.
-  imageGo.disabled = Boolean(media.jobs.image) || !cloudKeys.wavespeed || Boolean(refsBlock.assembled.block) || Boolean(media.pre) || Boolean(media.wardrobeJob) || wardrobeChecks.length > 0;
-  if (refsBlock.assembled.block) imageGo.setAttribute("aria-describedby", "media-refs-block");
-  const imageStatus = el("p", "status");
-  imageStatus.id = "media-image-status";
-  paintStatus(imageStatus, media.status.image[0], media.status.image[1]);
-  imageStatus.setAttribute("role", "status");
-  imageSection.append(el("div", "button-row", imageGo), imageStatus);
-  const restore = restoreNote(cut);
-  if (restore) imageSection.append(restore);
+  imageGo.disabled = Boolean(media.jobs.image) || !cloudKeys.wavespeed || Boolean(assembled.block) || Boolean(media.pre) || Boolean(media.wardrobeJob) || wardrobeChecks.length > 0;
+  if (assembled.block) imageGo.setAttribute("aria-describedby", "media-refs-block");
+
+  // Vista previa: la imagen del corte, o lo que debe verse.
   if (media.image) {
     const picture = el("img", "media-result");
     picture.src = media.image.url;
     picture.alt = "Imagen generada para el corte " + pad2(cut.index);
+    section.append(mediaPreview(picture, el("span", "media-chip", media.image.saved?.file || "imagen")));
+  } else if (media.imageRestore === "loading") {
+    section.append(mediaPreview(mediaEmptyPreview(cut, "Cargando la imagen ya generada…")));
+  } else {
+    section.append(mediaPreview(mediaEmptyPreview(cut, "Aquí aparece la imagen cuando esté lista")));
+  }
+  if (media.image) {
     const done = media.image.restored;
-    imageSection.append(el("figure", "media-figure", picture, savedCaption(media.image, done ?
-      "Ya generada el " + formatWhen(done.at) + (done.model ? " con " + done.model : "") + " y guardada" : "Guardada")));
+    section.append(savedCaption(media.image, done ? "Ya generada el " + formatWhen(done.at) + (done.model ? " con " + done.model : "") + " y guardada" : "Guardada"));
     if (done && promptState(cut, "image") === "stale") {
       const warn = el("p", "audio-warn", "El prompt de imagen cambió después de generar esta imagen: revísala antes de animarla.");
       warn.id = "media-image-stale";
-      imageSection.append(warn);
+      section.append(warn);
     }
+  }
+  const restore = restoreNote(cut);
+  if (restore) section.append(restore);
+  // Lo que falta, a la vista: sin resolverlo no se genera.
+  const preBox = preCreateBlock(cut);
+  if (preBox) section.append(preBox);
+  const wardrobeBox = wardrobeBlock(cut, wardrobeChecks);
+  if (wardrobeBox) section.append(wardrobeBox);
+  const imageStatus = el("p", "status");
+  imageStatus.id = "media-image-status";
+  paintStatus(imageStatus, media.status.image[0], media.status.image[1]);
+  imageStatus.setAttribute("role", "status");
+  section.append(imageStatus);
+  if (media.image) {
     const saveLook = saveLookBlock(cut);
-    if (saveLook) imageSection.append(saveLook);
+    if (saveLook) section.append(saveLook);
   }
 
-  // 2 · Video (en cortes con lipsync, también se puede animar y sincronizar en un solo paso)
+  // Detalle plegado.
+  const promptBlock = imagePromptBlock(cut, imagePrompt, assembled);
+  const matches = promptBlock.querySelector(".match-block");
+  const matchHelp = [];
+  if (matches) {
+    let node = matches.nextElementSibling;
+    while (node && node.classList.contains("help")) { matchHelp.push(node); node = node.nextElementSibling; }
+  }
+  const gaps = promptBlock.querySelector("#media-image-gaps");
+  const refsData = assembled.block ? ["falta una foto", "warn"] : assembled.list.length ? [assembled.list.length + (assembled.list.length === 1 ? " foto" : " fotos"), "ok"] : ["sin fotos", ""];
+  const refsFold = mediaFold("refs", "Referencias", refsData[0], refsData[1], refsBlock.box);
+  if (assembled.block) refsFold.open = true;
+  const [promptData, promptTone] = mediaPromptData(cut, "image", media.imagePrompt);
+  const folds = [refsFold, mediaFold("prompt", "Prompt de imagen", media.editImagePrompt ? "ajustando" : promptData, promptTone, promptBlock)];
+  if (matches) {
+    const rows = matches.querySelectorAll("li").length;
+    folds.push(mediaFold("matches", "Qué debe coincidir", gaps ? "revisar" : rows ? rows + (rows === 1 ? " referencia" : " referencias") : "", gaps ? "warn" : "", matches, ...matchHelp, gaps));
+  }
+  folds.push(mediaFold("model", "Modelo", imageModel.name.split(" · ")[0] + " · " + (RES_LABEL[media.imageRes] || media.imageRes), "", imageControls, el("p", "help", imageModel.note)));
+  section.append(el("div", "media-folds", ...folds));
+
+  const main = media.image ? mediaNext("Siguiente: animar", "video") : imageGo;
+  return { section, bar: mediaBar(cut, "image", main, media.image ? [imageGo] : []) };
+}
+
+function videoPart(cut) {
   const videoModel = WAVE_VIDEO_MODELS[media.videoModel];
   if (!videoModel.prices[media.videoRes]) media.videoRes = videoModel.resolution;
   media.duration = Math.min(videoModel.max, Math.max(videoModel.min, media.duration));
   const oneStep = cut.lipsync && media.lipMode === "onestep";
-  const videoSection = el("section", "media-step");
-  videoSection.id = "media-video";
-  videoSection.append(el("h3", "", el("span", "media-num", "2"), oneStep ? "Animar con lipsync" : "Animar"));
+  const section = el("section", "media-part");
+  section.id = "media-video";
   if (cut.lipsync) {
     const modes = el("div", "choices formats media-modes");
-    for (const [value, text] of [["normal", "Animar normal"], ["onestep", "Animar con lipsync en un paso"]]) {
+    for (const [value, text] of [["normal", "Animar y luego lipsync"], ["onestep", "Lipsync en un paso"]]) {
       const radio = el("input", "");
       radio.type = "radio";
       radio.name = "media-lip-mode";
@@ -13070,27 +14727,19 @@ function renderMedia() {
       modes.append(el("label", "choice", radio, el("span", "", text)));
     }
     const legend = el("legend", "field-label", "Este corte lleva lipsync");
-    videoSection.append(el("fieldset", "media-mode", legend, modes));
+    section.append(el("fieldset", "media-mode", legend, modes));
   }
-  // Qué debe pasar (antes de animar); con el video listo se compara punto por punto debajo de él.
-  if (!(oneStep ? media.talk : media.video)) videoSection.append(videoSummaryBlock(cut, null));
+  // Vista previa: el video listo, o la imagen que se anima.
+  const result = oneStep ? media.talk : media.video;
+  const startImage = media.image || media.source;
   const start = el("div", "media-source");
-  if (media.image) {
-    const thumb = el("img", "");
-    thumb.src = media.image.url;
-    thumb.alt = "";
-    start.append(thumb, el("p", "", media.image.restored ? "Se anima la imagen ya generada: " + media.image.saved.file + "." : "Se anima la imagen que acabas de generar."));
+  if (startImage) {
+    start.append(el("p", "", media.image ? (media.image.restored ? "Se anima la imagen ya generada: " + media.image.saved.file + "." : "Se anima la imagen que acabas de generar.") : "Se anima tu imagen: " + (media.source.file.name || "imagen") + "."));
   } else if (media.imageRestore === "loading") {
     start.append(el("p", "", "Cargando la imagen ya generada…"));
-  } else if (media.source) {
-    const thumb = el("img", "");
-    thumb.src = media.source.url;
-    thumb.alt = "";
-    start.append(thumb, el("p", "", "Se anima tu imagen: " + (media.source.file.name || "imagen") + "."));
   } else {
-    start.append(el("p", "", "Genera la imagen arriba o elige una imagen tuya como primer fotograma."));
+    start.append(el("p", "", "Genera la imagen en la pestaña Imagen o elige una imagen tuya como primer fotograma."));
   }
-  // La imagen ya generada se puede cambiar por una propia; la recién generada en esta ventana, no.
   if (!media.image || media.image.restored) start.append(filePicker("media-source-input", media.source ? "Cambiar imagen" : media.image ? "Usar otra imagen mía" : "Usar una imagen mía", false, files => {
     const file = files.find(item => /^image\//.test(item.type));
     if (!file) return;
@@ -13103,20 +14752,36 @@ function renderMedia() {
     media.source = { file, url: URL.createObjectURL(file), remote: "" };
     renderMedia();
   }));
-  videoSection.append(...mediaTimingBlocks(cut));
+  if (result) {
+    section.append(resultVideo(result, (oneStep ? "Video con lipsync generado" : "Video generado") + " para el corte " + pad2(cut.index)));
+  } else if (startImage) {
+    const thumb = el("img", "media-result");
+    thumb.src = startImage.url;
+    thumb.alt = "Primer fotograma del corte " + pad2(cut.index);
+    section.append(mediaPreview(thumb, el("span", "media-chip", "Primer fotograma")));
+  } else {
+    section.append(mediaPreview(mediaEmptyPreview(cut, "Falta la imagen de inicio")));
+  }
+  section.append(start, ...mediaTimingBlocks(cut));
   const videoPrompt = el("textarea", "media-prompt");
   videoPrompt.id = "media-video-prompt";
   videoPrompt.rows = 4;
   videoPrompt.value = media.videoPrompt;
   videoPrompt.addEventListener("input", () => { media.videoPrompt = videoPrompt.value; });
+  const [promptData, promptTone] = mediaPromptData(cut, "animation", media.videoPrompt);
+  const folds = [];
+  let main;
   if (oneStep) {
     const talkModel = WAVE_TALK_MODELS[media.talkModel];
     if (!talkModel.prices[media.talkRes]) media.talkRes = talkModel.resolution;
     const info = lipAudioInfo(cut);
     const seconds = lipSeconds(cut, info);
     const billed = billSeconds(talkModel, seconds);
-    videoSection.append(start, labeled("media-video-prompt", talkModel.prompt ? "Prompt de video (guía de gestos y expresión)" : "Prompt de video (este modelo no lo usa)", videoPrompt),
-      lipAudioBlock(cut, info, seconds),
+    section.append(lipAudioBlock(cut, info, seconds));
+    folds.push(mediaFold("prompt", "Prompt de video", talkModel.prompt ? promptData : "este modelo no lo usa", talkModel.prompt ? promptTone : "",
+      labeled("media-video-prompt", talkModel.prompt ? "Prompt de video (guía de gestos y expresión)" : "Prompt de video (este modelo no lo usa)", videoPrompt)));
+    folds.push(mediaFold("happen", "Qué debe pasar", "", "", videoSummaryBlock(cut, media.talk || null)));
+    folds.push(mediaFold("model", "Modelo", talkModel.name.split(" · ")[0] + " · " + (RES_LABEL[media.talkRes] || media.talkRes), "",
       el("div", "media-grid",
         labeled("media-talk-model", "Modelo de lipsync en un paso", choiceSelect("media-talk-model", WAVE_TALK_MODELS, media.talkModel, value => {
           media.talkModel = value;
@@ -13129,19 +14794,20 @@ function renderMedia() {
           remember("talk-res", value);
           renderMedia();
         }, (key, price) => RES_LABEL[key] + " · " + usdRate(price) + "/s"))),
-      el("p", "help", talkModel.note + (talkModel.max && seconds > talkModel.max ? " Este audio dura más: se usarán sus primeros " + talkModel.max + " segundos." : "")));
+      el("p", "help", talkModel.note + (talkModel.max && seconds > talkModel.max ? " Este audio dura más: se usarán sus primeros " + talkModel.max + " segundos." : "")),
+      el("p", "help", lipKeepText(cut, seconds) + " Se cobra por segundo de audio" + (talkModel.minBill > 1 ? ", con un mínimo de " + talkModel.minBill + " s." : "."))));
     const talkCost = talkModel.prices[media.talkRes] * billed;
-    const talkGo = action((media.talk ? "Animar con lipsync otra vez" : "Animar con lipsync") + " · aprox. " + usd(talkCost), "primary", "video", () => runTalk());
+    const talkGo = action((media.talk ? "Otra vez" : "Animar con lipsync") + " · " + usd(talkCost), media.talk ? "compact" : "primary", "video", () => runTalk());
     talkGo.id = "media-talk-go";
+    talkGo.setAttribute("aria-label", (media.talk ? "Animar con lipsync otra vez" : "Animar con lipsync") + " · aprox. " + usd(talkCost));
     talkGo.disabled = Boolean(media.jobs.talk) || !cloudKeys.wavespeed || (!media.image && !media.source) || !info.ready || videoPromptStale(cut);
     if (videoPromptStale(cut)) talkGo.setAttribute("aria-describedby", "media-stale-" + cut.index);
     const talkStatus = el("p", "status");
     talkStatus.id = "media-talk-status";
     paintStatus(talkStatus, media.status.talk[0], media.status.talk[1]);
     talkStatus.setAttribute("role", "status");
-    videoSection.append(el("p", "help", lipKeepText(cut, seconds) + " Se cobra por segundo de audio" + (talkModel.minBill > 1 ? ", con un mínimo de " + talkModel.minBill + " s." : ".")),
-      el("div", "button-row", talkGo), talkStatus);
-    if (media.talk) videoSection.append(resultVideo(media.talk, "Video con lipsync generado para el corte " + pad2(cut.index)), videoSummaryBlock(cut, media.talk));
+    section.append(talkStatus);
+    main = talkGo;
   } else {
     const duration = el("input", "");
     duration.type = "number";
@@ -13168,11 +14834,13 @@ function renderMedia() {
         renderMedia();
       }, (key, price) => RES_LABEL[key] + " · " + usd(price) + "/s")),
       labeled("media-duration", "Segundos (corte: " + sec(cut.duration) + ")", duration));
-    const exactNote = media.duration + 0.001 < cut.duration ?
+    const short = media.duration + 0.001 < cut.duration;
+    const exactNote = short ?
       el("p", "audio-warn", "Ojo: " + media.duration + " s no alcanzan para el corte (" + secondsText(cut.duration) + "). Sube los segundos o el video quedará corto.") :
-      el("p", "help", "Se guarda exacto al corte (" + secondsText(cut.duration) + ")" + (media.duration > cut.duration + 0.05 ? ", y el video entero también, como «-completo»." : "."));
+      el("p", "help media-exact", media.duration + " s · se guarda exacto al corte (" + secondsText(cut.duration) + ")" + (media.duration > cut.duration + 0.05 ? ", y el video entero también, como «-completo»." : ". ✓"));
     exactNote.id = "media-video-exact";
-    videoSection.append(start, labeled("media-video-prompt", "Prompt de video", videoPrompt), videoControls, exactNote, el("p", "help", videoModel.note));
+    section.append(exactNote);
+    const modelExtras = [videoControls, el("p", "help", videoModel.note)];
     if (videoModel.audio === "option") {
       const check = el("input", "");
       check.type = "checkbox";
@@ -13181,31 +14849,36 @@ function renderMedia() {
       check.addEventListener("change", () => { media.videoAudio = check.checked; });
       const row = el("label", "check-row", check, " Generar sonido ambiente");
       row.htmlFor = "media-video-audio";
-      videoSection.append(row);
+      modelExtras.push(row);
     }
-    if (cut.lipsync) videoSection.append(el("p", "help", "Este video sale sin sincronizar la boca. Cuando esté listo, sincronízalo en el paso 3 con el audio del corte."));
+    if (cut.lipsync) modelExtras.push(el("p", "help", "Este video sale sin sincronizar la boca. Cuando esté listo, sincronízalo en la pestaña Lipsync con el audio del corte."));
+    folds.push(mediaFold("prompt", "Prompt de video", promptData, promptTone, labeled("media-video-prompt", "Prompt de video", videoPrompt)));
+    folds.push(mediaFold("happen", "Qué debe pasar", "", "", videoSummaryBlock(cut, media.video || null)));
+    const seconds = Object.keys(videoModel.prices).length > 1 ? (RES_LABEL[media.videoRes] || media.videoRes) + " · " : "";
+    folds.push(mediaFold("model", "Modelo", videoModel.name.split(" · ")[0] + " · " + seconds + media.duration + " s", short ? "warn" : "", ...modelExtras));
     const videoCost = videoModel.prices[media.videoRes] * media.duration;
-    const videoGo = action((media.video ? "Animar otra vez" : "Animar") + " · aprox. " + usd(videoCost), "primary", "video", () => runVideo());
+    const videoGo = action((media.video ? "Animar otra vez" : "Animar") + " · " + usd(videoCost), media.video ? "compact" : "primary", "video", () => runVideo());
     videoGo.id = "media-video-go";
+    videoGo.setAttribute("aria-label", (media.video ? "Animar otra vez" : "Animar") + " · aprox. " + usd(videoCost));
     videoGo.disabled = Boolean(media.jobs.video) || !cloudKeys.wavespeed || (!media.image && !media.source) || videoPromptStale(cut);
     if (videoPromptStale(cut)) videoGo.setAttribute("aria-describedby", "media-stale-" + cut.index);
     const videoStatus = el("p", "status");
     videoStatus.id = "media-video-status";
     paintStatus(videoStatus, media.status.video[0], media.status.video[1]);
     videoStatus.setAttribute("role", "status");
-    videoSection.append(el("div", "button-row", videoGo), videoStatus);
-    if (media.video) videoSection.append(resultVideo(media.video, "Video generado para el corte " + pad2(cut.index)), videoSummaryBlock(cut, media.video));
+    section.append(videoStatus);
+    main = videoGo;
   }
-  const sections = [imageSection, videoSection];
-  if (cut.lipsync && !oneStep) sections.push(lipsyncSection(cut));
-  const close = action("Cerrar", "ghost", "close", () => $("#media-dialog").close());
-  body.replaceChildren(...top, ...sections,
-    el("p", "help", "Al terminar, cada archivo se guarda en tu carpeta y se comprueba que quedó completo (si no se puede escribir ahí, se descarga)" +
-      (driveConfigured() ? " y se copia en la carpeta del proyecto en Google Drive" : "") +
-      ". Los videos no quedan en la app: los ves con ▷ «Ver video», que los trae de tu carpeta" + (driveConfigured() ? " o de Drive" : "") +
-      ". La última imagen de cada corte sí queda en este navegador. El prompt queda marcado como usado. Los precios son aproximados según la tarifa publicada por WaveSpeed."),
-    el("div", "button-row", close));
-  drawIcons(body);
+  section.append(el("div", "media-folds", ...folds));
+  const done = oneStep ? media.talk : media.video;
+  if (done && cut.lipsync && !oneStep) return { section, bar: mediaBar(cut, "animation", mediaNext("Siguiente: lipsync", "lip"), [main]) };
+  return { section, bar: mediaBar(cut, "animation", main) };
+}
+
+function lipPart(cut) {
+  const { section, go } = lipsyncSection(cut);
+  section.classList.replace("media-step", "media-part");
+  return { section, bar: mediaBar(cut, "", go) };
 }
 
 async function runImage() {
@@ -13226,6 +14899,7 @@ async function runImage() {
   // Primero la foto del look o escenario que falta: se revisa y, al usarla, se vuelve aquí. Siempre: sin ella se inventa.
   if (!assembleRefs(cut, model).block && await startPreCreate(cut)) return;
   media.jobs.image = job.session;
+  mediaBusyStart(job, "image");
   renderMedia();
   try {
     await loadCutRefPhotos(cut);
@@ -13264,6 +14938,7 @@ async function runImage() {
   } finally {
     if (task.id) waveRelease(task.id);
     if (media.jobs.image === job.session) media.jobs.image = 0;
+    mediaBusyEnd(job, "image");
     if (job.session === media.session) renderMedia();
   }
 }
@@ -13283,6 +14958,7 @@ async function runVideo() {
   const show = (message, tone) => mediaStatus("video", job.session, message, tone);
   if (!prompt) return show("Escribe el prompt del video.", "error");
   media.jobs.video = job.session;
+  mediaBusyStart(job, "video");
   renderMedia();
   try {
     if (!source.remote) {
@@ -13319,12 +14995,13 @@ async function runVideo() {
   } finally {
     if (task.id) waveRelease(task.id);
     if (media.jobs.video === job.session) media.jobs.video = 0;
+    mediaBusyEnd(job, "video");
     if (job.session === media.session) renderMedia();
   }
 }
 
 // El aviso «close» llega después: si la ventana ya se abrió otra vez (otro corte), no se borra la sesión nueva.
-$("#media-dialog").addEventListener("close", () => { if (!$("#media-dialog").open) closeMediaSession(); });
+mediaNode.addEventListener("close", () => { if (!mediaNode.open) closeMediaSession(); });
 
 // ---------- ElevenLabs ----------
 const eleven = { voices: null, voicesError: "", voicesLoading: false, subscription: null, working: "", cancel: false, preview: null };
@@ -13434,12 +15111,15 @@ async function generateSfx(index) {
   logAction(clipLabel(key) + " generado con ElevenLabs", { save: false });
 }
 
-async function generateMusic() {
-  const prompt = speakable(state.audio.plan?.soundtrack);
-  if (!prompt) throw new Error("Escribe el prompt de la música de fondo.");
-  const seconds = Math.min(600, Math.max(3, Math.round(state.plan.duration)));
+async function generateMusic(key = "music") {
+  const piece = key === "music" ? { desde: 0, hasta: state.plan.duration } : musicPiece(key);
+  if (!piece) throw new Error("Esa música ya no está en los cortes.");
+  const base = key === "music" ? speakable(state.audio.plan?.soundtrack) : speakable(audioCutOf(piece.cortes[0]).musicPrompt);
+  if (!base) throw new Error("Escribe el prompt de la música de fondo.");
+  const prompt = musicRequestText(key);
+  const seconds = musicSeconds(piece.desde, piece.hasta);
   const projectId = state.id;
-  const hash = clipHash("music");
+  const hash = clipHash(key);
   const response = await elevenFetch("/v1/music", {
     method: "POST", timeout: 900000,
     body: { prompt, music_length_ms: seconds * 1000, model_id: ELEVEN_MUSIC_MODEL, force_instrumental: true },
@@ -13449,9 +15129,10 @@ async function generateMusic() {
   const charged = Number(response.headers.get("character-cost"));
   if (state.id !== projectId) return;
   const buffer = await decodeBlob(blob);
-  storeClip("music", blob, { source: "eleven", hash, duration: buffer.duration });
-  recordElevenUsage({ model: ELEVEN_MUSIC_MODEL, purpose: "Música de fondo", units: seconds, unit: "segundos", credits: charged, cost: seconds * ELEVEN_MUSIC_PER_SECOND });
-  logAction("Música de fondo generada con ElevenLabs · " + timecode(seconds), { save: false });
+  storeClip(key, blob, { source: "eleven", hash, duration: buffer.duration });
+  const what = key === "music" ? "Música de fondo" : "Música · " + textoPieza(piece.cortes).toLowerCase();
+  recordElevenUsage({ model: ELEVEN_MUSIC_MODEL, purpose: what, units: seconds, unit: "segundos", credits: charged, cost: seconds * ELEVEN_MUSIC_PER_SECOND });
+  logAction(what + " generada con ElevenLabs · " + timecode(seconds), { save: false });
 }
 
 // Ejecuta una o varias generaciones seguidas, con progreso y opción de detener.
@@ -13490,6 +15171,273 @@ async function runEleven(label, keys, worker) {
 const narrationWorker = (key) => { const [, lang, index] = key.split(":"); return generateNarration(lang, Number(index)); };
 const sfxWorker = (key) => generateSfx(Number(key.split(":")[1]));
 
+// ---------- Diálogo en líneas (modo Serie, fase 1) ----------
+// Cada corte narrativo puede tener varias líneas, cada una dicha por un personaje con su voz (ficha › voice).
+// Las líneas se guardan en state.audio.lines y su audio en audio.clips («line:3:l2»), como la narración: en este
+// navegador y en la carpeta Audio del proyecto en Drive, cada una como su propio archivo.
+const lineOf = (index, id) => (state.audio.lines?.[index] || []).find(l => l.id === id) || null;
+
+function cutLines(cut, seed = true) {
+  state.audio.lines ||= {};
+  const key = String(cut.index);
+  if (state.audio.lines[key]) return state.audio.lines[key];
+  const texto = plain(cut.dialogue);
+  if (!texto) return [];
+  const personajes = refItems("character").map(item => ({ id: item.id, name: item.name }));
+  const lineas = lineasDesdeTexto(texto, personajes, cutRefs(cut).chars.map(entry => entry.item.id));
+  if (!seed) return lineas;
+  state.audio.lines[key] = lineas;
+  keepDraft({ touch: false });
+  return lineas;
+}
+
+function lineClipInfo(cut, linea) {
+  const key = claveLinea(cut.index, linea.id);
+  const clip = state.audio.clips[key];
+  return {
+    key, estado: clipState(key), fuente: clip?.source || "", duracion: clip?.duration || 0,
+    archivo: clip ? clipFileName(key) + (clip.driveId ? " · en Drive" : "") : "",
+  };
+}
+
+function lineSlots(cut) {
+  return huecosDeLineas(cut, cutLines(cut), linea => {
+    const info = lineClipInfo(cut, linea);
+    return info.estado === "ready" ? info.duracion : 0;
+  });
+}
+
+function lineCost(lineas) {
+  const info = ELEVEN_MODELS[state.audio.model];
+  const chars = lineas.reduce((n, l) => n + textoEleven(l).length, 0);
+  const cost = chars / 1000 * info.price;
+  return cost < 0.01 ? "~$" + cost.toFixed(3) : "~$" + cost.toFixed(2);
+}
+
+function rerenderCutScreen() {
+  const scroll = scrollY;
+  renderPrompts(promptKind, true);
+  scrollTo(0, scroll);
+}
+
+async function generateLine(cut, linea) {
+  const voice = refItem(linea.who)?.voice;
+  if (!voice?.id) throw new Error("Elige la voz de " + (refItem(linea.who)?.name || "este personaje") + " antes de generar.");
+  const model = state.audio.model;
+  const info = ELEVEN_MODELS[model];
+  // Solo Eleven v4 entiende las [etiquetas]; con otros modelos se leerían en voz alta.
+  const text = model === "eleven_v4" ? textoEleven(linea) : sinEtiquetas(textoEleven(linea));
+  if (!text) return;
+  const key = claveLinea(cut.index, linea.id);
+  const projectId = state.id;
+  const hash = clipHash(key, "eleven");
+  const response = await elevenFetch("/v1/text-to-speech/" + voice.id, {
+    method: "POST", query: { output_format: "mp3_44100_128" },
+    body: { text, model_id: model, voice_settings: { speed: velocidadLinea(linea) } },
+  });
+  const blob = new Blob([await response.blob()], { type: "audio/mpeg" });
+  const charged = Number(response.headers.get("character-cost"));
+  if (state.id !== projectId) return;
+  const buffer = await decodeBlob(blob);
+  storeClip(key, blob, { source: "eleven", hash, duration: buffer.duration, voice: voice.name });
+  recordElevenUsage({
+    model, purpose: "Diálogo · corte " + pad2(cut.index) + " · " + (refItem(linea.who)?.name || ""), units: text.length, unit: "caracteres",
+    credits: charged || text.length * info.credits, cost: text.length / 1000 * info.price,
+  });
+  logAction(clipLabel(key) + " generada con ElevenLabs", { save: false });
+}
+
+const dialogWork = { busy: false };
+
+async function generateLines(cut, lineas) {
+  if (dialogWork.busy || !lineas.length) return;
+  dialogWork.busy = true;
+  let done = 0;
+  try {
+    for (const linea of lineas) {
+      toast("Generando " + (done + 1) + " de " + lineas.length + " · " + (refItem(linea.who)?.name || "") + "…");
+      await generateLine(cut, linea);
+      done += 1;
+    }
+    toast(done === 1 ? "Línea generada y guardada." : done + " líneas generadas y guardadas.");
+  } catch (error) {
+    toast(error.message || "No se pudo generar la línea.");
+  } finally {
+    dialogWork.busy = false;
+    keepDraft();
+    loadElevenCredits();
+    if (stage === "prompts") rerenderCutScreen();
+  }
+}
+
+async function uploadLine(cut, linea, file) {
+  try {
+    const buffer = await decodeBlob(file);
+    const key = claveLinea(cut.index, linea.id);
+    const blob = new Blob([file], { type: file.type || "audio/mpeg" });
+    storeClip(key, blob, { source: "upload", hash: clipHash(key, "upload"), duration: buffer.duration });
+    logAction(clipLabel(key) + " subida · " + file.name, { save: false });
+    toast("Audio de la línea guardado (" + secondsText(buffer.duration) + ").");
+  } catch (error) {
+    toast(error.message || "No se pudo leer ese audio.");
+  }
+  rerenderCutScreen();
+}
+
+let linePlayer = null;
+async function playLine(cut, linea) {
+  const blob = await ensureClip(claveLinea(cut.index, linea.id));
+  if (!blob) { toast("No se pudo cargar el audio de esa línea."); return; }
+  linePlayer?.pause();
+  linePlayer = new Audio(audioStore.urls.get(claveLinea(cut.index, linea.id)));
+  linePlayer.play().catch(() => toast("El navegador no dejó reproducir: toca otra vez."));
+}
+
+// Elegir la voz de un personaje entre las voces de ElevenLabs de la cuenta.
+async function chooseCharacterVoice(id) {
+  const item = refItem(id);
+  if (!item) return;
+  const dlg = el("dialog", "voice-picker");
+  const title = el("h2", "", "Voz de " + item.name);
+  title.id = "voice-picker-title";
+  dlg.setAttribute("aria-labelledby", title.id);
+  const close = el("button", "button ghost icon-button", "✕");
+  close.type = "button";
+  close.setAttribute("aria-label", "Cerrar");
+  close.addEventListener("click", () => dlg.close());
+  const body = el("div", "voice-picker-body");
+  dlg.append(el("header", "dialog-head", title, close), body);
+  document.body.append(dlg);
+  dlg.addEventListener("close", () => { eleven.preview?.pause(); dlg.remove(); });
+  dlg.showModal();
+  const how = el("input", "");
+  how.type = "text";
+  how.id = "voice-picker-how";
+  how.maxLength = 160;
+  how.placeholder = "Joven, cálida, rápida…";
+  how.value = item.voice?.how || "";
+  const howLabel = el("label", "dlg-label", "Cómo habla (para ti y para elegir la voz)");
+  howLabel.htmlFor = how.id;
+  const filter = el("input", "");
+  filter.type = "search";
+  filter.id = "voice-picker-filter";
+  filter.placeholder = "Buscar por nombre o tipo";
+  const filterLabel = el("label", "dlg-label", "Voces de tu cuenta de ElevenLabs");
+  filterLabel.htmlFor = filter.id;
+  const list = el("ul", "voice-list");
+  const choose = (voice) => {
+    item.voice = { id: voice?.id || "", name: voice?.name || "", how: how.value.trim() };
+    if (!item.voice.id && !item.voice.how) delete item.voice;
+    logAction("Voz de " + item.id + " " + item.name + ": " + (voice ? voice.name : "la graba una persona"));
+    keepDraft();
+    dlg.close();
+    toast(voice ? "Voz «" + voice.name + "» para " + item.name + "." : item.name + ": sus líneas se graban.");
+    if (stage === "prompts") rerenderCutScreen();
+  };
+  const paint = () => {
+    if (!cloudKeys.elevenlabs) { list.replaceChildren(el("li", "help", "Falta la clave de ElevenLabs: puedes grabar o subir las líneas de este personaje.")); return; }
+    if (!eleven.voices) { list.replaceChildren(el("li", "help", eleven.voicesError || "Cargando voces…")); return; }
+    const words = searchWords(filter.value).split(" ").filter(Boolean);
+    const voices = eleven.voices.filter(v => words.every(w => searchWords(v.name + " " + v.detail).includes(w))).slice(0, 80);
+    list.replaceChildren(...voices.map(voice => {
+      const pick = action(voice.name, "compact" + (item.voice?.id === voice.id ? " primary" : " ghost"), "check", () => choose(voice));
+      const row = el("li", "", pick, el("span", "help", voice.detail));
+      if (voice.preview) row.append(action("Escuchar", "compact ghost", "play", () => { eleven.preview?.pause(); eleven.preview = new Audio(voice.preview); eleven.preview.play().catch(() => {}); }));
+      return row;
+    }));
+    if (!voices.length) list.append(el("li", "help", "Ninguna voz coincide."));
+  };
+  filter.addEventListener("input", paint);
+  body.append(el("div", "dlg-field", howLabel, how), el("div", "dlg-field", filterLabel, filter), list,
+    el("div", "dlgp-actions", action("Sin voz: la grabo yo", "compact ghost", "mic", () => choose(null))));
+  paint();
+  drawIcons(dlg);
+  if (cloudKeys.elevenlabs && !eleven.voices) { await loadVoices(); paint(); drawIcons(dlg); }
+}
+
+function dialogApi() {
+  if (state.kind === "music") return null;
+  return {
+    lineas: (cut, seed = true) => cutLines(cut, seed),
+    personajes: () => refItems("character").map(item => ({ id: item.id, name: item.name, voice: item.voice })),
+    delCorte: (cut) => cutRefs(cut).chars.map(entry => entry.item.id),
+    huecos: lineSlots,
+    estado: lineClipInfo,
+    estadoCorte: (cut) => {
+      const lineas = cutLines(cut, false).filter(l => plain(l.text));
+      if (!lineas.length) return "none";
+      return lineas.every(l => lineClipInfo(cut, l).estado === "ready") ? "made" : "pending";
+    },
+    voz: (who) => refItem(who)?.voice?.id || "",
+    lipsync: {
+      activo: (cut) => cut.lipsync === true,
+      cambiar: (cut, on) => {
+        const target = planCutOf(cut.index);
+        if (!target) return;
+        target.lipsync = on;
+        target.lipsyncByHand = true;
+        keepDraft();
+        rerenderCutScreen();
+        toast(on ? "Corte " + pad2(cut.index) + " con lipsync: ya tiene su pestaña Lipsync." : "Corte " + pad2(cut.index) + " sin lipsync.");
+      },
+    },
+    puedeGenerar: () => Boolean(cloudKeys.elevenlabs),
+    costo: lineCost,
+    cambio: () => { keepDraft(); rerenderCutScreen(); },
+    guardar: () => keepDraft({ touch: false }),
+    generar: generateLines,
+    subir: uploadLine,
+    escuchar: playLine,
+    borrarAudio: (cut, linea) => removeClip(claveLinea(cut.index, linea.id)),
+    elegirVoz: chooseCharacterVoice,
+    copiar: async (text, message) => {
+      try { await navigator.clipboard.writeText(text); toast(message); } catch { toast("No se pudo copiar."); }
+    },
+    grabar: (cut, options) => abrirTeleprompter(cut, options, {
+      lineas: cutLines,
+      huecos: lineSlots,
+      personajes: () => refItems("character").map(item => ({ id: item.id, name: item.name })),
+      urlDeLinea: async (c, linea) => {
+        const key = claveLinea(c.index, linea.id);
+        if (!state.audio.clips[key]) return null;
+        await ensureClip(key);
+        return audioStore.urls.get(key) || null;
+      },
+      decodificar: decodeBlob,
+      wav: (buffer, from, to) => waveBlob(buffer, from, to, { mono: true }),
+      guardarToma: async (c, linea, blob, duracion) => {
+        const key = claveLinea(c.index, linea.id);
+        storeClip(key, blob, { source: "record", hash: clipHash(key, "record"), duration: duracion });
+        logAction(clipLabel(key) + " grabada", { save: false });
+        keepDraft();
+        if (stage === "prompts") rerenderCutScreen();
+      },
+      aviso: toast,
+    }),
+  };
+}
+
+// Audio de lipsync de un corte con diálogo: las líneas en su hueco, con silencio entre ellas, exacto al corte.
+async function cutDialogueWave(cut) {
+  const plan = lineSlots(cut);
+  const rate = AUDIO_RATE;
+  const length = Math.max(1, Math.round(cut.duration * rate));
+  const out = new AudioBuffer({ length, sampleRate: rate, numberOfChannels: 1 });
+  const data = out.getChannelData(0);
+  for (const linea of cutLines(cut)) {
+    const info = lineClipInfo(cut, linea);
+    if (info.estado !== "ready") continue;
+    const blob = await ensureClip(info.key);
+    if (!blob) continue;
+    const context = new OfflineAudioContext(1, 1, rate);
+    const buffer = await context.decodeAudioData(await blob.arrayBuffer());
+    const at = Math.round(((plan.lineas.find(h => h.id === linea.id)?.desde ?? cut.start) - cut.start) * rate);
+    const source = buffer.getChannelData(0);
+    for (let i = 0; i < source.length && at + i < length; i++) if (at + i >= 0) data[at + i] += source[i];
+  }
+  return waveBlob(out, 0, cut.duration, { mono: true });
+}
+
 function pendingNarration(lang) {
   return state.plan.cuts.filter(cut => speakable(audioCutOf(cut.index)?.[lang])).map(cut => "narr:" + lang + ":" + cut.index)
     .filter(key => clipState(key) !== "ready");
@@ -13515,7 +15463,7 @@ function playVoiceSample(voice) {
 // ---------- Preparar el audio con la IA del guion ----------
 const audioPlanSchema = shape({
   soundtrack: types.string,
-  cuts: listOf(shape({ index: types.integer, ...strings("sfx", "es", "en"), loop: types.bool }), 180, 1),
+  cuts: listOf(shape({ index: types.integer, ...strings("sfx", "es", "en", "music", "musicPrompt", "mood"), loop: types.bool }), 180, 1),
 });
 const strictAudioPlanSchema = looseSchema(audioPlanSchema);
 
@@ -13527,6 +15475,7 @@ function audioPlanRequest() {
     "2. Para cada corte (index = número de corte): sfx, un prompt en inglés para ElevenLabs Sound Effects con lo que se oye en ese corte (ambiente, acciones, foley), concreto, en una o dos frases y sin música ni voces; vacío si no hace falta. loop=true solo si es un ambiente continuo que puede repetirse sin cortes.",
     "3. es: la narración en off en español que se lee durante ese corte. Cuenta la historia con continuidad de un corte al siguiente, sin repetir lo que dicen los personajes en cuadro. Respeta la voz en off que ya traiga el relato. Escribe para leer en voz alta: frases naturales, números y siglas escritos con palabras, sin acotaciones, comillas tipográficas ni emojis. No superes maxPalabrasEs de cada corte; puedes dejar cortes sin narración para dar respiro.",
     "4. en: la misma narración en inglés, natural y no literal, con una longitud parecida y sin superar maxPalabrasEn. Si es vacía en español, también en inglés.",
+    "5. Música por corte: mood, el sentimiento de la música en ese corte, uno de: " + Object.keys(SENTIMIENTOS).join(", ") + " (vacío si ese corte va sin música). music: \"new\" si ahí empieza una música distinta, \"follow\" si sigue la del corte anterior y \"none\" si el corte va sin música (silencio dramático, diálogo íntimo). musicPrompt: solo en los cortes con \"new\", un prompt en inglés para Eleven Music de esa pieza (género, instrumentos, tempo, sin voces ni nombres reales); vacío en los demás.",
     "Devuelve un elemento por cada corte, en orden.",
     JSON.stringify({
       relato: state.story, titulo: plan.title, sinopsis: plan.summary, direccionVisual: plan.visual,
@@ -13542,13 +15491,23 @@ function audioPlanRequest() {
 function validateAudioPlan(raw) {
   const byIndex = new Map((Array.isArray(raw?.cuts) ? raw.cuts : []).filter(item => item && Number.isInteger(item.index)).map(item => [item.index, item]));
   if (!byIndex.size) throw new Error("La IA no devolvió el audio de los cortes. Intenta otra vez.");
-  return {
+  const plan = {
     revision: state.plan.revision, at: isoDate(), soundtrack: plain(raw.soundtrack).slice(0, 4000),
     cuts: state.plan.cuts.map(cut => {
       const item = byIndex.get(cut.index) || {};
-      return { index: cut.index, sfx: plain(item.sfx).slice(0, 600), loop: item.loop === true, es: plain(item.es).slice(0, 1500), en: plain(item.en).slice(0, 1500) };
+      return {
+        index: cut.index, sfx: plain(item.sfx).slice(0, 600), loop: item.loop === true, es: plain(item.es).slice(0, 1500), en: plain(item.en).slice(0, 1500),
+        music: musicaDelCorte(item.music), musicPrompt: plain(item.musicPrompt).slice(0, 2000), mood: sentimiento(item.mood),
+      };
     }),
   };
+  // Para la música continua: callada donde la IA no puso música y el sentimiento donde cambia.
+  plan.silent = plan.cuts.filter(cut => cut.music === "none").map(cut => cut.index);
+  plan.moods = {};
+  let last = "";
+  for (const cut of plan.cuts) if (cut.mood && cut.mood !== last) { plan.moods[String(cut.index)] = cut.mood; last = cut.mood; }
+  plan.musicMode = modoMusica(state.audio.plan?.musicMode);
+  return plan;
 }
 
 async function prepareAudioPlan(button) {
@@ -14008,8 +15967,57 @@ function sfxBlock(cut) {
   const copy = action("Copiar prompt", "compact ghost", "copy", async () => {
     try { await navigator.clipboard.writeText(item.sfx); toast("Prompt de efectos del corte " + pad2(cut.index) + " copiado."); } catch { toast("No se pudo copiar."); }
   });
-  box.append(wrap, loop, clipSlot(key, () => speakable(item.sfx) ? [generateButton(key, "Generar efecto", sfxWorker), copy] : []));
+  // Cada corte lleva su efecto o ninguno: «Sin efecto» lo deja limpio aunque la IA haya propuesto uno.
+  const none = action("Sin efecto", "compact ghost", "close", () => {
+    const before = item.sfx;
+    item.sfx = "";
+    keepDraft();
+    renderAudio(true);
+    toast("Corte " + pad2(cut.index) + " sin efecto.", () => { item.sfx = before; keepDraft(); renderAudio(true); });
+  });
+  none.id = "sfx-none-" + cut.index;
+  box.append(wrap, loop, clipSlot(key, () => speakable(item.sfx) ? [generateButton(key, "Generar efecto", sfxWorker), copy, none] : []));
   return box;
+}
+
+// La voz de ElevenLabs de un idioma (narración por corte o voz en off).
+function voiceField(lang) {
+  const settings = state.audio.langs[lang];
+  const field = el("div", "voice-field");
+  const label = el("label", "field-label", "Voz de ElevenLabs");
+  label.htmlFor = "voice-" + lang;
+  const select = el("select", "");
+  select.id = "voice-" + lang;
+  select.disabled = Boolean(eleven.working) || !cloudKeys.elevenlabs;
+  const voices = eleven.voices || [];
+  const options = [el("option", "", eleven.voicesLoading ? "Cargando voces…" : voices.length ? "Elige una voz" : settings.voiceName || "Sin voces cargadas")];
+  options[0].value = "";
+  for (const voice of voices) {
+    const option = el("option", "", voice.name + (voice.detail ? " · " + voice.detail : ""));
+    option.value = voice.id;
+    options.push(option);
+  }
+  if (settings.voiceId && !voices.some(voice => voice.id === settings.voiceId)) {
+    const option = el("option", "", settings.voiceName || settings.voiceId);
+    option.value = settings.voiceId;
+    options.push(option);
+  }
+  select.replaceChildren(...options);
+  select.value = settings.voiceId;
+  select.addEventListener("change", () => {
+    const voice = voices.find(item => item.id === select.value);
+    settings.voiceId = select.value;
+    settings.voiceName = voice?.name || "";
+    logAction("Voz " + AUDIO_LANGS[lang].short + ": " + (settings.voiceName || "ninguna"), { save: false });
+    keepDraft();
+    renderAudio(true);
+  });
+  const sample = action("Escuchar", "compact ghost", "play", () => playVoiceSample(voices.find(item => item.id === settings.voiceId)));
+  sample.disabled = !voices.find(item => item.id === settings.voiceId)?.preview;
+  sample.setAttribute("aria-label", "Escuchar una muestra de la voz elegida");
+  field.append(label, el("div", "voice-row", select, sample));
+  if (eleven.voicesError) field.append(el("p", "clip-warn", eleven.voicesError));
+  return field;
 }
 
 function langPanel(lang) {
@@ -14034,8 +16042,14 @@ function langPanel(lang) {
   }));
   choices.setAttribute("role", "radiogroup");
   choices.setAttribute("aria-label", "Narración en " + AUDIO_LANGS[lang].name.toLowerCase());
-  panel.append(el("div", "lang-head", el("h3", "", "Narración en " + AUDIO_LANGS[lang].name.toLowerCase())), choices);
+  const continuous = narrationMode() === "continuous";
+  panel.append(el("div", "lang-head", el("h3", "", (continuous ? "Voz en off en " : "Narración en ") + AUDIO_LANGS[lang].name.toLowerCase())), choices);
   if (settings.mode === "off") return panel;
+  if (continuous) {
+    if (settings.mode === "eleven") panel.append(voiceField(lang));
+    panel.append(voiceoverSection(lang));
+    return panel;
+  }
   const keys = state.plan.cuts.filter(cut => speakable(audioCutOf(cut.index)?.[lang])).map(cut => "narr:" + lang + ":" + cut.index);
   const ready = keys.filter(key => clipState(key) === "ready").length;
   const stale = keys.filter(key => clipState(key) === "stale").length;
@@ -14043,41 +16057,7 @@ function langPanel(lang) {
   const progress = el("p", "lang-progress", ready + " de " + keys.length + " frases listas" + (stale ? " · " + stale + " por actualizar" : "") + " · " + chars.toLocaleString("es-PE") + " caracteres");
   const actionsRow = el("div", "inline-actions");
   if (settings.mode === "eleven") {
-    const field = el("div", "voice-field");
-    const label = el("label", "field-label", "Voz de ElevenLabs");
-    label.htmlFor = "voice-" + lang;
-    const select = el("select", "");
-    select.id = "voice-" + lang;
-    select.disabled = Boolean(eleven.working) || !cloudKeys.elevenlabs;
-    const voices = eleven.voices || [];
-    const options = [el("option", "", eleven.voicesLoading ? "Cargando voces…" : voices.length ? "Elige una voz" : settings.voiceName || "Sin voces cargadas")];
-    options[0].value = "";
-    for (const voice of voices) {
-      const option = el("option", "", voice.name + (voice.detail ? " · " + voice.detail : ""));
-      option.value = voice.id;
-      options.push(option);
-    }
-    if (settings.voiceId && !voices.some(voice => voice.id === settings.voiceId)) {
-      const option = el("option", "", settings.voiceName || settings.voiceId);
-      option.value = settings.voiceId;
-      options.push(option);
-    }
-    select.replaceChildren(...options);
-    select.value = settings.voiceId;
-    select.addEventListener("change", () => {
-      const voice = voices.find(item => item.id === select.value);
-      settings.voiceId = select.value;
-      settings.voiceName = voice?.name || "";
-      logAction("Voz " + AUDIO_LANGS[lang].short + ": " + (settings.voiceName || "ninguna"), { save: false });
-      keepDraft();
-      renderAudio(true);
-    });
-    const sample = action("Escuchar", "compact ghost", "play", () => playVoiceSample(voices.find(item => item.id === settings.voiceId)));
-    sample.disabled = !voices.find(item => item.id === settings.voiceId)?.preview;
-    sample.setAttribute("aria-label", "Escuchar una muestra de la voz elegida");
-    field.append(label, el("div", "voice-row", select, sample));
-    if (eleven.voicesError) field.append(el("p", "clip-warn", eleven.voicesError));
-    panel.append(field);
+    panel.append(voiceField(lang));
     const pending = pendingNarration(lang);
     const pendingChars = pending.reduce((sum, key) => sum + speakable(audioCutOf(Number(key.split(":")[2]))[lang]).length, 0);
     const credits = Math.round(pendingChars * ELEVEN_MODELS[state.audio.model].credits);
@@ -14101,21 +16081,575 @@ function langPanel(lang) {
   return panel;
 }
 
+// ---------- Música de fondo: sin música, continua o por corte (src/dominio/musica.js, lienzo 12a–12c) ----------
+const musicMode = () => modoMusica(state.audio.plan?.musicMode);
+const musicPieces = () => piezasPorCorte(state.plan.cuts, audioCutOf);
+const musicPiece = (key) => musicPieces().find(p => p.key === key) || null;
+const musicSeconds = (desde, hasta) => Math.min(600, Math.max(3, Math.round(hasta - desde)));
+function musicMoodTramos() {
+  return tramosSentimiento(state.plan.cuts, state.audio.plan?.moods || {}, state.plan.duration);
+}
+// Lo que se le manda a Eleven Music para cada pieza (el prompt más su sentimiento).
+function musicRequestText(key) {
+  if (key === "music") return promptMusica(state.audio.plan?.soundtrack, musicMoodTramos());
+  const piece = musicPiece(key);
+  return piece ? promptMusica(piece.prompt, [{ desde: 0, mood: piece.mood }]) : "";
+}
+function moodSelect(id, value, onChange, label = "Sentimiento") {
+  const select = el("select", "mood-select");
+  select.id = id;
+  select.setAttribute("aria-label", label);
+  select.append(new Option("Sin sentimiento", ""));
+  for (const [k, [name]] of Object.entries(SENTIMIENTOS)) select.append(new Option(name, k, false, value === k));
+  select.value = value || "";
+  select.addEventListener("change", () => { onChange(select.value); keepDraft(); });
+  return select;
+}
+// Tira de cortes: dónde suena la música (cada pieza con su color) y dónde no.
+function musicStrip() {
+  const strip = el("div", "music-strip");
+  strip.id = "music-strip";
+  const total = state.plan.duration || 1;
+  const mode = musicMode();
+  const pieces = mode === "cut" ? musicPieces() : [];
+  const silent = new Set(state.audio.plan.silent || []);
+  for (const cut of state.plan.cuts) {
+    const cell = el("span", "music-cell");
+    cell.style.flex = String(Math.max(0.2, (cut.end - cut.start) / total * 100));
+    const piece = pieces.findIndex(p => p.cortes.includes(cut.index));
+    const on = mode === "continuous" ? !silent.has(cut.index) : piece >= 0;
+    cell.dataset.on = String(on);
+    if (piece >= 0) cell.dataset.piece = String(piece % 4);
+    cell.title = "Corte " + pad2(cut.index) + (on ? "" : " · sin música");
+    cell.textContent = pad2(cut.index);
+    strip.append(cell);
+  }
+  return strip;
+}
+function setMusicMode(mode) {
+  const plan = state.audio.plan;
+  if (plan.musicMode === mode) return;
+  plan.musicMode = mode;
+  keepDraft();
+  renderAudio(true);
+  $("#music-mode input:checked")?.focus();
+}
 function musicCard() {
   const plan = state.audio.plan;
+  const mode = musicMode();
   const card = el("section", "audio-section");
-  const seconds = Math.min(600, Math.max(3, Math.round(state.plan.duration)));
-  card.append(el("h3", "", icon("music"), "Música de fondo"),
-    el("p", "help", "Instrumental de " + timecode(seconds) + " con Eleven Music. Edita el prompt si quieres otro estilo; queda por debajo de la narración."));
-  const { wrap } = audioTextField("soundtrack", "Prompt de música (en inglés)", plan.soundtrack, value => {
-    plan.soundtrack = value;
-    refreshClipSlot("music");
-  }, { rows: 5, max: 4000, placeholder: "Sin música de fondo" });
-  const copy = action("Copiar prompt", "compact ghost", "copy", async () => {
-    try { await navigator.clipboard.writeText(plan.soundtrack); toast("Prompt de música copiado."); } catch { toast("No se pudo copiar."); }
-  });
-  card.append(wrap, clipSlot("music", () => speakable(plan.soundtrack) ? [generateButton("music", "Generar música · " + timecode(seconds), generateMusic), copy] : []));
+  card.id = "bg-music";
+  card.append(el("h3", "", icon("music"), "Música de fondo"));
+  const chooser = el("div", "choices music-modes");
+  chooser.id = "music-mode";
+  chooser.setAttribute("role", "radiogroup");
+  chooser.setAttribute("aria-label", "Música de fondo");
+  for (const [value, name] of Object.entries(MODOS_MUSICA)) {
+    const label = el("label", "choice");
+    const input = el("input", "");
+    input.type = "radio"; input.name = "music-mode"; input.value = value; input.checked = mode === value;
+    input.addEventListener("change", () => setMusicMode(value));
+    label.append(input, el("span", "", name));
+    chooser.append(label);
+  }
+  card.append(chooser);
+  if (mode === "none") {
+    card.append(el("p", "help", "Sin música de fondo. Si después quieres una canción tuya, súmala en la línea de tiempo (▷)."));
+    return card;
+  }
+  card.append(musicStrip());
+  if (mode === "continuous") {
+    const seconds = musicSeconds(0, state.plan.duration);
+    const silent = new Set(plan.silent || []);
+    card.append(el("p", "help", "Una pieza instrumental de " + timecode(seconds) + " con Eleven Music. Toca los cortes donde no debe sonar: ahí se calla con fundido y vuelve donde iba."));
+    const chips = el("div", "music-silent");
+    chips.id = "music-silent";
+    for (const cut of state.plan.cuts) {
+      const chip = el("button", "music-chip", pad2(cut.index));
+      chip.type = "button";
+      chip.setAttribute("aria-pressed", String(silent.has(cut.index)));
+      chip.setAttribute("aria-label", "Corte " + pad2(cut.index) + (silent.has(cut.index) ? ": sin música" : ": con música"));
+      chip.addEventListener("click", () => {
+        const set = new Set(plan.silent || []);
+        if (set.has(cut.index)) set.delete(cut.index); else set.add(cut.index);
+        plan.silent = [...set].sort((a, b) => a - b);
+        keepDraft();
+        renderAudio(true);
+        $("#music-silent")?.querySelectorAll("button")[state.plan.cuts.indexOf(cut)]?.focus();
+      });
+      chips.append(chip);
+    }
+    card.append(el("p", "field-label", "Cortes donde no suena"), chips);
+    // Sentimiento por tramos: cada cambio empieza en un corte.
+    const moods = el("div", "music-moods");
+    moods.id = "music-moods";
+    const changes = Object.entries(plan.moods || {}).map(([k, v]) => [Number(k), v]).sort((a, b) => a[0] - b[0]);
+    const setMoods = (list) => { plan.moods = Object.fromEntries(list.filter(([, v]) => v).map(([k, v]) => [String(k), v])); keepDraft(); refreshClipSlot("music"); };
+    changes.forEach(([index, mood], i) => {
+      const from = el("select", "mood-from");
+      from.setAttribute("aria-label", "Desde qué corte");
+      for (const cut of state.plan.cuts) from.append(new Option("Desde el corte " + pad2(cut.index), String(cut.index), false, cut.index === index));
+      from.addEventListener("change", () => { const list = changes.slice(); list[i] = [Number(from.value), mood]; setMoods(list); renderAudio(true); });
+      const pick = moodSelect("music-mood-" + index, mood, value => { const list = changes.slice(); list[i] = [index, value]; setMoods(list); if (!value) renderAudio(true); });
+      moods.append(el("div", "mood-row", from, pick));
+    });
+    const add = action(changes.length ? "Cambiar de sentimiento en otro corte" : "Elegir sentimiento", "compact ghost", "plus", () => {
+      const used = new Set(changes.map(([k]) => k));
+      const next = state.plan.cuts.find(cut => !used.has(cut.index) && cut.index > (changes.at(-1)?.[0] || 0)) || state.plan.cuts.find(cut => !used.has(cut.index));
+      if (!next) return;
+      setMoods([...changes, [next.index, changes.at(-1)?.[1] === "suspenso" ? "tension" : "suspenso"]]);
+      renderAudio(true);
+    });
+    add.id = "music-mood-add";
+    card.append(el("p", "field-label", "Sentimiento"), moods, add);
+    const { wrap } = audioTextField("soundtrack", "Prompt de música (en inglés)", plan.soundtrack, value => {
+      plan.soundtrack = value;
+      refreshClipSlot("music");
+    }, { rows: 4, max: 4000, placeholder: "Describe la música de fondo" });
+    const copy = action("Copiar prompt", "compact ghost", "copy", async () => {
+      try { await navigator.clipboard.writeText(musicRequestText("music")); toast("Prompt de música copiado."); } catch { toast("No se pudo copiar."); }
+    });
+    card.append(wrap, clipSlot("music", () => speakable(plan.soundtrack) ? [generateButton("music", "Generar música · " + timecode(seconds), generateMusic), copy] : []));
+    return card;
+  }
+  // Por corte: qué lleva cada corte y, debajo, cada pieza con su sentimiento, prompt y archivo.
+  card.append(el("p", "help", "Cada corte lleva música nueva, sigue la anterior o va sin música. Los cortes seguidos que comparten música son una sola pieza del largo exacto, con fundido corto en el borde."));
+  const rows = el("div", "music-cuts");
+  rows.id = "music-cuts";
+  for (const cut of state.plan.cuts) {
+    const item = audioCutOf(cut.index);
+    const select = el("select", "music-of-cut");
+    select.id = "music-of-" + cut.index;
+    select.setAttribute("aria-label", "Música del corte " + pad2(cut.index));
+    for (const [value, name] of Object.entries(MUSICA_CORTE)) select.append(new Option(name, value));
+    const first = state.plan.cuts[0] === cut;
+    select.value = musicaDelCorte(item.music) || (first ? "new" : "follow");
+    select.addEventListener("change", () => { item.music = select.value; keepDraft(); renderAudio(true); $("#music-of-" + cut.index)?.focus(); });
+    rows.append(el("div", "music-cut-row", el("span", "cut-num", pad2(cut.index)), el("span", "music-cut-action", shortText(cut.action, 60)), select));
+  }
+  card.append(rows);
+  for (const piece of musicPieces()) {
+    const start = audioCutOf(piece.cortes[0]);
+    const seconds = musicSeconds(piece.desde, piece.hasta);
+    const box = el("section", "audio-box music-piece");
+    box.dataset.piece = piece.key;
+    box.append(el("div", "music-piece-head", el("b", "", "Música · " + textoPieza(piece.cortes)), el("span", "help", timecode(seconds))));
+    box.append(el("div", "mood-row", moodSelect("music-mood-" + piece.cortes[0], piece.mood, value => { start.mood = value; refreshClipSlot(piece.key); })));
+    const { wrap } = audioTextField("music-prompt-" + piece.cortes[0], "Prompt de esta música (en inglés)", start.musicPrompt || "", value => {
+      start.musicPrompt = value;
+      refreshClipSlot(piece.key);
+    }, { rows: 3, max: 2000, placeholder: "Describe esta música" });
+    const copy = action("Copiar prompt", "compact ghost", "copy", async () => {
+      try { await navigator.clipboard.writeText(musicRequestText(piece.key)); toast("Prompt de música copiado."); } catch { toast("No se pudo copiar."); }
+    });
+    box.append(wrap, clipSlot(piece.key, () => speakable(audioCutOf(piece.cortes[0]).musicPrompt) ? [generateButton(piece.key, "Generar · " + timecode(seconds), generateMusic), copy] : []));
+    card.append(box);
+  }
   return card;
+}
+
+// ---------- Narración: sin, por corte o continua (voz en off) ----------
+// La continua es un texto en párrafos sobre todo el video (src/dominio/voz-en-off.js). Cada párrafo tiene su
+// audio «vo:<idioma>:<id>» (ElevenLabs, grabado o subido) y entra en su segundo, libre de los cortes.
+const narrationMode = () => modoNarracion(state.audio?.narration);
+const voLangs = () => Object.keys(AUDIO_LANGS).filter(lang => state.audio.langs[lang].mode !== "off");
+const voParagraphs = (lang) => state.audio.voiceover?.[lang] || [];
+const voParagraph = (lang, id) => voParagraphs(lang).find(p => p.id === id) || null;
+const voKey = (lang, id) => "vo:" + lang + ":" + id;
+const cutSpeaks = (cut) => Boolean(cut.lipsync) || cutLines(cut, false).some(l => plain(l.text));
+
+function voReview(lang) {
+  return repasar(voParagraphs(lang), state.plan.cuts, {
+    lang, hablan: cutSpeaks,
+    duracion: p => clipState(voKey(lang, p.id)) === "ready" ? state.audio.clips[voKey(lang, p.id)].duration || 0 : 0,
+  });
+}
+
+function voDone() {
+  const keys = voLangs().flatMap(lang => voParagraphs(lang).filter(p => plain(p.text)).map(p => voKey(lang, p.id)));
+  return keys.length > 0 && keys.every(key => clipState(key) === "ready");
+}
+
+// Cambiar el tipo de narración. No se borra nada: la narración por corte y los párrafos se guardan los dos.
+function setNarration(mode) {
+  mode = modoNarracion(mode);
+  if (narrationMode() === mode) return;
+  const before = narrationMode();
+  state.audio.narration = mode;
+  let note = "";
+  if (mode === "continuous" && state.plan && audioPlanReady()) {
+    for (const lang of Object.keys(AUDIO_LANGS)) {
+      if (voParagraphs(lang).length) continue;
+      state.audio.voiceover[lang] = parrafosDesdeCortes(state.plan.cuts, cut => audioCutOf(cut.index)?.[lang] || "", cutSpeaks);
+      if (state.audio.voiceover[lang].length) note = "Junté la narración de los cortes en párrafos. Revísalos.";
+    }
+  }
+  if (before === "continuous" && mode === "cut" && state.plan && audioPlanReady()) {
+    // Solo se llenan los cortes sin texto: lo que ya escribiste por corte se queda.
+    for (const lang of Object.keys(AUDIO_LANGS)) {
+      const parts = repartirEnCortes(voParagraphs(lang), state.plan.cuts, lang, p => state.audio.clips[voKey(lang, p.id)]?.duration || 0);
+      for (const [index, text] of Object.entries(parts)) {
+        const item = audioCutOf(Number(index));
+        if (item && !plain(item[lang])) { item[lang] = text; note = "Repartí la voz en off en los cortes que no tenían texto."; }
+      }
+    }
+  }
+  for (const input of $$('[name="narration"], [name="audio-narration"]')) input.checked = input.value === mode;
+  logAction("Narración: " + NARRACIONES[mode].toLowerCase(), { save: false });
+  keepDraft();
+  refreshNavigation();
+  if (stage === "audio") renderAudio(true);
+  if (note) toast(note);
+}
+
+function narrationChooser(name = "audio-narration") {
+  const box = el("div", "choices narrations");
+  box.setAttribute("role", "radiogroup");
+  box.setAttribute("aria-label", "Narración del video");
+  for (const [mode, label] of Object.entries(NARRACIONES)) {
+    const input = el("input", "");
+    input.type = "radio";
+    input.name = name;
+    input.value = mode;
+    input.checked = narrationMode() === mode;
+    input.disabled = Boolean(eleven.working);
+    input.addEventListener("change", () => setNarration(mode));
+    box.append(el("label", "choice", input, el("span", "", label)));
+  }
+  return box;
+}
+
+const NARRATION_HELP = {
+  none: "Sin narración: el video termina en Cortes. Aquí puedes sumar efectos o música si los quieres.",
+  cut: "Por corte: cada corte tiene su texto y su audio, en su tiempo.",
+  continuous: "Continua: una voz en off en párrafos sobre todo el video. No se corta en cada plano y hace pausa donde alguien habla en cuadro.",
+};
+
+// La tira: los cortes arriba (ámbar donde alguien habla) y los párrafos abajo, en su tiempo.
+function voStrip(lang, review) {
+  const total = review.total || state.plan.duration || 1;
+  const pct = (n) => (Math.max(0, Math.min(total, n)) / total * 100).toFixed(2) + "%";
+  const cuts = el("div", "vo-cuts");
+  for (const cut of state.plan.cuts) {
+    const block = el("span", "vo-cut" + (cutSpeaks(cut) ? " speaks" : ""));
+    block.style.flexGrow = String(cut.duration);
+    block.title = "Corte " + pad2(cut.index) + (cutSpeaks(cut) ? " · alguien habla" : "");
+    cuts.append(block);
+  }
+  const paras = el("div", "vo-paras");
+  review.parrafos.forEach((p, i) => {
+    const block = el("span", "vo-para" + (p.pisa.length || p.choca > 0.05 || p.pasaDelFinal > 0.05 ? " warn" : "") + (p.medido ? " ready" : ""), String(i + 1));
+    block.style.left = pct(p.desde);
+    block.style.width = "calc(" + pct(Math.min(p.hasta, total)) + " - " + pct(p.desde) + ")";
+    block.title = "Párrafo " + (i + 1) + " · " + timecode(p.desde) + "–" + timecode(p.hasta);
+    paras.append(block);
+  });
+  const strip = el("div", "vo-strip", cuts, paras);
+  strip.id = "vo-strip-" + lang;
+  strip.setAttribute("aria-hidden", "true");
+  return strip;
+}
+
+function voFit(review) {
+  const line = el("div", "vo-fit");
+  const bar = el("span", "vo-fit-bar", el("span", ""));
+  bar.firstChild.style.width = Math.min(100, review.libre ? review.voz / review.libre * 100 : 0).toFixed(1) + "%";
+  const ok = review.cabe;
+  const text = el("span", "vo-fit-text", timecode(review.voz) + " de " + timecode(review.libre) + (ok ? " · cabe" : review.problemas ? " · " + review.problemas + (review.problemas === 1 ? " párrafo para revisar" : " párrafos para revisar") : " · no cabe"));
+  line.dataset.tone = ok ? "ok" : "warn";
+  line.title = "Voz en off frente a los segundos del video donde nadie habla en cuadro.";
+  line.append(bar, text);
+  return line;
+}
+
+function voCutSelect(lang, p, n) {
+  const select = el("select", "vo-at");
+  select.id = "vo-at-" + lang + "-" + p.id;
+  const current = corteEn(state.plan.cuts, p.at)?.index;
+  for (const cut of state.plan.cuts) {
+    const option = el("option", "", "corte " + pad2(cut.index) + " · " + timecode(cut.start));
+    option.value = String(cut.index);
+    option.selected = cut.index === current;
+    select.append(option);
+  }
+  select.setAttribute("aria-label", "Corte en el que entra el párrafo " + n);
+  select.addEventListener("change", () => {
+    const cut = planCutOf(Number(select.value));
+    if (!cut) return;
+    p.at = Math.round((cut.start + 0.2) * 10) / 10;
+    voSort(lang);
+    keepDraft();
+    renderAudio(true);
+  });
+  return select;
+}
+
+function voSeconds(lang, p, n) {
+  const input = el("input", "vo-sec");
+  input.type = "number";
+  input.step = "0.1";
+  input.min = "0";
+  input.max = String(Math.max(0, state.plan.duration - 0.5));
+  input.value = String(p.at);
+  input.id = "vo-sec-" + lang + "-" + p.id;
+  input.setAttribute("aria-label", "Segundo en el que entra el párrafo " + n);
+  input.addEventListener("change", () => {
+    const value = Number(input.value);
+    if (!Number.isFinite(value)) return;
+    p.at = Math.round(Math.min(Math.max(0, value), state.plan.duration - 0.5) * 10) / 10;
+    voSort(lang);
+    keepDraft();
+    renderAudio(true);
+  });
+  return input;
+}
+
+const voSort = (lang) => state.audio.voiceover[lang].sort((a, b) => a.at - b.at);
+
+// Parte el párrafo justo antes de quien habla: lo que alcanza queda y el resto entra después de ese corte.
+function voSplitAt(lang, p, info, cutIndex) {
+  const cut = planCutOf(cutIndex);
+  if (!cut) return;
+  const room = Math.max(0, cut.start - 0.2 - p.at);
+  const [first, rest] = partirTexto(p.text, info.largo ? room / info.largo : 0.5);
+  const list = state.audio.voiceover[lang];
+  if (!plain(first)) {
+    p.at = Math.round((cut.end + 0.2) * 10) / 10;
+  } else {
+    p.text = first;
+    if (plain(rest)) list.push({ id: idNuevo(list), text: rest, at: Math.round((cut.end + 0.2) * 10) / 10 });
+  }
+  voSort(lang);
+  logAction("Voz en off " + AUDIO_LANGS[lang].short + ": párrafo partido para no pisar el corte " + pad2(cutIndex), { save: false });
+  keepDraft();
+  renderAudio(true);
+}
+
+function voParagraphBox(lang, p, info, n) {
+  const settings = state.audio.langs[lang];
+  const key = voKey(lang, p.id);
+  const box = el("section", "audio-box vo-box");
+  box.dataset.lang = lang;
+  box.dataset.para = p.id;
+  const counter = el("span", "word-count");
+  const updateCounter = () => {
+    const words = wordCount(p.text);
+    counter.textContent = words + " palabras · ~" + secondsText(segundosDeTexto(p.text, lang));
+  };
+  const head = el("div", "vo-head", el("b", "", "Párrafo " + n), el("span", "", "entra en el"), voCutSelect(lang, p, n), voSeconds(lang, p, n), el("span", "", "s"));
+  const remove = action("Quitar", "compact ghost icon-only", "close", () => {
+    state.audio.voiceover[lang] = voParagraphs(lang).filter(item => item.id !== p.id);
+    removeClip(key);
+    logAction("Voz en off " + AUDIO_LANGS[lang].short + ": párrafo " + n + " quitado", { save: false });
+    keepDraft();
+    renderAudio(true);
+  });
+  remove.setAttribute("aria-label", "Quitar el párrafo " + n);
+  head.append(remove);
+  const { wrap } = audioTextField("vo-" + lang + "-" + p.id, "Texto del párrafo " + n, p.text, value => {
+    p.text = value;
+    updateCounter();
+    refreshClipSlot(key);
+  }, { rows: 4, max: 3000, placeholder: "Lo que dice la voz en off desde aquí" });
+  wrap.querySelector("label").append(counter);
+  updateCounter();
+  box.append(head, wrap);
+  // Lo que hay que revisar, en una línea cada cosa.
+  for (const index of info?.pisa || []) {
+    const warn = el("div", "clip-warn vo-warn", el("span", "", "Se pisa con quien habla en el corte " + pad2(index) + "."));
+    const split = action("Partir antes del corte " + pad2(index), "compact", "wave", () => voSplitAt(lang, p, info, index));
+    warn.append(split);
+    box.append(warn);
+  }
+  if (info?.choca > 0.05) box.append(el("p", "clip-warn", "Se junta con el párrafo siguiente (" + secondsText(info.choca) + "): acórtalo o mueve el siguiente."));
+  if (info?.pasaDelFinal > 0.05) box.append(el("p", "clip-warn", "Termina " + secondsText(info.pasaDelFinal) + " después del final del video."));
+  box.append(clipSlot(key, current => {
+    if (!plain(p.text)) return [];
+    const buttons = [];
+    if (settings.mode === "record") {
+      const record = action(current === "none" ? "Grabar" : "Regrabar", "compact accent-outline", "mic", () => voRecord(lang, p, n));
+      record.disabled = Boolean(eleven.working);
+      buttons.push(record);
+    } else buttons.push(generateButton(key, "Generar voz", voWorker, settings.voiceId ? "" : "Elige una voz arriba"));
+    buttons.push(filePicker("vo-file-" + lang + "-" + p.id, current === "none" ? "Subir audio" : "Cambiar audio", false, files => voUpload(lang, p, files[0]), "audio/*", "upload"));
+    return buttons;
+  }));
+  return box;
+}
+
+async function voUpload(lang, p, file) {
+  if (!file) return;
+  const key = voKey(lang, p.id);
+  try {
+    const buffer = await decodeBlob(file);
+    storeClip(key, file, { source: "upload", hash: clipHash(key, "upload"), duration: buffer.duration });
+    logAction(clipLabel(key) + " subida", { save: false });
+    renderAudio(true);
+  } catch (error) {
+    setAudioStatus("No pude leer ese audio: " + error.message, "error");
+  }
+}
+
+// Grabarse: el teleprompter de líneas, con el párrafo como única línea y su espacio hasta el siguiente.
+function voRecord(lang, p, n) {
+  const list = voParagraphs(lang);
+  const next = list.find(item => item.at > p.at);
+  const end = Math.min(next ? next.at : state.plan.duration, state.plan.duration);
+  const span = { index: n, start: p.at, end: Math.max(end, p.at + segundosDeTexto(p.text, lang) + 0.5) };
+  const linea = { id: p.id, who: "vo", text: p.text, how: {} };
+  abrirTeleprompter(span, { solo: p.id, sub: "Voz en off · párrafo " + n + " · " + timecode(span.start) + "–" + timecode(span.end) }, {
+    lineas: () => [linea],
+    huecos: (c) => huecosDeLineas(c, [linea], () => 0, lang),
+    personajes: () => [{ id: "vo", name: "Voz en off" }],
+    urlDeLinea: async () => null,
+    decodificar: decodeBlob,
+    wav: (buffer, from, to) => waveBlob(buffer, from, to, { mono: true }),
+    guardarToma: async (_c, _linea, blob, duracion) => {
+      const key = voKey(lang, p.id);
+      storeClip(key, blob, { source: "record", hash: clipHash(key, "record"), duration: duracion });
+      logAction(clipLabel(key) + " grabada", { save: false });
+      if (stage === "audio") renderAudio(true);
+    },
+    aviso: toast,
+  });
+}
+
+async function generateVoiceover(lang, id) {
+  const list = voParagraphs(lang);
+  const index = list.findIndex(p => p.id === id);
+  const p = list[index];
+  const text = speakable(p?.text);
+  const settings = state.audio.langs[lang];
+  if (!p || !text) return;
+  if (!settings.voiceId) throw new Error("Elige una voz de ElevenLabs para la voz en off en " + AUDIO_LANGS[lang].name.toLowerCase() + ".");
+  const key = voKey(lang, id);
+  const model = state.audio.model;
+  const info = ELEVEN_MODELS[model];
+  const body = { text, model_id: model };
+  if (info.langCode) body.language_code = lang;
+  if (info.context) {
+    const before = speakable(list[index - 1]?.text);
+    const after = speakable(list[index + 1]?.text);
+    if (before) body.previous_text = before;
+    if (after) body.next_text = after;
+  }
+  const projectId = state.id;
+  const hash = clipHash(key, "eleven");
+  const response = await elevenFetch("/v1/text-to-speech/" + settings.voiceId, { method: "POST", query: { output_format: "mp3_44100_128" }, body });
+  const blob = new Blob([await response.blob()], { type: "audio/mpeg" });
+  const charged = Number(response.headers.get("character-cost"));
+  if (state.id !== projectId) return;
+  const buffer = await decodeBlob(blob);
+  storeClip(key, blob, { source: "eleven", hash, duration: buffer.duration, voice: settings.voiceName });
+  recordElevenUsage({
+    model, purpose: "Voz en off " + AUDIO_LANGS[lang].short + " · párrafo " + (index + 1), units: text.length, unit: "caracteres",
+    credits: charged || text.length * info.credits, cost: text.length / 1000 * info.price,
+  });
+  logAction(clipLabel(key) + " generada con ElevenLabs", { save: false });
+}
+
+const voWorker = (key) => { const [, lang, id] = key.split(":"); return generateVoiceover(lang, id); };
+
+// La IA escribe la voz en off: párrafos que entran en un corte, sin pisar a quien habla, con el largo del video.
+const voiceoverSchema = shape({ paragraphs: listOf(shape({ cut: types.integer, ...strings("es", "en") }), MAX_PARRAFOS, 1) });
+
+function voiceoverRequest() {
+  const plan = state.plan;
+  const talk = plan.cuts.filter(cutSpeaks);
+  const free = plan.duration - talk.reduce((sum, cut) => sum + cut.duration, 0);
+  return [
+    "Escribe la voz en off continua de este video narrativo: un texto que corre sobre todo el video, como la voz de un documental, sin cortarse en cada cambio de plano. Devuelve párrafos en orden.",
+    "Cada párrafo: cut = número del corte en el que empieza a sonar; es = el texto en español; en = el mismo texto en inglés, natural y no literal, de largo parecido.",
+    "No hables mientras alguien habla en cuadro: termina el párrafo antes de los cortes de hablaEnCuadro y empieza el siguiente después. Deja respiros.",
+    "En total no superes " + palabrasQueCaben(free, "es") + " palabras en español ni " + palabrasQueCaben(free, "en") + " en inglés. Escribe para leer en voz alta: frases naturales, números con palabras, sin acotaciones, comillas tipográficas ni emojis. No repitas lo que dicen los personajes.",
+    JSON.stringify({
+      relato: state.story, titulo: plan.title, sinopsis: plan.summary,
+      escenas: plan.chapters.map((chapter, index) => ({ indice: index, titulo: chapter.title, historia: chapter.story })),
+      cortes: plan.cuts.map(cut => ({ index: cut.index, inicio: cut.start, segundos: cut.duration, accion: cut.action, hablaEnCuadro: cutSpeaks(cut) || undefined })),
+    }),
+  ].join("\n\n");
+}
+
+async function writeVoiceover(button) {
+  if (busy || eleven.working) return;
+  const provider = proposalProvider;
+  if (!needKey(provider, "#audio-status")) return;
+  setBusy(true, button, "Escribiendo…");
+  setAudioStatus(PROVIDERS[provider].name + " está escribiendo la voz en off.");
+  try {
+    const raw = await requestAI(provider, [{ text: voiceoverRequest() }], provider === "gemini" ? voiceoverSchema : looseSchema(voiceoverSchema), { purpose: "Voz en off continua" });
+    const items = (Array.isArray(raw?.paragraphs) ? raw.paragraphs : []).filter(item => item && Number.isInteger(item.cut) && planCutOf(item.cut));
+    if (!items.length) throw new Error("La IA no devolvió párrafos. Intenta otra vez.");
+    for (const lang of Object.keys(AUDIO_LANGS)) {
+      const list = [];
+      for (const item of items) {
+        const text = plain(item[lang]).slice(0, 3000);
+        if (text) list.push({ id: "v" + (list.length + 1), text, at: Math.round((planCutOf(item.cut).start + 0.2) * 10) / 10 });
+      }
+      for (const old of voParagraphs(lang)) if (state.audio.clips[voKey(lang, old.id)] && !list.some(p => p.id === old.id)) removeClip(voKey(lang, old.id));
+      state.audio.voiceover[lang] = leerParrafos(list, state.plan.duration);
+    }
+    logAction("Voz en off escrita con " + aiSettings[provider].model, { save: false });
+    keepDraft();
+    setAudioStatus("Listo. Revisa los párrafos y dónde entra cada uno.", "success");
+  } catch (error) {
+    setAudioStatus(error.message, "error");
+  } finally {
+    setBusy(false, button);
+    renderAudio(true);
+  }
+}
+
+function voiceoverSection(lang) {
+  const settings = state.audio.langs[lang];
+  const wrap = el("div", "vo-section");
+  wrap.id = "vo-" + lang;
+  const review = voReview(lang);
+  const list = voParagraphs(lang);
+  const byId = new Map(review.parrafos.map(p => [p.id, p]));
+  if (list.length) wrap.append(voFit(review), voStrip(lang, review));
+  const tools = el("div", "inline-actions");
+  if (!list.length) {
+    const join = action("Juntar la narración de los cortes", "compact", "wave", () => {
+      state.audio.voiceover[lang] = parrafosDesdeCortes(state.plan.cuts, cut => audioCutOf(cut.index)?.[lang] || "", cutSpeaks);
+      if (!state.audio.voiceover[lang].length) { setAudioStatus("Los cortes no tienen narración en " + AUDIO_LANGS[lang].name.toLowerCase() + " para juntar.", "error"); return; }
+      keepDraft();
+      renderAudio(true);
+    });
+    join.disabled = !audioPlanReady();
+    const write = action("Escribir con IA", "compact primary", "spark", () => writeVoiceover(write));
+    write.id = "vo-write-" + lang;
+    tools.append(write, join);
+    wrap.append(el("p", "help", "Todavía no hay voz en off en " + AUDIO_LANGS[lang].name.toLowerCase() + "."));
+  }
+  list.forEach((p, i) => wrap.append(voParagraphBox(lang, p, byId.get(p.id), i + 1)));
+  const add = action("Agregar párrafo", "compact ghost", "plus", () => {
+    const last = review.parrafos.at(-1);
+    const at = last ? Math.min(state.plan.duration - 0.5, last.hasta + 0.5) : 0.2;
+    state.audio.voiceover[lang].push({ id: idNuevo(voParagraphs(lang)), text: "", at: Math.round(at * 10) / 10 });
+    voSort(lang);
+    keepDraft();
+    renderAudio(true);
+  });
+  add.id = "vo-add-" + lang;
+  tools.append(add);
+  const keys = list.filter(p => plain(p.text)).map(p => voKey(lang, p.id));
+  if (settings.mode === "eleven" && keys.length) {
+    const pending = keys.filter(key => clipState(key) !== "ready");
+    const all = action(pending.length ? "Generar " + pending.length + (pending.length === 1 ? " párrafo" : " párrafos") : "Todo generado", "compact primary", "spark", () => runEleven("vo:" + lang, pending, voWorker));
+    all.disabled = !pending.length || !settings.voiceId || Boolean(eleven.working) || busy || !cloudKeys.elevenlabs;
+    tools.append(all);
+  }
+  const copy = action("Copiar guion", "compact ghost", "copy", async () => {
+    const text = list.filter(p => plain(p.text)).map((p, i) => "[" + timecode(p.at) + "] Párrafo " + (i + 1) + "\n" + plain(p.text)).join("\n\n");
+    try { await navigator.clipboard.writeText(text); toast("Guion de la voz en off copiado."); } catch { toast("No se pudo copiar."); }
+  });
+  copy.disabled = !keys.length;
+  const zip = action("Audios (ZIP)", "compact ghost", "download", () => downloadClipsZip(keys.filter(key => state.audio.clips[key]), "voz-en-off-" + lang, zip));
+  zip.disabled = !keys.some(key => state.audio.clips[key]);
+  tools.append(copy, zip);
+  wrap.append(tools);
+  return wrap;
 }
 
 function renderAudio(preserve = false) {
@@ -14131,7 +16665,12 @@ function renderAudio(preserve = false) {
   title.id = "audio-title";
   title.tabIndex = -1;
   const card = el("section", "card audio-card", el("div", "result-heading", title, el("span", "badge", "Narración · música · efectos")));
-  card.append(el("p", "audio-intro", "Para cada idioma eliges si te grabas con el teleprompter o si la voz la genera ElevenLabs. La música de fondo y los efectos se generan por corte. Todo se guarda en tu proyecto y en Drive."));
+  const mode = narrationMode();
+  card.append(el("p", "audio-intro", mode === "none" ? "Este video no lleva narración, así que este paso es opcional: efectos por corte y música de fondo, si los quieres. Todo se guarda en tu proyecto y en Drive." :
+    "Para cada idioma eliges si te grabas con el teleprompter o si la voz la genera ElevenLabs. La música de fondo y los efectos se generan por corte. Todo se guarda en tu proyecto y en Drive."));
+  const modeBox = el("section", "audio-section narration-mode", el("h3", "", icon("mic"), "Narración"), narrationChooser(), el("p", "help", NARRATION_HELP[mode]));
+  modeBox.id = "narration-mode";
+  card.append(modeBox);
   const credits = el("p", "help", creditsText());
   credits.id = "eleven-credits";
   card.append(credits);
@@ -14141,11 +16680,12 @@ function renderAudio(preserve = false) {
   statusNode.setAttribute("role", "status");
   if (previousStatus) paintStatus(statusNode, statusText(previousStatus), previousStatus.dataset.tone === "busy" ? "busy" : previousStatus.dataset.tone || "");
   const ready = audioPlanReady();
-  if (!ready) {
+  if (!ready && mode !== "continuous") {
     const prepare = action(state.audio.plan ? "Preparar audio otra vez" : "Preparar audio con " + PROVIDERS[proposalProvider].name, "primary", "spark", () => prepareAudioPlan(prepare));
     prepare.id = "prepare-audio";
     card.append(el("div", "audio-start",
       el("p", "", state.audio.plan ? "El guion cambió después de preparar el audio. Vuelve a prepararlo para que la narración y los efectos coincidan con los cortes actuales (los audios anteriores se conservan hasta que los reemplaces)." :
+        mode === "none" ? "La IA escribe, a partir del guion aprobado, el prompt de la música de fondo y el de los efectos de sonido de cada corte." :
         "La IA escribe, a partir del guion aprobado, la narración en español e inglés con el largo justo para cada corte, el prompt de la música de fondo y el de los efectos de sonido."),
       prepare), statusNode);
     card.append(el("div", "review-actions", action("Volver a los prompts", "ghost", "back", () => setStage("prompts", true))));
@@ -14159,10 +16699,8 @@ function renderAudio(preserve = false) {
   }
   card.append(statusNode);
   const narration = el("section", "audio-section");
-  narration.append(el("h3", "", icon("mic"), "Narración"));
-  const langs = el("div", "lang-panels", ...Object.keys(AUDIO_LANGS).map(langPanel));
-  narration.append(langs);
-  if (narrationLangs().some(lang => state.audio.langs[lang].mode === "eleven")) {
+  if (mode !== "none") narration.append(el("div", "lang-panels", ...Object.keys(AUDIO_LANGS).map(langPanel)));
+  if (mode !== "none" && Object.keys(AUDIO_LANGS).some(lang => state.audio.langs[lang].mode === "eleven")) {
     const field = el("div", "voice-model");
     const label = el("label", "field-label", "Modelo de voz de ElevenLabs");
     label.htmlFor = "eleven-model";
@@ -14178,6 +16716,19 @@ function renderAudio(preserve = false) {
     field.append(label, select);
     narration.append(field);
   }
+  if (!ready) {
+    // Voz en off sin el audio preparado: los efectos y la música esperan a que se prepare.
+    const prepare = action(state.audio.plan ? "Preparar efectos y música otra vez" : "Preparar efectos y música", "compact", "spark", () => prepareAudioPlan(prepare));
+    prepare.id = "prepare-audio";
+    const extras = el("section", "audio-section", el("h3", "", icon("wave"), "Efectos y música"),
+      el("p", "help", "Opcional. La IA escribe el prompt de la música de fondo y el de los efectos de cada corte."), el("div", "inline-actions", prepare));
+    card.append(narration, extras, el("div", "review-actions", action("Volver a los prompts", "ghost", "back", () => setStage("prompts", true))));
+    view.replaceChildren(card);
+    drawIcons(view);
+    if (preserve) scrollTo(0, scroll);
+    hydrateClips();
+    return;
+  }
   const sfxPending = pendingSfx();
   const sfxKeys = state.plan.cuts.map(cut => "sfx:" + cut.index).filter(key => state.audio.clips[key]);
   const sfxSection = el("section", "audio-section");
@@ -14188,7 +16739,7 @@ function renderAudio(preserve = false) {
   const redo = action("Preparar audio otra vez", "compact ghost", "spark", () => prepareAudioPlan(redo));
   redo.disabled = Boolean(eleven.working);
   redo.title = "Vuelve a escribir narración, música y efectos (reemplaza tus ediciones)";
-  sfxSection.append(el("h3", "", icon("wave"), "Efectos y textos por corte"),
+  sfxSection.append(el("h3", "", icon("wave"), mode === "cut" ? "Efectos y textos por corte" : "Efectos por corte"),
     el("p", "help", "Cada efecto dura lo que su corte (máximo 30 s). Edita cualquier texto: el audio ya hecho se marca «por actualizar»."),
     el("div", "inline-actions", allSfx, sfxZip, redo));
   const list = el("div", "cut-list");
@@ -14533,6 +17084,7 @@ $("#project-name").addEventListener("input", event => {
 $("#reference-url").addEventListener("input", event => {
   state.url = event.target.value;
   status("#reference-status");
+  if (vidLib.known) { vidLib.known = null; renderKnownAnalysis(); }
   if (state.reference?.kind === "analysis") {
     let normalized;
     try { normalized = parseVideoURL(state.url).fileUri; } catch { /* A partial URL is not ready to analyze. */ }
@@ -14685,6 +17237,7 @@ $$('[name="duration"]').forEach(input => input.addEventListener("change", () => 
   state.demo = false;
   markInputsChanged();
 }));
+$$('[name="narration"]').forEach(input => input.addEventListener("change", () => setNarration(input.value)));
 $$('[name="format"]').forEach(input => input.addEventListener("change", () => {
   state.format = input.value;
   markInputsChanged();
@@ -15909,4 +18462,7 @@ window.contraplano = Object.freeze({
   get stage() { return stage; },
   loadDemo,
   setStage,
+  openVidLib,
+  // Para las pruebas: marcar o desmarcar como usado un prompt (lo mismo que el botón «Usado»).
+  marcarUsado: (index, kind) => toggleUsed(planCutOf(index), kind),
 });

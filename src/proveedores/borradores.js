@@ -3,7 +3,7 @@
 export const PROJECT_PREFIX = "contraplano:project:";
 export const ACTIVE_PROJECT = "contraplano:active";
 
-/** @param {{ almacen: { getItem: Function, setItem: Function, claves: () => string[] } }} piezas */
+/** @param {{ almacen: { getItem: Function, setItem: Function, removeItem: Function, claves: () => string[] } }} piezas */
 export function crearBorradores({ almacen }) {
   return {
     /** El proyecto guardado con ese id, tal como quedó (sin revisar), o null. */
@@ -15,6 +15,16 @@ export function crearBorradores({ almacen }) {
       try {
         almacen.setItem(PROJECT_PREFIX + project.id, JSON.stringify(project));
         if (activo) almacen.setItem(ACTIVE_PROJECT, project.id);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    /** Quita el borrador de este navegador (desechar). Devuelve false si el navegador no dejó. */
+    quitar(id) {
+      try {
+        almacen.removeItem(PROJECT_PREFIX + id);
+        if (almacen.getItem(ACTIVE_PROJECT) === id) almacen.removeItem(ACTIVE_PROJECT);
         return true;
       } catch {
         return false;

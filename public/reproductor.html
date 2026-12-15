@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob: data:; connect-src 'self' https://www.googleapis.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src blob: data:; connect-src 'self' https://www.googleapis.com; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#09090b">
 <title>Ver video · Contraplano</title>
 <link rel="icon" href="icons/icon-192.png">
@@ -60,50 +60,87 @@ body.big .screen { border-radius: 0; box-shadow: none; }
 .big-ctl { position: fixed; left: 0; right: 0; bottom: 0; z-index: 51; display: flex; align-items: center; gap: 12px; padding: 12px 16px calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgba(0,0,0,.8)); color: #fff; }
 .big-ctl .t { flex: 1; font-variant-numeric: tabular-nums; font-size: 15px; }
 
-/* Reproducción */
-.transport { display: flex; align-items: center; gap: 4px; padding: 2px 8px 6px 8px; flex: none; }
-.play { width: 52px; height: 52px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; cursor: pointer; flex: none; }
-.play svg { width: 24px; height: 24px; }
-.clock { flex: 1; min-width: 0; padding-left: 4px; }
-#now { font-size: 20px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
-.total { color: var(--faint); font-size: 14px; font-variant-numeric: tabular-nums; }
-#now-cut { display: block; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Reproducción: tiempo a la izquierda, ▶ al centro, deshacer y zoom a la derecha (como los editores de video) */
+.transport { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 4px; padding: 2px 6px; flex: none; min-height: 48px; }
+.transport .mid { display: flex; align-items: center; gap: 2px; }
+.transport .right { display: flex; justify-content: flex-end; }
+.transport .right .icon-btn { width: 38px; height: 40px; }
+.transport .right svg { width: 19px; height: 19px; }
+.play { width: 46px; height: 46px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; cursor: pointer; flex: none; position: relative; }
+.play svg { width: 22px; height: 22px; }
+.play.wait::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 3px solid transparent; border-top-color: var(--accent); animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.clock { min-width: 0; padding-left: 6px; white-space: nowrap; }
+#now { font-size: 15px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.total { color: var(--faint); font-size: 13px; font-variant-numeric: tabular-nums; }
 
-/* Línea de tiempo */
-.tl { position: relative; height: 152px; flex: none; background: #0d0d10; border-block: 1px solid var(--line); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+/* Línea de tiempo por capas: el cabezal queda fijo al centro y se desliza la línea */
+.tl { position: relative; height: 180px; flex: none; background: #0d0d10; border-top: 1px solid var(--line); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #wave { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
 .scroller { position: absolute; inset: 0; z-index: 1; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; touch-action: pan-x; overscroll-behavior: contain; }
 .scroller::-webkit-scrollbar { display: none; }
 .track { position: relative; height: 100%; }
-.sec { position: absolute; top: 20px; height: 20px; border-radius: 5px; padding: 1px 7px; font-size: 12px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); background: color-mix(in srgb, var(--c) 28%, transparent); border-left: 3px solid var(--c); }
-.cut { position: absolute; top: 90px; height: 56px; border-radius: 8px; border: 1px solid #3a3a44; background: #1e1e25; padding: 0; overflow: hidden; cursor: pointer; text-align: left; touch-action: pan-x; }
+.heads { position: absolute; left: 0; top: 0; bottom: 0; width: 30px; z-index: 3; pointer-events: none; }
+.heads button { position: absolute; left: 0; width: 30px; border: 0; padding: 0; background: rgba(15,15,18,.92); color: var(--muted); display: grid; place-items: center; cursor: pointer; pointer-events: auto; border-radius: 0 6px 6px 0; }
+.heads button svg { width: 15px; height: 15px; }
+.heads button.off { color: #5c5966; }
+.heads button.off svg { opacity: .45; }
+.sec { position: absolute; top: 15px; height: 3px; border-radius: 2px; background: var(--c); opacity: .8; }
+.cut { position: absolute; border-radius: 7px; border: 1px solid #3a3a44; background: #1e1e25; padding: 0; overflow: hidden; cursor: pointer; text-align: left; touch-action: pan-x; }
 .cut .thumb { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .55; }
-.cut .lbl { position: relative; display: flex; flex-direction: column; justify-content: space-between; height: 100%; padding: 4px 6px 3px 7px; }
-.cut .num { font-weight: 700; color: var(--ink); font-size: 14px; line-height: 16px; text-shadow: 0 1px 2px #000; display: flex; gap: 4px; align-items: center; }
-.cut .num svg { width: 14px; height: 14px; stroke-width: 2.4; }
-.cut .sub { font-size: 11.5px; color: #e6e3ea; line-height: 14px; white-space: nowrap; text-shadow: 0 1px 2px #000; }
+.cut .lbl { position: relative; display: flex; flex-direction: column; justify-content: space-between; height: 100%; padding: 3px 5px 2px 6px; }
+.cut .num { font-weight: 700; color: var(--ink); font-size: 13px; line-height: 15px; text-shadow: 0 1px 2px #000; display: flex; gap: 4px; align-items: center; }
+.cut .num svg { width: 13px; height: 13px; stroke-width: 2.4; }
+.cut .sub { font-size: 11px; color: #e6e3ea; line-height: 13px; white-space: nowrap; text-shadow: 0 1px 2px #000; }
 .cut.k-none { background: #141418; border-style: dashed; border-color: #4a4752; }
 .cut.k-none .sub { color: var(--muted); }
-.cut.k-image { border-color: #4f7a62; }
-.cut.k-video { border-color: #4f6e9c; }
+.cut.k-image { border-color: #4f7a62; background: #1f3328; }
+.cut.k-video { border-color: #4f6e9c; background: #232a40; }
 .cut.lip .num svg.mic { color: var(--amber); }
-.cut .extra { position: absolute; right: 3px; bottom: 3px; font-size: 11px; font-weight: 700; padding: 0 4px; border-radius: 5px; background: var(--blue-tint); color: var(--blue); line-height: 15px; }
+.cut .extra { position: absolute; right: 3px; bottom: 3px; font-size: 10.5px; font-weight: 700; padding: 0 4px; border-radius: 5px; background: var(--blue-tint); color: var(--blue); line-height: 14px; }
 .cut .extra.short { background: var(--amber-tint); color: var(--amber); }
 .cut.cur { box-shadow: inset 0 0 0 2px var(--accent); }
 .cut.narrow .sub, .cut.narrow .extra { display: none; }
 .cut.tiny .lbl { display: none; }
+/* Bloques de audio: cada capa con su color; el elegido con marco y asas */
+.ab { position: absolute; border-radius: 5px; border: 1px solid transparent; padding: 0 5px; overflow: hidden; white-space: nowrap; font: 600 10.5px/18px system-ui, sans-serif; cursor: pointer; touch-action: pan-x; color: #24141c; }
+.ab.voz { background: #4a2430; border-color: #ff8ca1; color: #ffd2db; background-image: repeating-linear-gradient(90deg, rgba(255,140,161,.55) 0 2px, transparent 2px 4px); background-size: 100% 7px; background-repeat: no-repeat; background-position: 0 center; }
+.ab.narr { background: #1f3328; border-color: #a6d8ba; color: #d4f0df; background-image: repeating-linear-gradient(90deg, rgba(166,216,186,.6) 0 2px, transparent 2px 3px); background-size: 100% 7px; background-repeat: no-repeat; background-position: 0 center; }
+.ab.sfx { background: #c9b6ff; }
+.ab.music { background: #5a4a2a; border-color: rgba(242,202,141,.4); color: var(--amber); line-height: 24px; }
+.ab.music.song { background: rgba(58,47,31,.35); }
+.ab .fade { position: absolute; top: 0; bottom: 0; pointer-events: none; }
+.ab .fade.in { left: 0; background: linear-gradient(to top right, rgba(122,100,56,.95) 50%, transparent 51%); }
+.ab .fade.out { right: 0; background: linear-gradient(to top left, rgba(122,100,56,.95) 50%, transparent 51%); }
+.ab .txt { position: relative; text-shadow: 0 1px 2px rgba(0,0,0,.35); }
+.ab.sfx .txt { text-shadow: none; }
+.ab.muted { opacity: .35; }
+.ab.sel { border: 2px solid var(--accent); z-index: 2; touch-action: none; }
+.ab .lock { margin-left: 3px; }
+.grip { position: absolute; z-index: 3; width: 28px; margin-left: -14px; display: grid; place-items: center; touch-action: none; cursor: ew-resize; }
+.grip::before { content: ""; width: 10px; height: 100%; border-radius: 4px; background: var(--accent); }
+.snap { position: absolute; top: 18px; bottom: 0; width: 0; border-left: 1px dashed #fff; z-index: 2; pointer-events: none; }
 .playhead { position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; background: #fff; z-index: 4; pointer-events: none; box-shadow: 0 0 0 1px rgba(0,0,0,.45); }
 .playhead::before { content: ""; position: absolute; top: 0; left: -5px; border: 6px solid transparent; border-top: 8px solid #fff; border-bottom: 0; }
 
-.legend { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 12px; padding: 5px 12px; font-size: 12px; color: var(--muted); flex: none; }
-.legend span { display: inline-flex; align-items: center; gap: 4px; }
-.legend i { width: 12px; height: 10px; border-radius: 3px; display: inline-block; }
-.legend .zoom { margin-left: auto; display: flex; gap: 0; }
-.legend .zoom .icon-btn { width: 40px; height: 36px; }
-.legend .zoom svg { width: 19px; height: 19px; }
+/* Barra de herramientas de abajo: cambia según lo que eliges */
+.ctx { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--surface); border-top: 1px solid var(--line); font-size: 12.5px; min-height: 40px; }
+.ctx b { color: var(--ink); white-space: nowrap; }
+.ctx .info { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+.ctx input[type=range] { width: 92px; accent-color: var(--accent); }
+.ctx label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--text); }
+.ctx label input { accent-color: var(--accent); }
+.tools { flex: none; display: flex; gap: 2px; padding: 4px 4px calc(6px + env(safe-area-inset-bottom)); background: var(--bar); border-top: 1px solid #2c2c35; overflow-x: auto; scrollbar-width: none; }
+.tools::-webkit-scrollbar { display: none; }
+.tools button { flex: 1 0 56px; white-space: nowrap; min-height: 50px; border: 0; border-radius: 10px; background: transparent; color: var(--text); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11px; cursor: pointer; padding: 2px 2px; }
+.tools button svg { width: 20px; height: 20px; }
+.tools button:hover { background: var(--surface-2); }
+.tools button.on { color: #ffd2db; }
+.tools button:disabled { opacity: .4; cursor: default; }
 
 /* Panel del corte */
-.panel { flex: none; max-height: 32vh; overflow-y: auto; padding: 4px 12px calc(10px + env(safe-area-inset-bottom)); }
+.panel { flex: none; max-height: 40vh; overflow-y: auto; padding: 8px 12px 10px; background: var(--surface); border-top: 1px solid var(--line); }
+.panel .close-sheet { float: right; margin: -6px -8px 0 0; width: 38px; height: 38px; }
 .cut-title { display: flex; align-items: baseline; gap: 8px; }
 .cut-title strong { color: var(--ink); font-size: 15.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
 .cut-title span { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -149,28 +186,46 @@ dialog h2 { margin: 0 0 6px; font-size: 17px; color: var(--ink); }
 dialog ul { margin: 8px 0; padding-left: 18px; font-size: 14px; }
 dialog li { margin: 6px 0; }
 dialog b { color: var(--ink); }
+dialog.menu { display: none; }
+dialog.menu[open] { display: flex; flex-direction: column; gap: 8px; min-width: 260px; }
+.cache-line { margin: 2px 0; font-size: 12.5px; color: var(--muted); }
 dialog textarea { width: 100%; min-height: 200px; border-radius: 10px; border: 1px solid var(--line); background: var(--page); color: var(--ink); font: 12.5px/1.45 ui-monospace, monospace; padding: 8px; }
 
 @media (min-width: 900px) {
-  .app { display: grid; grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: auto minmax(0, 1fr) auto auto auto; }
+  .app { display: grid; grid-template-columns: minmax(0, 1fr) 360px; grid-template-rows: auto minmax(0, 1fr) auto auto auto auto; max-width: 1400px; }
   header { grid-column: 1 / -1; }
   .stage { grid-column: 1; grid-row: 2; }
-  .side { grid-column: 2; grid-row: 2 / 4; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); }
+  .side { grid-column: 2; grid-row: 2 / 4; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); background: var(--bar); }
   .transport { grid-column: 1; grid-row: 3; }
-  .tl { grid-column: 1 / -1; grid-row: 4; }
-  .legend { grid-column: 1 / -1; grid-row: 5; }
-  .panel { max-height: none; flex: 1; }
+  .tl { grid-column: 1 / -1; grid-row: 4; height: 200px; }
+  .ctx { grid-column: 1 / -1; grid-row: 5; }
+  .tools { grid-column: 1 / -1; grid-row: 6; justify-content: center; }
+  .tools button { flex: 0 0 84px; }
+  .panel { max-height: none; flex: 1; background: transparent; border-top: 0; }
+  .panel .close-sheet { display: none; }
   .trim { border-top: 0; }
+}
 }
 
 .notice { flex: none; margin: 0 12px 4px; padding: 7px 10px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); font-size: 13px; color: var(--text); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .notice.warn { border-color: #6b5634; background: var(--amber-tint); color: var(--amber); }
 .notice p { margin: 0; flex: 1 1 200px; }
+.notice { position: fixed; left: 12px; right: 12px; top: calc(52px + env(safe-area-inset-top)); z-index: 30; margin: 0; max-height: 50vh; overflow: auto; padding: 10px 44px 10px 12px; box-shadow: 0 10px 30px #000a; }
+.notice .notice-close { position: absolute; top: 4px; right: 4px; width: 36px; height: 36px; }
+#notice-btn { position: relative; }
+#notice-btn.warn { color: var(--amber); }
+#notice-count { position: absolute; top: 3px; right: 5px; font-size: 10px; font-weight: 700; color: var(--amber); }
 .notice .btn { min-height: 38px; font-size: 13.5px; padding: 0 12px; }
 .missing { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; }
 .missing div { max-width: 420px; }
 .missing h1 { font-size: 18px; color: var(--ink); margin: 0 0 8px; }
 .missing p { margin: 0 0 14px; color: var(--muted); }
+/* Vista Final (dentro de Contraplano, zona Final): solo la imagen y los controles de reproducir. */
+body.final header, body.final .tl, body.final .ctx, body.final .tools, body.final .notice, body.final .side,
+body.final .transport .right, body.final #next, body.final .big-btn, body.final #st-badge, body.final #st-freeze { display: none !important; }
+body.final .app { display: flex !important; flex-direction: column; max-width: none; padding-top: 0; }
+body.final .stage { flex: 1 1 auto; min-height: 0; }
+body.final .transport { border: 0; }
 </style>
 </head>
 <body>
@@ -181,11 +236,9 @@ dialog textarea { width: 100%; min-height: 200px; border-radius: 10px; border: 1
       <strong id="title">A las 8 no contesto</strong>
       <span class="proto" id="subtitle">Reproductor</span>
     </div>
-    <button class="icon-btn" id="copy-list" aria-label="Copiar la lista de tramos para tu editor" title="Copiar la lista de tramos para tu editor"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
-    <button class="icon-btn" id="help-btn" aria-label="Cómo se usa" title="Cómo se usa"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.6v.4M12 17h.01"/></svg></button>
+    <button class="icon-btn" id="notice-btn" title="Avisos" aria-label="Ver avisos" aria-controls="notice" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></svg><span id="notice-count"></span></button>
+    <button class="icon-btn" id="menu-btn" aria-label="Más opciones" title="Más opciones" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="19" cy="12" r="1.3" fill="currentColor"/></svg></button>
   </header>
-
-  <div class="notice" id="notice" role="status" aria-live="polite" hidden></div>
 
   <div class="stage" id="stage">
     <div class="screen" id="screen">
@@ -207,13 +260,17 @@ dialog textarea { width: 100%; min-height: 200px; border-radius: 10px; border: 1
   </div>
 
   <div class="transport">
-    <button class="icon-btn" id="restart" aria-label="Volver al inicio" title="Volver al inicio"><svg viewBox="0 0 24 24"><path d="M5 5v14"/><path d="M13 6l-7 6 7 6z"/><path d="M20 6l-7 6 7 6z"/></svg></button>
-    <button class="icon-btn" id="prev" aria-label="Corte anterior" title="Corte anterior"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5l-9 7 9 7z"/></svg></button>
-    <button class="play" id="play" aria-label="Reproducir"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg></button>
-    <button class="icon-btn" id="next" aria-label="Corte siguiente" title="Corte siguiente"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l9 7-9 7z"/></svg></button>
-    <div class="clock" aria-live="off">
-      <span><span id="now">0:00,0</span> <span class="total" id="total">/ 0:00,0</span></span>
-      <span id="now-cut"></span>
+    <div class="clock" aria-live="off"><span id="now">0:00,0</span> <span class="total" id="total">/ 0:00,0</span></div>
+    <div class="mid">
+      <button class="icon-btn" id="restart" aria-label="Volver al inicio" title="Volver al inicio"><svg viewBox="0 0 24 24"><path d="M5 5v14"/><path d="M13 6l-7 6 7 6z"/><path d="M20 6l-7 6 7 6z"/></svg></button>
+      <button class="play" id="play" aria-label="Reproducir"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg></button>
+      <button class="icon-btn" id="next" aria-label="Corte siguiente" title="Corte siguiente"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l9 7-9 7z"/></svg></button>
+    </div>
+    <div class="right">
+      <button class="icon-btn" id="undo" aria-label="Deshacer" title="Deshacer" disabled><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+      <button class="icon-btn" id="redo" aria-label="Rehacer" title="Rehacer" disabled><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+      <button class="icon-btn" id="zoom-out" aria-label="Alejar" title="Alejar (o pellizca)"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
+      <button class="icon-btn" id="zoom-in" aria-label="Acercar" title="Acercar (o pellizca)"><svg viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button>
     </div>
   </div>
 
@@ -222,21 +279,16 @@ dialog textarea { width: 100%; min-height: 200px; border-radius: 10px; border: 1
     <div class="scroller" id="scroller" tabindex="0" aria-label="Línea de tiempo: desliza para moverte; la línea blanca marca dónde estás">
       <div class="track" id="track"></div>
     </div>
+    <div class="heads" id="heads"></div>
     <div class="playhead" aria-hidden="true"></div>
   </div>
-  <div class="legend" id="legend">
-    <span><i style="background:#141418;border:1px dashed #6a6672"></i>Sin generar</span>
-    <span><i style="background:#2c4a3a"></i>Imagen</span>
-    <span><i style="background:#2c3d5c"></i>Video</span>
-    <span><svg viewBox="0 0 24 24" style="width:14px;height:14px;color:var(--amber)"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Lipsync</span>
-    <div class="zoom">
-      <button class="icon-btn" id="zoom-out" aria-label="Alejar" title="Alejar"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6M8 11h6"/></svg></button>
-      <button class="icon-btn" id="zoom-in" aria-label="Acercar" title="Acercar"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6M11 8v6M8 11h6"/></svg></button>
-    </div>
-  </div>
+  <div class="ctx" id="ctx" hidden></div>
+  <nav class="tools" id="tools" aria-label="Herramientas"></nav>
+
+  <div class="notice" id="notice" role="region" aria-label="Avisos" hidden></div>
 
   <div class="side">
-    <section class="panel" id="panel" aria-labelledby="cut-name"></section>
+    <section class="panel" id="panel" aria-labelledby="cut-name" hidden></section>
     <section class="trim" id="trim" hidden aria-labelledby="trim-title">
       <h2 id="trim-title">Qué parte del video entra</h2>
       <p class="read" id="trim-read"></p>
@@ -264,18 +316,25 @@ dialog textarea { width: 100%; min-height: 200px; border-radius: 10px; border: 1
 
 <input type="file" id="file-in" accept="image/*,video/*" class="visually-hidden" tabindex="-1" aria-hidden="true">
 <input type="file" id="song-in" accept="audio/*" class="visually-hidden" tabindex="-1" aria-hidden="true">
+<input type="file" id="music-in" accept="audio/*" class="visually-hidden" tabindex="-1" aria-hidden="true">
+<dialog id="menu" aria-label="Más opciones" class="menu">
+  <button class="btn" id="copy-list"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>Copiar tramos para tu editor</button>
+  <button class="btn" id="help-btn"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.6v.4M12 17h.01"/></svg>Cómo se usa</button>
+  <p class="cache-line" id="cache-line"></p>
+  <form method="dialog"><button class="btn" style="width:100%;justify-content:center">Cerrar</button></form>
+</dialog>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <dialog id="help" aria-labelledby="help-title">
   <h2 id="help-title">Cómo se usa</h2>
   <ul>
-    <li><b>Ver el video:</b> ▶ suena la canción y cada corte aparece en su momento. La línea blanca marca dónde estás; desliza la línea con el dedo para moverte. El primer botón de abajo vuelve al inicio; los de los lados de ▶ van al corte anterior y al siguiente.</li>
-    <li><b>Sin generar:</b> pantalla negra con lo que pasa en ese corte. <b>Imagen:</b> se ve fija todo el corte. <b>Video:</b> se ve hasta el final del corte, aunque el video dure más.</li>
-    <li><b>+1,6 s</b> en un corte quiere decir que su video trae 1,6 s más de lo que entra. Toca <b>Elegir la parte del video</b> y desliza el video bajo el marco: el marco no cambia de tamaño, porque el largo del corte no se toca aquí.</li>
-    <li><b>Lipsync:</b> su video ya viene a tiempo con la canción. Si lo corres, la boca deja de coincidir y te lo aviso.</li>
-    <li><b>Copiar tramos</b> (arriba): la lista de qué parte de cada video va en cada momento, para armarlo igual en tu editor.</li>
-    <li><b>Subir:</b> si hiciste la imagen o el video por fuera, súbelo en su corte: se guarda en la carpeta del proyecto en Google Drive y se ve también en tus otros equipos.</li>
-    <li>Se abre con el botón <b>Ver video</b> de la barra de arriba, en cualquier paso. Lo que eliges aquí (qué se ve y qué parte del video entra) se guarda en el proyecto, en Drive, y no cambia los cortes ni los prompts.</li>
+    <li><b>Ver el video:</b> ▶ suena todo a la vez y cada corte aparece en su momento. La línea blanca del centro marca dónde estás: desliza la línea con el dedo para moverte y pellizca con dos dedos para acercar o alejar.</li>
+    <li><b>Capas:</b> arriba la imagen o el video de cada corte; debajo, las voces del lipsync (con 🔒: van pegadas a su corte para que la boca coincida), la narración, los efectos y la música. El ícono de la izquierda de cada capa la silencia.</li>
+    <li><b>Mover y cambiar:</b> toca un bloque para elegirlo; abajo aparecen sus herramientas. Ya elegido, arrástralo para moverlo. Se pega a los bordes de los cortes y a la línea blanca.</li>
+    <li><b>Música:</b> arrastra sus asas para que dure un corte, varios o todo el video; «Dividir» la corta donde está la línea blanca, «Fundido» cambia la entrada y la salida, y «Baja con voz» la baja sola cuando alguien habla.</li>
+    <li><b>Corte:</b> abajo a la izquierda abre qué se ve en el corte, la parte del video que entra y subir un archivo tuyo.</li>
+    <li>Lo que haces aquí se guarda aparte (en este navegador y en Drive) y no cambia los cortes ni los prompts. Lo que se trae de Drive queda guardado en este dispositivo: la próxima vez abre al momento.</li>
+    <li><b>Copiar tramos</b> (en ⋯): la lista de qué parte de cada video va en cada momento, para armarlo igual en tu editor.</li>
   </ul>
   <form method="dialog"><button class="btn primary" style="width:100%">Entendido</button></form>
 </dialog>
@@ -300,6 +359,9 @@ const ICON = {
   image: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 17-5-5-9 8"/></svg>',
   scissors: '<svg viewBox="0 0 24 24"><circle cx="6" cy="7" r="3"/><circle cx="6" cy="17" r="3"/><path d="M8.6 8.6 20 18M8.6 15.4 20 6"/></svg>',
   upload: '<svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>',
+  narr: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg>',
+  spark: '<svg viewBox="0 0 24 24"><path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></svg>',
+  note: '<svg viewBox="0 0 24 24"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>',
 };
 const fmt = (t) => { t = Math.max(0, t); const m = Math.floor(t / 60); const s = t - m * 60; return m + ":" + (s < 9.95 ? "0" : "") + s.toFixed(1).replace(".", ","); };
 const num = (t) => (Math.round(t * 10) / 10).toFixed(1).replace(".", ",");
@@ -310,7 +372,7 @@ const iso = () => new Date().toISOString();
 const mb = (bytes) => (bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0).replace(".", ",") + " MB";
 
 const params = new URLSearchParams(location.search);
-const DEMO = params.has("demo");
+const DEMO = params.has("demo") ? (params.get("demo") === "narrativo" ? "narrativo" : "musical") : "";
 const PROJECT_PREFIX = "contraplano:project:", ACTIVE_PROJECT = "contraplano:active", DRIVE_SYNC = "contraplano:drive:sync";
 const DRIVE_API = "https://www.googleapis.com/drive/v3", DRIVE_UPLOAD = "https://www.googleapis.com/upload/drive/v3";
 const FOLDER_MIME = "application/vnd.google-apps.folder";
@@ -347,7 +409,7 @@ async function idbDo(name, storeName, mode, key, value) {
     try {
       const tx = db.transaction(storeName, mode === "get" ? "readonly" : "readwrite");
       const st = tx.objectStore(storeName);
-      const request = mode === "get" ? st.get(key) : st.put(value, key);
+      const request = mode === "get" ? st.get(key) : mode === "delete" ? st.delete(key) : st.put(value, key);
       request.onsuccess = () => resolve(mode === "get" ? request.result ?? null : true);
       request.onerror = () => resolve(null);
       tx.oncomplete = () => db.close();
@@ -356,6 +418,7 @@ async function idbDo(name, storeName, mode, key, value) {
 }
 const clipGet = (key) => idbDo("contraplano-audio", "clips", "get", key);
 const clipPut = (key, value) => idbDo("contraplano-audio", "clips", "put", key, value);
+const idbDel = (name, storeName, key) => idbDo(name, storeName, "delete", key);
 
 /* ---------- Google Drive (el permiso lo guarda la nube de Contraplano) ---------- */
 const drive = { token: "", expires: 0, ok: null, folder: "", playerFile: null };
@@ -486,6 +549,7 @@ function buildModel(p) {
     id: p.id, title: (p.name || "").trim() || "Proyecto sin título", format: [a > 0 ? a : 16, b > 0 ? b : 9], duration, sections, cuts,
     clipStart: Number(plan.music?.clip?.start) || 0, folder: p.folder || folderName(p),
     song: p.kind === "music" && p.music?.song?.name ? p.music.song : null,
+    ...audioModel(p),
   };
   for (const cut of cuts) for (const kind of ["image", "animation"]) {
     for (const f of p.promptLog?.[cut.index + ":" + kind]?.files || []) {
@@ -498,6 +562,38 @@ function buildModel(p) {
   for (const item of found) { const cut = cuts.find(c => c.index === item.index); if (cut) addVersion(cut, item.info); }
   for (const cut of cuts) cut.versions.sort((x, y) => String(x.at).localeCompare(String(y.at)));
   return model;
+}
+// Lo que el reproductor usa del audio del proyecto: qué audios hay, las líneas de diálogo y los nombres de quien habla.
+function audioModel(p) {
+  const au = p?.audio || {}, clips = au.clips && typeof au.clips === "object" ? au.clips : {};
+  const langs = Object.keys(au.langs || {}).filter(l => au.langs[l]?.mode !== "off");
+  // Narración por corte («narr:») o continua en párrafos («vo:», voz en off sobre todo el video). Sin narración, ninguna.
+  const narration = ["none", "cut", "continuous"].includes(au.narration) ? au.narration : "cut";
+  const prefix = narration === "continuous" ? "vo:" : "narr:";
+  const hasNarr = (l) => narration !== "none" && Object.keys(clips).some(k => k.startsWith(prefix + l + ":"));
+  const lang = (langs.includes("es") && hasNarr("es") ? "es" : langs.find(hasNarr)) || (hasNarr("es") ? "es" : hasNarr("en") ? "en" : "");
+  const names = {};
+  for (const item of p?.refs?.items || []) if (item?.id) names[item.id] = String(item.name || "").trim();
+  const loops = new Set(), sfx = {};
+  for (const c of au.plan?.cuts || []) { if (c.loop) loops.add(c.index); if (c.sfx) sfx[c.index] = String(c.sfx).split(/[,.;]/)[0].slice(0, 40); }
+  const vo = narration === "continuous" && Array.isArray(au.voiceover?.[lang || "es"]) ? au.voiceover[lang || "es"].filter(x => x && typeof x.id === "string" && Number.isFinite(Number(x.at))) : [];
+  // Música de fondo: sin música, continua (callada en algunos cortes) o por corte (piezas de los cortes seguidos).
+  const mp = au.plan || {};
+  const musicMode = ["none", "continuous", "cut"].includes(mp.musicMode) ? mp.musicMode : "continuous";
+  const silent = Array.isArray(mp.silent) ? mp.silent.filter(Number.isInteger) : [];
+  const pieces = [];
+  let piece = null;
+  for (const c of p?.plan?.cuts || []) {
+    const a = (mp.cuts || []).find(x => x.index === c.index) || {};
+    const m = ["new", "follow", "none"].includes(a.music) ? a.music : "follow";
+    if (m === "none") { piece = null; continue; }
+    if (m === "new" || !piece) { piece = { key: "music:" + c.index, start: c.start, end: c.end }; pieces.push(piece); } else piece.end = c.end;
+  }
+  // Cortes sin efecto: su texto quedó vacío aunque el archivo exista.
+  const sfxOff = new Set((mp.cuts || []).filter(c => !String(c.sfx || "").trim()).map(c => c.index));
+  const narrText = {};
+  for (const c of au.plan?.cuts || []) if (typeof c[lang || "es"] === "string") narrText[c.index] = c[lang || "es"];
+  return { clips, lines: au.lines && typeof au.lines === "object" ? au.lines : {}, lang: lang || "es", names, loops, sfx, narration, vo, narrText, musicMode, silent, pieces, sfxOff };
 }
 function addVersion(cut, info) {
   let v = info.driveId ? cut.versions.find(x => x.driveId === info.driveId) : null;
@@ -577,7 +673,7 @@ const urls = [];       // últimas cargadas (se sueltan las viejas para no llena
 const loading = new Map();
 function keepUrl(v) {
   urls.push(v);
-  if (urls.length <= 8) return;
+  if (urls.length <= 60) return;
   const i = urls.findIndex(old => old !== v && !isNeeded(old));
   if (i < 0) return;
   const [old] = urls.splice(i, 1);
@@ -586,7 +682,7 @@ function keepUrl(v) {
 function isNeeded(v) {
   if (!P) return false;
   const i = P.cuts.indexOf(cutAt(S.t));
-  return (S.trimFor && shownVersion(S.trimFor) === v) || P.cuts.slice(Math.max(0, i), i + 3).some(cut => shownVersion(cut) === v);
+  return (S.trimFor && shownVersion(S.trimFor) === v) || P.cuts.slice(Math.max(0, i), i + 8).some(cut => shownVersion(cut) === v);
 }
 function ensureLoaded(cut, v) {
   if (!v || v.url) return Promise.resolve(v?.url || "");
@@ -596,11 +692,13 @@ function ensureLoaded(cut, v) {
     if (!blob && v.local && S.local) {
       try { blob = await (await S.local.getFileHandle(v.name)).getFile(); } catch { /* Se busca en Drive. */ }
     }
+    if (!blob && v.driveId) blob = await cacheGet("drive:" + v.driveId);
     if (!blob && v.driveId && drive.ok !== false) {
-      try { blob = await driveBlob(v.driveId, v.name, v.size); } catch (error) { v.error = error.message; }
+      try { blob = await driveBlob(v.driveId, v.name, v.size); cachePut("drive:" + v.driveId, blob); } catch (error) { v.error = error.message; }
     }
     if (!blob) { v.error ||= "No encuentro " + v.name + " en este equipo ni en Google Drive."; return ""; }
     v.error = "";
+    v.file = blob;
     v.url = URL.createObjectURL(blob);
     keepUrl(v);
     // La duración real del archivo manda (la anotada al generarlo es la pedida).
@@ -614,11 +712,15 @@ function ensureLoaded(cut, v) {
   loading.set(v, job);
   return job;
 }
-// Precarga el corte actual y los dos siguientes: así no se espera al llegar.
+// Precarga todo el video, empezando por donde estás: al reproducir ya está todo en memoria y no se espera nada.
 function prefetch() {
   if (!P) return;
   const i = P.cuts.indexOf(cutAt(S.t));
-  for (const cut of P.cuts.slice(Math.max(0, i), i + 3)) { const v = shownVersion(cut); if (v && !v.url && !v.error && !v.demo && loading.size < 2) ensureLoaded(cut, v); }
+  for (const cut of [...P.cuts.slice(Math.max(0, i)), ...P.cuts.slice(0, Math.max(0, i))]) {
+    if (loading.size >= 2) break;
+    const v = shownVersion(cut);
+    if (v && !v.url && !v.error && !v.demo) ensureLoaded(cut, v);
+  }
 }
 async function makeThumb(cut, v, src = null) {
   try {
@@ -714,8 +816,11 @@ async function loadSong() {
   useSong(blob);
 }
 async function useSong(blob) {
+  S.songBlob = blob;
   audio.src = URL.createObjectURL(blob);
   S.song = "ready"; renderNotice();
+  audio.volume = Math.min(1, audioData().vol.song ?? 1);
+  if (P.song && !AU.blocks.some(b => b.song)) { buildBlocks(); renderLanes(); renderHeads(); }
   const key = P.id + ":player-peaks";
   const cached = DEMO ? null : await clipGet(key);
   if (cached?.sig === songSig(P.song || { name: "", size: blob.size }) && cached.peaks) { peaks = cached.peaks; drawWave(); return; }
@@ -740,6 +845,241 @@ async function useSong(blob) {
 }
 $("#song-in")?.addEventListener("change", (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) { clipPut(P.id + ":player-song", { sig: songSig(P.song), blob: f }); useSong(f); } });
 
+/* ---------- Caché de archivos en este dispositivo ---------- */
+// Lo que se trae de Google Drive (imágenes, videos y audios) queda guardado aquí: la próxima vez se abre al momento,
+// sin volver a descargarlo. Si se llena, se sueltan primero los que hace más tiempo no se usan.
+const CACHE_DB = "contraplano-player-cache", CACHE_INDEX = "contraplano:player-cache";
+const cacheIndex = () => { try { return JSON.parse(store(CACHE_INDEX) || "{}") || {}; } catch { return {}; } };
+let cacheLimit = 1.5 * 1073741824;
+navigator.storage?.estimate?.().then(e => { if (e?.quota) cacheLimit = Math.min(cacheLimit, e.quota * 0.5); }).catch(() => {});
+let askedPersist = false;
+async function cacheGet(key) {
+  const rec = await idbDo(CACHE_DB, "files", "get", key);
+  if (!rec?.blob) return null;
+  const index = cacheIndex();
+  if (index[key]) { index[key].used = Date.now(); store(CACHE_INDEX, JSON.stringify(index)); }
+  return rec.blob;
+}
+async function cachePut(key, blob) {
+  if (!blob?.size || DEMO) return;
+  if (!askedPersist) { askedPersist = true; navigator.storage?.persist?.().catch(() => {}); }
+  const index = cacheIndex();
+  index[key] = { size: blob.size, used: Date.now() };
+  let total = Object.values(index).reduce((n, x) => n + (x.size || 0), 0);
+  for (const [old] of Object.entries(index).filter(([k]) => k !== key).sort((a, b) => a[1].used - b[1].used)) {
+    if (total <= cacheLimit) break;
+    total -= index[old].size || 0; delete index[old];
+    await idbDel(CACHE_DB, "files", old);
+  }
+  if (await idbDo(CACHE_DB, "files", "put", key, { blob, at: iso() })) store(CACHE_INDEX, JSON.stringify(index));
+}
+function cacheSize() { return Object.values(cacheIndex()).reduce((n, x) => n + (x.size || 0), 0); }
+
+/* ---------- Capas de sonido: voces del lipsync, narración, efectos y música ---------- */
+// Todo el sonido se decodifica antes de reproducir y suena con el reloj de Web Audio, que es exacto a la muestra:
+// cada bloque se agenda en su segundo, sin esperas ni saltos. Lo que se mueve o se cambia aquí se guarda en
+// reproductor.json (no cambia el proyecto).
+const LANES = { vid: [20, 46], voz: [70, 20], narr: [94, 20], sfx: [118, 20], music: [142, 30] };
+const TRACKS = [
+  { id: "voz", name: "Voces y lipsync", icon: ICON.mic },
+  { id: "narr", name: "Narración", icon: ICON.narr },
+  { id: "sfx", name: "Efectos", icon: ICON.spark },
+  { id: "music", name: "Música", icon: ICON.note },
+];
+const AU = { ctx: null, bus: {}, buf: new Map(), jobs: new Map(), missing: new Set(), nodes: [], base: 0, blocks: [], sel: null, hist: [], fut: [], queue: [], stamp: new Map(), demo: null };
+const DUCK = 0.3;
+function audioData() {
+  data.audio ||= {};
+  data.audio.moves ||= {}; data.audio.vol ||= {}; data.audio.mute ||= {};
+  return data.audio;
+}
+function actx() {
+  if (AU.ctx) return AU.ctx;
+  const C = window.AudioContext || window.webkitAudioContext;
+  if (!C) return null;
+  AU.ctx = new C({ latencyHint: "playback" });
+  for (const t of TRACKS) { const g = AU.ctx.createGain(); g.connect(AU.ctx.destination); AU.bus[t.id] = g; }
+  applyMutes();
+  return AU.ctx;
+}
+function applyMutes() {
+  const mute = audioData().mute;
+  for (const t of TRACKS) if (AU.bus[t.id]) AU.bus[t.id].gain.value = mute[t.id] ? 0 : 1;
+  audio.muted = Boolean(mute.music);
+}
+// Dónde va cada línea dentro de su corte: en orden, seguidas, con un respiro (lo mismo que arma el audio del lipsync).
+const RITMO = { lento: 0.82, normal: 1, rapido: 1.18 }, WPS = { es: 2.5, en: 2.7 };
+function lineSlots(cut, lines) {
+  let t = cut.start + (lines.length ? 0.1 : 0);
+  return lines.map(l => {
+    const clip = P.clips["line:" + cut.index + ":" + l.id];
+    const words = (String(l.text || "").match(/[\p{L}\p{N}]+/gu) || []).length;
+    const est = words ? Math.round((words / ((WPS[P.lang] || 2.5) * (RITMO[l.how?.ritmo] || 1)) + (String(l.how?.pausa || "").trim() ? 0.4 : 0)) * 10) / 10 : 0;
+    const len = clip?.duration || est, from = tenth(t);
+    t += len + 0.15;
+    return { l, from, len, clip };
+  });
+}
+function block(track, key, start, dur, extra = {}) {
+  const A = audioData();
+  return { track, key, id: extra.id || key, start, dur: Math.max(0.1, dur), srcOff: 0, vol: A.vol[extra.id || key] ?? 1, fadeIn: 0, fadeOut: 0, ...extra };
+}
+function musicOf(m) {
+  return block("music", m.src === "music" || /^music:\d+$/.test(m.src) ? m.src : "pa:" + m.src, m.start, m.end - m.start, { id: m.id, srcOff: m.off || 0, vol: m.vol ?? 0.4, fadeIn: m.fi ?? 1, fadeOut: m.fo ?? 1, duck: m.duck !== false, loop: true, label: m.name || "música de fondo", m });
+}
+function defaultMusic() {
+  const mode = P.musicMode || "continuous";
+  if (mode === "none") return [];
+  if (mode === "cut") return (P.pieces || []).filter(x => P.clips[x.key]).map((x, i) => ({ id: "m" + (i + 1), src: x.key, name: "música " + (i + 1), start: x.start, end: x.end, off: 0, vol: 0.4, fi: 0.3, fo: 0.3, duck: true }));
+  if (!P.clips.music) return [];
+  // Continua: suena todo el video menos los cortes callados; al volver sigue donde iba (off = su segundo).
+  const quiet = new Set(P.silent || []), out = [];
+  let from = 0;
+  for (const c of P.cuts) {
+    if (!quiet.has(c.index)) continue;
+    if (c.start > from + 0.05) out.push([from, c.start]);
+    from = Math.max(from, c.end);
+  }
+  if (P.duration > from + 0.05) out.push([from, P.duration]);
+  return out.map(([a, b], i) => ({ id: "m" + (i + 1), src: "music", name: "musica-de-fondo", start: a, end: b, off: a, vol: 0.4, fi: a === 0 ? 1 : 0.5, fo: b >= P.duration ? 1 : 0.5, duck: true }));
+}
+// Si cambia la música del proyecto (modo, cortes callados o piezas generadas), se vuelve a armar desde el proyecto.
+const musicSig = () => JSON.stringify([P.musicMode || "continuous", P.silent || [], (P.pieces || []).map(x => [x.key, x.start, x.end, Boolean(P.clips[x.key])]), Boolean(P.clips.music)]);
+function ownMusic() {
+  const A = audioData(), sig = musicSig();
+  const legacy = A.music && A.musicSig === undefined && (P.musicMode || "continuous") === "continuous" && !(P.silent || []).length;
+  if (!A.music || (A.musicSig !== sig && !legacy)) A.music = defaultMusic();
+  A.musicSig = sig;
+  return A.music;
+}
+function musicList() { return ownMusic(); }
+function buildBlocks() {
+  const A = audioData(), out = [];
+  for (const cut of P.cuts) {
+    const lines = (P.lines[cut.index] || []).filter(l => String(l.text || "").trim());
+    const slots = lineSlots(cut, lines).filter(x => x.clip);
+    for (const x of slots) out.push(block("voz", "line:" + cut.index + ":" + x.l.id, x.from, x.len, { cut, locked: true, label: P.names[x.l.who] || "Voz" }));
+    const nk = P.lang && (P.narration || "cut") === "cut" ? "narr:" + P.lang + ":" + cut.index : "", nc = nk && P.clips[nk];
+    if (nc) {
+      const lip = cut.lipsync && !slots.length;
+      out.push(block(lip ? "voz" : "narr", nk, lip ? cut.start : A.moves[nk] ?? cut.start, nc.duration || cutDur(cut), { cut, locked: lip, label: lip ? "Narración" : "" }));
+    }
+    const sk = "sfx:" + cut.index, sc = !P.sfxOff?.has(cut.index) && P.clips[sk];
+    if (sc) { const loop = P.loops.has(cut.index); out.push(block("sfx", sk, A.moves[sk] ?? cut.start, loop ? cutDur(cut) : sc.duration || cutDur(cut), { cut, loop, label: P.sfx[cut.index] || "efecto" })); }
+  }
+  // Voz en off continua: cada párrafo entra en su segundo y se mueve libre, sin pegarse a un corte.
+  (P.vo || []).forEach((p, i) => {
+    const vk = "vo:" + P.lang + ":" + p.id, vc = P.clips[vk];
+    if (vc) out.push(block("narr", vk, A.moves[vk] ?? Number(p.at), vc.duration || 1, { home: Number(p.at), label: "Voz en off " + (i + 1) }));
+  });
+  if (P.song) out.push(block("music", "song", 0, P.duration, { song: true, locked: true, srcOff: P.clipStart, label: P.song.name }));
+  else for (const m of musicList()) out.push(musicOf(m));
+  for (const b of out) if (b.track !== "music") b.muted = A.vol[b.id] === 0;
+  AU.blocks = out;
+  loadBuffers();
+}
+// Los audios: primero de este navegador (donde los guarda Contraplano), si no, de Drive (y quedan guardados aquí).
+async function clipBlob(key) {
+  if (key.startsWith("pa:")) {
+    const id = key.slice(3), rec = await clipGet(P.id + ":player-audio:" + id);
+    if (rec?.blob) return rec.blob;
+    const m = (audioData().music || []).find(x => x.src === id);
+    if (m?.driveId && await driveToken()) { const b = await driveBlob(m.driveId, m.name); clipPut(P.id + ":player-audio:" + id, { blob: b, name: m.name }); return b; }
+    return null;
+  }
+  let b = await clipGet(P.id + ":" + key);
+  if (b && !(b instanceof Blob)) b = b.blob || null;
+  if (b) return b;
+  const c = P.clips[key];
+  if (c?.driveId && await driveToken()) {
+    b = await cacheGet("drive:" + c.driveId);
+    if (!b) { b = await driveBlob(c.driveId, ""); b = new Blob([b], { type: c.mime || b.type }); clipPut(P.id + ":" + key, b); }
+    return b;
+  }
+  return null;
+}
+function loadBuffers() {
+  const keys = [...new Set(AU.blocks.filter(b => !b.song).map(b => b.key))].filter(k => !AU.buf.has(k) && !AU.jobs.has(k) && !AU.missing.has(k) && !AU.queue.includes(k));
+  // Primero lo que está cerca de donde estás.
+  keys.sort((a, b) => Math.abs(firstAt(a) - S.t) - Math.abs(firstAt(b) - S.t));
+  AU.queue.push(...keys);
+  pumpBuffers();
+}
+const firstAt = (key) => AU.blocks.find(b => b.key === key)?.start ?? 0;
+function pumpBuffers() {
+  while (AU.jobs.size < 3 && AU.queue.length) {
+    const key = AU.queue.shift();
+    const job = (async () => {
+      if (AU.demo?.has(key)) { AU.buf.set(key, AU.demo.get(key)); return; }
+      const blob = await clipBlob(key);
+      if (!blob) { AU.missing.add(key); return; }
+      const ctx = actx();
+      if (!ctx) return;
+      AU.buf.set(key, await ctx.decodeAudioData(await blob.arrayBuffer()));
+      AU.stamp.set(key, P.clips[key]?.at || "");
+    })().catch(() => AU.missing.add(key)).finally(() => {
+      AU.jobs.delete(key);
+      renderLanes(); renderNotice();
+      if (S.waitPlay && !audioPending()) { S.waitPlay = false; setPlaying(true); }
+      else if (S.playing && AU.buf.has(key)) restartAudio();
+      pumpBuffers();
+    });
+    AU.jobs.set(key, job);
+  }
+  renderNotice();
+}
+const audioPending = () => AU.jobs.size + AU.queue.length;
+// Volumen de un bloque en el segundo t: fundidos y, en la música, bajar cuando alguien habla.
+function voiceSpans() { return AU.blocks.filter(b => (b.track === "voz" || b.track === "narr") && !b.muted && !audioData().mute[b.track]).map(b => [b.start, b.start + b.dur]); }
+function envelope(b, t, spans) {
+  let v = b.vol;
+  if (b.fadeIn > 0 && t < b.start + b.fadeIn) v *= Math.max(0, (t - b.start) / b.fadeIn);
+  const end = b.start + b.dur;
+  if (b.fadeOut > 0 && t > end - b.fadeOut) v *= Math.max(0, (end - t) / b.fadeOut);
+  if (b.duck) {
+    let d = 1;
+    for (const [a, z] of spans) {
+      const k = t < a - 0.25 || t > z + 0.4 ? 1 : t < a ? 1 - (1 - DUCK) * (t - (a - 0.25)) / 0.25 : t > z ? DUCK + (1 - DUCK) * (t - z) / 0.4 : DUCK;
+      if (k < d) d = k;
+    }
+    v *= d;
+  }
+  return v;
+}
+function stopAudio() {
+  for (const n of AU.nodes) { try { n.stop(); } catch { /* Ya paró. */ } n.disconnect(); }
+  AU.nodes = [];
+}
+// Agenda todos los bloques desde el segundo t. Se llama al reproducir y al moverse mientras suena.
+function scheduleAudio(t, base) {
+  stopAudio();
+  const ctx = actx();
+  if (!ctx) return;
+  AU.base = base;
+  const spans = voiceSpans();
+  for (const b of AU.blocks) {
+    if (b.song || b.muted) continue;
+    const buf = AU.buf.get(b.key), end = b.start + b.dur;
+    if (!buf || end <= t + 0.01) continue;
+    const from = Math.max(t, b.start), at = base + from;
+    let off = b.srcOff + (from - b.start);
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    if (b.loop && buf.duration > 0.2) { src.loop = true; off %= buf.duration; }
+    else if (off >= buf.duration) continue;
+    const g = ctx.createGain();
+    // La curva de volumen se agenda en pasos de 50 ms: fundidos y bajadas suaves, sin tocarla mientras suena.
+    const startV = envelope(b, from, spans);
+    g.gain.setValueAtTime(startV, Math.max(ctx.currentTime, at));
+    if (b.fadeIn || b.fadeOut || b.duck) for (let x = from + 0.05; x < end; x += 0.05) g.gain.linearRampToValueAtTime(envelope(b, x, spans), base + x);
+    src.connect(g).connect(AU.bus[b.track]);
+    const when = Math.max(ctx.currentTime, at), lag = when - at;
+    if (src.loop) { src.start(when, off + lag); src.stop(base + end); }
+    else src.start(when, off + lag, Math.max(0.01, Math.min(buf.duration - off, end - from) - lag));
+    AU.nodes.push(src, g);
+  }
+}
+const audioNow = () => AU.ctx.currentTime - AU.base;
+
 /* ---------- Avisos de arriba ---------- */
 function renderNotice() {
   const box = $("#notice");
@@ -761,9 +1101,28 @@ function renderNotice() {
     b.addEventListener("click", () => scanLocal(true));
     add("Tu carpeta de proyectos está en este equipo: con permiso, los videos se abren desde ahí, sin descargarlos.", b);
   }
-  if (drive.ok === false && !DEMO) { warn = true; add("Google Drive no está conectado: solo se ve lo que está en este equipo."); }
+  if (drive.ok === false && !DEMO) add("Google Drive no está conectado: solo se ve lo que está en este equipo.");
+  const keys = new Set(AU.blocks.filter(b => !b.song).map(b => b.key));
+  if (audioPending()) add("Preparando el sonido: " + (keys.size - audioPending()) + " de " + keys.size + " audios listos.");
+  const lost = [...AU.missing].filter(k => keys.has(k)).length;
+  if (lost) { warn = true; add(lost === 1 ? "Un audio no está en este equipo ni en Google Drive: su bloque queda en silencio." : lost + " audios no están en este equipo ni en Google Drive: sus bloques quedan en silencio."); }
+  // Los avisos no ocupan la pantalla: un botón pequeño abajo, junto a la lupa, los abre si se quieren leer.
+  const count = box.querySelectorAll(":scope > p").length;
+  const urgent = warn || Boolean(box.querySelector(".btn"));
+  const btn = $("#notice-btn");
+  btn.hidden = !count;
+  btn.classList.toggle("warn", urgent);
+  $("#notice-count").textContent = count > 1 ? String(count) : "";
+  btn.setAttribute("aria-label", count === 1 ? "Ver 1 aviso" : "Ver " + count + " avisos");
+  btn.setAttribute("aria-expanded", String(Boolean(S.noticeOpen && count)));
+  if (count) {
+    const close = el("button", "icon-btn notice-close"); close.type = "button"; close.setAttribute("aria-label", "Cerrar los avisos");
+    close.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+    close.addEventListener("click", () => { S.noticeOpen = false; renderNotice(); btn.focus(); });
+    box.prepend(close);
+  }
   box.className = "notice" + (warn ? " warn" : "");
-  box.hidden = !box.childElementCount;
+  box.hidden = !(S.noticeOpen && count);
   fitScreen();
 }
 
@@ -887,26 +1246,50 @@ const hasSong = () => S.song === "ready";
 function setPlaying(on) {
   if (on === S.playing) return;
   if (on && S.song === "loading") { toast("Un momento: todavía se está trayendo la canción."); return; }
+  const ctx = on ? actx() : AU.ctx;
+  if (on && ctx?.state === "suspended") ctx.resume().catch(() => {});
+  // Sin canción, se espera a que todo el sonido esté listo: así no entra nada tarde.
+  if (on && !hasSong() && audioPending()) {
+    S.waitPlay = true; $("#play").classList.add("wait");
+    toast("Preparando el sonido: arranca solo en cuanto esté listo.");
+    renderNotice();
+    return;
+  }
+  S.waitPlay = false; $("#play").classList.remove("wait");
   S.playing = on;
   for (const b of [$("#play"), $("#big-play")]) { b.innerHTML = on ? ICON.pause : ICON.play; b.setAttribute("aria-label", on ? "Pausar" : "Reproducir"); }
   if (on) {
     if (S.t >= P.duration - 0.05) S.t = 0;
-    if (hasSong()) {
-      audio.currentTime = S.t + P.clipStart;
-      audio.play().catch(() => { S.playing = false; for (const b of [$("#play"), $("#big-play")]) { b.innerHTML = ICON.play; b.setAttribute("aria-label", "Reproducir"); } toast("El navegador no dejó reproducir: toca ▶ otra vez."); });
-    } else S.clock = { at: performance.now(), t: S.t };
-  } else { audio.pause(); S.until = null; S.clock = null; for (const x of vids) if (!x.paused) x.pause(); }
+    startClock();
+  } else { audio.pause(); stopAudio(); S.until = null; S.clock = null; for (const x of vids) if (!x.paused) x.pause(); }
   renderStage();
+}
+// El reloj: la canción en los videoclips; en los demás, el de Web Audio (exacto), y si no hay, el del navegador.
+function startClock() {
+  if (hasSong()) {
+    audio.currentTime = S.t + P.clipStart;
+    audio.play().then(() => restartAudio()).catch(() => { S.playing = false; for (const b of [$("#play"), $("#big-play")]) { b.innerHTML = ICON.play; b.setAttribute("aria-label", "Reproducir"); } toast("El navegador no dejó reproducir: toca ▶ otra vez."); });
+    if (AU.ctx) scheduleAudio(S.t, AU.ctx.currentTime + 0.05 - S.t);
+  } else if (AU.ctx) {
+    S.clock = null;
+    scheduleAudio(S.t, AU.ctx.currentTime + 0.05 - S.t);
+  } else S.clock = { at: performance.now(), t: S.t };
 }
 function seek(t, follow = true) {
   S.t = Math.min(Math.max(0, t), P.duration);
-  if (S.playing) { if (hasSong()) audio.currentTime = S.t + P.clipStart; else S.clock = { at: performance.now(), t: S.t }; }
+  if (S.playing) startClock();
   if (follow) scrollToTime();
   onTime();
 }
+let lastDrift = 0;
 function frame() {
   if (S.playing && P) {
-    S.t = hasSong() ? audio.currentTime - P.clipStart : S.clock.t + (performance.now() - S.clock.at) / 1000;
+    S.t = hasSong() ? audio.currentTime - P.clipStart : S.clock ? S.clock.t + (performance.now() - S.clock.at) / 1000 : Math.max(0, audioNow());
+    // Con canción, el resto del sonido se corrige si se separa más de 60 ms.
+    if (hasSong() && AU.ctx && AU.nodes.length && performance.now() - lastDrift > 1000) {
+      lastDrift = performance.now();
+      if (Math.abs(AU.ctx.currentTime - AU.base - S.t) > 0.06) restartAudio();
+    }
     if (S.until != null && S.t >= S.until) { S.t = S.until - 0.001; setPlaying(false); }
     if ((hasSong() && audio.ended) || S.t >= P.duration) { S.t = Math.min(S.t, P.duration); setPlaying(false); }
     scrollToTime();
@@ -919,8 +1302,7 @@ function onTime() {
   $("#now").textContent = fmt(S.t);
   $("#big-time").textContent = fmt(S.t) + " / " + fmt(P.duration);
   const cut = cutAt(S.t);
-  if (S.cur !== cut) { S.cur = cut; renderCutMarks(); if (!S.trimFor) renderPanel(); }
-  $("#now-cut").textContent = "Corte " + nn(cut.index) + " · " + cut.shot;
+  if (S.cur !== cut) { S.cur = cut; renderCutMarks(); if (!S.trimFor && panelShown()) renderPanel(); }
   renderStage();
   drawWave();
   if (performance.now() - lastPrefetch > 500) { lastPrefetch = performance.now(); prefetch(); }
@@ -931,26 +1313,303 @@ const sc = $("#scroller"), track = $("#track");
 const ZOOMS = [2, 4, 6, 10, 16, 24, 32, 48, 64, 96, 128];
 let autoScroll = -1;
 const pad = () => sc.clientWidth / 2;
+const X = (t) => pad() + t * S.pps;
 function buildTrack() {
   track.replaceChildren();
   track.style.width = (P.duration * S.pps + 2 * pad()) + "px";
   for (const s of P.sections) {
-    const n = el("div", "sec", s.name); n.style.setProperty("--c", s.c);
-    n.style.left = (pad() + s.start * S.pps) + "px"; n.style.width = Math.max(4, (s.end - s.start) * S.pps - 2) + "px";
+    const n = el("div", "sec"); n.style.setProperty("--c", s.c); n.title = s.name;
+    n.style.left = X(s.start) + "px"; n.style.width = Math.max(4, (s.end - s.start) * S.pps - 2) + "px";
     track.append(n);
   }
+  const [top, h] = LANES.vid;
   for (const cut of P.cuts) {
     const b = el("button", "cut"); b.type = "button"; b.dataset.i = cut.index;
-    b.style.left = (pad() + cut.start * S.pps + 1) + "px";
+    b.style.left = (X(cut.start) + 1) + "px"; b.style.top = top + "px"; b.style.height = h + "px";
     const w = cutDur(cut) * S.pps - 2; b.style.width = Math.max(2, w) + "px";
     if (w < 46) b.classList.add("narrow"); if (w < 16) b.classList.add("tiny");
     fillCut(b, cut);
-    b.addEventListener("click", () => { setPlaying(false); seek(cut.start + 0.001); });
+    b.addEventListener("click", () => { setPlaying(false); select(null); seek(cut.start + 0.001); });
     track.append(b);
   }
+  renderLanes(); renderHeads();
   scrollToTime(); renderCutMarks(); drawWave();
 }
+function renderHeads() {
+  const box = $("#heads"), mute = audioData().mute;
+  box.replaceChildren();
+  const used = new Set(AU.blocks.map(b => b.track));
+  for (const t of TRACKS) {
+    if (!used.has(t.id)) continue;
+    const [top, h] = LANES[t.id];
+    const b = el("button", mute[t.id] ? "off" : ""); b.type = "button"; b.innerHTML = t.icon;
+    b.style.top = top + "px"; b.style.height = h + "px";
+    b.title = (mute[t.id] ? "Activar " : "Silenciar ") + t.name.toLowerCase();
+    b.setAttribute("aria-label", b.title); b.setAttribute("aria-pressed", String(Boolean(mute[t.id])));
+    b.addEventListener("click", () => { remember_(); audioData().mute[t.id] = !mute[t.id]; saveData(); applyMutes(); buildBlocks(); renderLanes(); renderHeads(); if (S.playing) restartAudio(); });
+    box.append(b);
+  }
+}
+function renderLanes() {
+  if (!P) return;
+  for (const n of track.querySelectorAll(".ab, .grip")) n.remove();
+  for (const b of AU.blocks) {
+    const [top, h] = LANES[b.track];
+    const n = el("div", "ab " + b.track + (b.song ? " song" : "") + (b.muted ? " muted" : "") + (AU.sel === b.id ? " sel" : ""));
+    n.dataset.id = b.id;
+    n.style.left = (X(b.start) + 1) + "px"; n.style.width = Math.max(3, b.dur * S.pps - 2) + "px";
+    n.style.top = top + "px"; n.style.height = h + "px";
+    if (b.track === "music") {
+      if (b.fadeIn) { const f = el("i", "fade in"); f.style.width = Math.min(b.dur / 2, b.fadeIn) * S.pps + "px"; n.append(f); }
+      if (b.fadeOut) { const f = el("i", "fade out"); f.style.width = Math.min(b.dur / 2, b.fadeOut) * S.pps + "px"; n.append(f); }
+    }
+    const missing = !b.song && AU.missing.has(b.key), loading = !b.song && !AU.buf.has(b.key) && !missing;
+    const txt = el("span", "txt", (b.track === "music" ? "♪ " : "") + (missing ? "no está · " : loading ? "cargando · " : "") + (b.label || ""));
+    if (b.locked && !b.song) { const l = el("span", "lock", "🔒"); txt.append(l); }
+    n.append(txt);
+    n.title = trackName(b) + " · " + fmt(b.start) + " → " + fmt(b.start + b.dur) + (b.locked ? " · pegado a su corte" : "");
+    n.setAttribute("role", "button"); n.tabIndex = 0; n.setAttribute("aria-label", n.title);
+    n.addEventListener("click", (e) => { e.stopPropagation(); if (AU.sel !== b.id) select(b.id); });
+    n.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(b.id); } });
+    n.addEventListener("pointerdown", (e) => startDrag(e, b, "move"));
+    track.append(n);
+    if (AU.sel === b.id && b.track === "music" && !b.song) for (const side of ["l", "r"]) {
+      const g = el("div", "grip"); g.dataset.side = side;
+      g.style.left = X(side === "l" ? b.start : b.start + b.dur) + "px"; g.style.top = (top - 2) + "px"; g.style.height = (h + 4) + "px";
+      g.setAttribute("aria-label", side === "l" ? "Mover el inicio" : "Mover el final");
+      g.addEventListener("pointerdown", (e) => startDrag(e, b, side));
+      track.append(g);
+    }
+  }
+}
+const trackName = (b) => b.song ? "Canción" : TRACKS.find(t => t.id === b.track).name;
+const selBlock = () => AU.blocks.find(b => b.id === AU.sel) || null;
+function select(id) {
+  AU.sel = id;
+  if (id) closeSheet();
+  renderLanes(); renderTools();
+}
+
+/* Arrastrar: solo el bloque ya elegido se mueve (así deslizar la línea nunca mueve un bloque sin querer). */
+let bdrag = null;
+function snapPoints() {
+  const pts = [0, P.duration, S.t];
+  for (const c of P.cuts) pts.push(c.start, c.end);
+  return pts;
+}
+function snap(t, skip) {
+  const near = 10 / S.pps;
+  let best = null;
+  for (const p of snapPoints()) if (Math.abs(p - t) <= near && (best === null || Math.abs(p - t) < Math.abs(best - t))) best = p;
+  return best === null ? { t } : { t: best, hit: true };
+}
+function startDrag(e, b, mode) {
+  if (AU.sel !== b.id || b.locked || (mode !== "move" && b.track !== "music")) return;
+  e.preventDefault(); e.stopPropagation();
+  e.target.setPointerCapture?.(e.pointerId);
+  setPlaying(false);
+  remember_();
+  bdrag = { b, mode, x: e.clientX, start: b.start, end: b.start + b.dur, moved: false };
+}
+document.addEventListener("pointermove", (e) => {
+  if (!bdrag) return;
+  const { b, mode } = bdrag, dt = (e.clientX - bdrag.x) / S.pps;
+  if (Math.abs(e.clientX - bdrag.x) > 3) bdrag.moved = true;
+  let line = null;
+  if (mode === "move") {
+    let s0 = Math.min(Math.max(0, bdrag.start + dt), P.duration - 0.1);
+    const a = snap(s0), z = snap(s0 + b.dur);
+    if (a.hit) { s0 = a.t; line = a.t; } else if (z.hit) { s0 = z.t - b.dur; line = z.t; }
+    b.start = tenth(Math.max(0, s0));
+  } else if (mode === "l") {
+    const r = snap(Math.min(Math.max(0, bdrag.start + dt), bdrag.end - 0.5)); if (r.hit) line = r.t;
+    b.start = tenth(r.t); b.dur = tenth(bdrag.end - b.start); b.srcOff = Math.max(0, (b.m?.off || 0) + (b.start - bdrag.start));
+  } else {
+    const r = snap(Math.min(Math.max(bdrag.start + 0.5, bdrag.end + dt), P.duration)); if (r.hit) line = r.t;
+    b.dur = tenth(r.t - b.start);
+  }
+  if (line !== null && bdrag.line !== line && navigator.vibrate) navigator.vibrate(8);
+  bdrag.line = line;
+  renderLanes(); showSnap(line); renderCtx();
+});
+function endBlockDrag() {
+  if (!bdrag) return;
+  const { b, moved } = bdrag; bdrag = null; showSnap(null);
+  if (!moved) { AU.hist.pop(); return; }
+  const A = audioData();
+  if (b.track === "music") { const m = materialize(b.id); m.start = b.start; m.end = tenth(b.start + b.dur); m.off = tenth(b.srcOff); }
+  else A.moves[b.key] = b.start;
+  saveData(); buildBlocks(); renderLanes(); renderTools();
+}
+document.addEventListener("pointerup", endBlockDrag); document.addEventListener("pointercancel", endBlockDrag);
+function showSnap(t) {
+  let s = track.querySelector(".snap");
+  if (t === null) { s?.remove(); return; }
+  if (!s) { s = el("div", "snap"); track.append(s); }
+  s.style.left = X(t) + "px";
+}
+
+/* Deshacer y rehacer lo de las capas de sonido */
+function remember_() { AU.hist.push(JSON.stringify(audioData())); if (AU.hist.length > 40) AU.hist.shift(); AU.fut = []; undoState(); }
+function undoState() { $("#undo").disabled = !AU.hist.length; $("#redo").disabled = !AU.fut.length; }
+function restoreAudio(json) { data.audio = JSON.parse(json); saveData(); applyMutes(); buildBlocks(); if (!selBlock()) AU.sel = null; renderLanes(); renderHeads(); renderTools(); if (S.playing) restartAudio(); undoState(); }
+$("#undo").addEventListener("click", () => { if (!AU.hist.length) return; AU.fut.push(JSON.stringify(audioData())); restoreAudio(AU.hist.pop()); });
+$("#redo").addEventListener("click", () => { if (!AU.fut.length) return; AU.hist.push(JSON.stringify(audioData())); restoreAudio(AU.fut.pop()); });
+
+/* La música de fondo: se estira, se divide, se funde y se cambia */
+function materialize(id) {
+  return ownMusic().find(m => m.id === id);
+}
+function musicChange(fn) {
+  const b = selBlock(); if (!b || b.track !== "music" || b.song) return;
+  remember_();
+  const m = materialize(b.id);
+  fn(m, audioData().music);
+  saveData(); buildBlocks(); if (!selBlock()) AU.sel = null; renderLanes(); renderTools();
+  if (S.playing) restartAudio();
+}
+function newMusicId() { const ids = (audioData().music || []).map(m => Number(m.id.slice(1)) || 0); return "m" + (Math.max(0, ...ids) + 1); }
+function addMusic() {
+  const A = audioData();
+  if (!P.clips.music && !(P.pieces || []).some(x => P.clips[x.key]) && !(A.music || []).length) { $("#music-in").dataset.mode = "add"; $("#music-in").click(); return; }
+  remember_();
+  ownMusic();
+  if (!A.music.length) {
+    const src = P.clips.music ? "music" : (P.pieces || []).find(x => P.clips[x.key])?.key || "music";
+    A.music.push({ ...(defaultMusic()[0] || { src, name: "musica-de-fondo", start: 0, end: P.duration, off: 0, vol: 0.4, fi: 1, fo: 1, duck: true }), id: newMusicId() });
+  }
+  else {
+    const last = A.music[A.music.length - 1];
+    const at = Math.min(tenth(S.t), P.duration - 1);
+    A.music.push({ ...last, id: newMusicId(), start: at, end: P.duration, off: 0 });
+  }
+  saveData(); buildBlocks(); select(A.music[A.music.length - 1].id);
+}
+$("#music-in").addEventListener("change", async (e) => {
+  const file = e.target.files?.[0]; const mode = e.target.dataset.mode; e.target.value = "";
+  if (!file) return;
+  const src = "f" + Date.now().toString(36).slice(-6);
+  await clipPut(P.id + ":player-audio:" + src, { blob: file, name: file.name });
+  const apply = (m) => { m.src = src; m.name = file.name.replace(/\.[^.]+$/, ""); m.off = 0; };
+  if (mode === "add") {
+    remember_();
+    const A = audioData(); ownMusic();
+    const m = { id: newMusicId(), src, name: "", start: 0, end: P.duration, vol: 0.4, fi: 1, fo: 1, duck: true }; apply(m); A.music.push(m);
+    saveData(); buildBlocks(); select(m.id);
+  } else musicChange(apply);
+  toast("Música lista: «" + file.name + "».");
+  // A la carpeta del proyecto en Drive, para tenerla en tus otros equipos.
+  if (!DEMO && await driveToken()) {
+    try {
+      const folder = await driveFolder(P.id);
+      if (!folder) return;
+      const ext = ((file.name.match(/\.([a-z0-9]{2,5})$/i) || [])[1] || "mp3").toLowerCase();
+      const saved = await driveUploadFile({ name: "musica-" + src + "." + ext, parents: [folder], mimeType: file.type || "audio/mpeg", appProperties: { contraplanoId: P.id, contraplanoPlayerAudio: src } }, file);
+      const m = (audioData().music || []).find(x => x.src === src);
+      if (m) { m.driveId = saved.id; saveData(); }
+    } catch { /* Queda en este navegador. */ }
+  }
+});
+
+/* Barra de herramientas y la línea de detalle del bloque elegido */
+const TOOL = {
+  corte: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></svg>',
+  stretch: '<svg viewBox="0 0 24 24"><path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4"/></svg>',
+  split: ICON.scissors,
+  fade: '<svg viewBox="0 0 24 24"><path d="M3 19h18L21 5z"/></svg>',
+  swap: '<svg viewBox="0 0 24 24"><path d="M4 8h14l-3-3M20 16H6l3 3"/></svg>',
+  trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
+  done: '<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>',
+  back: '<svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>',
+  plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  eye: '<svg viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>',
+};
+function tool(icon, label, fn, opts = {}) {
+  const b = el("button", opts.on ? "on" : ""); b.type = "button"; b.innerHTML = icon; b.append(el("span", "", label));
+  if (opts.id) b.id = opts.id;
+  if (opts.disabled) b.disabled = true;
+  b.addEventListener("click", fn);
+  return b;
+}
+function blockAt(trackId) {
+  const list = AU.blocks.filter(b => b.track === trackId);
+  return list.find(b => S.t >= b.start && S.t < b.start + b.dur) || list.sort((a, b) => Math.abs(a.start - S.t) - Math.abs(b.start - S.t))[0] || null;
+}
+function pickTrack(trackId, empty) {
+  const b = blockAt(trackId);
+  if (!b) return toast(empty);
+  if (S.t < b.start || S.t >= b.start + b.dur) seek(b.start + 0.001);
+  select(b.id);
+}
+function renderTools() {
+  const bar = $("#tools"); bar.replaceChildren();
+  const b = selBlock();
+  if (!b) {
+    bar.append(
+      tool(TOOL.corte, "Corte", () => toggleSheet(), { id: "tool-cut", on: S.sheet }),
+      tool(ICON.mic, "Voces", () => pickTrack("voz", "No hay voces ni lipsync con audio todavía.")),
+      tool(ICON.narr, "Narración", () => pickTrack("narr", "No hay narración con audio todavía.")),
+      tool(ICON.spark, "Efectos", () => pickTrack("sfx", "No hay efectos con audio todavía.")),
+      tool(ICON.note, "Música", () => { if (AU.blocks.some(x => x.track === "music")) pickTrack("music", ""); else addMusic(); }, { id: "tool-music" }),
+    );
+  } else if (b.track === "music" && !b.song) {
+    const whole = b.start <= 0.05 && b.start + b.dur >= P.duration - 0.05;
+    bar.append(
+      tool(TOOL.stretch, "Estirar", () => musicChange((m, all) => { m.start = 0; m.end = P.duration; m.off = 0; all.splice(0, all.length, m); }), { id: "tool-stretch", disabled: whole && musicList().length === 1 }),
+      tool(TOOL.split, "Dividir", () => { const at = tenth(S.t); if (at <= b.start + 0.3 || at >= b.start + b.dur - 0.3) return toast("Pon el cabezal dentro de la música para dividirla ahí."); musicChange((m, all) => { const n = { ...m, id: newMusicId(), start: at, off: tenth((m.off || 0) + at - m.start) }; m.end = at; all.splice(all.indexOf(m) + 1, 0, n); }); }, { id: "tool-split" }),
+      tool(TOOL.fade, "Fundido", () => musicChange(m => { const steps = [0, 0.5, 1, 2]; const next = steps[(steps.indexOf(m.fi ?? 1) + 1) % steps.length]; m.fi = m.fo = next; }), { id: "tool-fade" }),
+      tool(TOOL.swap, "Cambiar", () => { $("#music-in").dataset.mode = "swap"; $("#music-in").click(); }),
+      tool(TOOL.plus, "Otra", addMusic),
+      tool(TOOL.trash, "Quitar", () => musicChange((m, all) => all.splice(all.indexOf(m), 1)), { id: "tool-remove" }),
+      tool(TOOL.done, "Listo", () => select(null), { id: "tool-done" }),
+    );
+  } else {
+    const home = b.home ?? b.cut?.start;
+    const moved = !b.locked && home !== undefined && Math.abs(b.start - home) > 0.05;
+    if (!b.locked && !b.song) bar.append(tool(TOOL.back, b.cut ? "A su corte" : "A su lugar", () => { remember_(); delete audioData().moves[b.key]; saveData(); buildBlocks(); renderLanes(); renderTools(); if (S.playing) restartAudio(); }, { disabled: !moved }));
+    if (!b.song) bar.append(tool(TOOL.eye, b.muted ? "Activar" : "Silenciar", () => { remember_(); const A = audioData(); if (b.muted) delete A.vol[b.id]; else A.vol[b.id] = 0; saveData(); buildBlocks(); renderLanes(); renderTools(); if (S.playing) restartAudio(); }));
+    bar.append(tool(TOOL.done, "Listo", () => select(null), { id: "tool-done" }));
+  }
+  renderCtx();
+}
+function renderCtx() {
+  const box = $("#ctx"), b = selBlock();
+  box.hidden = !b;
+  if (!b) return;
+  box.replaceChildren();
+  box.append(el("b", "", trackName(b)));
+  const parts = [fmt(b.start) + " → " + fmt(b.start + b.dur)];
+  if (b.locked && !b.song) parts.push("pegado a su corte");
+  if (b.track === "music" && !b.song) parts.push("fundido " + num(b.fadeIn).replace(",0", "") + " s");
+  if (b.cut && b.track !== "music") parts.push("corte " + nn(b.cut.index));
+  box.append(el("span", "info", parts.join(" · ")));
+  if (!b.muted) {
+    const r = el("input"); r.type = "range"; r.min = "0"; r.max = "100"; r.step = "5"; r.value = String(Math.round(b.vol * 100));
+    r.setAttribute("aria-label", "Volumen de " + trackName(b).toLowerCase());
+    r.addEventListener("pointerdown", () => remember_(), { once: true });
+    r.addEventListener("input", () => {
+      const v = Number(r.value) / 100;
+      if (b.track === "music" && !b.song) materialize(b.id).vol = v; else audioData().vol[b.id] = v;
+      b.vol = v; if (b.song) audio.volume = v;
+      saveData(); if (S.playing) restartAudio();
+    });
+    box.append(r);
+  }
+  if (b.track === "music" && !b.song) {
+    const l = el("label"); const c = el("input"); c.type = "checkbox"; c.checked = b.duck; c.id = "duck";
+    c.addEventListener("change", () => musicChange(m => { m.duck = c.checked; }));
+    l.append(c, "Baja con voz"); box.append(l);
+  }
+}
+// Vuelve a agendar el sonido sin cortar el reloj (al mover, cambiar o terminar de cargar algo mientras suena).
+function restartAudio() {
+  if (!S.playing || !AU.ctx) return;
+  const base = hasSong() ? AU.ctx.currentTime - (audio.currentTime - P.clipStart) : AU.base;
+  scheduleAudio(S.t + 0.04, base);
+}
+
 function fillCut(b, cut) {
+
   const v = shownVersion(cut);
   b.classList.remove("k-none", "k-image", "k-video", "lip");
   b.classList.add(!v ? "k-none" : v.kind === "image" ? "k-image" : "k-video");
@@ -971,17 +1630,32 @@ function fillCut(b, cut) {
 function renderCutMarks() { for (const b of track.querySelectorAll(".cut")) b.classList.toggle("cur", Number(b.dataset.i) === S.cur?.index); }
 function scrollToTime() { const x = Math.round(S.t * S.pps); autoScroll = x; sc.scrollLeft = x; }
 sc.addEventListener("scroll", () => {
-  if (!P || Math.abs(sc.scrollLeft - autoScroll) <= 1) return;
+  if (!P || pinch || Math.abs(sc.scrollLeft - autoScroll) <= 1) return;
   autoScroll = -1;
   if (S.playing) setPlaying(false);
   seek(sc.scrollLeft / S.pps, false);
 }, { passive: true });
 for (const ev of ["pointerdown", "wheel", "touchstart"]) sc.addEventListener(ev, () => { if (S.playing) setPlaying(false); }, { passive: true });
+track.addEventListener("click", (e) => { if (e.target === track && AU.sel) select(null); });
 sc.addEventListener("keydown", (e) => {
   if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); setPlaying(false); seek(S.t + (e.key === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 1 : 0.1)); }
   if (e.key === "Home" || e.key === "End") { e.preventDefault(); setPlaying(false); seek(e.key === "Home" ? 0 : P.duration); }
 });
-function setZoom(p) { S.pps = p; buildTrack(); $("#zoom-in").disabled = p >= ZOOMS[ZOOMS.length - 1]; $("#zoom-out").disabled = p <= ZOOMS[0]; }
+function setZoom(p) { S.pps = Math.min(ZOOMS[ZOOMS.length - 1], Math.max(ZOOMS[0], p)); buildTrack(); $("#zoom-in").disabled = S.pps >= ZOOMS[ZOOMS.length - 1]; $("#zoom-out").disabled = S.pps <= ZOOMS[0]; }
+// Pellizcar con dos dedos acerca o aleja la línea (como en los editores).
+let pinch = null, pinchFrame = 0;
+const gap = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+sc.addEventListener("touchstart", (e) => { if (e.touches.length === 2) pinch = { d: gap(e.touches), pps: S.pps }; }, { passive: true });
+sc.addEventListener("touchmove", (e) => {
+  if (!pinch || e.touches.length !== 2) return;
+  e.preventDefault();
+  const want = pinch.pps * gap(e.touches) / pinch.d;
+  cancelAnimationFrame(pinchFrame);
+  pinchFrame = requestAnimationFrame(() => setZoom(want));
+}, { passive: false });
+sc.addEventListener("touchend", () => { if (pinch) { pinch = null; scrollToTime(); } }, { passive: true });
+sc.addEventListener("wheel", (e) => { if (e.ctrlKey) { e.preventDefault(); setZoom(S.pps * (e.deltaY < 0 ? 1.15 : 1 / 1.15)); } }, { passive: false });
+$("#notice-btn").addEventListener("click", () => { S.noticeOpen = !S.noticeOpen; renderNotice(); });
 $("#zoom-in").addEventListener("click", () => setZoom(ZOOMS.find(z => z > S.pps) || S.pps));
 $("#zoom-out").addEventListener("click", () => setZoom([...ZOOMS].reverse().find(z => z < S.pps) || S.pps));
 function drawWave() {
@@ -997,13 +1671,13 @@ function drawWave() {
     if (t % (step * 2) === 0) g.fillText(fmt(t).replace(",0", ""), x(t) + 3, 11);
   }
   if (!peaks) return;
-  const mid = 64, amp = 20, scale = peaks instanceof Uint8Array ? 255 : 1;
+  const mid = LANES.music[0] + LANES.music[1] / 2, amp = LANES.music[1] / 2 - 3, scale = peaks instanceof Uint8Array ? 255 : 1;
   for (let px = Math.max(0, x(0)); px < Math.min(w, x(P.duration)); px += 2) {
     const ta = t0 + px / S.pps;
     const a = Math.floor((ta + P.clipStart) * 100), b = Math.max(a + 1, Math.floor((t0 + (px + 2) / S.pps + P.clipStart) * 100));
     let m = 0; for (let i = Math.max(0, a); i < Math.min(peaks.length, b); i++) if (peaks[i] > m) m = peaks[i];
     const hh = Math.max(1, m / scale * amp);
-    g.fillStyle = ta < S.t ? "#7d6a74" : "#45424e";
+    g.fillStyle = ta < S.t ? "#a08a5e" : "#6e6040";
     g.fillRect(px, mid - hh, 1.4, hh * 2);
   }
 }
@@ -1014,9 +1688,22 @@ function rangeNote(cut, v) {
   const now = [Math.round(cut.start * 10), Math.round(cut.end * 10)];
   return v.range[0] === now[0] && v.range[1] === now[1] ? "" : " Se hizo para " + fmt(v.range[0] / 10) + "–" + fmt(v.range[1] / 10) + ": el corte se movió después.";
 }
+// El detalle del corte: en el teléfono, una hoja que se abre con «Corte» abajo; en la PC, siempre a la derecha.
+const wide = matchMedia("(min-width: 900px)");
+const panelShown = () => !S.trimFor && (wide.matches || S.sheet);
+function showPanel() { $("#panel").hidden = !panelShown(); if (panelShown()) renderPanel(); fitScreen(); }
+function toggleSheet() { S.sheet = !S.sheet; if (S.sheet) { AU.sel = null; renderLanes(); } showPanel(); renderTools(); }
+function closeSheet() { if (!S.sheet) return; S.sheet = false; showPanel(); }
+wide.addEventListener?.("change", () => { showPanel(); renderTools(); });
 function renderPanel() {
   const cut = S.cur || cutAt(S.t), v = shownVersion(cut), panel = $("#panel");
   panel.replaceChildren();
+  if (!wide.matches) {
+    const x = el("button", "icon-btn close-sheet"); x.type = "button"; x.setAttribute("aria-label", "Cerrar el detalle del corte");
+    x.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+    x.addEventListener("click", () => { closeSheet(); renderTools(); });
+    panel.append(x);
+  }
   const title = el("div", "cut-title"); const strong = el("strong", "", "Corte " + nn(cut.index) + " · " + cut.shot); strong.id = "cut-name";
   title.append(strong, el("span", "", fmt(cut.start) + "–" + fmt(cut.end) + " · " + sec(cutDur(cut))));
   panel.append(title);
@@ -1069,10 +1756,10 @@ function refreshCut(cut, quiet = false) {
   if (!P) return;
   const b = track.querySelector(`.cut[data-i="${cut.index}"]`); if (b) fillCut(b, cut);
   shownKey = "";
-  if (!S.trimFor && (!quiet || S.cur === cut) && !document.activeElement?.closest?.("#panel select")) renderPanel();
+  if (panelShown() && (!quiet || S.cur === cut) && !document.activeElement?.closest?.("#panel select")) renderPanel();
   renderStage(); renderCutMarks();
 }
-function renderAll() { if (!P) return; buildTrack(); if (!S.trimFor) renderPanel(); shownKey = ""; renderStage(); prefetch(); }
+function renderAll() { if (!P) return; buildTrack(); if (panelShown()) renderPanel(); shownKey = ""; renderStage(); prefetch(); }
 
 /* ---------- Elegir la parte del video (el largo del corte no cambia) ---------- */
 const strip = $("#strip"), film = $("#film");
@@ -1081,7 +1768,7 @@ function openTrim(cut) {
   setPlaying(false);
   S.trimFor = cut;
   seek(cut.start + 0.001);
-  $("#tl").hidden = $("#legend").hidden = $("#panel").hidden = true;
+  $("#tl").hidden = $("#tools").hidden = $("#panel").hidden = $("#ctx").hidden = true;
   $("#trim").hidden = false;
   fitScreen();
   buildFilm();
@@ -1089,8 +1776,9 @@ function openTrim(cut) {
 }
 function closeTrim() {
   const cut = S.trimFor; S.trimFor = null; geo = null;
-  $("#tl").hidden = $("#legend").hidden = $("#panel").hidden = false;
+  $("#tl").hidden = $("#tools").hidden = false;
   $("#trim").hidden = true;
+  showPanel(); renderCtx();
   fitScreen(); buildTrack(); if (cut) refreshCut(cut);
   if (pendingProject) applyProject(pendingProject);
   $("#trim-open")?.focus();
@@ -1243,6 +1931,7 @@ $("#file-in").addEventListener("change", async (e) => {
 /* ---------- Lista de tramos para el editor ---------- */
 $("#copy-list").addEventListener("click", async () => {
   if (!P) return;
+  $("#menu").close();
   const lines = [P.title + " · " + fmt(P.duration), ""];
   for (const cut of P.cuts) {
     const v = shownVersion(cut), at = fmt(cut.start) + "–" + fmt(cut.end);
@@ -1279,9 +1968,13 @@ function toast(msg) { const t = $("#toast"); t.textContent = msg; t.hidden = fal
 $("#play").addEventListener("click", () => setPlaying(!S.playing));
 $("#big-play").addEventListener("click", () => setPlaying(!S.playing));
 for (const id of ["#restart", "#big-restart"]) $(id).addEventListener("click", () => { if (P) seek(0); });
-$("#prev").addEventListener("click", () => { const c = cutAt(S.t); const i = P.cuts.indexOf(c); const to = S.t - c.start > 0.4 ? c : P.cuts[Math.max(0, i - 1)]; seek(to.start + 0.001); });
 $("#next").addEventListener("click", () => { const i = P.cuts.indexOf(cutAt(S.t)); if (i < P.cuts.length - 1) seek(P.cuts[i + 1].start + 0.001); });
-$("#help-btn").addEventListener("click", () => $("#help").showModal());
+$("#help-btn").addEventListener("click", () => { $("#menu").close(); $("#help").showModal(); });
+$("#menu-btn").addEventListener("click", () => {
+  const size = cacheSize();
+  $("#cache-line").textContent = size ? "Guardado en este dispositivo para abrir rápido: " + mb(size) + "." : "";
+  $("#menu").showModal();
+});
 $("#back").addEventListener("click", () => {
   setPlaying(false);
   if (window.opener && !window.opener.closed) { try { window.opener.focus(); } catch { /* Otra pestaña. */ } window.close(); }
@@ -1297,7 +1990,8 @@ new ResizeObserver(() => { fitScreen(); renderStage(); }).observe($("#stage"));
 // Solo cuenta lo que se ve aquí: título, formato, canción, secciones, tiempos y archivos de cada corte.
 const projectSig = (p) => JSON.stringify([p?.name, p?.kind, p?.folder, p?.plan?.format, p?.plan?.duration, p?.plan?.music?.sections, p?.plan?.music?.clip, p?.music?.song,
   (p?.plan?.cuts || []).map(c => [c.index, c.start, c.end, c.shot, c.action, c.lipsync]),
-  Object.entries(p?.promptLog || {}).filter(([k]) => /:(image|animation)$/.test(k)).map(([k, e]) => [k, (e.files || []).map(f => [f.file, f.drive, f.dur, f.lead, f.range, f.full, f.fullDrive, f.fullDur, f.fullLead])])]);
+  Object.entries(p?.promptLog || {}).filter(([k]) => /:(image|animation)$/.test(k)).map(([k, e]) => [k, (e.files || []).map(f => [f.file, f.drive, f.dur, f.lead, f.range, f.full, f.fullDrive, f.fullDur, f.fullLead])]),
+  Object.entries(p?.audio?.clips || {}).map(([k, c]) => [k, c?.at, c?.duration, c?.driveId]), p?.audio?.lines, p?.audio?.langs, p?.audio?.narration, p?.audio?.voiceover, (p?.audio?.plan?.cuts || []).map(c => [c.index, c.loop, c.sfx])]);
 let pendingProject = null;
 function applyProject(raw) {
   pendingProject = null;
@@ -1324,7 +2018,12 @@ function applyProject(raw) {
   P = next; S.cur = null;
   $("#title").textContent = P.title; $("#total").textContent = "/ " + fmt(P.duration);
   if (S.t > P.duration) S.t = P.duration;
-  renderAll(); onTime();
+  // Un audio rehecho en la app (otra fecha) se vuelve a cargar; los demás siguen en memoria.
+  for (const [key, at] of AU.stamp) if ((P.clips[key]?.at || "") !== at) { AU.buf.delete(key); AU.missing.delete(key); AU.stamp.delete(key); }
+  AU.missing.clear();
+  buildBlocks(); if (!selBlock()) AU.sel = null;
+  renderAll(); renderTools(); onTime();
+  if (S.playing) restartAudio();
 }
 window.addEventListener("storage", (e) => {
   if (DEMO || !P || e.key !== PROJECT_PREFIX + P.id || !e.newValue) return;
@@ -1360,7 +2059,7 @@ function demoModel() {
     if (kind === "lip") cut.versions.push({ id: file + "-lipsync.mp4", name: file + "-lipsync.mp4", kind: "video", lipsync: true, lead, demo: true, dur, hue, at: "3" });
     return cut;
   });
-  return { id: "demo", title: "A las 8 no contesto", format: [9, 16], duration: b(24), sections, cuts, clipStart: 0, folder: "", song: null };
+  return { id: "demo", title: "A las 8 no contesto", format: [9, 16], duration: b(24), sections, cuts, clipStart: 0, folder: "", song: null, ...audioModel(null) };
 }
 const imgCache = new Map();
 function drawDemo(ctx, w, h, v, cut, vt) {
@@ -1409,6 +2108,50 @@ async function demoSong() {
   useSong(new Blob([buf], { type: "audio/wav" }));
 }
 
+// Ejemplo narrativo (?demo=narrativo): voces con lipsync, narración, efectos y música de fondo, con sonido de muestra.
+function demoNarrative() {
+  const rows = [
+    [0, 4, "Plano general", "La azotea de noche; llueve suave.", "image"],
+    [4, 8.5, "Plano medio", "Mara se asoma: «¿Escuchaste eso?»", "lip", 5.2, 0],
+    [8.5, 12, "Primer plano", "La puerta de la escalera se abre sola.", "image"],
+    [12, 16, "Plano medio", "Tomi responde desde la sombra.", "lip", 4.0, 0],
+    [16, 20.5, "Plano general", "Los dos miran la ciudad sin hablar.", "video", 6.0],
+    [20.5, 26, "Plano detalle", "Un trueno ilumina el charco.", "image"],
+    [26, 30, "Plano medio", "Mara: «Nadie volvió esa noche».", "lip", 4.0, 0],
+    [30, 36, "Plano general", "Pasa un auto; la calle queda vacía.", "video", 6.0],
+  ];
+  const cuts = rows.map(([s, e, shot, action, kind, dur, lead], i) => {
+    const cut = { index: i + 1, start: s, end: e, shot, action, lipsync: kind === "lip", versions: [] };
+    const file = "corte-" + nn(i + 1), hue = (i * 53 + 200) % 360;
+    cut.versions.push({ id: file + ".png", name: file + ".png", kind: "image", demo: true, hue, at: "1" });
+    if (kind === "video") cut.versions.push({ id: file + ".mp4", name: file + ".mp4", kind: "video", demo: true, dur, hue, at: "2" });
+    if (kind === "lip") cut.versions.push({ id: file + "-lipsync.mp4", name: file + "-lipsync.mp4", kind: "video", lipsync: true, lead, demo: true, dur, hue, at: "3" });
+    return cut;
+  });
+  const clips = {}, lines = {};
+  const say = (i, id, who, text, d) => { (lines[i] ||= []).push({ id, who, text }); clips["line:" + i + ":" + id] = { duration: d }; };
+  say(2, "l1", "mara", "¿Escuchaste eso?", 1.4); say(2, "l2", "tomi", "Fue el viento, nada más.", 1.8);
+  say(4, "l1", "tomi", "No deberíamos estar aquí.", 2.2);
+  say(7, "l1", "mara", "Nadie volvió esa noche.", 2.0);
+  for (const [i, d] of [[1, 3.2], [3, 2.6], [5, 3.2], [6, 4.0], [8, 4.4]]) clips["narr:es:" + i] = { duration: d };
+  for (const [i, d] of [[1, 4], [3, 1.5], [4, 1.2], [6, 2.5], [8, 3]]) clips["sfx:" + i] = { duration: d };
+  clips.music = { duration: 24 };
+  return { id: "demo-narrativo", title: "La azotea · Ep 01", format: [16, 9], duration: 36, sections: [], cuts, clipStart: 0, folder: "", song: null,
+    clips, lines, lang: "es", names: { mara: "Mara", tomi: "Tomi" }, loops: new Set([1]), sfx: { 1: "lluvia", 3: "puerta", 4: "pasos", 6: "trueno", 8: "auto" } };
+}
+// Sonidos de muestra hechos aquí mismo: voces (tonos que suben y bajan), ruido para efectos y acordes para la música.
+async function demoAudio() {
+  const rate = 22050, make = async (dur, draw) => { const ctx = new OfflineAudioContext(1, Math.ceil(dur * rate), rate); draw(ctx, dur); return ctx.startRendering(); };
+  const voice = (f) => (ctx, dur) => { for (let t = 0; t < dur - 0.15; t += 0.22) { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = "sawtooth"; o.frequency.setValueAtTime(f * (1 + 0.15 * Math.sin(t * 7)), t); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.12, t + 0.03); g.gain.exponentialRampToValueAtTime(0.001, t + 0.2); o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.21); } };
+  const noise = (ctx, dur) => { const b = ctx.createBuffer(1, Math.ceil(dur * rate), rate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * 0.18 * Math.min(1, i / 2000, (d.length - i) / 2000); const s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination); s.start(); };
+  const chords = (ctx, dur) => { const prog = [[220, 277, 330], [196, 247, 294], [174, 220, 262], [196, 247, 294]]; for (let k = 0; k * 3 < dur; k++) for (const f of prog[k % 4]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = "triangle"; o.frequency.value = f; const t = k * 3; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.07, t + 0.4); g.gain.linearRampToValueAtTime(0.0001, Math.min(dur, t + 3)); o.connect(g).connect(ctx.destination); o.start(t); o.stop(Math.min(dur, t + 3)); } };
+  AU.demo = new Map();
+  for (const [key, c] of Object.entries(P.clips)) {
+    const kind = key.split(":")[0];
+    AU.demo.set(key, await make(c.duration, kind === "line" ? voice(key.includes(":l2") ? 165 : 220) : kind === "narr" ? voice(130) : kind === "sfx" ? noise : chords));
+  }
+}
+
 /* ---------- Inicio ---------- */
 function showMissing(title, text) {
   const box = el("div", "missing"); const inner = el("div");
@@ -1419,7 +2162,7 @@ function showMissing(title, text) {
 }
 async function start() {
   if (DEMO) {
-    P = demoModel();
+    P = DEMO === "narrativo" ? demoNarrative() : demoModel();
     $("#subtitle").textContent = "Ejemplo con datos de muestra · nada se guarda en Drive";
   } else {
     const id = params.get("p") || store(ACTIVE_PROJECT);
@@ -1437,9 +2180,13 @@ async function start() {
   const first = P.cuts.find(c => c.index === startAt);
   S.t = first ? first.start + 0.001 : 0;
   fitScreen();
+  if (DEMO === "narrativo") await demoAudio();
+  buildBlocks();
   setZoom(innerWidth < 600 ? (P.duration > 120 ? 10 : 24) : (P.duration > 120 ? 24 : 48));
-  S.cur = cutAt(S.t); renderPanel(); onTime();
+  S.cur = cutAt(S.t); showPanel(); renderTools(); undoState(); onTime();
+  S.ready = true;
   requestAnimationFrame(frame);
+  if (DEMO === "narrativo") return;
   if (DEMO) { S.song = "loading"; demoSong(); return; }
   renderNotice();
   scanCache().then(() => renderAll());
@@ -1447,6 +2194,143 @@ async function start() {
   loadSong();
   scanDrive();
 }
+
+/* ---------- Pantalla Final de Contraplano: estado, firma y exportar ---------- */
+// Contraplano abre este reproductor dentro de su zona Final (?vista=final) y le pide, por la misma página, qué falta
+// y que arme el video. Aquí ya están cargadas todas las piezas y lo que se movió en la línea de tiempo.
+const VISTA_FINAL = params.get("vista") === "final";
+if (VISTA_FINAL) document.body.classList.add("final");
+let motor = null;
+const cargarMotor = () => (motor ||= import(new URL("exportar.js", location.href).href));
+const resumen = (txt) => { let h = 2166136261; for (let i = 0; i < txt.length; i++) { h ^= txt.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
+function firmaFinal() {
+  const cortes = {};
+  for (const cut of P.cuts) { const v = shownVersion(cut); cortes[cut.index] = resumen(JSON.stringify([cut.start, cut.end, v?.id || "", v?.driveId || "", v?.at || "", v ? offsetOf(cut, v) : 0])); }
+  const clips = Object.fromEntries(Object.entries(P.clips).map(([k, c]) => [k, [c?.at || "", c?.duration || 0]]));
+  return { cortes, audio: resumen(JSON.stringify([data.audio || {}, clips, P.vo, P.narration, P.lang, P.song?.name || ""])) };
+}
+function estadoFinal() {
+  if (!P || !S.ready) return { listo: false };
+  const pistas = {};
+  for (const b of AU.blocks) if (!b.muted) pistas[b.track] = (pistas[b.track] || 0) + 1;
+  return {
+    listo: true, titulo: P.title, duracion: P.duration, formato: P.format, cortes: P.cuts.length,
+    sinNada: P.cuts.filter(c => !shownVersion(c)).map(c => c.index),
+    soloImagen: P.cuts.filter(c => shownVersion(c)?.kind === "image").map(c => c.index),
+    pistas, firma: firmaFinal(), demo: Boolean(DEMO),
+  };
+}
+async function piezaFinal(cut, ancho, alto) {
+  const v = shownVersion(cut);
+  const tramo = { desde: cut.start, hasta: cut.end, corte: cut, tipo: "vacio" };
+  if (!v) return tramo;
+  if (v.demo) {
+    const c = document.createElement("canvas"); c.width = ancho; c.height = alto;
+    drawDemo(c.getContext("2d"), ancho, alto, v, cut, 0);
+    return { ...tramo, tipo: "imagen", blob: await new Promise(r => c.toBlob(r, "image/png")) };
+  }
+  if (!v.file) await ensureLoaded(cut, v);
+  if (!v.file) return { ...tramo, falta: v.error || v.name };
+  return { ...tramo, tipo: v.kind === "video" ? "video" : "imagen", blob: v.file, off: offsetOf(cut, v), dur: v.dur, nombre: v.name };
+}
+async function audiosListos() {
+  buildBlocks();
+  while (audioPending()) await new Promise(r => setTimeout(r, 150));
+  if (P.song && !S.songBlob && S.song === "loading") for (let i = 0; i < 100 && S.song === "loading"; i++) await new Promise(r => setTimeout(r, 150));
+}
+// La mezcla igual que suena aquí: volúmenes, fundidos, bajar la música cuando alguien habla y capas silenciadas.
+async function mezclaFinal(pistas = null) {
+  const rate = 48000, ctx = new OfflineAudioContext(2, Math.max(1, Math.ceil(P.duration * rate)), rate);
+  const mute = audioData().mute, spans = voiceSpans();
+  let cancion = null;
+  if (P.song && S.songBlob && (!pistas || pistas.has("music"))) cancion = await ctx.decodeAudioData(await S.songBlob.arrayBuffer()).catch(() => null);
+  let algo = false;
+  for (const b of AU.blocks) {
+    if (b.muted || mute[b.track] || (pistas && !pistas.has(b.track))) continue;
+    const buf = b.song ? cancion : AU.buf.get(b.key), end = Math.min(P.duration, b.start + b.dur);
+    if (!buf || end <= 0) continue;
+    const from = Math.max(0, b.start);
+    let off = b.srcOff + (from - b.start);
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    if (b.loop && buf.duration > 0.2) { src.loop = true; off %= buf.duration; }
+    else if (off >= buf.duration) continue;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(envelope(b, from, spans), from);
+    if (b.fadeIn || b.fadeOut || b.duck) for (let x = from + 0.05; x < end; x += 0.05) g.gain.linearRampToValueAtTime(envelope(b, x, spans), x);
+    src.connect(g).connect(ctx.destination);
+    if (src.loop) { src.start(from, off); src.stop(end); } else src.start(from, off, Math.max(0.01, Math.min(buf.duration - off, end - from)));
+    algo = true;
+  }
+  return { buffer: await ctx.startRendering(), algo };
+}
+function subtitulosFinal() {
+  const items = [];
+  for (const cut of P.cuts) {
+    const lines = (P.lines[cut.index] || []).filter(l => String(l.text || "").trim());
+    for (const x of lineSlots(cut, lines)) items.push({ desde: x.from, hasta: x.from + x.len, texto: x.l.text, quien: P.names[x.l.who] || "" });
+  }
+  for (const b of AU.blocks) {
+    if (b.track !== "narr" || b.muted) continue;
+    const texto = b.key.startsWith("vo:") ? (P.vo || []).find(p => b.key.endsWith(":" + p.id))?.text : P.narrText?.[b.cut?.index];
+    if (texto) items.push({ desde: b.start, hasta: b.start + b.dur, texto });
+  }
+  if ((P.narration || "cut") === "continuous") {
+    // Párrafos que aún no tienen audio: con el largo estimado por palabras.
+    for (const p of P.vo || []) if (!AU.blocks.some(b => b.key === "vo:" + P.lang + ":" + p.id)) items.push({ desde: Number(p.at), hasta: Number(p.at) + motorSync.segundosEstimados(p.text, P.lang), texto: p.text });
+  }
+  return items;
+}
+let motorSync = null;
+const PISTAS = { voz: "voces", narr: "narracion", sfx: "efectos", music: "musica" };
+/**
+ * Arma lo pedido y lo devuelve como archivos { nombre: Blob }. Contraplano los guarda en la carpeta y en Drive.
+ * @param {{ calidad?: number, video?: boolean, wav?: boolean, pistas?: boolean, srt?: boolean, xml?: boolean, nombres?: Record<string,string>, base?: string }} o
+ */
+async function exportarFinal(o = {}, alAvanzar = () => {}, senal = undefined) {
+  const M = motorSync = await cargarMotor();
+  const base = o.base || M.nombreBase(P.title);
+  const { ancho, alto } = M.medidas(P.format, o.calidad || 1080);
+  const archivos = {}, avisos = [];
+  alAvanzar({ fase: "audio", hecho: 0, total: 1 });
+  await audiosListos();
+  for (const k of AU.missing) avisos.push("No encontré el audio " + k + ": no suena en lo exportado.");
+  let mezcla = null;
+  if (o.video !== false || o.wav) mezcla = await mezclaFinal();
+  if (o.wav && mezcla?.algo) archivos[base + "-mezcla.wav"] = new Blob([M.wav(mezcla.buffer)], { type: "audio/wav" });
+  if (o.pistas) for (const [id, nombre] of Object.entries(PISTAS)) {
+    if (!AU.blocks.some(b => b.track === id && !b.muted)) continue;
+    const m = await mezclaFinal(new Set([id]));
+    if (m.algo) archivos[base + "-pista-" + nombre + ".wav"] = new Blob([M.wav(m.buffer)], { type: "audio/wav" });
+  }
+  if (o.srt) { const t = M.srt(subtitulosFinal()); if (t) archivos[base + "-subtitulos-" + P.lang + ".srt"] = new Blob([t], { type: "application/x-subrip" }); }
+  if (o.xml) {
+    const video = [];
+    for (const cut of P.cuts) { const v = shownVersion(cut); if (v && !v.demo) video.push({ nombre: v.name, desde: cut.start, hasta: cut.end, entrada: offsetOf(cut, v) }); }
+    const audio = AU.blocks.filter(b => !b.muted && !audioData().mute[b.track]).map(b => ({
+      pista: b.track, nombre: b.song ? (P.song?.name || "cancion") : o.nombres?.[b.key] || b.m?.name || b.key, desde: b.start, hasta: Math.min(P.duration, b.start + b.dur), entrada: b.srcOff || 0, volumen: b.vol,
+    }));
+    archivos[base + "-linea-de-tiempo.xml"] = new Blob([M.lineaDeTiempoXml({ titulo: P.title, ancho, alto, duracion: P.duration, video, audio })], { type: "application/xml" });
+  }
+  let modo = "";
+  if (o.video !== false) {
+    const tramos = [];
+    for (const cut of P.cuts) {
+      if (senal?.aborted) throw new DOMException("Exportación cancelada", "AbortError");
+      const t = await piezaFinal(cut, ancho, alto);
+      if (t.falta) avisos.push("Corte " + cut.index + ": " + t.falta + " (salió en negro).");
+      tramos.push(t);
+    }
+    const hecho = await M.armarVideo({ ancho, alto, duracion: P.duration, tramos, audio: mezcla?.algo ? mezcla.buffer : null, senal,
+      alAvanzar: (h, total) => alAvanzar({ fase: "video", hecho: h, total }) });
+    modo = hecho.modo;
+    avisos.push(...hecho.avisos);
+    archivos[base + "-final-" + (o.calidad || 1080) + "p." + hecho.ext] = hecho.blob;
+  }
+  return { archivos, avisos, modo, firma: firmaFinal(), ancho, alto };
+}
+window.contraplanoFinal = { estado: estadoFinal, exportar: exportarFinal, puedeRapido: async () => (await cargarMotor()).puedeRapido() };
+// Para las pruebas automáticas del ejemplo.
+if (DEMO) window.__reproductor = { AU, S, get data() { return data; } };
 start();
 }
 </script>

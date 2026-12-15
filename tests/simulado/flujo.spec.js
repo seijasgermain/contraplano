@@ -113,18 +113,16 @@ test("sin activar el dispositivo, la nube no deja gastar", async ({ page }) => {
   await expect(page.locator("#cuenta-menu .llave-candado")).toHaveAttribute("data-estado", "falta");
 });
 
-test("un gasto de más de US$ 2 pide la huella en ese momento", async ({ page }) => {
+test("un gasto de más de US$ 2 pide la huella, que vale 10 minutos", async ({ page }) => {
   await entrar(page);
   await activarDispositivo(page);
   const largo = () => page.evaluate(() => fetch("/api/ai/wavespeed/api/v3/bytedance/seedance-2.5-flash/image-to-video", {
     method: "POST", headers: { "X-Contraplano": "1", "Content-Type": "application/json" }, body: JSON.stringify({ image: "x", prompt: "x", duration: 15, resolution: "720p" }),
   }).then((r) => r.status));
-  // La huella de la activación sirve para el primero; el segundo la pide otra vez.
+  // La huella de la activación vale 10 minutos: los gastos grandes de ese rato no la vuelven a pedir.
   expect(await largo()).toBe(200);
-  const segundo = largo();
-  await expect(page.locator("#llave-dialog")).toContainText("Confirma este gasto");
-  await page.locator("#llave-confirmar").click();
-  expect(await segundo).toBe(200);
+  expect(await largo()).toBe(200);
+  await expect(page.locator("#llave-dialog")).toHaveCount(0);
 });
 
 test("Administración › Llaves de gasto: renovar pide la huella y queda en el historial", async ({ page }) => {
@@ -144,6 +142,12 @@ test("Administración › Llaves de gasto: renovar pide la huella y queda en el 
   await page.locator("#llave-confirmar").click();
   await expect(panel.locator(".status")).toContainText("Renovada por 30 días");
   await expect(panel.locator("#llaves-historial")).toContainText("renovó 30 días");
+  // Ese cambio usó la huella: el próximo gasto grande la pide, pero directo, sin la ventana de antes.
+  const largo = await page.evaluate(() => fetch("/api/ai/wavespeed/api/v3/bytedance/seedance-2.5-flash/image-to-video", {
+    method: "POST", headers: { "X-Contraplano": "1", "Content-Type": "application/json" }, body: JSON.stringify({ image: "x", prompt: "x", duration: 15, resolution: "720p" }),
+  }).then((r) => r.status));
+  expect(largo).toBe(200);
+  await expect(page.locator("#llave-dialog")).toHaveCount(0);
 });
 
 test("Administración › Claves de servicios: registrar una clave y borrarla, con huella", async ({ page }) => {
@@ -164,4 +168,20 @@ test("Administración › Claves de servicios: registrar una clave y borrarla, c
   await expect(page.locator("#llave-dialog")).toContainText("Confirma el cambio");
   await page.locator("#llave-confirmar").click();
   await expect(panel.locator('.clave-fila[data-servicio="gemini"]')).toContainText("Sin clave");
+});
+
+test("analizar un video con la IA simulada trae el análisis completo y queda para la biblioteca", async ({ page }) => {
+  await entrar(page);
+  const tarjeta = page.locator("#reference-card");
+  if (await tarjeta.getAttribute("data-folded") === "true") await tarjeta.locator(":scope > .card-heading").click();
+  await page.locator("#reference-url").fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+  await page.locator("#analyze").click();
+  const llave = page.locator("#llave-dialog");
+  if (await llave.waitFor({ timeout: 3000 }).then(() => true, () => false)) await page.locator("#llave-confirmar").click();
+  await expect(page.locator("#reference-status")).toContainText("Análisis listo", { timeout: 15000 });
+  const referencia = await page.evaluate(() => window.contraplano.state.reference);
+  expect(referencia.data.scenes.length).toBeGreaterThan(0);
+  expect(referencia.data.suggestion.genre).toBe("Terror");
+  expect(referencia.lib.id).toMatch(/^[0-9a-f]{16}$/);
+  await expect(page.getByRole("checkbox", { name: /Escenas y arco/ })).toBeChecked();
 });

@@ -1,3 +1,80 @@
+# Publicación en producción del 15-dic-2026 (PR 88)
+
+- Lleva a producción lo fusionado en staging desde el PR 76: los PR 78 a 87 (Serie, lipsync en narrativos, generar dentro del corte, Narración, Final y exportar, música por corte, archivar o desechar).
+- No cambia la base de datos ni las variables de Cloudflare. Hay una dependencia nueva, `mediabunny`, que sirve para exportar el video.
+- Pendiente aparte: el error que pierde las tomas largas al abrir o recargar un proyecto (todavía sin arreglo aprobado) y el PR 77 (Biblioteca › Análisis).
+
+# Archivar o desechar un proyecto (15-dic-2026)
+
+- **Pedido de Belkis:** «no veo la forma de archivar o desechar algún video que esté en progreso». Diseño aprobado (lienzo «Archivar o desechar un proyecto»).
+- **⋯ en cada proyecto** de Abrir proyecto (Drive, carpeta local y borradores del navegador): Abrir · Archivar o Recuperar · Liberar espacio en Drive (antes botón suelto) · Desechar. **Menú ≡ › Archivar o desechar** hace lo mismo con el proyecto abierto. **Elegir** marca varios para archivarlos o desecharlos juntos.
+- **Archivar:** no borra nada. `estado: "archivado"` en proyecto.json (navegador, carpeta y Drive, donde esté; en Drive también en `appProperties.estado`). Pasa a «Archivados · n», plegado al final de la lista. Aviso con Deshacer.
+- **Desechar:** confirmación que dice qué se quita y qué queda. Se quita de este navegador el borrador, el de los cortes y lo generado que esperaba subir (se puede descargar antes). Drive y la carpeta local se quedan con `estado: "desechado"` y la app ya no los lista. La carpeta de Drive va a la papelera (30 días) solo si se marca la casilla. Aviso con Deshacer.
+- Si es el proyecto abierto, la app pasa a un proyecto nuevo y muestra Abrir proyecto.
+- **Lógica pura:** `src/dominio/estado-proyecto.js` (pruebas en `tests/unitarias/estado-proyecto.test.js`); e2e en `tests/e2e/archivar.spec.js`.
+
+# Música de fondo continua o por corte, con sentimientos; efectos por corte (15-dic-2026)
+
+- **Pedido de Belkis:** la música de fondo puede ser continua o por corte, algunos cortes con o sin música, y cambia de sentimiento (triste, alegre, nostálgica, enérgica, suspenso…). Los efectos siempre son por corte, con o sin. Diseño aprobado (lienzo de la serie, pantallas 12a a 12c).
+- **Audio › Música de fondo:** Sin música · Continua · Por corte (`audio.plan.musicMode`; los proyectos de antes quedan en Continua).
+  - **Continua:** una pieza de todo el video. Los cortes tocados se callan (`audio.plan.silent`): ahí se apaga con fundido y vuelve donde iba. El sentimiento cambia por tramos desde el corte elegido (`audio.plan.moods`) y va en el prompt con su minuto.
+  - **Por corte:** cada corte elige Música nueva, Sigue la anterior o Sin música (`cuts[].music`). Los cortes seguidos que comparten música son una pieza del largo exacto (`music:<corte>`, archivo `musica-cortes-01-02`), con su sentimiento y su prompt.
+  - 10 sentimientos (`src/dominio/musica.js`). La IA del audio propone el reparto, los sentimientos y los prompts; todo se cambia a mano.
+- **Efectos:** botón «Sin efecto» por corte (con deshacer). Un corte sin texto de efecto no suena en la línea de tiempo aunque el archivo exista.
+- **Línea de tiempo y Final:** la capa Música se arma desde el proyecto (tramos de la continua o piezas por corte). Si cambian el modo, los cortes callados o las piezas, se vuelve a armar.
+- Pruebas: `tests/unitarias/musica-fondo.test.js` y `tests/e2e/musica.spec.js`. Staging simulado devuelve música de ejemplo por corte.
+
+# Final: ver el resultado y exportar (15-dic-2026)
+
+- **Pedido de Belkis:** «al terminar de generar el video debería llevarme a una pantalla para ver el resultado y exportar». Diseño aprobado (lienzo de la serie, pantallas 11a a 11d).
+- **Zona Final** (última abajo, ▷): vista previa (el reproductor de capas dentro de la página, `reproductor.html?vista=final`), chips de estado, lo que falta o cambió en una línea, «Ajustar en la línea de tiempo», «Última exportación» y un solo botón Exportar. Cuando queda listo lo último (todos los cortes con imagen y video usados, y la narración si el video la lleva), la app lleva sola a Final. Si faltan cortes, igual se abre y se puede «Exportar igual» (lo que falta sale en negro).
+- **Exportar** (hoja desde abajo): video MP4 720p o 1080p en el formato del proyecto, con la imagen o el video de cada corte (la parte elegida), voces, narración, efectos y música como quedaron en la línea de tiempo (volúmenes, fundidos, bajar con voz, capas silenciadas). Opcional: audio mezclado WAV, pistas separadas WAV, subtítulos SRT y línea de tiempo XML (Final Cut 7, la abren DaVinci Resolve y Premiere).
+- **Cómo:** se arma en el navegador, sin IA ni Worker, con WebCodecs y Mediabunny (`src/proveedores/motor-video.js`, armado aparte en `dist/exportar.js` y cargado solo al exportar). Sin WebCodecs se graba reproduciendo (MediaRecorder). Si el navegador no codifica AAC, el sonido va en Opus y se avisa. Se guarda en la carpeta del proyecto (`Final/`) y en Drive (carpeta Final); si no hay ninguna, se descarga. `project.final` guarda las opciones y la firma de la última exportación para avisar «Cambió el corte N desde la exportación».
+- **Lógica pura:** `src/dominio/exportar.js` (pruebas en `tests/unitarias/exportar.test.js`); pruebas e2e en `tests/e2e/final.spec.js` y `reproductor.spec.js`.
+
+# Narración por corte o continua, y Audio solo si aplica (15-dic-2026)
+
+- **Pedido de Belkis:** «el último paso es el audio, pero esto es si aplica… podría haber narración aparte u omnipresente». Diseño aprobado (lienzo de la serie, pantallas 10a a 10e).
+- **Elegir la narración:** en Idea › Proyecto y arriba del paso Audio: Sin narración · Por corte · Continua. Se guarda en `audio.narration`; los proyectos de antes son «Por corte».
+- **Sin narración:** el paso Audio queda apagado con «opcional» (efectos y música si los quieres) y no cuenta en «Paso N de M».
+- **Continua (voz en off):** párrafos sobre todo el video (`audio.voiceover.es/en`, `{id, text, at}`). La IA los escribe sin pisar a quien habla en cuadro, o se juntan desde la narración por corte. Cada párrafo «entra en el corte N» (o en un segundo exacto). Una barra dice si cabe y una tira muestra los cortes (ámbar donde alguien habla) y los párrafos. Si un párrafo se pisa con un diálogo o un lipsync, «Partir antes del corte N» deja lo que alcanza y pasa el resto después. Audio por párrafo `vo:<idioma>:<id>`: ElevenLabs, grabarse con el teleprompter de líneas o subir un archivo.
+- **Al cambiar de tipo no se borra nada:** de por corte a continua se juntan los textos; de continua a por corte se reparten solo en los cortes sin texto.
+- **Reproductor:** cada párrafo es un bloque libre de la capa Narración («A su lugar» lo devuelve a su segundo).
+- **Lógica pura:** `src/dominio/voz-en-off.js` (14 pruebas en `tests/unitarias/voz-en-off.test.js`). Staging simulado responde la voz en off (`worker/dominio/simulado.js`).
+
+# Se genera dentro del corte, sin ventana aparte (15-dic-2026)
+
+- **Pedido de Belkis:** quitar la ventana de generar imagen o video. Diseño aprobado (lienzo «Generar sin ventana», pantallas 6 a 9).
+- **Pantalla del corte:** en las pestañas Imagen, Video y Lipsync va la vista previa, lo que falta, las secciones plegadas (Referencias, Prompt, Qué debe coincidir, Modelo, Guardar en) y la barra Copiar · Usado · Generar con su precio. «Siguiente: animar» cambia la pestaña del corte. El botón ▷ del corte abre ese corte en el reproductor.
+- **Cómo:** `#media-dialog` se abre sin modal dentro de `#cut-screen` (`embedMedia` en `src/app.js`; la pantalla lo pide con `api.generar`). `openMedia` ahora lleva a la pantalla del corte, así los atajos (Abrir el corte, Tomas largas, la línea de cortes, crear el look) siguen funcionando.
+- **Mientras genera:** puedes ir a otro corte o a otra zona; lo que se genera sigue y se guarda. La fila del corte muestra un aro girando, y al volver el botón espera y luego aparece el resultado (`mediaBusy`).
+
+# La huella para gastos grandes vale 10 minutos (15-dic-2026)
+
+- **Pedido de Belkis:** que la huella no se pida en cada video y que, cuando haga falta, se pida directo.
+- **Nube:** un gasto de más de US$ 2 sigue pidiendo una huella de este dispositivo, pero esa huella ahora vale 10 minutos para todos los gastos grandes de ese rato (antes servía para un solo gasto y duraba 5 minutos). Cada gasto grande sigue quedando en el Historial. Las acciones de seguridad (Llaves de gasto, Claves de servicios) no cambian: huella de hace menos de 5 minutos y una por acción. Si se hace una de ellas, la ventana de 10 minutos termina (`worker/dominio/llaves.js` `FIRMA_GASTO`).
+- **App:** si este dispositivo ya tiene su llave, se pide la huella directo, sin la ventana «Confirma este gasto». La ventana solo sale si el navegador no dejó pedirla así, o si falta crear la llave, está pendiente o la quitaron.
+
+# Reproductor con línea de tiempo por capas (15-dic-2026)
+
+- **Para qué:** en un narrativo se ven y se oyen juntas todas las capas: la imagen o el video de cada corte, las voces del lipsync, la narración, los efectos y la música de fondo. Diseño aprobado por Belkis (lienzo de la serie, pantallas 8a a 8d), tras revisar cómo lo hacen CapCut, Premiere móvil y YouTube Create.
+- **Distribución:** la vista arriba; una fila con el tiempo, ▶, deshacer y zoom; la línea con el cabezal fijo al centro; abajo una barra de herramientas que cambia según lo que eliges. Sin leyenda ni texto fijo: el detalle del corte es una hoja que se abre con «Corte» (en la PC queda a la derecha). Pellizcar acerca o aleja.
+- **Capas:** las voces (líneas en su hueco, igual que el audio del lipsync) y la narración de un corte con lipsync van con candado, pegadas a su corte. La narración y los efectos se mueven libres (se pegan a los bordes de corte y al cabezal) y vuelven «A su corte». Cada capa se silencia desde su ícono.
+- **Música:** se estira con sus asas sobre un corte, varios o todo el video; «Dividir» en el cabezal, «Fundido» (0 / 0,5 / 1 / 2 s), volumen, «Baja con voz», «Cambiar» por un audio tuyo (va a la carpeta del proyecto en Drive) y «Otra». Deshacer y rehacer.
+- **Fluidez:** todo el sonido se decodifica antes de reproducir y suena agendado con el reloj de Web Audio (exacto a la muestra); ▶ espera a que esté listo. Se precarga todo el video, no solo los 2 cortes siguientes.
+- **Caché:** lo que se trae de Drive (imágenes, videos y audios) queda guardado en el dispositivo (IndexedDB `contraplano-player-cache`, hasta 1,5 GB, se sueltan primero los menos usados) y la próxima vez abre al momento. En ⋯ se ve cuánto ocupa.
+- Lo elegido se guarda aparte en `reproductor.json` (`audio`: music, moves, vol, mute); no cambia el proyecto. Ejemplo: `reproductor.html?demo=narrativo`. Pruebas: `tests/e2e/reproductor.spec.js`.
+
+# Análisis de video en la Biblioteca (15-dic-2026)
+
+- **Para qué:** un análisis de un video de referencia (por ejemplo, uno de terror) se guarda y se reutiliza en otro proyecto del mismo tipo sin pagar otra vez. Diseño aprobado por Belkis; eligió guardar siempre.
+- **Se guarda solo:** cada análisis hecho en la app, pegado por fuera o tabla pegada va a Drive, en Contraplano › Análisis de video, como JSON y como .md legible. El video nunca: solo su enlace. Sin Drive queda en el dispositivo y sube al conectarlo. Una referencia de un proyecto anterior se guarda al abrirlo.
+- **Pestaña «Análisis»** en la Biblioteca: Narrativos / Musicales (y «Sin clasificar» si hay), filtros por género y formato, buscador. Ficha con tipo, género y formato (la IA sugiere y se dice), etiquetas, notas, «usado en», ritmo medido, y las partes plegadas con su marca: visto, oído, medido por la app, inferido por la IA, aproximado. Copiar, Descargar .md y Quitar (a la papelera de Drive).
+- **Análisis más rico:** además de cortes y guía, Gemini devuelve escenas, arco, paleta y luz, sonido y transcripción por líneas, recursos que funcionan y una sugerencia de título, tipo, género y formato. «No se distingue» cuando no se ve; lo vacío no se completa solo (`src/dominio/analisis.js`).
+- **Paso Referencia:** sugiere primero los del mismo tipo y género (el del artista o una palabra del relato, como «terror»); solo sugiere. «Qué tomar» (partes), tramo, y sumar otro análisis para tomar una parte (por ejemplo, su paleta). Si pegas un enlace ya analizado: «Usar el guardado» o «Analizar otra vez». Al guion va solo lo elegido, con lo inferido nombrado como inferido.
+- **Por fuera:** «Hacerlo por fuera» copia el mismo prompt con la forma exacta de la respuesta; se pega lo que responde Gemini (aunque traiga texto alrededor) y se guarda marcado «Hecho por fuera». «Usar un análisis que ya tengo» también lee ese JSON.
+- **Staging:** la IA simulada devuelve un análisis completo. Pruebas: `tests/unitarias/analisis.test.js`, `tests/e2e/analisis.spec.js` (Drive en memoria) y una más en `tests/simulado/flujo.spec.js`.
+
 # Llave del dispositivo para gastar (14-dic-2026)
 
 - **Para qué:** quien robe la contraseña o la sesión no puede gastar en IA. Cada dispositivo se activa una vez con la huella o la cara (llave de acceso, WebAuthn) y puede gastar 30 días sin pedir nada. Aprobado por Belkis con las 5 opciones recomendadas.
@@ -618,3 +695,8 @@ En este repositorio la versión mejorada ya es `index.html`; la original está e
 - No se probaron llamadas reales a las APIs porque no hay claves.
 
 Capturas antes y después en `capturas/`.
+
+### Guion más compacto (15-dic-2026)
+- Espacio bajo la barra superior para que el contenido no quede pegado.
+- «Dirección visual, personajes y escenarios»: una fila por personaje o escenario con código, nombre y lo esencial; dos columnas en pantallas anchas y el conteo en el título.
+- Al aprobar la propuesta queda plegada en una línea (título, escenas, cortes, duración) y se abre al tocarla.
