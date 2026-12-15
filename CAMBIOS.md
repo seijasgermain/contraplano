@@ -1,3 +1,11 @@
+# Final: ver el resultado y exportar (15-dic-2026)
+
+- **Pedido de Belkis:** «al terminar de generar el video debería llevarme a una pantalla para ver el resultado y exportar». Diseño aprobado (lienzo de la serie, pantallas 11a a 11d).
+- **Zona Final** (última abajo, ▷): vista previa (el reproductor de capas dentro de la página, `reproductor.html?vista=final`), chips de estado, lo que falta o cambió en una línea, «Ajustar en la línea de tiempo», «Última exportación» y un solo botón Exportar. Cuando queda listo lo último (todos los cortes con imagen y video usados, y la narración si el video la lleva), la app lleva sola a Final. Si faltan cortes, igual se abre y se puede «Exportar igual» (lo que falta sale en negro).
+- **Exportar** (hoja desde abajo): video MP4 720p o 1080p en el formato del proyecto, con la imagen o el video de cada corte (la parte elegida), voces, narración, efectos y música como quedaron en la línea de tiempo (volúmenes, fundidos, bajar con voz, capas silenciadas). Opcional: audio mezclado WAV, pistas separadas WAV, subtítulos SRT y línea de tiempo XML (Final Cut 7, la abren DaVinci Resolve y Premiere).
+- **Cómo:** se arma en el navegador, sin IA ni Worker, con WebCodecs y Mediabunny (`src/proveedores/motor-video.js`, armado aparte en `dist/exportar.js` y cargado solo al exportar). Sin WebCodecs se graba reproduciendo (MediaRecorder). Si el navegador no codifica AAC, el sonido va en Opus y se avisa. Se guarda en la carpeta del proyecto (`Final/`) y en Drive (carpeta Final); si no hay ninguna, se descarga. `project.final` guarda las opciones y la firma de la última exportación para avisar «Cambió el corte N desde la exportación».
+- **Lógica pura:** `src/dominio/exportar.js` (pruebas en `tests/unitarias/exportar.test.js`); pruebas e2e en `tests/e2e/final.spec.js` y `reproductor.spec.js`.
+
 # Narración por corte o continua, y Audio solo si aplica (15-dic-2026)
 
 - **Pedido de Belkis:** «el último paso es el audio, pero esto es si aplica… podría haber narración aparte u omnipresente». Diseño aprobado (lienzo de la serie, pantallas 10a a 10e).

@@ -11,6 +11,8 @@ import { WAVE_ID, WAVE_PHASES, crearWaveSpeed, waveProgress } from "./proveedore
 import { insigniasDePasos, lineaDelPaso, PASO_DE_ETAPA } from "./pantallas/pasos.js";
 import { pintarReparto } from "./pantallas/reparto.js";
 import { pintarCortes, vistaCortes } from "./pantallas/cortes.js";
+import { pintarFinal } from "./pantallas/final.js";
+import { cambiosDesde, nombreBase, restaurarFinal, textoCambios, textoFaltan } from "./dominio/exportar.js";
 import { abrirTeleprompter } from "./pantallas/teleprompter-lineas.js";
 import { archivoLinea, claveLinea, huecos as huecosDeLineas, lineasDesdeTexto, sinEtiquetas, textoEleven, velocidad as velocidadLinea } from "./dominio/dialogo.js";
 import { estadoPieza } from "./pantallas/cortes-datos.js";
@@ -486,6 +488,7 @@ function refreshNavigation() {
     if (name === "proposal") tab.disabled = !state.plan || busy;
     else if (name === "prompts" || name === "cast") tab.disabled = !state.prompts || !isCurrentPlan() || busy;
     else if (name === "audio") { tab.hidden = state.kind === "music"; tab.disabled = !audioAvailable() || busy; tab.toggleAttribute("data-optional", narrationMode() === "none"); }
+    else if (name === "final") tab.disabled = !finalAvailable() || busy;
     else tab.disabled = busy;
     if (PASO_DE_ETAPA[name] === PASO_DE_ETAPA[stage]) tab.setAttribute("aria-current", "step");
     else tab.removeAttribute("aria-current");
@@ -503,6 +506,7 @@ function refreshNavigation() {
   $("#cast-view").hidden = stage !== "cast";
   $("#prompts-view").hidden = stage !== "prompts";
   $("#audio-view").hidden = stage !== "audio";
+  $("#final-view").hidden = stage !== "final";
   $("#project-fields").hidden = !prepare;
   $("#project-summary").hidden = prepare;
   $("#prepare-actions").hidden = !prepare;
@@ -532,6 +536,7 @@ function refreshNavigation() {
   renderProjectTitle();
   renderHistory();
   if (prepare) foldIdea();
+  watchFinalComplete();
 }
 
 // Paso 1 · Idea: cada tarjeta plegada con su resumen de una línea (src/zonas/idea.js).
@@ -582,6 +587,7 @@ function stepData() {
     reparto: { available, pending },
     cortes: { available, ...readyCuts() },
     audio: { available: audioAvailable(), done: audioDone(), optional: state.kind !== "music" && narrationMode() === "none" },
+    final: { available, complete: finalComplete(), changed: Boolean(finalChanges()) },
   };
 }
 
@@ -629,6 +635,7 @@ function setStage(next, focus = false) {
   if (next === "proposal" && !state.plan) return;
   if ((next === "prompts" || next === "cast") && (!state.prompts || !isCurrentPlan())) return;
   if (next === "audio" && !audioAvailable()) return;
+  if (next === "final" && !finalAvailable()) return;
   if (stage === "prompts" && next !== "prompts") {
     stopVoicePreview();
     // La generación vive en la pantalla del corte: al ir a otra zona se cierra (lo que se está generando sigue).
@@ -636,6 +643,8 @@ function setStage(next, focus = false) {
     if (generator?.open) generator.close();
   }
   if (stage === "audio" && next !== "audio") stopVoiceSample();
+  // Al salir de Final se suelta la vista previa (libera memoria), salvo si está exportando.
+  if (stage === "final" && next !== "final") dropFinalFrame();
   if (next !== stage) hideToast();
   stage = next;
   refreshNavigation();
@@ -643,10 +652,11 @@ function setStage(next, focus = false) {
   if (next === "prompts") renderPrompts();
   if (next === "cast") renderCast();
   if (next === "audio") enterAudioStage();
+  if (next === "final") renderFinal();
   if (focus && next === "story") $("#story").focus();
   else if (focus && next === "reference") $(state.kind === "music" ? "#select-song" : "#reference-url").focus();
   else if (focus) {
-    const heading = $(next === "proposal" ? "#proposal-title" : next === "audio" ? "#audio-title" : next === "cast" ? "#cast-title" : "#prompts-title");
+    const heading = $(next === "proposal" ? "#proposal-title" : next === "audio" ? "#audio-title" : next === "cast" ? "#cast-title" : next === "final" ? "#final-title" : "#prompts-title");
     heading?.focus({ preventScroll: true });
     const motion = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
     const target = heading?.closest("section") || heading;
@@ -5877,6 +5887,197 @@ function openPlayer(cut = 0) {
   window.open("reproductor.html?p=" + encodeURIComponent(state.id) + cuentaEnDireccion() + (cut ? "&c=" + cut : ""), "contraplano-reproductor");
 }
 $("#open-player").addEventListener("click", () => openPlayer());
+// ---------- Zona Final: ver el resultado y exportar (src/pantallas/final.js, lienzo de Serie 11a–11d) ----------
+// La vista previa es el reproductor de capas dentro de la página (?vista=final): ya tiene cargadas las piezas y lo
+// que se movió en la línea de tiempo, y él arma el video (dist/exportar.js, sin IA ni Worker). La app guarda lo
+// exportado en la carpeta del proyecto (Final/) y en Drive (carpeta Final), nunca dentro de la app.
+const final = { marco: null, marcoDe: "", estado: null, intentos: 0, trabajo: null, control: null, resultado: null, completo: null, proyecto: "", url: "" };
+const finalAvailable = () => Boolean(state.prompts && isCurrentPlan() && state.plan?.cuts?.length);
+const finalMissing = () => (finalAvailable() ? state.plan.cuts : []).filter(cut => !Object.keys(PROMPT_KINDS).every(kind => promptState(cut, kind) === "used")).map(cut => cut.index);
+function finalComplete() {
+  if (!finalAvailable() || finalMissing().length) return false;
+  return state.kind === "music" || narrationMode() === "none" || audioDone();
+}
+const finalChanges = () => final.estado && state.final?.ultima ? textoCambios(cambiosDesde(state.final.ultima.firma, final.estado.firma)) : "";
+const finalSource = () => "reproductor.html?p=" + encodeURIComponent(state.id) + cuentaEnDireccion() + "&vista=final";
+function finalFrame() {
+  if (!finalAvailable()) return null;
+  const src = finalSource();
+  if (final.marco && final.marcoDe === src) return final.marco;
+  keepDraft({ touch: false });
+  const frame = document.createElement("iframe");
+  frame.className = "final-frame";
+  frame.title = "Vista previa del video";
+  frame.allow = "autoplay; fullscreen";
+  frame.src = src;
+  frame.addEventListener("load", () => { final.intentos = 0; setTimeout(readFinalStatus, 200); });
+  final.marco = frame; final.marcoDe = src; final.estado = null;
+  return frame;
+}
+function dropFinalFrame() {
+  if (final.trabajo) return;
+  final.marco?.remove();
+  final.marco = null; final.marcoDe = ""; final.estado = null;
+}
+const finalPlayer = () => { try { return final.marco?.contentWindow?.contraplanoFinal || null; } catch { return null; } };
+function readFinalStatus() {
+  const player = finalPlayer();
+  const status = player?.estado();
+  if (!status?.listo) {
+    if (final.marco && final.intentos++ < 40) setTimeout(readFinalStatus, 250);
+    return;
+  }
+  final.estado = status;
+  if (stage === "final") renderFinal();
+  refreshNavigation();
+}
+function finalChips() {
+  const { ready, total } = readyCuts();
+  const chips = [{ text: ready + " de " + total + " cortes", tone: ready === total ? "done" : "warn" }];
+  if (state.kind !== "music" && narrationMode() !== "none") chips.push(audioDone() ? { text: "Narración ✓", tone: "done" } : { text: "Narración falta", tone: "warn" });
+  const tracks = final.estado?.pistas || {};
+  if (tracks.voz) chips.push({ text: "Voces ✓", tone: "done" });
+  if (tracks.music) chips.push({ text: state.kind === "music" ? "Canción ✓" : "Música ✓", tone: "done" });
+  if (tracks.sfx) chips.push({ text: "Efectos " + tracks.sfx, tone: "" });
+  return chips;
+}
+// Peso aproximado del MP4 (H.264 a calidad alta): unos 6 Mb/s en 1080p y 3 en 720p, más el sonido.
+function finalWeight() {
+  const o = state.final.opciones;
+  if (!o.video || !state.plan) return "";
+  const mb = Math.round((state.plan.duration || 0) * ((o.calidad === 720 ? 3 : 6) + 0.2) / 8);
+  return mb ? "~" + mb + " MB" : "";
+}
+function renderFinal() {
+  if (stage !== "final") return;
+  state.final ||= restaurarFinal(null);
+  const missing = finalMissing();
+  const last = state.final.ultima;
+  const job = final.trabajo;
+  pintarFinal($("#final-view"), {
+    titulo: titleOf(state),
+    sub: titleOf(state) + " · " + (state.plan?.format || state.format) + " · " + timecode(state.plan?.duration || 0),
+    formato: state.plan?.format || state.format,
+    marco: finalFrame(),
+    chips: finalChips(),
+    faltan: missing, textoFaltan: textoFaltan(missing),
+    irA: (index) => openMedia(planCutOf(index), "image"),
+    cambios: job ? "" : finalChanges(),
+    ultima: last ? { texto: formatShort(last.at) + " · " + (last.archivos[0]?.nombre || "") } : null,
+    trabajo: job ? { texto: job.texto, hecho: job.hecho, total: job.total } : null,
+    cancelar: () => final.control?.abort(),
+    resultado: !job && final.resultado?.proyecto === state.id ? final.resultado : null,
+    abrirLinea: () => openPlayer(),
+    opciones: state.final.opciones,
+    cambiarOpcion: (key, value) => { state.final.opciones[key] = value; keepDraft({ touch: false }); renderFinal(); $("#export-sheet")?.showModal(); },
+    exportar: () => exportFinal(),
+    peso: finalWeight(),
+  });
+}
+// Cuando queda listo lo último que faltaba, la app lleva sola a Final (una vez por proyecto y sesión).
+function watchFinalComplete() {
+  if (!state?.id) return;
+  const done = finalComplete();
+  if (final.proyecto !== state.id) { final.proyecto = state.id; final.completo = done; return; }
+  if (done && final.completo === false && stage !== "final" && !busy) {
+    final.completo = true;
+    setStage("final", true);
+    toast("Video completo: aquí lo ves y lo exportas.");
+    return;
+  }
+  final.completo = done;
+}
+async function finalFolderLocal() {
+  if (!rootFolder || !rootWritable) return null;
+  state.folder ||= folderName(state);
+  const project = await rootFolder.getDirectoryHandle(state.folder, { create: true });
+  return project.getDirectoryHandle("Final", { create: true });
+}
+async function driveFinalFolder(project) {
+  const known = driveSyncInfo()[project.id]?.finalFolderId;
+  if (known) return known;
+  const parent = await driveProjectFolder(project);
+  const found = await driveList("mimeType=" + driveQuote(DRIVE_FOLDER_MIME) + " and " + driveQuote(parent) + " in parents and appProperties has { key='contraplanoFinal' and value=" + driveQuote(project.id) + " }", "files(id)");
+  const folderId = found[0]?.id || (await driveCreateFolder("Final", parent, { contraplanoFinal: project.id })).id;
+  setDriveSyncInfo(project.id, { finalFolderId: folderId });
+  return folderId;
+}
+// Guarda cada archivo exportado: en la carpeta del proyecto (Final/) y en Drive (Final). Si no hay ninguna, se descarga.
+async function saveFinalFiles(files) {
+  const saved = [], where = new Set();
+  let directory = null;
+  try { directory = await finalFolderLocal(); } catch { directory = null; }
+  const toDrive = driveConfigured() && driveLinked() && navigator.onLine;
+  let folderId = "";
+  if (toDrive) try { folderId = await driveFinalFolder(state); } catch (error) { noteDriveFailure(error); }
+  for (const [name, blob] of Object.entries(files)) {
+    const item = { nombre: name, tamano: blob.size, drive: "" };
+    if (directory) {
+      try { await writeFile(directory, name, blob); where.add("tu carpeta › Final"); } catch { directory = null; }
+    }
+    if (folderId) {
+      try {
+        item.drive = await driveUploadVerified({ name, parents: [folderId], mimeType: blob.type || "application/octet-stream", appProperties: { contraplanoId: state.id, contraplanoFinal: "1" } }, blob);
+        where.add("Drive › Final");
+      } catch (error) { noteDriveFailure(error); }
+    }
+    if (!directory && !item.drive) { downloadBlob(blob, name); where.add("Descargas"); }
+    saved.push(item);
+  }
+  return { saved, where: [...where].join(" y ") };
+}
+async function exportFinal() {
+  const player = finalPlayer();
+  if (!player || final.trabajo) return;
+  const control = new AbortController();
+  final.control = control;
+  final.resultado = null;
+  final.trabajo = { texto: "Preparando el sonido", hecho: 0, total: 1 };
+  renderFinal();
+  let lastPaint = 0;
+  const progress = ({ fase, hecho, total }) => {
+    final.trabajo = { texto: fase === "video" ? "Armando el video · " + timecode(hecho / 30) + " de " + timecode(total / 30) : "Preparando el sonido", hecho, total };
+    const now = performance.now();
+    if (now - lastPaint < 250 && hecho < total) return;
+    lastPaint = now;
+    const bar = $("#final-progress");
+    if (bar) { bar.querySelector("b").textContent = final.trabajo.texto; const pct = total ? Math.round(hecho / total * 100) : 0; bar.querySelector(".final-bar span").style.width = pct + "%"; bar.querySelector(".final-row .muted").textContent = pct + " %"; }
+  };
+  try {
+    const names = {};
+    for (const key of Object.keys(state.audio.clips || {})) names[key] = clipFileName(key);
+    const result = await player.exportar({ ...state.final.opciones, nombres: names, base: nombreBaseFinal() }, progress, control.signal);
+    final.trabajo = { texto: "Guardando en tu carpeta y en Drive", hecho: 1, total: 1 };
+    renderFinal();
+    const { saved, where } = await saveFinalFiles(result.archivos);
+    if (!saved.length) throw new Error("No había nada que exportar con lo elegido.");
+    state.final.ultima = { at: isoDate(), archivos: saved, firma: result.firma, donde: where };
+    keepDraft();
+    queueDriveSave(snapshot());
+    logAction("Exportado: " + saved.map(item => item.nombre).join(", "));
+    const main = saved.find(item => /\.(mp4|webm)$/.test(item.nombre)) || saved[0];
+    const blob = result.archivos[main.nombre];
+    if (final.url) URL.revokeObjectURL(final.url);
+    final.url = URL.createObjectURL(blob);
+    const file = new File([blob], main.nombre, { type: blob.type });
+    final.resultado = {
+      proyecto: state.id, nombre: main.nombre, tamano: main.tamano, donde: "en " + where + (saved.length > 1 ? " · " + saved.length + " archivos" : ""), avisos: result.avisos,
+      ver: () => window.open(final.url, "_blank"),
+      compartir: navigator.canShare?.({ files: [file] }) ? () => navigator.share({ files: [file], title: titleOf(state) }).catch(() => {}) : undefined,
+      drive: main.drive ? () => window.open("https://drive.google.com/file/d/" + encodeURIComponent(main.drive) + "/view", "_blank") : undefined,
+    };
+    toast("Listo: " + main.nombre + ".");
+  } catch (error) {
+    if (error?.name === "AbortError") toast("Exportación cancelada.");
+    else { toast("No se pudo exportar: " + (error?.message || error)); console.error(error); }
+  } finally {
+    final.trabajo = null; final.control = null;
+    renderFinal();
+    refreshNavigation();
+  }
+}
+const nombreBaseFinal = () => nombreBase(state.name.trim() || titleOf(state));
+
 // Desde la ventana del corte: abre el reproductor en ese corte.
 $("#media-player").addEventListener("click", () => openPlayer(media.cut));
 $("#drive-button").addEventListener("click", () => {
@@ -17658,4 +17859,6 @@ window.contraplano = Object.freeze({
   loadDemo,
   setStage,
   openVidLib,
+  // Para las pruebas: marcar o desmarcar como usado un prompt (lo mismo que el botón «Usado»).
+  marcarUsado: (index, kind) => toggleUsed(planCutOf(index), kind),
 });
