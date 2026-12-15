@@ -166,6 +166,8 @@ dialog textarea { width: 100%; min-height: 200px; border-radius: 10px; border: 1
 .notice { flex: none; margin: 0 12px 4px; padding: 7px 10px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); font-size: 13px; color: var(--text); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .notice.warn { border-color: #6b5634; background: var(--amber-tint); color: var(--amber); }
 .notice p { margin: 0; flex: 1 1 200px; }
+.notice .mini { flex-basis: 100%; font-size: 12px; color: var(--muted); }
+.notice.quiet { padding: 0 2px; background: none; border: 0; }
 .notice .btn { min-height: 38px; font-size: 13.5px; padding: 0 12px; }
 .missing { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; }
 .missing div { max-width: 420px; }
@@ -755,14 +757,23 @@ function renderNotice() {
     b.addEventListener("click", () => $("#song-in").click());
     add("La canción «" + P.song.name + "» no está en este equipo" + (P.song.driveId ? (drive.ok === false ? " y Google Drive no está conectado." : " y no se pudo traer de Google Drive.") : " ni en Google Drive.") + " Elígela para escucharla.", b);
   }
-  if (S.song === "none" && !P.song) add("Este proyecto no tiene canción: se reproduce sin sonido, con el tiempo de cada corte.");
+  // Lo informativo va en una sola línea pequeña; el detalle queda en el título (al mantener o pasar el puntero).
+  const mini = [];
+  if (S.song === "none" && !P.song) mini.push(["Sin canción", "Este proyecto no tiene canción: se reproduce sin sonido, con el tiempo de cada corte."]);
   if (S.localState === "prompt") {
     const b = el("button", "btn"); b.type = "button"; b.textContent = "Usar mi carpeta";
     b.addEventListener("click", () => scanLocal(true));
     add("Tu carpeta de proyectos está en este equipo: con permiso, los videos se abren desde ahí, sin descargarlos.", b);
   }
-  if (drive.ok === false && !DEMO) { warn = true; add("Google Drive no está conectado: solo se ve lo que está en este equipo."); }
-  box.className = "notice" + (warn ? " warn" : "");
+  if (drive.ok === false && !DEMO) mini.push(["Drive sin conectar", "Google Drive no está conectado: solo se ve lo que está en este equipo."]);
+  const big = box.childElementCount > 0;
+  if (mini.length) {
+    const line = el("p", "mini", mini.map(([short]) => short).join(" · "));
+    line.title = mini.map(([, long]) => long).join(" ");
+    line.setAttribute("aria-label", line.title);
+    box.append(line);
+  }
+  box.className = "notice" + (warn ? " warn" : "") + (big ? "" : " quiet");
   box.hidden = !box.childElementCount;
   fitScreen();
 }
