@@ -4,6 +4,7 @@ import { emptyArtist, emptyAudio, emptyMusic, emptyRefs, emptyStyle, isoDate, no
 import { normalizeMusicAnalysis, validMusicDuration } from "./audio.js";
 import { restoreReferenceExtras } from "./analisis.js";
 import { restaurarFinal } from "./exportar.js";
+import { restaurarEstado } from "./estado-proyecto.js";
 
 export const MODEL_ID = /^[A-Za-z0-9._-]{1,80}$/;
 
@@ -19,7 +20,7 @@ export const newId = () => [...crypto.getRandomValues(new Uint8Array(8))].map(by
 export const emptyProject = () => ({
   version: 1, id: newId(), name: "", url: "", story: "", referenceDraft: "", duration: 60, format: "16:9",
   reference: null, plan: null, approved: false, prompts: null, demo: false, revision: 0, revisionNotes: "",
-  folder: "", updated: isoDate(), kind: "narrative", music: emptyMusic(), promptLog: {}, history: [], aiUsage: [], audio: emptyAudio(), promptLang: "en", style: emptyStyle(), artist: emptyArtist(), promptStyle: "", promptModel: "", refs: emptyRefs(), cutTimes: null, cutPins: null, takes: null, final: restaurarFinal(null),
+  folder: "", updated: isoDate(), kind: "narrative", music: emptyMusic(), promptLog: {}, history: [], aiUsage: [], audio: emptyAudio(), promptLang: "en", style: emptyStyle(), artist: emptyArtist(), promptStyle: "", promptModel: "", refs: emptyRefs(), cutTimes: null, cutPins: null, takes: null, final: restaurarFinal(null), estado: "activo",
 });
 
 // Lee un proyecto guardado sin confiar en él. Los prompts y las tomas largas los restaura quien los conoce (se pasan como piezas).
@@ -80,5 +81,6 @@ export function readProject(file, { prompts: leerPrompts, tomas: leerTomas = nul
   project.audio = restoreAudio(file.audio);
   project.refs = restoreRefs(file.refs);
   project.final = restaurarFinal(file.final);
+  project.estado = restaurarEstado(file.estado);
   return project;
 }

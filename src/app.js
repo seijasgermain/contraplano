@@ -30,7 +30,8 @@ import { alternarUsado, estadoDelPrompt, limpiarEntrada, marcarCopiado } from ".
 import { cambioEnOtroLado, esConflicto } from "./dominio/sincronia.js";
 import { cutRange, gapWarning, savedVideoText, secondsText, sectionColor } from "./dominio/cortes.js";
 import { looseSchema, modelEffort, modelProfile } from "./proveedores/ia-formatos.js";
-import { MODEL_ID, emptyProject, newId, readProject } from "./dominio/archivo.js";
+import { MODEL_ID, emptyProject, newId, readProject, validFolderName } from "./dominio/archivo.js";
+import { conEstado, estadoDe, juntarSinRepetir, repartirPorEstado, resumenPendientes } from "./dominio/estado-proyecto.js";
 import { ANALYSIS_FORMATS, ANALYSIS_GENRES, ANALYSIS_KINDS, ANALYSIS_KINDS_PLURAL, ANALYSIS_PARTS, ANALYSIS_SCHEMA, DEFAULT_PARTS, MARKS, analysisPrompt, availableParts, cleanRecord, filterRecords, genreHint, markUsed, newRecord, parsePastedAnalysis, recordFileName, recordMarkdown, recordTitle, referencePayload, rhythmOf, sourceKey, suggestRecords, validateAnalysis } from "./dominio/analisis.js";
 import { MAX_PARRAFOS, NARRACIONES, corteEn, idNuevo, leerParrafos, modoNarracion, palabrasQueCaben, parrafosDesdeCortes, partirTexto, repartirEnCortes, repasar, segundosDeTexto } from "./dominio/voz-en-off.js";
 
@@ -65,6 +66,8 @@ const SVG_PATHS = {
   save: "M5 3H17L21 7V19Q21 21 19 21H5Q3 21 3 19V5Q3 3 5 3ZM8 3V9H16V3M7 21V14H17V21",
   close: "M6 6L18 18M18 6L6 18",
   trash: "M4 7H20M9 7V4H15V7M6 7L7 20H17L18 7M10 11V16M14 11V16",
+  archive: "M3 4H21V8H3ZM5 8V19Q5 20 6 20H18Q19 20 19 19V8M10 12H14",
+  more: "M5 11.5V12.5M12 11.5V12.5M19 11.5V12.5",
   download: "M4 15V20H20V15M12 3V15M8 11L12 15L16 11",
   upload: "M4 15V20H20V15M12 15V4M8 8L12 4L16 8",
   check: "M4 12L9 17L20 6",
@@ -2437,16 +2440,8 @@ async function readSelectedFolder(files) {
 }
 
 function displayProjects(node, projects, fromFolder = false) {
-  const order = [...projects].sort((a, b) => b.updated.localeCompare(a.updated));
-  node.replaceChildren(...order.map(project => {
-    const label = titleOf(project);
-    const duration = project.kind === "music" ? (project.music.song ? timecode(project.music.song.duration) : "Videoclip musical") : project.duration / 60 + " min";
-    const detail = el("small", "", fromFolder ? project.folder : duration + " · " + project.format);
-    const button = el("button", "button project-entry", el("span", "", label), detail);
-    button.type = "button";
-    button.addEventListener("click", () => loadProject(project));
-    return button;
-  }));
+  const source = fromFolder ? "folder" : "draft";
+  return showProjectEntries(node, projects.map(project => entryFromProject(project, source)), source);
 }
 
 let listRequest = 0;
@@ -2460,12 +2455,10 @@ async function listProjects() {
   const showDrafts = (diskProjects = []) => {
     const ids = new Set(diskProjects.map(project => project.id));
     const drafts = recentDrafts.filter(project => !ids.has(project.id));
-    $("#browser-projects").hidden = !drafts.length;
-    displayProjects($("#browser-project-list"), drafts);
+    $("#browser-projects").hidden = !displayProjects($("#browser-project-list"), drafts);
   };
   const showFolderProjects = ({ projects, skipped }) => {
-    displayProjects(list, projects, true);
-    if (!projects.length) list.append(el("p", "", "Todavía no hay proyectos de Contraplano en esta carpeta."));
+    if (!displayProjects(list, projects, true)) list.append(el("p", "", "Todavía no hay proyectos de Contraplano en esta carpeta."));
     if (skipped) list.append(el("p", "help", "Se omitieron " + skipped + (skipped === 1 ? " archivo de proyecto que no se pudo abrir." : " archivos de proyecto que no se pudieron abrir.")));
     showDrafts(projects);
   };
@@ -2474,6 +2467,9 @@ async function listProjects() {
   $("#authorize-folder").hidden = !root || rootWritable;
   $("#open-project-tab").hidden = !useFolderInput || window.top === window || !["https:", "http:"].includes(location.protocol);
   list.replaceChildren();
+  projectLists.folder = [];
+  projectLists.draft = [];
+  renderArchivedProjects();
   listDriveProjects();
   if (folderForReading) {
     source.textContent = "Carpeta de solo lectura · " + folderForReading.name;
@@ -2533,6 +2529,443 @@ function loadProject(project) {
     status("#project-file-status", error.message, "error");
   }
 }
+
+// ---------- Archivar o desechar proyectos ----------
+// Pedido de Belkis, 15-dic-2026 (diseño aprobado). Cada proyecto de Abrir proyecto tiene ⋯ (Abrir · Archivar o
+// Recuperar · Liberar espacio en Drive · Desechar); el menú ≡ hace lo mismo con el proyecto abierto. Archivar no borra
+// nada: marca estado «archivado» en proyecto.json (navegador, carpeta y Drive) y el proyecto pasa a «Archivados».
+// Desechar marca «desechado» en Drive y en la carpeta (sus archivos se quedan) y quita de este navegador el borrador,
+// el de los cortes y lo generado que esperaba subir. La carpeta de Drive va a la papelera solo si se marca la casilla.
+// Reglas puras en dominio/estado-proyecto.js.
+const projectLists = { drive: [], folder: [], draft: [] };
+const projectPick = { on: false, picked: new Map() };
+const projectAction = { entry: null };
+const discardFlow = { entries: [], info: null, run: 0 };
+const SOURCE_LABEL = { drive: "Drive", folder: "carpeta", draft: "navegador", current: "" };
+const byUpdated = (a, b) => String(b.updated || "").localeCompare(String(a.updated || ""));
+
+function projectDetail(project) {
+  return project.kind === "music" ? (project.music.song ? timecode(project.music.song.duration) : "Videoclip musical") : project.duration / 60 + " min";
+}
+
+function entryFromProject(project, source) {
+  return { id: project.id, title: titleOf(project), detail: source === "folder" ? project.folder : projectDetail(project) + " · " + project.format,
+    source, project, estado: project.estado, updated: project.updated };
+}
+
+function entryFromDrive(file) {
+  return { id: file.appProperties?.contraplanoId || "", title: file.appProperties?.title || "Proyecto sin título",
+    detail: (file.appProperties?.kind === "music" ? "Videoclip · " : "") + formatWhen(file.modifiedTime), source: "drive", file,
+    estado: estadoDe(file), updated: file.modifiedTime };
+}
+
+function openEntry(entry, button) {
+  if (entry.source === "drive") return openDriveProject(entry.file, button);
+  if (entry.source === "current") return;
+  loadProject(entry.project);
+}
+
+function projectRow(entry, { archived = false } = {}) {
+  const row = el("div", "project-row");
+  const main = el("button", "button project-entry", el("span", "", entry.title),
+    el("small", "", archived ? "Archivado " + formatShort(entry.updated) + (SOURCE_LABEL[entry.source] ? " · " + SOURCE_LABEL[entry.source] : "") : entry.detail));
+  main.type = "button";
+  const pick = el("label", "project-pick");
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.setAttribute("aria-label", "Elegir " + entry.title);
+  pick.append(box);
+  const paint = () => {
+    const on = projectPick.picked.has(entry.id);
+    box.checked = on;
+    row.dataset.picked = String(on);
+  };
+  const toggle = () => {
+    if (projectPick.picked.has(entry.id)) projectPick.picked.delete(entry.id);
+    else projectPick.picked.set(entry.id, entry);
+    for (const other of $$(".project-row", $("#projects-dialog"))) if (other !== row && other._entry?.id === entry.id) other._paint();
+    paint();
+    renderPickBar();
+  };
+  box.addEventListener("change", toggle);
+  main.addEventListener("click", () => (projectPick.on && entry.id ? toggle() : openEntry(entry, main)));
+  row.append(pick, main);
+  if (entry.id) {
+    const more = el("button", "button ghost compact project-more", icon("more"));
+    more.type = "button";
+    more.setAttribute("aria-label", "Opciones de " + entry.title);
+    more.addEventListener("click", () => openProjectActions(entry));
+    row.append(more);
+  } else {
+    pick.hidden = true;
+  }
+  row._entry = entry;
+  row._paint = paint;
+  paint();
+  drawIcons(row);
+  return row;
+}
+
+/** Pinta los activos en `node`, guarda aparte los archivados de esa fuente; devuelve cuántos activos hay. */
+function showProjectEntries(node, entries, source) {
+  const { activos, archivados } = repartirPorEstado([...entries].sort(byUpdated));
+  projectLists[source] = archivados;
+  node.replaceChildren(...activos.map(entry => projectRow(entry)));
+  renderArchivedProjects();
+  return activos.length;
+}
+
+function renderArchivedProjects() {
+  const all = juntarSinRepetir([projectLists.drive, projectLists.folder, projectLists.draft]).sort(byUpdated);
+  const box = $("#archived-projects");
+  box.hidden = !all.length;
+  $("#archived-title").textContent = "Archivados · " + all.length;
+  $("#archived-project-list").replaceChildren(...all.map(entry => projectRow(entry, { archived: true })));
+}
+
+function setProjectPicking(on) {
+  projectPick.on = on;
+  projectPick.picked.clear();
+  $("#projects-dialog").classList.toggle("picking", on);
+  $("#projects-pick").setAttribute("aria-pressed", String(on));
+  $("#projects-pick").textContent = on ? "Listo" : "Elegir";
+  for (const row of $$(".project-row", $("#projects-dialog"))) row._paint?.();
+  renderPickBar();
+}
+
+function renderPickBar() {
+  const count = projectPick.picked.size;
+  $("#projects-pick-bar").hidden = !projectPick.on;
+  $("#projects-pick-count").textContent = count ? count + (count === 1 ? " elegido" : " elegidos") : "Toca los proyectos que quieras elegir";
+  $("#projects-pick-archive").disabled = !count;
+  $("#projects-pick-discard").disabled = !count;
+}
+
+function currentEntry() {
+  return { id: state.id, title: titleOf(state), detail: projectDetail(state) + " · " + state.format, source: "current", project: snapshot(), estado: state.estado, updated: state.updated };
+}
+
+/** Un archivo de Drive «de mentira» para Liberar espacio cuando el proyecto llega de la carpeta o del navegador. */
+function driveFileFor(entry) {
+  if (entry.file) return entry.file;
+  const folderId = driveSyncInfo()[entry.id]?.folderId;
+  return folderId ? { appProperties: { contraplanoId: entry.id, title: entry.title }, parents: [folderId] } : null;
+}
+
+function openProjectActions(entry) {
+  projectAction.entry = entry;
+  $("#project-actions-heading").textContent = entry.title;
+  $("#project-actions-detail").textContent = entry.source === "current" ? "Abierto ahora · " + entry.detail : entry.detail;
+  const archived = entry.estado === "archivado";
+  $("#project-action-open").hidden = entry.source === "current";
+  $("#project-action-archive").hidden = archived;
+  $("#project-action-restore").hidden = !archived;
+  $("#project-action-free").hidden = !(driveConfigured() && driveLinked() && driveFileFor(entry));
+  status("#project-actions-status");
+  const dialog = $("#project-actions-dialog");
+  if (!dialog.open) dialog.showModal();
+}
+
+async function readFolderProject(folder) {
+  if (!rootFolder || !rootWritable || !validFolderName(folder)) return null;
+  const directory = await findEntry(rootFolder.getDirectoryHandle(folder));
+  if (!directory) return null;
+  const handle = await findEntry(directory.getFileHandle("proyecto.json"));
+  if (!handle) return null;
+  const project = projectFrom(await readProjectFile(await handle.getFile()));
+  project.folder = folder;
+  return project;
+}
+
+async function findDriveProjectFile(id) {
+  const found = await driveList("name='proyecto.json' and appProperties has { key='contraplanoId' and value=" + driveQuote(id) + " }");
+  return found[0] || null;
+}
+
+/**
+ * Cambia el estado del proyecto en todos los lugares donde está: abierto, borrador de este navegador, carpeta y Drive.
+ * Devuelve { drive: "ok" | "none" | "later" | mensaje de error, file } para avisar si Drive quedó pendiente.
+ */
+async function setProjectStateEverywhere(entry, estado) {
+  const id = entry.id;
+  const now = isoDate();
+  const current = state.id === id;
+  if (current) {
+    checkpointInFolder();
+    await diskQueue;
+    state.estado = estado;
+    state.updated = now;
+  }
+  const draft = current ? snapshot() : borradores.leer(id);
+  if (draft) borradores.guardar(conEstado(draft, estado, now));
+  const folder = entry.project?.folder || draft?.folder || "";
+  if (folder) {
+    try {
+      const stored = await readFolderProject(folder);
+      if (stored?.id === id) await saveInFolder(conEstado(current ? snapshot() : stored, estado, now), { quiet: true });
+    } catch { /* La carpeta sigue como estaba; el borrador y Drive llevan el estado. */ }
+  }
+  const result = { drive: "none", file: entry.file || null };
+  if (!driveConfigured()) return result;
+  colaDrive.olvidar(id);
+  if (!driveLinked()) {
+    if (current || draft) { queueDriveSave(conEstado(current ? snapshot() : projectFrom(draft), estado, now)); result.drive = "later"; }
+    return result;
+  }
+  try {
+    const file = entry.file || await findDriveProjectFile(id);
+    result.file = file;
+    if (!file) return result;
+    if (file.parents?.[0]) setDriveSyncInfo(id, { folderId: file.parents[0] });
+    let base = current ? snapshot() : await driveReadProject(file.id);
+    try {
+      await driveSaveProject(conEstado(base, estado, now), { force: !current });
+    } catch (error) {
+      if (!error.conflict) throw error;
+      base = error.conflict.remote;
+      await driveSaveProject(conEstado(base, estado, now), { force: true });
+    }
+    result.drive = "ok";
+  } catch (error) {
+    if (error instanceof DriveAuthError) { drive.state = "auth"; refreshDriveUi(); }
+    result.drive = error.message === "offline" ? "Sin conexión con Google Drive." : error instanceof DriveAuthError ? "Reconecta Google Drive." : error.message || "Drive no respondió.";
+  }
+  return result;
+}
+
+function leaveCurrentProject() {
+  initializeProject(emptyProject(), "reference", true);
+  setStage("reference", true);
+}
+
+function refreshProjectsAfterChange() {
+  if ($("#projects-dialog").open) listProjects();
+  else openProjects();
+}
+
+const driveNote = (results) => {
+  const failed = results.find(result => result.drive !== "ok" && result.drive !== "none" && result.drive !== "later");
+  if (failed) return " En Drive quedó pendiente: " + failed.drive;
+  return results.some(result => result.drive === "later") ? " Se marcará en Drive al reconectar." : "";
+};
+
+async function changeProjectsState(entries, estado, { undoable = true } = {}) {
+  const wasCurrent = entries.some(entry => entry.id === state.id);
+  const currentId = wasCurrent ? state.id : "";
+  const before = new Map(entries.map(entry => [entry.id, entry.estado || "activo"]));
+  if (busy) { toast("Espera a que termine lo que está en curso."); return; }
+  setBusy(true);
+  const results = [];
+  try {
+    for (const entry of entries) results.push(await setProjectStateEverywhere(entry, estado));
+  } finally {
+    setBusy(false);
+  }
+  if (wasCurrent && estado !== "activo") leaveCurrentProject();
+  refreshProjectsAfterChange();
+  const names = entries.length === 1 ? "«" + entries[0].title + "»" : entries.length + " proyectos";
+  const verb = estado === "archivado" ? (entries.length === 1 ? " archivado." : " archivados.") : (entries.length === 1 ? " recuperado." : " recuperados.");
+  const undo = undoable ? async () => {
+    const back = entries.map((entry, index) => ({ ...entry, file: results[index]?.file || entry.file, estado: estado }));
+    for (const previous of new Set(before.values())) {
+      await changeProjectsState(back.filter(entry => before.get(entry.id) === previous), previous, { undoable: false });
+    }
+    const draft = currentId ? borradores.leer(currentId) : null;
+    if (draft) loadProject(projectFrom(draft));
+  } : undefined;
+  toast(names + verb + driveNote(results), undo);
+}
+
+async function openDiscard(entries) {
+  const run = ++discardFlow.run;
+  discardFlow.entries = entries;
+  discardFlow.info = null;
+  const one = entries.length === 1;
+  $("#discard-heading").textContent = one ? "¿Desechar «" + entries[0].title + "»?" : "¿Desechar " + entries.length + " proyectos?";
+  $("#discard-drive").checked = false;
+  $("#discard-drive-row").hidden = true;
+  $("#discard-pending").hidden = true;
+  $("#discard-pending").open = false;
+  $("#discard-confirm").disabled = true;
+  $("#discard-lines").replaceChildren(el("li", "", "Revisando dónde está…"));
+  status("#discard-status");
+  const dialog = $("#discard-dialog");
+  if (!dialog.open) dialog.showModal();
+  const info = { drive: [], folders: [], pending: [], local: 0, errors: 0 };
+  for (const entry of entries) {
+    if (entry.id === state.id || borradores.leer(entry.id)) info.local++;
+    const folder = entry.project?.folder || borradores.leer(entry.id)?.folder || "";
+    if (folder && rootWritable && await readFolderProject(folder).then(project => project?.id === entry.id).catch(() => false)) info.folders.push(folder);
+    for (const key of await idbKeys(PENDING_MEDIA + entry.id + ":")) {
+      const item = await idbClip("get", key);
+      if (item?.blob) info.pending.push({ key, item });
+    }
+    if (driveConfigured() && driveLinked()) {
+      try {
+        const file = entry.file || await findDriveProjectFile(entry.id);
+        if (file?.parents?.[0]) {
+          const [files, folder] = await Promise.all([
+            driveList(driveQuote(file.parents[0]) + " in parents", "files(id,size,mimeType)"),
+            driveFetch(DRIVE_API + "/files/" + encodeURIComponent(file.parents[0]) + "?fields=name").catch(() => null),
+          ]);
+          info.drive.push({ id: entry.id, file, folderId: file.parents[0], name: folder?.name || entry.title, count: files.filter(item => item.mimeType !== DRIVE_FOLDER_MIME).length, bytes: driveFreeBytes(files) });
+        }
+      } catch { info.errors++; }
+    }
+  }
+  if (run !== discardFlow.run) return;
+  discardFlow.info = info;
+  const lines = [];
+  const line = (text, kind = "queda") => { const item = el("li", "", text); item.dataset.kind = kind; lines.push(item); };
+  if (info.local || info.pending.length) {
+    line("Se quita de este navegador: " + [info.local ? "el borrador y el de sus cortes" : "", resumenPendientes(info.pending)].filter(Boolean).join(" y ") + ".", "quita");
+  }
+  for (const place of info.drive) {
+    line((one ? "Queda en Drive: carpeta «" : "Queda en Drive: «") + place.name + "» · " + place.count + (place.count === 1 ? " archivo" : " archivos") + (place.bytes ? " · " + sizeText(place.bytes) : "") + ".");
+  }
+  for (const folder of info.folders) line("Queda en tu carpeta local: «" + (rootFolder?.name ? rootFolder.name + "/" : "") + folder + "».");
+  if (info.errors) line("No pude revisar Drive: lo que esté allí se queda.");
+  line("Queda la Biblioteca: canciones, personajes y escenarios.");
+  if (!info.drive.length && !info.folders.length && !info.errors) line("No está en Drive ni en tu carpeta: después solo se recupera con Deshacer.", "quita");
+  $("#discard-lines").replaceChildren(...lines);
+  if (info.pending.length) {
+    $("#discard-pending").hidden = false;
+    $("#discard-pending-title").textContent = "Ver lo que espera subir · " + info.pending.length;
+    $("#discard-pending-list").replaceChildren(...info.pending.map(({ item }) => {
+      const name = item.name || "archivo";
+      const save = action("Descargar", "compact ghost", "download", () => downloadBlob(item.blob, name));
+      save.setAttribute("aria-label", "Descargar " + name);
+      return el("div", "pending-row", el("span", "", name), save);
+    }));
+    drawIcons($("#discard-pending-list"));
+  }
+  $("#discard-drive-row").hidden = !info.drive.length;
+  $("#discard-confirm").disabled = false;
+}
+
+async function trashDriveFolder(folderId, trashed) {
+  await driveFetch(DRIVE_API + "/files/" + encodeURIComponent(folderId), {
+    method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ trashed }),
+  });
+}
+
+/** Quita de este navegador lo del proyecto y devuelve una copia para Deshacer. */
+async function discardLocal(id) {
+  const backup = { id, draft: borradores.leer(id), cutDraft: almacen.getItem(CUT_DRAFT_PREFIX + id), media: [] };
+  for (const key of await idbKeys(PENDING_MEDIA + id + ":")) {
+    const item = await idbClip("get", key);
+    if (item) backup.media.push([key, item]);
+    await idbClip("delete", key);
+  }
+  borradores.quitar(id);
+  try { almacen.removeItem(CUT_DRAFT_PREFIX + id); } catch { /* Nada que quitar. */ }
+  return backup;
+}
+
+async function restoreLocal(backup) {
+  if (backup.draft) borradores.guardar(backup.draft);
+  if (backup.cutDraft) try { almacen.setItem(CUT_DRAFT_PREFIX + backup.id, backup.cutDraft); } catch { /* Sin espacio: los cortes vuelven a su estado guardado. */ }
+  for (const [key, item] of backup.media) await idbClip("put", key, item);
+}
+
+async function confirmDiscard() {
+  const entries = discardFlow.entries;
+  const info = discardFlow.info;
+  if (!entries.length || !info) return;
+  if (busy) { status("#discard-status", "Espera a que termine lo que está en curso.", "error"); return; }
+  const trash = $("#discard-drive").checked && info.drive.length > 0;
+  const wasCurrent = entries.some(entry => entry.id === state.id);
+  const currentId = wasCurrent ? state.id : "";
+  $("#discard-confirm").disabled = true;
+  status("#discard-status", entries.length === 1 ? "Desechando…" : "Desechando " + entries.length + " proyectos…", "busy");
+  setBusy(true);
+  const done = [];
+  try {
+    for (const entry of entries) {
+      const place = info.drive.find(item => item.id === entry.id);
+      const result = await setProjectStateEverywhere({ ...entry, file: place?.file || entry.file }, "desechado");
+      let trashed = false;
+      if (trash && place) {
+        try { await trashDriveFolder(place.folderId, true); trashed = true; } catch (error) { result.drive = error.message === "offline" ? "Sin conexión con Google Drive." : "No se pudo mandar la carpeta a la papelera."; }
+      }
+      const backup = await discardLocal(entry.id);
+      done.push({ entry: { ...entry, file: result.file || entry.file }, result, backup, trashed, folderId: place?.folderId || "" });
+    }
+  } finally {
+    setBusy(false);
+  }
+  status("#discard-status");
+  $("#discard-dialog").close();
+  if ($("#project-actions-dialog").open) $("#project-actions-dialog").close();
+  if (projectPick.on) setProjectPicking(false);
+  if (wasCurrent) leaveCurrentProject();
+  refreshProjectsAfterChange();
+  const names = entries.length === 1 ? "«" + entries[0].title + "» desechado." : entries.length + " proyectos desechados.";
+  const trashedNote = done.some(item => item.trashed) ? " Su carpeta de Drive está en la papelera." : "";
+  toast(names + trashedNote + driveNote(done.map(item => item.result)), async () => {
+    if (busy) { toast("Espera a que termine lo que está en curso."); return; }
+    setBusy(true);
+    try {
+      for (const item of done) {
+        await restoreLocal(item.backup);
+        if (item.trashed) await trashDriveFolder(item.folderId, false).catch(() => {});
+        await setProjectStateEverywhere(item.entry, "activo");
+      }
+    } finally {
+      setBusy(false);
+    }
+    const reopen = wasCurrent ? borradores.leer(currentId) : null;
+    if (reopen) loadProject(projectFrom(reopen));
+    else refreshProjectsAfterChange();
+    toast(entries.length === 1 ? "Proyecto recuperado." : "Proyectos recuperados.");
+  });
+}
+
+$("#projects-pick").addEventListener("click", () => setProjectPicking(!projectPick.on));
+$("#projects-pick-archive").addEventListener("click", async () => {
+  const entries = [...projectPick.picked.values()].filter(entry => entry.estado !== "archivado");
+  setProjectPicking(false);
+  if (entries.length) await changeProjectsState(entries, "archivado");
+});
+$("#projects-pick-discard").addEventListener("click", () => openDiscard([...projectPick.picked.values()]));
+$("#projects-dialog").addEventListener("close", () => { if (projectPick.on) setProjectPicking(false); });
+$("#project-state-menu").addEventListener("click", () => {
+  $("#menu-dialog").close();
+  if (blankProject(state)) { toast("Este proyecto está vacío: no hace falta archivarlo ni desecharlo."); return; }
+  openProjectActions(currentEntry());
+});
+$("#project-action-open").addEventListener("click", (event) => {
+  const entry = projectAction.entry;
+  $("#project-actions-dialog").close();
+  if (entry) openEntry(entry, event.currentTarget);
+});
+$("#project-action-archive").addEventListener("click", async () => {
+  const entry = projectAction.entry;
+  $("#project-actions-dialog").close();
+  if (entry) await changeProjectsState([entry], "archivado");
+});
+$("#project-action-restore").addEventListener("click", async () => {
+  const entry = projectAction.entry;
+  $("#project-actions-dialog").close();
+  if (entry) await changeProjectsState([entry], "activo");
+});
+$("#project-action-free").addEventListener("click", (event) => {
+  const file = projectAction.entry && driveFileFor(projectAction.entry);
+  $("#project-actions-dialog").close();
+  if (file) openDriveFree(file, event.currentTarget);
+});
+$("#project-action-discard").addEventListener("click", () => {
+  const entry = projectAction.entry;
+  $("#project-actions-dialog").close();
+  if (entry) openDiscard([entry]);
+});
+$("#discard-confirm").addEventListener("click", confirmDiscard);
+$("#discard-archive-instead").addEventListener("click", async () => {
+  const entries = discardFlow.entries.filter(entry => entry.estado !== "archivado");
+  $("#discard-dialog").close();
+  if (projectPick.on) setProjectPicking(false);
+  if (entries.length) await changeProjectsState(entries, "archivado");
+});
 
 const demoReference = [
   "Ejemplo ficticio · Cadencia de un videoclip nocturno",
@@ -4121,7 +4554,7 @@ async function driveSaveProject(project, { exports = false, force = false } = {}
       name,
       content,
       mime: name.endsWith(".json") ? "application/json" : "text/markdown",
-      appProperties: isProject ? { contraplanoApp: "1", contraplanoId: project.id, title: titleOf(project).slice(0, 100), kind: project.kind } : undefined,
+      appProperties: isProject ? { contraplanoApp: "1", contraplanoId: project.id, title: titleOf(project).slice(0, 100), kind: project.kind, estado: project.estado || "activo" } : undefined,
     });
     if (isProject) saved = result;
   }
@@ -5546,6 +5979,8 @@ async function listDriveProjects() {
   $("#drive-connect span").textContent = driveUsedBefore() ? "Reconectar Google Drive" : "Conectar Google Drive";
   $("#upload-drafts").hidden = !driveLinked();
   list.replaceChildren();
+  projectLists.drive = [];
+  renderArchivedProjects();
   if (!driveLinked()) {
     note.textContent = driveUsedBefore() ? "Vuelve a conectar Drive para ver tus proyectos guardados allí." : "Conecta tu Google Drive para guardar y abrir proyectos desde cualquier dispositivo.";
     return [];
@@ -5554,19 +5989,8 @@ async function listDriveProjects() {
   try {
     const files = await driveProjects();
     if (!$("#projects-dialog").open) return files;
-    note.textContent = files.length ? "Carpeta Contraplano de tu Google Drive." : "Todavía no hay proyectos en tu Drive. Se guardarán allí automáticamente.";
-    list.replaceChildren(...files.map(file => {
-      const title = file.appProperties?.title || "Proyecto sin título";
-      const button = el("button", "button project-entry",
-        el("span", "", title),
-        el("small", "", (file.appProperties?.kind === "music" ? "Videoclip · " : "") + formatWhen(file.modifiedTime)));
-      button.type = "button";
-      button.addEventListener("click", () => openDriveProject(file, button));
-      const free = action("Liberar espacio", "ghost compact drive-free-open", "trash", () => openDriveFree(file, free));
-      free.setAttribute("aria-label", "Liberar espacio en Drive: " + title);
-      drawIcons(free);
-      return el("div", "drive-project-row", button, free);
-    }));
+    const shown = showProjectEntries(list, files.map(entryFromDrive), "drive");
+    note.textContent = shown ? "Carpeta Contraplano de tu Google Drive." : files.length ? "No hay proyectos activos en tu Drive." : "Todavía no hay proyectos en tu Drive. Se guardarán allí automáticamente.";
     return files;
   } catch (error) {
     if (error instanceof DriveAuthError) { drive.state = "auth"; refreshDriveUi(); listDriveProjects(); return []; }
