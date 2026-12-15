@@ -166,8 +166,11 @@ dialog textarea { width: 100%; min-height: 200px; border-radius: 10px; border: 1
 .notice { flex: none; margin: 0 12px 4px; padding: 7px 10px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); font-size: 13px; color: var(--text); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .notice.warn { border-color: #6b5634; background: var(--amber-tint); color: var(--amber); }
 .notice p { margin: 0; flex: 1 1 200px; }
-.notice .mini { flex-basis: 100%; font-size: 12px; color: var(--muted); }
-.notice.quiet { padding: 0 2px; background: none; border: 0; }
+.notice { position: fixed; left: 12px; right: 12px; bottom: 64px; z-index: 30; margin: 0; max-height: 50vh; overflow: auto; padding: 10px 44px 10px 12px; box-shadow: 0 10px 30px #000a; }
+.notice .notice-close { position: absolute; top: 4px; right: 4px; width: 36px; height: 36px; }
+#notice-btn { position: relative; }
+#notice-btn.warn { color: var(--amber); }
+#notice-count { position: absolute; top: 3px; right: 5px; font-size: 10px; font-weight: 700; color: var(--amber); }
 .notice .btn { min-height: 38px; font-size: 13.5px; padding: 0 12px; }
 .missing { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; }
 .missing div { max-width: 420px; }
@@ -186,8 +189,6 @@ dialog textarea { width: 100%; min-height: 200px; border-radius: 10px; border: 1
     <button class="icon-btn" id="copy-list" aria-label="Copiar la lista de tramos para tu editor" title="Copiar la lista de tramos para tu editor"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></button>
     <button class="icon-btn" id="help-btn" aria-label="Cómo se usa" title="Cómo se usa"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.6v.4M12 17h.01"/></svg></button>
   </header>
-
-  <div class="notice" id="notice" role="status" aria-live="polite" hidden></div>
 
   <div class="stage" id="stage">
     <div class="screen" id="screen">
@@ -232,10 +233,13 @@ dialog textarea { width: 100%; min-height: 200px; border-radius: 10px; border: 1
     <span><i style="background:#2c3d5c"></i>Video</span>
     <span><svg viewBox="0 0 24 24" style="width:14px;height:14px;color:var(--amber)"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Lipsync</span>
     <div class="zoom">
+      <button class="icon-btn" id="notice-btn" title="Avisos" aria-label="Ver avisos" aria-controls="notice" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></svg><span id="notice-count"></span></button>
       <button class="icon-btn" id="zoom-out" aria-label="Alejar" title="Alejar"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6M8 11h6"/></svg></button>
       <button class="icon-btn" id="zoom-in" aria-label="Acercar" title="Acercar"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6M11 8v6M8 11h6"/></svg></button>
     </div>
   </div>
+
+  <div class="notice" id="notice" role="region" aria-label="Avisos" hidden></div>
 
   <div class="side">
     <section class="panel" id="panel" aria-labelledby="cut-name"></section>
@@ -757,24 +761,30 @@ function renderNotice() {
     b.addEventListener("click", () => $("#song-in").click());
     add("La canción «" + P.song.name + "» no está en este equipo" + (P.song.driveId ? (drive.ok === false ? " y Google Drive no está conectado." : " y no se pudo traer de Google Drive.") : " ni en Google Drive.") + " Elígela para escucharla.", b);
   }
-  // Lo informativo va en una sola línea pequeña; el detalle queda en el título (al mantener o pasar el puntero).
-  const mini = [];
-  if (S.song === "none" && !P.song) mini.push(["Sin canción", "Este proyecto no tiene canción: se reproduce sin sonido, con el tiempo de cada corte."]);
+  if (S.song === "none" && !P.song) add("Este proyecto no tiene canción: se reproduce sin sonido, con el tiempo de cada corte.");
   if (S.localState === "prompt") {
     const b = el("button", "btn"); b.type = "button"; b.textContent = "Usar mi carpeta";
     b.addEventListener("click", () => scanLocal(true));
     add("Tu carpeta de proyectos está en este equipo: con permiso, los videos se abren desde ahí, sin descargarlos.", b);
   }
-  if (drive.ok === false && !DEMO) mini.push(["Drive sin conectar", "Google Drive no está conectado: solo se ve lo que está en este equipo."]);
-  const big = box.childElementCount > 0;
-  if (mini.length) {
-    const line = el("p", "mini", mini.map(([short]) => short).join(" · "));
-    line.title = mini.map(([, long]) => long).join(" ");
-    line.setAttribute("aria-label", line.title);
-    box.append(line);
+  if (drive.ok === false && !DEMO) add("Google Drive no está conectado: solo se ve lo que está en este equipo.");
+  // Los avisos no ocupan la pantalla: un botón pequeño abajo, junto a la lupa, los abre si se quieren leer.
+  const count = box.querySelectorAll(":scope > p").length;
+  const urgent = warn || Boolean(box.querySelector(".btn"));
+  const btn = $("#notice-btn");
+  btn.hidden = !count;
+  btn.classList.toggle("warn", urgent);
+  $("#notice-count").textContent = count > 1 ? String(count) : "";
+  btn.setAttribute("aria-label", count === 1 ? "Ver 1 aviso" : "Ver " + count + " avisos");
+  btn.setAttribute("aria-expanded", String(Boolean(S.noticeOpen && count)));
+  if (count) {
+    const close = el("button", "icon-btn notice-close"); close.type = "button"; close.setAttribute("aria-label", "Cerrar los avisos");
+    close.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+    close.addEventListener("click", () => { S.noticeOpen = false; renderNotice(); btn.focus(); });
+    box.prepend(close);
   }
-  box.className = "notice" + (warn ? " warn" : "") + (big ? "" : " quiet");
-  box.hidden = !box.childElementCount;
+  box.className = "notice" + (warn ? " warn" : "");
+  box.hidden = !(S.noticeOpen && count);
   fitScreen();
 }
 
@@ -993,6 +1003,7 @@ sc.addEventListener("keydown", (e) => {
   if (e.key === "Home" || e.key === "End") { e.preventDefault(); setPlaying(false); seek(e.key === "Home" ? 0 : P.duration); }
 });
 function setZoom(p) { S.pps = p; buildTrack(); $("#zoom-in").disabled = p >= ZOOMS[ZOOMS.length - 1]; $("#zoom-out").disabled = p <= ZOOMS[0]; }
+$("#notice-btn").addEventListener("click", () => { S.noticeOpen = !S.noticeOpen; renderNotice(); });
 $("#zoom-in").addEventListener("click", () => setZoom(ZOOMS.find(z => z > S.pps) || S.pps));
 $("#zoom-out").addEventListener("click", () => setZoom([...ZOOMS].reverse().find(z => z < S.pps) || S.pps));
 function drawWave() {
