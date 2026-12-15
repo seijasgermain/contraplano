@@ -12,6 +12,9 @@ import { insigniasDePasos, lineaDelPaso, PASO_DE_ETAPA } from "./pantallas/pasos
 import { pintarReparto } from "./pantallas/reparto.js";
 import { pintarCortes, vistaCortes } from "./pantallas/cortes.js";
 import { pintarFinal } from "./pantallas/final.js";
+import { AI_PRICES } from "../compartido/precios.js";
+import { pintarGastoContraPresupuesto, pintarPrecios, pintarPresupuesto } from "./pantallas/presupuesto.js";
+import { FUENTES, MARGEN_MAX, aplicarPreciosPropios, aprobar as aprobarPresupuesto, calcularPresupuesto, cambiarPrecio, datosDelPlan, dolares, estadoGasto, firmaPresupuesto, gastoReal, leerValor, opcionesDeModelos, preciosDe, preciosPropios, restaurarPrecio, restaurarPresupuesto } from "./dominio/presupuesto.js";
 import { MODOS_MUSICA, MUSICA_CORTE, SENTIMIENTOS, modoMusica, musicaDelCorte, nombrePieza, piezasPorCorte, promptMusica, sentimiento, textoPieza, tramosSentimiento } from "./dominio/musica.js";
 import { cambiosDesde, nombreBase, restaurarFinal, textoCambios, textoFaltan } from "./dominio/exportar.js";
 import { abrirTeleprompter } from "./pantallas/teleprompter-lineas.js";
@@ -20,7 +23,7 @@ import { estadoPieza } from "./pantallas/cortes-datos.js";
 import { plegarIdea } from "./pantallas/idea.js";
 import { cleanMarks, crc32, hashText, joinWhat, joinWords, list, nameKey, pad2, plain, promptToText, searchWords, shortText } from "./dominio/texto.js";
 import { parseClock, rangeOf, sec, sizeText, tenths, timecode } from "./dominio/tiempo.js";
-import { EFFORT_LABELS, ELEVEN_MODELS, MODEL_CATALOG, PROVIDERS, WAVE_IMAGE_MODELS, WAVE_LIPSYNC_MODELS, WAVE_TALK_MODELS, WAVE_VIDEO_MODELS } from "./dominio/modelos.js";
+import { EFFORT_LABELS, ELEVEN_MODELS, MODEL_CATALOG, PROVIDERS, SONIDO_PRECIOS, WAVE_IMAGE_MODELS, WAVE_LIPSYNC_MODELS, WAVE_TALK_MODELS, WAVE_VIDEO_MODELS } from "./dominio/modelos.js";
 import { AUDIO_LANGS, AUDIO_MODES, DEEZER_SPAN, VOICE_EDGE, asBpm, clipAnalysis, clipExtension, clipLabel, countableBpm, formattedAudio, narrationScript, normalizeMusicAnalysis, tempoAt, tempoAutocorr, tempoFft, validMusicDuration, voiceEnvelope, voiceLevels, voiceLoudness } from "./dominio/audio.js";
 import { REF_ROLES, SHEET_ROLES, SHEET_STYLES, bodyPhoto, facePhoto, refHasPhoto, refPhotoKey, sheetPrompt, sheetRealistic, sheetRoleFor, sheetTargets, sheetTextPrompt, viewPhoto } from "./dominio/fichas.js";
 import { addLookWardrobe, garmentName, lookSpans, lookSwaps, lookTerms, nextLookId, sameGarment, scriptWardrobe, suggestedLookName, suggestedLookWardrobe, wardrobeCheck, wardrobeFixReport, wardrobeFixRules, wardrobeIssue } from "./dominio/vestuario.js";
@@ -330,11 +333,14 @@ function renderAiUsage() {
     return item;
   }));
   $("#ai-usage-searches").hidden = !entries.some(entry => entry.search);
+  renderBudgetVsReal();
 }
 
 function openAiUsage() {
   renderAiUsage();
   $("#ai-usage-dialog").showModal();
+  // Saldos para comparar con el presupuesto aprobado (si hay claves en la nube); al llegar, se vuelve a dibujar.
+  if (state.budget?.aprobado) Promise.allSettled([loadWaveBalance(), loadElevenCredits()]).then(() => { if ($("#ai-usage-dialog").open) renderBudgetVsReal(); });
 }
 
 function restoreProject() {
@@ -1602,14 +1608,16 @@ function renderProposal() {
     const folded = el("details", "card approved-proposal",
       el("summary", "", icon("check"), el("span", "approved-text", title, el("span", "approved-facts", facts)), el("span", "badge green", "Aprobada"), icon("chevron", "chevron")),
       el("div", "approved-body", story, cuts));
-    view.replaceChildren(folded, controls);
-  } else view.replaceChildren(story, cuts, controls);
+    view.replaceChildren(folded, ...budgetNodes(), controls);
+  } else view.replaceChildren(story, cuts, ...budgetNodes(), controls);
   renderProjectSummary(plan);
   drawIcons(view);
 }
 
 function proposalControls() {
-  const card = el("section", "card", state.approved && isCurrentPlan() ? makeCardHeading("Siguiente: prompts", "La propuesta está aprobada. Ábrela arriba si quieres revisarla.", "check") : makeCardHeading("Revisar propuesta", "Cuando el guion y los cortes estén listos, apruébalos para pasar a los prompts.", "check"));
+  const waitBudget = state.approved && isCurrentPlan() && !state.prompts && budgetPending();
+  const card = el("section", "card", waitBudget ? makeCardHeading("Siguiente: presupuesto", "Revisa el presupuesto de arriba y apruébalo con su botón. Después se abren los prompts.", "coin") :
+    state.approved && isCurrentPlan() ? makeCardHeading("Siguiente: prompts", "La propuesta y el presupuesto están aprobados. Ábrelos arriba si quieres revisarlos.", "check") : makeCardHeading("Revisar propuesta", "Cuando el guion y los cortes estén listos, apruébalos para pasar al presupuesto y a los prompts.", "check"));
   const controls = el("div", "review-actions");
   const current = isCurrentPlan();
   if (current && !state.approved) {
@@ -1622,16 +1630,19 @@ function proposalControls() {
       autoExport();
       renderProposal();
       refreshNavigation();
-      $("#generate-prompts").focus();
-      toast("Propuesta aprobada.");
+      ($("#approve-budget") || $("#generate-prompts")).focus();
+      toast("Propuesta aprobada. Ahora revisa y aprueba el presupuesto.");
     }));
   } else if (current) {
     const generate = action(state.prompts ? "Ver prompts" : "Generar prompts", "primary", "spark", async () => {
       if (busy || !state.approved || !isCurrentPlan()) return;
+      // Aprobación explícita del presupuesto antes de los prompts (pedido de Belkis, 15-dic-2026).
+      if (!state.prompts && budgetPending()) { $("#approve-budget")?.focus(); return; }
       if (!state.prompts && !(await generateAiPrompts(generate, "#prompts-gen-status"))) return;
       setStage("prompts", true);
     });
     generate.id = "generate-prompts";
+    generate.hidden = waitBudget;
     controls.append(generate, action("Quitar aprobación", "ghost", "back", () => {
       if (busy) return;
       state.approved = false;
@@ -1685,6 +1696,217 @@ function proposalControls() {
 function viewReview() {
   $("#proposal-view").lastElementChild.querySelector("button")?.focus();
 }
+
+// ---------- Presupuesto de IA (src/dominio/presupuesto.js y src/pantallas/presupuesto.js) ----------
+// Diseño aprobado por Belkis el 15-dic-2026: sale de la propuesta sin pedir datos, se aprueba con un botón antes de
+// los prompts, y Gastos IA lo compara con lo gastado. Informa y avisa; solo «Generar prompts» espera la aprobación.
+const PRICES_STORAGE = "contraplano:precios";
+try { aplicarPreciosPropios(JSON.parse(fromStorage(PRICES_STORAGE) || "null")); } catch { /* Sin precios propios: los de la fuente. */ }
+const budgetUi = { open: false, folds: {}, editing: "" };
+
+function budgetState() {
+  if (!state.budget) state.budget = restaurarPresupuesto(null);
+  return state.budget;
+}
+
+function budgetChoice() {
+  const b = budgetState();
+  const provider = promptProvider();
+  return {
+    imagen: media.imageModel + "@" + media.imageRes,
+    video: media.videoModel + "@" + media.videoRes,
+    lipsync: media.lipMode === "onestep" ? "onestep:" + media.talkModel + "@" + media.talkRes : "normal:" + media.lipModel + "@" + media.lipRes,
+    voces: b.voces === "rec" ? "rec" : state.audio?.model || "eleven_v4",
+    texto: { proveedor: provider, modelo: promptModelName(), nombre: PROVIDERS[provider]?.name || "Textos" },
+  };
+}
+
+function budgetNow() {
+  const b = budgetState();
+  const datos = datosDelPlan(state, { narracion: narrationMode(), musica: musicMode() });
+  const eleccion = budgetChoice();
+  const calculo = calcularPresupuesto(datos, eleccion, b.margen, isoDate());
+  const firma = firmaPresupuesto(datos, eleccion, b.margen);
+  return { datos, eleccion, calculo, firma, cambio: Boolean(b.aprobado && b.aprobado.firma !== firma) };
+}
+
+/** Falta aprobar el presupuesto (o cambió después de aprobarlo). */
+function budgetPending() {
+  if (!state.plan) return false;
+  try {
+    const now = budgetNow();
+    return !budgetState().aprobado || now.cambio;
+  } catch { return false; }
+}
+
+function budgetChips(datos) {
+  const seconds = datos.cortes.reduce((a, c) => a + c.d, 0);
+  const lip = datos.cortes.filter((c) => c.lip).length;
+  const chars = datos.cortes.reduce((a, c) => a + c.chars, 0);
+  const chips = [datos.cortes.length + (datos.cortes.length === 1 ? " corte · " : " cortes · ") + Math.round(seconds) + " s", lip + " con lipsync"];
+  if (datos.musical) chips.push("tu canción");
+  else {
+    if (chars) chips.push("diálogo " + chars.toLocaleString("es-PE") + " car.");
+    chips.push(datos.narracion === "none" ? "sin narración" : "narración " + NARRACIONES[datos.narracion].toLowerCase());
+    const eleven = Object.entries(state.audio?.langs || {}).filter(([, l]) => l.mode === "eleven").map(([k]) => AUDIO_LANGS[k]?.short || k);
+    if (datos.narracion !== "none") chips.push(eleven.length ? "narra ElevenLabs en " + eleven.join(" y ") : "narración grabada");
+    chips.push(datos.musica === "none" ? "sin música" : "música " + (MODOS_MUSICA[datos.musica] || "").toLowerCase());
+    chips.push(datos.escenas + (datos.escenas === 1 ? " escena" : " escenas"));
+  }
+  return chips;
+}
+
+function budgetOptions() {
+  const o = opcionesDeModelos();
+  const provider = promptProvider();
+  const current = promptModelName();
+  const texts = (MODEL_CATALOG[provider] || []).filter((m) => AI_PRICES[m.id]).map((m) => ({ valor: m.id, texto: m.name }));
+  if (!texts.some((t) => t.valor === current)) texts.unshift({ valor: current, texto: current });
+  return { ...o, texto: texts };
+}
+
+function buildBudget() {
+  const now = budgetNow();
+  const b = budgetState();
+  const eleccion = { ...now.eleccion, texto: now.eleccion.texto.modelo };
+  return pintarPresupuesto({
+    calculo: now.calculo, aprobado: b.aprobado, cambio: now.cambio, plegado: !budgetUi.open,
+    puedeAprobar: Boolean(state.approved && isCurrentPlan() && (!b.aprobado || now.cambio || budgetUi.open)),
+    fecha: (iso) => formatWhen(iso), chips: budgetChips(now.datos), opciones: budgetOptions(), eleccion, margen: b.margen, abiertas: budgetUi.folds,
+    nota: "Imagen, video y lipsync usan aquí el mismo modelo que al generar. Los textos son los prompts (Ajustes › IA de los prompts).",
+    alElegir: chooseBudgetModel,
+    alMargen: (k, d) => {
+      b.margen[k] = Math.max(0, Math.min(MARGEN_MAX, (b.margen[k] || 0) + d));
+      keepDraft();
+      refreshBudget("[data-margin='" + k + "']");
+    },
+    alAprobar: approveBudget,
+    alAbrir: () => { budgetUi.open = true; refreshBudget(".budget-title"); },
+    alPrecios: openPrices,
+    alPlegar: (k, open) => { budgetUi.folds[k] = open; },
+  });
+}
+
+function budgetNodes() {
+  if (!state.plan || !isCurrentPlan()) return [];
+  try { return [buildBudget()]; } catch (error) { console.error(error); return []; }
+}
+
+/** Vuelve a dibujar el presupuesto en su lugar, sin perder el foco. */
+function refreshBudget(focus = "") {
+  const old = $("#budget-card") || $("#budget-line");
+  if (!old) return;
+  const active = document.activeElement?.id;
+  old.replaceWith(buildBudget());
+  renderProposalControls();
+  (active && document.getElementById(active) || (focus && $(focus)))?.focus?.();
+}
+
+function renderProposalControls() {
+  const view = $("#proposal-view");
+  const last = view.lastElementChild;
+  if (!last) return;
+  const fresh = proposalControls();
+  last.replaceWith(fresh);
+  drawIcons(fresh);
+}
+
+function chooseBudgetModel(task, value) {
+  const { modo, id, res } = leerValor(value);
+  if (task === "imagen" && WAVE_IMAGE_MODELS[id]) {
+    media.imageModel = id; media.imageRes = res; remember("image", id); remember("image-res", res);
+  } else if (task === "video" && WAVE_VIDEO_MODELS[id]) {
+    media.videoModel = id; media.videoRes = res; remember("video", id); remember("video-res", res);
+  } else if (task === "lipsync") {
+    if (modo === "onestep" && WAVE_TALK_MODELS[id]) { media.lipMode = "onestep"; media.talkModel = id; media.talkRes = res; remember("talk", id); remember("talk-res", res); }
+    else if (WAVE_LIPSYNC_MODELS[id]) { media.lipMode = "normal"; media.lipModel = id; media.lipRes = res; remember("lip", id); remember("lip-res", res); }
+    remember("lip-mode", media.lipMode);
+  } else if (task === "voces") {
+    budgetState().voces = value === "rec" ? "rec" : "";
+    if (ELEVEN_MODELS[value]) state.audio.model = value;
+    keepDraft();
+  } else if (task === "texto" && MODEL_ID.test(value)) {
+    const provider = promptProvider();
+    promptAi = { provider, model: value, effort: modelEffort(provider, value, "auto") };
+    toStorage("contraplano:prompt-ai", JSON.stringify(promptAi));
+  }
+  refreshBudget("#budget-model-" + task);
+}
+
+function approveBudget() {
+  if (busy || !state.approved || !isCurrentPlan()) return;
+  const now = budgetNow();
+  budgetState().aprobado = aprobarPresupuesto(now.calculo, now.firma, isoDate());
+  budgetUi.open = false;
+  logAction("Presupuesto aprobado: " + dolares(now.calculo.base) + " base · " + dolares(now.calculo.conMargen) + " con margen", { save: false });
+  keepDraft();
+  autoExport();
+  renderProposal();
+  refreshNavigation();
+  $("#generate-prompts")?.focus();
+  toast("Presupuesto aprobado. Ya puedes generar los prompts.");
+}
+
+function renderPrices() {
+  pintarPrecios($("#prices-body"), {
+    grupos: FUENTES.map((g) => ({ grupo: g.grupo, filas: g.filas.map((f) => ({ ...f, precios: preciosDe(f.clave) })) })),
+    editando: budgetUi.editing, hoy: isoDate(),
+    fecha: (d) => shortDay.format(new Date(d + "T12:00:00")).replace(".", ""),
+    alEditar: (clave) => { budgetUi.editing = clave; renderPrices(); $("#prices-body form input")?.focus(); },
+    alGuardar: (clave, valores) => {
+      for (const [res, valor] of Object.entries(valores)) cambiarPrecio(clave, res, valor);
+      savePrices(clave);
+    },
+    alRestaurar: (clave) => { restaurarPrecio(clave); savePrices(clave); },
+  });
+}
+
+function savePrices(clave) {
+  toStorage(PRICES_STORAGE, JSON.stringify(preciosPropios()));
+  budgetUi.editing = "";
+  renderPrices();
+  $("#prices-body [data-key='" + clave + "'] .price-btn:last-child")?.focus();
+  refreshBudget();
+  renderAiUsage();
+}
+
+function openPrices() {
+  budgetUi.editing = "";
+  renderPrices();
+  $("#prices-dialog").showModal();
+}
+
+/** Arriba de Gastos IA: el presupuesto aprobado contra lo gastado desde entonces. */
+function renderBudgetVsReal() {
+  const box = $("#ai-budget");
+  if (!box) return;
+  const a = state.budget?.aprobado;
+  if (!a || !state.plan) { pintarGastoContraPresupuesto(box, null); return; }
+  const real = gastoReal(state.aiUsage, a.at);
+  const prov = (id) => a.proveedores.find((p) => p.id === id) || { conMargen: 0, nombre: id };
+  const saldos = [];
+  const waveNeed = Math.max(0, prov("wavespeed").conMargen - real.proveedores.wavespeed);
+  if (media.balance !== null && Number.isFinite(media.balance)) {
+    const missing = waveNeed - media.balance;
+    saldos.push({ id: "wavespeed", texto: "WaveSpeed · saldo " + dolares(media.balance), accion: missing > 0.005 ? "recargar " + dolares(missing) : "alcanza", tono: missing > 0.005 ? "warn" : "ok" });
+  } else saldos.push({ id: "wavespeed", texto: "WaveSpeed · saldo sin leer", accion: "faltan " + dolares(waveNeed), tono: "" });
+  const elevenNeed = Math.max(0, prov("elevenlabs").conMargen - real.proveedores.elevenlabs);
+  const sub = eleven.subscription;
+  if (sub?.limit) {
+    const left = Math.max(0, sub.limit - sub.used);
+    const info = ELEVEN_MODELS[state.audio?.model] || ELEVEN_MODELS.eleven_v4;
+    const credits = Math.ceil(elevenNeed / info.price * 1000 * info.credits);
+    saldos.push({ id: "elevenlabs", texto: "ElevenLabs · " + left.toLocaleString("es-PE") + " créditos", accion: left >= credits ? "alcanza" : "faltan ≈ " + (credits - left).toLocaleString("es-PE") + " créditos", tono: left >= credits ? "ok" : "warn" });
+  } else saldos.push({ id: "elevenlabs", texto: "ElevenLabs · créditos sin leer", accion: "faltan " + dolares(elevenNeed), tono: "" });
+  const texto = a.proveedores.find((p) => p.id !== "wavespeed" && p.id !== "elevenlabs");
+  if (texto) saldos.push({ id: texto.id, texto: (texto.nombre || "Textos") + " · sin saldo que leer", accion: "quedan " + dolares(Math.max(0, texto.conMargen - real.proveedores.texto)), tono: "" });
+  let changed = false;
+  try { changed = budgetNow().cambio; } catch { /* Sin cálculo: no se marca. */ }
+  pintarGastoContraPresupuesto(box, {
+    aprobado: a, real, estado: estadoGasto(real.total, a.base, a.conMargen), fecha: (iso) => formatWhen(iso), saldos, cambio: changed,
+  });
+}
+
 
 
 const promptKey = (cut, kind) => cut.index + ":" + kind;
@@ -6528,8 +6750,9 @@ refreshDriveUi();
 
 const ELEVEN_SFX_MODEL = "eleven_text_to_sound_v3";
 const ELEVEN_MUSIC_MODEL = "music_v2_5";
-const ELEVEN_SFX_PER_SECOND = 0.12 / 60;
-const ELEVEN_MUSIC_PER_SECOND = 0.15 / 60;
+// Por segundo, según SONIDO_PRECIOS (se pueden cambiar a mano en Precios y fuentes).
+const sfxPerSecond = () => SONIDO_PRECIOS.efectos / 60;
+const musicPerSecond = () => SONIDO_PRECIOS.musica / 60;
 const AUDIO_RATE = 44100;
 
 
@@ -15107,7 +15330,7 @@ async function generateSfx(index) {
   if (state.id !== projectId) return;
   const buffer = await decodeBlob(blob);
   storeClip(key, blob, { source: "eleven", hash, duration: buffer.duration });
-  recordElevenUsage({ model: ELEVEN_SFX_MODEL, purpose: "Efecto de sonido · corte " + pad2(index), units: seconds, unit: "segundos", credits: charged, cost: seconds * ELEVEN_SFX_PER_SECOND });
+  recordElevenUsage({ model: ELEVEN_SFX_MODEL, purpose: "Efecto de sonido · corte " + pad2(index), units: seconds, unit: "segundos", credits: charged, cost: seconds * sfxPerSecond() });
   logAction(clipLabel(key) + " generado con ElevenLabs", { save: false });
 }
 
@@ -15131,7 +15354,7 @@ async function generateMusic(key = "music") {
   const buffer = await decodeBlob(blob);
   storeClip(key, blob, { source: "eleven", hash, duration: buffer.duration });
   const what = key === "music" ? "Música de fondo" : "Música · " + textoPieza(piece.cortes).toLowerCase();
-  recordElevenUsage({ model: ELEVEN_MUSIC_MODEL, purpose: what, units: seconds, unit: "segundos", credits: charged, cost: seconds * ELEVEN_MUSIC_PER_SECOND });
+  recordElevenUsage({ model: ELEVEN_MUSIC_MODEL, purpose: what, units: seconds, unit: "segundos", credits: charged, cost: seconds * musicPerSecond() });
   logAction(what + " generada con ElevenLabs · " + timecode(seconds), { save: false });
 }
 

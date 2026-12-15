@@ -1,0 +1,350 @@
+// Presupuesto de IA del video (diseño aprobado por Belkis el 15-dic-2026, lienzo «Presupuesto de IA por video»).
+// Sale de la propuesta ya hecha: cortes con sus segundos exactos, cuáles llevan lipsync, el texto del diálogo,
+// y la narración y la música elegidas. No pide datos nuevos. Calcula la base (todo sale a la primera) y el total
+// con margen de error (cada fallo paga otra generación entera), por tarea y por proveedor.
+// Informa y avisa, nunca bloquea. Funciones puras: se prueban en tests/unitarias/presupuesto.test.js.
+
+import { WAVE_IMAGE_MODELS, WAVE_LIPSYNC_MODELS, WAVE_TALK_MODELS, WAVE_VIDEO_MODELS } from "../../compartido/modelos-wavespeed.js";
+import { AI_PRICES, AI_PRICES_2027, aiPrice } from "../../compartido/precios.js";
+import { ELEVEN_MODELS, SONIDO_PRECIOS } from "./modelos.js";
+
+/** Fallos que se pagan de más por cada pieza (pedido de Belkis: 2 por imagen, 1 por video, 1 por lipsync). */
+export const MARGEN_INICIAL = Object.freeze({ imagen: 2, video: 1, lipsync: 1, voces: 1, sonido: 1 });
+export const MARGEN_MAX = 5;
+export const TAREAS = ["imagen", "video", "lipsync", "voces", "sonido", "texto"];
+export const NOMBRE_TAREA = { imagen: "Imágenes", video: "Video", lipsync: "Lipsync", voces: "Voces", sonido: "Efectos y música", texto: "Textos con IA" };
+export const PROVEEDOR_DE = { imagen: "wavespeed", video: "wavespeed", lipsync: "wavespeed", voces: "elevenlabs", sonido: "elevenlabs" };
+
+// Supuestos, a la vista en la pantalla: lo que la propuesta todavía no sabe.
+export const CARACTERES_POR_SEGUNDO = 15;
+export const PARTE_NARRADA = { none: 0, cut: 0.4, continuous: 0.6 };
+export const SEGUNDOS_EFECTO = 3;
+export const TOKENS_POR_CORTE = { entrada: 3000, salida: 1500 };
+// Fotos de referencia que acompañan a cada imagen si la propuesta no deja contarlas.
+const REFS_POR_DEFECTO = 2;
+
+const r2 = (n) => Math.round(n * 100) / 100;
+const r4 = (n) => Math.round(n * 10000) / 10000;
+const suma = (lista) => lista.reduce((a, b) => a + b, 0);
+const entero = (v, min, max, def) => (Number.isInteger(v) && v >= min && v <= max ? v : def);
+
+/** «US$ 54,23» (coma decimal, como el resto de la pantalla). */
+export const dolares = (n) => "US$ " + (Number(n) || 0).toFixed(2).replace(".", ",");
+/** Precio unitario sin ceros de más: «US$ 0,0576», «US$ 0,08». */
+export const tarifa = (n) => "US$ " + String(r4(Number(n) || 0)).replace(".", ",");
+
+/**
+ * Lo que el presupuesto necesita de la propuesta y del proyecto.
+ * @param {{ kind: string, plan: any, audio?: any }} proyecto
+ * @param {{ narracion?: string, musica?: string }} [modos] modos de narración y música ya resueltos por la app
+ */
+export function datosDelPlan(proyecto, modos = {}) {
+  const plan = proyecto.plan;
+  const musical = proyecto.kind === "music";
+  const nombres = (plan.cast || []).map((p) => String(p.name || "").trim().toLowerCase()).filter(Boolean);
+  const cortes = plan.cuts.map((c) => {
+    const reparto = String(c.cast || "").toLowerCase();
+    const personas = nombres.filter((n) => reparto.includes(n)).length;
+    return {
+      n: c.index, d: Number(c.duration) || 0, lip: c.lipsync === true,
+      refs: nombres.length || c.location ? personas + (c.location ? 1 : 0) : REFS_POR_DEFECTO,
+      chars: musical ? 0 : String(c.dialogue || "").trim().length,
+    };
+  });
+  const langs = proyecto.audio?.langs || {};
+  return {
+    musical, cortes, escenas: (plan.chapters || []).length || 1,
+    duracion: Number(plan.duration) || suma(cortes.map((c) => c.d)),
+    narracion: musical ? "none" : modos.narracion || "cut",
+    musica: musical ? "song" : modos.musica || "continuous",
+    // Idiomas narrados con ElevenLabs (los grabados no gastan).
+    idiomasEleven: musical ? 0 : Object.values(langs).filter((l) => l?.mode === "eleven").length,
+  };
+}
+
+const opcion = (grupo, id, res) => {
+  const m = grupo[id];
+  if (!m) return null;
+  const r = m.prices[res] !== undefined ? res : m.resolution;
+  return { id, res: r, m, precio: Number(m.prices[r]) || 0 };
+};
+
+/** Las opciones de modelo de cada tarea, para los selectores: «Kling 4.0 · 720p». */
+export function opcionesDeModelos() {
+  const porRes = (grupo, tipo) => Object.entries(grupo).flatMap(([id, m]) => Object.keys(m.prices).map((res) => ({
+    valor: (tipo ? tipo + ":" : "") + id + "@" + res, texto: m.name.split(" · ")[0] + (res === "orig" ? "" : " · " + res.toUpperCase().replace("P", "p")),
+  })));
+  return {
+    imagen: porRes(WAVE_IMAGE_MODELS),
+    video: porRes(WAVE_VIDEO_MODELS),
+    lipsync: [...porRes(WAVE_LIPSYNC_MODELS, "normal").map((o) => ({ ...o, grupo: "Sobre el video del corte" })),
+      ...porRes(WAVE_TALK_MODELS, "onestep").map((o) => ({ ...o, grupo: "En un paso: imagen y audio" }))],
+    voces: [...Object.entries(ELEVEN_MODELS).map(([id, m]) => ({ valor: id, texto: "ElevenLabs " + m.name.split(" · ")[0] })),
+      { valor: "rec", texto: "Grabo las voces (sin costo)" }],
+  };
+}
+
+/** Lee «kling@720p» o «onestep:infinitetalk@720p». */
+export function leerValor(valor) {
+  const [cabeza, res = ""] = String(valor || "").split("@");
+  const [modo, id] = cabeza.includes(":") ? cabeza.split(":") : ["", cabeza];
+  return { modo, id, res };
+}
+
+/**
+ * Calcula el presupuesto.
+ * @param {ReturnType<typeof datosDelPlan>} datos
+ * @param {{ imagen: string, video: string, lipsync: string, voces: string, texto: { proveedor: string, modelo: string, nombre?: string } }} eleccion
+ * @param {Partial<typeof MARGEN_INICIAL>} [margen]
+ * @param {string} [hoy] fecha ISO para la tarifa de texto (algunas cambian el 1-ene-2027)
+ */
+export function calcularPresupuesto(datos, eleccion, margen = MARGEN_INICIAL, hoy = new Date().toISOString()) {
+  const mg = { ...MARGEN_INICIAL, ...margen };
+  const { cortes } = datos;
+  const lipCortes = cortes.filter((c) => c.lip);
+  const tareas = {};
+
+  const im = leerValor(eleccion.imagen);
+  const img = opcion(WAVE_IMAGE_MODELS, im.id, im.res) || opcion(WAVE_IMAGE_MODELS, "nano-banana", "2k");
+  const porRef = (refs) => Math.max(0, refs - (img.m.refFree || 0)) * (img.m.refPath ? img.m.refEach || 0 : 0);
+  const imgBase = suma(cortes.map((c) => img.precio + porRef(c.refs)));
+  tareas.imagen = { base: imgBase, detalle: cortes.length + " imágenes × " + tarifa(cortes.length ? imgBase / cortes.length : img.precio) };
+
+  const lp = leerValor(eleccion.lipsync);
+  const enUnPaso = lp.modo === "onestep";
+  const lip = enUnPaso ? opcion(WAVE_TALK_MODELS, lp.id, lp.res) || opcion(WAVE_TALK_MODELS, "infinitetalk", "720p")
+    : opcion(WAVE_LIPSYNC_MODELS, lp.id, lp.res) || opcion(WAVE_LIPSYNC_MODELS, "sync3", "orig");
+
+  const vd = leerValor(eleccion.video);
+  const vid = opcion(WAVE_VIDEO_MODELS, vd.id, vd.res) || opcion(WAVE_VIDEO_MODELS, "kling", "720p");
+  // En un paso, el corte con lipsync no se anima aparte: lo anima el mismo modelo de lipsync.
+  const animados = enUnPaso ? cortes.filter((c) => !c.lip) : cortes;
+  const minV = vid.m.min || 0;
+  const vSeg = suma(animados.map((c) => Math.max(minV, c.d)));
+  const cortos = animados.filter((c) => c.d < minV).length;
+  tareas.video = {
+    base: vSeg * vid.precio,
+    detalle: animados.length ? r2(vSeg) + " s × " + tarifa(vid.precio) + (cortos ? " · " + cortos + (cortos === 1 ? " corte corto se cobra " : " cortes cortos se cobran ") + minV + " s" : "") : "ningún corte",
+  };
+
+  const minL = lip.m.minBill || 0;
+  const lSeg = suma(lipCortes.map((c) => Math.max(minL, c.d)));
+  tareas.lipsync = { base: lSeg * lip.precio, detalle: lipCortes.length ? r2(lSeg) + " s × " + tarifa(lip.precio) + " · " + lipCortes.length + (lipCortes.length === 1 ? " corte" : " cortes") : "ningún corte con lipsync" };
+
+  const grabadas = eleccion.voces === "rec" || !ELEVEN_MODELS[eleccion.voces];
+  const voz = ELEVEN_MODELS[eleccion.voces] || ELEVEN_MODELS.eleven_v4;
+  const dialogo = suma(cortes.map((c) => c.chars));
+  const narrados = Math.round(datos.duracion * (PARTE_NARRADA[datos.narracion] || 0) * CARACTERES_POR_SEGUNDO) * datos.idiomasEleven;
+  const caracteres = grabadas ? 0 : dialogo + narrados;
+  tareas.voces = {
+    base: caracteres / 1000 * voz.price, caracteres,
+    detalle: grabadas ? "las grabas tú" : datos.musical ? "la voz es la de la canción" :
+      "diálogo " + dialogo.toLocaleString("es-PE") + " car." + (narrados ? " + narración ≈ " + narrados.toLocaleString("es-PE") : ""),
+  };
+
+  const efectos = datos.musical ? 0 : datos.escenas;
+  const segMusica = datos.musica === "song" || datos.musica === "none" ? 0 : datos.duracion;
+  tareas.sonido = {
+    base: efectos * SEGUNDOS_EFECTO / 60 * SONIDO_PRECIOS.efectos + segMusica / 60 * SONIDO_PRECIOS.musica,
+    detalle: datos.musical ? "la música es tu canción" :
+      [efectos + (efectos === 1 ? " efecto" : " efectos") + " de " + SEGUNDOS_EFECTO + " s (1 por escena)", segMusica ? "música " + Math.round(segMusica / 6) / 10 + " min" : "sin música"].join(" · "),
+  };
+
+  const tx = eleccion.texto || {};
+  const precioTx = aiPrice(tx.modelo, hoy);
+  tareas.texto = {
+    base: precioTx ? cortes.length * (TOKENS_POR_CORTE.entrada * precioTx[0] + TOKENS_POR_CORTE.salida * precioTx[1]) / 1e6 : 0,
+    detalle: precioTx ? "prompts y revisión, ≈ " + TOKENS_POR_CORTE.entrada + " + " + TOKENS_POR_CORTE.salida + " tokens por corte" : "sin tarifa conocida para " + (tx.modelo || "este modelo"),
+  };
+
+  const lista = TAREAS.map((id) => {
+    const t = tareas[id];
+    const fallos = id === "texto" ? 0 : mg[id];
+    return { id, nombre: NOMBRE_TAREA[id], detalle: t.detalle, base: r2(t.base), conMargen: r2(t.base * (1 + fallos)), fallos, caracteres: t.caracteres };
+  });
+  const de = (prov) => lista.filter((t) => PROVEEDOR_DE[t.id] === prov);
+  const total = (ts, k) => r2(suma(ts.map((t) => t[k])));
+  return {
+    tareas: lista,
+    base: total(lista, "base"),
+    conMargen: total(lista, "conMargen"),
+    proveedores: [
+      { id: "wavespeed", nombre: "WaveSpeed", que: "imagen, video, lipsync", base: total(de("wavespeed"), "base"), conMargen: total(de("wavespeed"), "conMargen") },
+      { id: "elevenlabs", nombre: "ElevenLabs", que: "voces, efectos, música", base: total(de("elevenlabs"), "base"), conMargen: total(de("elevenlabs"), "conMargen") },
+      { id: tx.proveedor || "texto", nombre: tx.nombre || "Textos", que: "textos", base: tareas.texto.base ? r2(tareas.texto.base) : 0, conMargen: r2(tareas.texto.base) },
+    ],
+  };
+}
+
+/** Huella de lo que se aprobó: si cambia la propuesta, un modelo o el margen, el presupuesto «cambió». */
+export function firmaPresupuesto(datos, eleccion, margen) {
+  const texto = JSON.stringify([datos.cortes.map((c) => [c.d, c.lip ? 1 : 0, c.chars]), datos.narracion, datos.musica, datos.idiomasEleven,
+    eleccion.imagen, eleccion.video, eleccion.lipsync, eleccion.voces, eleccion.texto?.modelo || "", TAREAS.map((t) => margen?.[t] ?? "")]);
+  let h = 5381;
+  for (let i = 0; i < texto.length; i++) h = (h * 33 + texto.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+
+/** Lo que se guarda en el proyecto: margen elegido y la aprobación (monto, fecha y huella). */
+export function restaurarPresupuesto(raw) {
+  const margen = { ...MARGEN_INICIAL };
+  for (const k of Object.keys(MARGEN_INICIAL)) margen[k] = entero(raw?.margen?.[k], 0, MARGEN_MAX, MARGEN_INICIAL[k]);
+  const a = raw?.aprobado;
+  const num = (v) => (Number.isFinite(v) && v >= 0 && v < 1e6 ? r2(v) : null);
+  const aprobado = a && typeof a === "object" && typeof a.at === "string" && !Number.isNaN(Date.parse(a.at)) && num(a.base) !== null && num(a.conMargen) !== null ? {
+    at: a.at.slice(0, 40), base: num(a.base), conMargen: num(a.conMargen), firma: String(a.firma || "").slice(0, 20),
+    proveedores: Array.isArray(a.proveedores) ? a.proveedores.slice(0, 4).flatMap((p) => p && typeof p.id === "string" && num(p.conMargen) !== null && num(p.base) !== null
+      ? [{ id: p.id.slice(0, 20), nombre: String(p.nombre || "").slice(0, 40), base: num(p.base), conMargen: num(p.conMargen) }] : []) : [],
+    tareas: Array.isArray(a.tareas) ? a.tareas.slice(0, 6).flatMap((t) => t && TAREAS.includes(t.id) && num(t.base) !== null && num(t.conMargen) !== null
+      ? [{ id: t.id, base: num(t.base), conMargen: num(t.conMargen), fallos: entero(t.fallos, 0, MARGEN_MAX, 0), caracteres: num(t.caracteres) ?? undefined }] : []) : [],
+  } : null;
+  // «rec»: las voces se graban (no cuestan). Si no, se usa el modelo de ElevenLabs del proyecto.
+  return { margen, aprobado, voces: raw?.voces === "rec" ? "rec" : "" };
+}
+
+/** Qué aprueba el botón: el cálculo de ahora, con su fecha y su huella. */
+export function aprobar(calculo, firma, at) {
+  return {
+    at, base: calculo.base, conMargen: calculo.conMargen, firma,
+    proveedores: calculo.proveedores.map(({ id, nombre, base, conMargen }) => ({ id, nombre, base, conMargen })),
+    tareas: calculo.tareas.map(({ id, base, conMargen, fallos, caracteres }) => ({ id, base, conMargen, fallos, ...(caracteres !== undefined ? { caracteres } : {}) })),
+  };
+}
+
+/** A qué tarea pertenece un gasto anotado en Gastos IA. */
+export function tareaDelGasto(g) {
+  const p = String(g.purpose || "");
+  if (g.provider === "wavespeed") {
+    if (/lipsync/i.test(p)) return "lipsync";
+    if (/^(Video del corte|Toma de los cortes)/.test(p)) return "video";
+    return "imagen";
+  }
+  if (g.provider === "elevenlabs") return /^(Efecto|Música)/i.test(p) || /music|sound/i.test(String(g.model || "")) ? "sonido" : "voces";
+  return "texto";
+}
+
+/**
+ * Lo gastado de verdad desde que se aprobó el presupuesto, por tarea, con los reintentos usados.
+ * @param {Array<any>} gastos state.aiUsage
+ * @param {string} desde fecha de la aprobación (lo de antes, como el guion, ya estaba pagado)
+ */
+export function gastoReal(gastos, desde) {
+  const t0 = Date.parse(desde) || 0;
+  const por = Object.fromEntries(TAREAS.map((t) => [t, { gastado: 0, veces: 0, cortes: new Set() }]));
+  for (const g of gastos || []) {
+    if (!(Date.parse(g.at) >= t0) || g.cost === null || !Number.isFinite(g.cost)) continue;
+    const t = por[tareaDelGasto(g)];
+    t.gastado += g.cost;
+    const corte = /\bcorte (\d+)/i.exec(String(g.purpose || ""));
+    if (corte) { t.veces++; t.cortes.add(Number(corte[1])); }
+  }
+  const tareas = TAREAS.map((id) => ({ id, gastado: r2(por[id].gastado), veces: por[id].veces, cortes: por[id].cortes.size, reintentos: Math.max(0, por[id].veces - por[id].cortes.size) }));
+  const de = (prov) => r2(suma(tareas.filter((t) => (prov === "texto" ? !PROVEEDOR_DE[t.id] : PROVEEDOR_DE[t.id] === prov)).map((t) => t.gastado)));
+  return { tareas, total: r2(suma(tareas.map((t) => t.gastado))), proveedores: { wavespeed: de("wavespeed"), elevenlabs: de("elevenlabs"), texto: de("texto") } };
+}
+
+/** Estado frente al presupuesto: bajo la base, pasó la base o pasó también el margen. Solo para avisar. */
+export function estadoGasto(gastado, base, conMargen) {
+  if (gastado > conMargen + 0.005) return "margen";
+  if (gastado > base + 0.005) return "base";
+  return "ok";
+}
+
+// ---------- Precios y fuentes (editables a mano) ----------
+
+/** De dónde sale cada precio y cuándo se revisó. Los WaveSpeed y ElevenLabs marcados 15-dic se revisaron ese día en su página. */
+export const FUENTES = [
+  { grupo: "Imagen · por imagen", filas: [
+    { clave: "wave:image:nano-banana", url: "https://wavespeed.ai/models/google/nano-banana-2.1/text-to-image", revisado: "2026-12-15", nota: "Con 10 % de descuento de WaveSpeed; sin él: 0,04 · 0,06 · 0,135." },
+    { clave: "wave:image:nano-banana-pro", url: "https://wavespeed.ai/models/google/nano-banana-pro/text-to-image", revisado: "2026-12-12" },
+    { clave: "wave:image:seedream", url: "https://wavespeed.ai/models/bytedance/seedream-v5.0-pro", revisado: "2026-12-12" },
+    { clave: "wave:image:flux", url: "https://wavespeed.ai/models/black-forest-labs/flux-3/text-to-image", revisado: "2026-12-12" },
+  ] },
+  { grupo: "Video · por segundo", filas: [
+    { clave: "wave:video:magi", url: "https://wavespeed.ai/models/sand-ai/magi-2/image-to-video", revisado: "2026-12-15", nota: "De 4 a 30 s." },
+    { clave: "wave:video:kling", url: "https://wavespeed.ai/models/kwaivgi/kling-v4.0/image-to-video", revisado: "2026-12-15", nota: "Mínimo 3 s." },
+    { clave: "wave:video:seedance", url: "https://wavespeed.ai/models/bytedance/seedance-2.5-flash/image-to-video", revisado: "2026-12-15", nota: "Mínimo 4 s." },
+  ] },
+  { grupo: "Lipsync · por segundo", filas: [
+    { clave: "wave:talk:infinitetalk", url: "https://wavespeed.ai/models/wavespeed-ai/infinitetalk", revisado: "2026-12-15", nota: "Mínimo 3 s." },
+    { clave: "wave:lip:infinitetalk", url: "https://wavespeed.ai/models/wavespeed-ai/infinitetalk/video-to-video", revisado: "2026-12-12" },
+    { clave: "wave:lip:sync3", url: "https://wavespeed.ai/models/sync/lipsync-3", revisado: "2026-12-15" },
+    { clave: "wave:talk:sync", url: "https://wavespeed.ai/models/sync/lipsync-3/avatar", revisado: "2026-12-12" },
+    { clave: "wave:lip:sync2", url: "https://wavespeed.ai/models/sync/lipsync-2-pro", revisado: "2026-12-12" },
+    { clave: "wave:lip:kling", url: "https://wavespeed.ai/models/kwaivgi/kling-lipsync/audio-to-video", revisado: "2026-12-12" },
+    { clave: "wave:talk:seedance", url: "https://wavespeed.ai/models/bytedance/seedance-2.5/talking-avatar", revisado: "2026-12-12" },
+  ] },
+  { grupo: "ElevenLabs", filas: [
+    ...Object.keys(ELEVEN_MODELS).map((id) => ({ clave: "eleven:" + id, url: "https://elevenlabs.io/pricing/api", revisado: "2026-12-15" })),
+    { clave: "sonido:efectos", url: "https://elevenlabs.io/pricing/api", revisado: "2026-12-15" },
+    { clave: "sonido:musica", url: "https://elevenlabs.io/pricing/api", revisado: "2026-12-15" },
+  ] },
+  { grupo: "Textos · por millón de tokens", filas: Object.keys(AI_PRICES).filter((m) => /^(gemini|claude)/.test(m)).map((m) => ({
+    clave: "texto:" + m, url: m.startsWith("gemini") ? "https://ai.google.dev/gemini-api/docs/pricing" : "https://claude.com/pricing", revisado: "2026-12-12",
+    nota: AI_PRICES_2027[m] ? "Sube a " + AI_PRICES_2027[m].join(" / ") + " el 1-ene-2027." : "",
+  })) },
+];
+
+const GRUPOS_WAVE = { image: WAVE_IMAGE_MODELS, video: WAVE_VIDEO_MODELS, lip: WAVE_LIPSYNC_MODELS, talk: WAVE_TALK_MODELS };
+// Copia de los precios originales, para mostrar «tuyo» y poder volver al de la fuente.
+const ORIGINAL = {};
+
+/** Dónde vive el precio de una clave: { tabla, campos } con los precios actuales (objeto que se puede cambiar). */
+function lugar(clave) {
+  const [tipo, a, b] = clave.split(":");
+  if (tipo === "wave" && GRUPOS_WAVE[a]?.[b]) return { obj: GRUPOS_WAVE[a][b].prices, nombre: GRUPOS_WAVE[a][b].name.split(" · ")[0], unidad: a === "image" ? "por imagen" : "por segundo" };
+  if (tipo === "eleven" && ELEVEN_MODELS[a]) return { obj: ELEVEN_MODELS[a], campo: "price", nombre: "ElevenLabs " + ELEVEN_MODELS[a].name.split(" · ")[0], unidad: "por mil caracteres" };
+  if (tipo === "sonido" && a in SONIDO_PRECIOS) return { obj: SONIDO_PRECIOS, campo: a, nombre: a === "efectos" ? "Efectos de sonido" : "Música", unidad: "por minuto" };
+  if (tipo === "texto" && AI_PRICES[a]) return { obj: AI_PRICES[a], par: true, nombre: a, unidad: "entrada / salida por millón" };
+  return null;
+}
+
+/** Los precios de una clave como lista de { res, valor } (res vacío si es un solo precio). */
+export function preciosDe(clave) {
+  const l = lugar(clave);
+  if (!l) return null;
+  if (!(clave in ORIGINAL)) ORIGINAL[clave] = JSON.stringify(l.par ? [...l.obj] : l.campo ? l.obj[l.campo] : { ...l.obj });
+  const valores = l.par ? [{ res: "entrada", valor: l.obj[0] }, { res: "salida", valor: l.obj[1] }]
+    : l.campo ? [{ res: "", valor: l.obj[l.campo] }] : Object.entries(l.obj).map(([res, valor]) => ({ res, valor }));
+  return { nombre: l.nombre, unidad: l.unidad, valores, propio: JSON.stringify(l.par ? [...l.obj] : l.campo ? l.obj[l.campo] : { ...l.obj }) !== ORIGINAL[clave] };
+}
+
+/** Cambia un precio (a mano). Devuelve false si la clave o el valor no sirven. */
+export function cambiarPrecio(clave, res, valor) {
+  const l = lugar(clave);
+  const v = Number(valor);
+  if (!l || !Number.isFinite(v) || v < 0 || v > 1000) return false;
+  preciosDe(clave);
+  if (l.par) { const i = res === "salida" ? 1 : 0; l.obj[i] = v; return true; }
+  if (l.campo) { l.obj[l.campo] = v; return true; }
+  if (!(res in l.obj)) return false;
+  l.obj[res] = v;
+  return true;
+}
+
+/** Vuelve al precio de la fuente. */
+export function restaurarPrecio(clave) {
+  const l = lugar(clave);
+  if (!l || !(clave in ORIGINAL)) return;
+  const o = JSON.parse(ORIGINAL[clave]);
+  if (l.par) { l.obj[0] = o[0]; l.obj[1] = o[1]; } else if (l.campo) l.obj[l.campo] = o; else Object.assign(l.obj, o);
+}
+
+/** Los precios cambiados a mano, para guardarlos en el navegador: { clave: { res: valor } }. */
+export function preciosPropios() {
+  const out = {};
+  for (const g of FUENTES) for (const f of g.filas) {
+    const p = preciosDe(f.clave);
+    if (p?.propio) out[f.clave] = Object.fromEntries(p.valores.map((v) => [v.res, v.valor]));
+  }
+  return out;
+}
+
+/** Aplica precios guardados a mano (se ignora lo que no corresponda a un modelo conocido). */
+export function aplicarPreciosPropios(raw) {
+  if (!raw || typeof raw !== "object") return;
+  for (const [clave, valores] of Object.entries(raw)) {
+    if (!valores || typeof valores !== "object") continue;
+    for (const [res, valor] of Object.entries(valores)) cambiarPrecio(clave, res, valor);
+  }
+}

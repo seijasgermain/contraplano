@@ -67,6 +67,7 @@ test("del ejemplo a los prompts con la IA simulada, sin gasto", async ({ page })
   await page.locator('label:has(input[name="style-visual"][value="Realista cinematográfico"])').click();
   await page.locator("#propose").click();
   await page.getByRole("button", { name: "Aprobar propuesta" }).click();
+  await page.locator("#approve-budget").click();
   await page.locator("#generate-prompts").click();
   // El primer gasto en este dispositivo pide activarlo con la huella, y luego sigue solo.
   await expect(page.locator("#llave-dialog")).toContainText("Activa este dispositivo para gastar");

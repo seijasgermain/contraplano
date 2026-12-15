@@ -1,3 +1,13 @@
+# Presupuesto de IA antes de los prompts (15-dic-2026)
+
+- **Pedido de Belkis:** estimar el gasto en APIs antes de empezar un video, con el modelo de cada tarea, el margen de error (2 fallos por imagen, 1 por video, 1 por lipsync), la base y aparte el total con margen, y verlo contra lo gastado de verdad. Diseño aprobado en tres pasos: sale de la propuesta sin llenar nada dos veces, va antes de los prompts y se aprueba con un botón.
+- **Guion:** tarjeta «Presupuesto antes de los prompts» bajo la propuesta. Lee los cortes (segundos exactos y el mínimo que cobra cada modelo), los que llevan lipsync, el diálogo en caracteres exactos, la narración y la música. Lo que aún no se sabe se estima a la vista: narración a 15 caracteres por segundo, un efecto de 3 s por escena y unos 3000 + 1500 tokens de texto por corte.
+- **Aprobación explícita:** «Aprobar presupuesto · US$ …» después de aprobar la propuesta. «Generar prompts» aparece solo cuando está aprobado. Si después cambia la propuesta, un modelo o el margen, pasa a «Cambió» y se aprueba otra vez. Lo ya generado no se toca, y los proyectos que ya tienen prompts siguen con «Ver prompts».
+- **Modelos:** los mismos que usa la app al generar (imagen, video, lipsync normal o en un paso, voz de ElevenLabs o grabada, y la IA de los prompts).
+- **Precios y fuentes:** cada precio con su enlace y la fecha en que se revisó (el 15-dic se revisaron los de WaveSpeed y ElevenLabs). Se pueden cambiar a mano, solo en este navegador, y se usan en el presupuesto y en Gastos IA.
+- **Gastos IA:** arriba, el presupuesto aprobado contra lo gastado desde la aprobación, por tarea, con los reintentos usados frente a los previstos y el saldo de WaveSpeed y los créditos de ElevenLabs cuando la nube los puede leer. Si se pasa la base o el margen, solo avisa.
+- **Lógica pura:** `src/dominio/presupuesto.js` (pruebas en `tests/unitarias/presupuesto.test.js`). La pantalla está en `src/pantallas/presupuesto.js` y la prueba e2e en `tests/e2e/presupuesto.spec.js`. En proyecto.json, `budget: { margen, aprobado, voces }`.
+
 # Publicación en producción del 15-dic-2026 (PR 88)
 
 - Lleva a producción lo fusionado en staging desde el PR 76: los PR 78 a 87 (Serie, lipsync en narrativos, generar dentro del corte, Narración, Final y exportar, música por corte, archivar o desechar).
