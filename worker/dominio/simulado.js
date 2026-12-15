@@ -109,6 +109,10 @@ export function datosDeIA(esquema, texto) {
   if (tiene(esquema, "chapters", "cuts")) return guion(texto);
   if (tiene(esquema, "bpm", "sections")) return analisisCancion(texto);
   if (tiene(esquema, "pattern", "cuts")) return referencia(esquema);
+  if (tiene(esquema, "paragraphs")) {
+    // Voz en off continua: un párrafo cada tres cortes.
+    return { paragraphs: indicesDelPedido(texto).filter((_, i) => i % 3 === 0).map((cut) => ({ cut, es: "Voz en off de ejemplo que entra en el corte " + cut + " y sigue sobre los siguientes.", en: "Sample voice-over that starts on cut " + cut + " and carries on." })) };
+  }
   if (tiene(esquema, "soundtrack", "cuts")) {
     return { soundtrack: "Música ambiental suave" + SIM, cuts: indicesDelPedido(texto).map((index) => ({ index, sfx: "Lluvia suave" + SIM, es: "Narración de ejemplo del corte " + index + ".", en: "Sample narration for cut " + index + ".", loop: false })) };
   }

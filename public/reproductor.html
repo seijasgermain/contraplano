@@ -561,13 +561,17 @@ function buildModel(p) {
 function audioModel(p) {
   const au = p?.audio || {}, clips = au.clips && typeof au.clips === "object" ? au.clips : {};
   const langs = Object.keys(au.langs || {}).filter(l => au.langs[l]?.mode !== "off");
-  const hasNarr = (l) => Object.keys(clips).some(k => k.startsWith("narr:" + l + ":"));
+  // Narración por corte («narr:») o continua en párrafos («vo:», voz en off sobre todo el video). Sin narración, ninguna.
+  const narration = ["none", "cut", "continuous"].includes(au.narration) ? au.narration : "cut";
+  const prefix = narration === "continuous" ? "vo:" : "narr:";
+  const hasNarr = (l) => narration !== "none" && Object.keys(clips).some(k => k.startsWith(prefix + l + ":"));
   const lang = (langs.includes("es") && hasNarr("es") ? "es" : langs.find(hasNarr)) || (hasNarr("es") ? "es" : hasNarr("en") ? "en" : "");
   const names = {};
   for (const item of p?.refs?.items || []) if (item?.id) names[item.id] = String(item.name || "").trim();
   const loops = new Set(), sfx = {};
   for (const c of au.plan?.cuts || []) { if (c.loop) loops.add(c.index); if (c.sfx) sfx[c.index] = String(c.sfx).split(/[,.;]/)[0].slice(0, 40); }
-  return { clips, lines: au.lines && typeof au.lines === "object" ? au.lines : {}, lang: lang || "es", names, loops, sfx };
+  const vo = narration === "continuous" && Array.isArray(au.voiceover?.[lang || "es"]) ? au.voiceover[lang || "es"].filter(x => x && typeof x.id === "string" && Number.isFinite(Number(x.at))) : [];
+  return { clips, lines: au.lines && typeof au.lines === "object" ? au.lines : {}, lang: lang || "es", names, loops, sfx, narration, vo };
 }
 function addVersion(cut, info) {
   let v = info.driveId ? cut.versions.find(x => x.driveId === info.driveId) : null;
@@ -909,7 +913,7 @@ function buildBlocks() {
     const lines = (P.lines[cut.index] || []).filter(l => String(l.text || "").trim());
     const slots = lineSlots(cut, lines).filter(x => x.clip);
     for (const x of slots) out.push(block("voz", "line:" + cut.index + ":" + x.l.id, x.from, x.len, { cut, locked: true, label: P.names[x.l.who] || "Voz" }));
-    const nk = P.lang ? "narr:" + P.lang + ":" + cut.index : "", nc = nk && P.clips[nk];
+    const nk = P.lang && (P.narration || "cut") === "cut" ? "narr:" + P.lang + ":" + cut.index : "", nc = nk && P.clips[nk];
     if (nc) {
       const lip = cut.lipsync && !slots.length;
       out.push(block(lip ? "voz" : "narr", nk, lip ? cut.start : A.moves[nk] ?? cut.start, nc.duration || cutDur(cut), { cut, locked: lip, label: lip ? "Narración" : "" }));
@@ -917,6 +921,11 @@ function buildBlocks() {
     const sk = "sfx:" + cut.index, sc = P.clips[sk];
     if (sc) { const loop = P.loops.has(cut.index); out.push(block("sfx", sk, A.moves[sk] ?? cut.start, loop ? cutDur(cut) : sc.duration || cutDur(cut), { cut, loop, label: P.sfx[cut.index] || "efecto" })); }
   }
+  // Voz en off continua: cada párrafo entra en su segundo y se mueve libre, sin pegarse a un corte.
+  (P.vo || []).forEach((p, i) => {
+    const vk = "vo:" + P.lang + ":" + p.id, vc = P.clips[vk];
+    if (vc) out.push(block("narr", vk, A.moves[vk] ?? Number(p.at), vc.duration || 1, { home: Number(p.at), label: "Voz en off " + (i + 1) }));
+  });
   if (P.song) out.push(block("music", "song", 0, P.duration, { song: true, locked: true, srcOff: P.clipStart, label: P.song.name }));
   else for (const m of musicList()) out.push(musicOf(m));
   for (const b of out) if (b.track !== "music") b.muted = A.vol[b.id] === 0;
@@ -1508,8 +1517,9 @@ function renderTools() {
       tool(TOOL.done, "Listo", () => select(null), { id: "tool-done" }),
     );
   } else {
-    const moved = !b.locked && b.cut && Math.abs(b.start - b.cut.start) > 0.05;
-    if (!b.locked && !b.song) bar.append(tool(TOOL.back, "A su corte", () => { remember_(); delete audioData().moves[b.key]; saveData(); buildBlocks(); renderLanes(); renderTools(); if (S.playing) restartAudio(); }, { disabled: !moved }));
+    const home = b.home ?? b.cut?.start;
+    const moved = !b.locked && home !== undefined && Math.abs(b.start - home) > 0.05;
+    if (!b.locked && !b.song) bar.append(tool(TOOL.back, b.cut ? "A su corte" : "A su lugar", () => { remember_(); delete audioData().moves[b.key]; saveData(); buildBlocks(); renderLanes(); renderTools(); if (S.playing) restartAudio(); }, { disabled: !moved }));
     if (!b.song) bar.append(tool(TOOL.eye, b.muted ? "Activar" : "Silenciar", () => { remember_(); const A = audioData(); if (b.muted) delete A.vol[b.id]; else A.vol[b.id] = 0; saveData(); buildBlocks(); renderLanes(); renderTools(); if (S.playing) restartAudio(); }));
     bar.append(tool(TOOL.done, "Listo", () => select(null), { id: "tool-done" }));
   }
@@ -1934,7 +1944,7 @@ new ResizeObserver(() => { fitScreen(); renderStage(); }).observe($("#stage"));
 const projectSig = (p) => JSON.stringify([p?.name, p?.kind, p?.folder, p?.plan?.format, p?.plan?.duration, p?.plan?.music?.sections, p?.plan?.music?.clip, p?.music?.song,
   (p?.plan?.cuts || []).map(c => [c.index, c.start, c.end, c.shot, c.action, c.lipsync]),
   Object.entries(p?.promptLog || {}).filter(([k]) => /:(image|animation)$/.test(k)).map(([k, e]) => [k, (e.files || []).map(f => [f.file, f.drive, f.dur, f.lead, f.range, f.full, f.fullDrive, f.fullDur, f.fullLead])]),
-  Object.entries(p?.audio?.clips || {}).map(([k, c]) => [k, c?.at, c?.duration, c?.driveId]), p?.audio?.lines, p?.audio?.langs, (p?.audio?.plan?.cuts || []).map(c => [c.index, c.loop, c.sfx])]);
+  Object.entries(p?.audio?.clips || {}).map(([k, c]) => [k, c?.at, c?.duration, c?.driveId]), p?.audio?.lines, p?.audio?.langs, p?.audio?.narration, p?.audio?.voiceover, (p?.audio?.plan?.cuts || []).map(c => [c.index, c.loop, c.sfx])]);
 let pendingProject = null;
 function applyProject(raw) {
   pendingProject = null;

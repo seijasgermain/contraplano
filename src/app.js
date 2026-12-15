@@ -29,6 +29,7 @@ import { cutRange, gapWarning, savedVideoText, secondsText, sectionColor } from 
 import { looseSchema, modelEffort, modelProfile } from "./proveedores/ia-formatos.js";
 import { MODEL_ID, emptyProject, newId, readProject } from "./dominio/archivo.js";
 import { ANALYSIS_FORMATS, ANALYSIS_GENRES, ANALYSIS_KINDS, ANALYSIS_KINDS_PLURAL, ANALYSIS_PARTS, ANALYSIS_SCHEMA, DEFAULT_PARTS, MARKS, analysisPrompt, availableParts, cleanRecord, filterRecords, genreHint, markUsed, newRecord, parsePastedAnalysis, recordFileName, recordMarkdown, recordTitle, referencePayload, rhythmOf, sourceKey, suggestRecords, validateAnalysis } from "./dominio/analisis.js";
+import { MAX_PARRAFOS, NARRACIONES, corteEn, idNuevo, leerParrafos, modoNarracion, palabrasQueCaben, parrafosDesdeCortes, partirTexto, repartirEnCortes, repasar, segundosDeTexto } from "./dominio/voz-en-off.js";
 
 // La generación de imagen, video y lipsync: va dentro de la pantalla del corte (ver embedMedia).
 const mediaNode = document.getElementById("media-dialog");
@@ -484,7 +485,7 @@ function refreshNavigation() {
     const name = tab.dataset.step;
     if (name === "proposal") tab.disabled = !state.plan || busy;
     else if (name === "prompts" || name === "cast") tab.disabled = !state.prompts || !isCurrentPlan() || busy;
-    else if (name === "audio") { tab.hidden = state.kind === "music"; tab.disabled = !audioAvailable() || busy; }
+    else if (name === "audio") { tab.hidden = state.kind === "music"; tab.disabled = !audioAvailable() || busy; tab.toggleAttribute("data-optional", narrationMode() === "none"); }
     else tab.disabled = busy;
     if (PASO_DE_ETAPA[name] === PASO_DE_ETAPA[stage]) tab.setAttribute("aria-current", "step");
     else tab.removeAttribute("aria-current");
@@ -510,6 +511,7 @@ function refreshNavigation() {
   $("#music-card").hidden = !musical;
   $("#music-references").hidden = !musical;
   $("#narrative-duration").hidden = musical;
+  $("#narration-field").hidden = musical;
   $("#song-duration-field").hidden = !musical;
   $("#song-duration").textContent = state.music.song ? "Canción completa · " + timecode(state.music.song.duration) : "Canción completa";
   renderClip();
@@ -540,7 +542,7 @@ function foldIdea() {
   const fixed = state.refs.items.filter(item => ["character", "location"].includes(item.type)).length;
   const length = musical ? (state.music.clip ? "fragmento" : "canción completa") : timecode(state.duration);
   plegarIdea([
-    { id: "project-card", listo: Boolean(state.name.trim()), resumen: [state.name.trim() || "Sin nombre", musical ? "Videoclip" : "Narrativo", length, state.format].join(" · ") },
+    { id: "project-card", listo: Boolean(state.name.trim()), resumen: [state.name.trim() || "Sin nombre", musical ? "Videoclip" : "Narrativo", length, state.format, musical ? "" : NARRACIONES[narrationMode()].toLowerCase()].filter(Boolean).join(" · ") },
     { id: "music-card", listo: Boolean(song && state.music.vocal && state.music.analysis),
       resumen: !song ? "Falta la canción" : !state.music.vocal ? "Falta la voz aislada" : !state.music.analysis ? "Falta analizarla" : [stripExtension(song.name), state.music.bpm && Math.round(state.music.bpm) + " BPM", timecode(song.duration)].filter(Boolean).join(" · ") },
     { id: "reference-card", listo: Boolean(state.reference), opcional: musical,
@@ -579,7 +581,7 @@ function stepData() {
     guion: { plan: Boolean(state.plan), current: isCurrentPlan(), approved: Boolean(state.approved) },
     reparto: { available, pending },
     cortes: { available, ...readyCuts() },
-    audio: { available: audioAvailable(), done: audioDone() },
+    audio: { available: audioAvailable(), done: audioDone(), optional: state.kind !== "music" && narrationMode() === "none" },
   };
 }
 
@@ -589,7 +591,7 @@ function renderProjectTitle() {
   const box = $("#project-title");
   box.classList.toggle("untitled", !state.name.trim());
   box.title = title;
-  $("#project-title-kind").textContent = lineaDelPaso(stage, state.kind === "music", readyCuts());
+  $("#project-title-kind").textContent = lineaDelPaso(stage, state.kind === "music", readyCuts(), narrationMode() === "none");
   $("#project-title-name").textContent = title;
   document.title = state.name.trim() ? title + " · Contraplano" : "Contraplano — Planificador de video";
 }
@@ -671,6 +673,7 @@ function initializeProject(project, next = "reference", saveNew = false) {
   $$('[name="project-kind"]').forEach(input => { input.checked = input.value === state.kind; });
   $$('[name="duration"]').forEach(input => { input.checked = Number(input.value) === state.duration; });
   $$('[name="format"]').forEach(input => { input.checked = input.value === state.format; });
+  $$('[name="narration"]').forEach(input => { input.checked = input.value === narrationMode(); });
   updateStoryCount();
   status("#reference-status");
   status("#proposal-status");
@@ -5911,10 +5914,14 @@ const audioCutOf = (index) => state.audio.plan?.cuts.find(cut => cut.index === i
 const planCutOf = (index) => state.plan?.cuts[index - 1] || null;
 const wordCount = (text) => String(text || "").trim().split(/\s+/).filter(Boolean).length;
 const maxWords = (cut, lang) => Math.max(1, Math.floor(cut.duration * AUDIO_LANGS[lang].wps));
-const narrationLangs = () => Object.keys(AUDIO_LANGS).filter(lang => state.audio.langs[lang].mode !== "off");
+// La narración por corte solo existe en ese modo: sin narración o con voz en off continua no hay trozos por corte.
+const narrationLangs = () => narrationMode() !== "cut" ? [] : Object.keys(AUDIO_LANGS).filter(lang => state.audio.langs[lang].mode !== "off");
 
 function audioDone() {
-  if (!audioAvailable() || !audioPlanReady()) return false;
+  if (!audioAvailable()) return false;
+  if (narrationMode() === "none") return false;
+  if (narrationMode() === "continuous") return voDone();
+  if (!audioPlanReady()) return false;
   const keys = narrationLangs().flatMap(lang => state.plan.cuts.filter(cut => speakable(audioCutOf(cut.index)?.[lang])).map(cut => "narr:" + lang + ":" + cut.index));
   return keys.length > 0 && keys.every(key => clipState(key) === "ready");
 }
@@ -5932,6 +5939,11 @@ function clipHash(key, source = state.audio.clips[key]?.source) {
     const cut = planCutOf(Number(a));
     const item = audioCutOf(Number(a));
     return hashText("sfx|" + (item?.sfx || "").trim() + "|" + Boolean(item?.loop) + "|" + (cut?.duration || 0));
+  }
+  if (kind === "vo") {
+    const text = plain(voParagraph(a, b)?.text);
+    if (source === "record" || source === "upload") return hashText("rec|" + a + "|" + text);
+    return hashText("vo|" + a + "|" + text + "|" + state.audio.langs[a].voiceId + "|" + state.audio.model);
   }
   const text = (audioCutOf(Number(b))?.[a] || "").trim();
   if (source === "record") return hashText("rec|" + a + "|" + text);
@@ -6002,6 +6014,7 @@ function clipFileName(key, mime = state.audio.clips[key]?.mime || "audio/mpeg") 
     const pos = Math.max(0, lineas.findIndex(l => l.id === b)) + 1;
     return archivoLinea(Number(a), pos, refItem(lineas[pos - 1]?.who || "")?.name || "", ext.slice(1));
   }
+  if (kind === "vo") return "voz-en-off-" + a + "-parrafo-" + String(b).replace("v", "").padStart(2, "0") + ext;
   return "corte-" + pad2(b) + "-narracion-" + a + ext;
 }
 
@@ -15312,6 +15325,46 @@ function sfxBlock(cut) {
   return box;
 }
 
+// La voz de ElevenLabs de un idioma (narración por corte o voz en off).
+function voiceField(lang) {
+  const settings = state.audio.langs[lang];
+  const field = el("div", "voice-field");
+  const label = el("label", "field-label", "Voz de ElevenLabs");
+  label.htmlFor = "voice-" + lang;
+  const select = el("select", "");
+  select.id = "voice-" + lang;
+  select.disabled = Boolean(eleven.working) || !cloudKeys.elevenlabs;
+  const voices = eleven.voices || [];
+  const options = [el("option", "", eleven.voicesLoading ? "Cargando voces…" : voices.length ? "Elige una voz" : settings.voiceName || "Sin voces cargadas")];
+  options[0].value = "";
+  for (const voice of voices) {
+    const option = el("option", "", voice.name + (voice.detail ? " · " + voice.detail : ""));
+    option.value = voice.id;
+    options.push(option);
+  }
+  if (settings.voiceId && !voices.some(voice => voice.id === settings.voiceId)) {
+    const option = el("option", "", settings.voiceName || settings.voiceId);
+    option.value = settings.voiceId;
+    options.push(option);
+  }
+  select.replaceChildren(...options);
+  select.value = settings.voiceId;
+  select.addEventListener("change", () => {
+    const voice = voices.find(item => item.id === select.value);
+    settings.voiceId = select.value;
+    settings.voiceName = voice?.name || "";
+    logAction("Voz " + AUDIO_LANGS[lang].short + ": " + (settings.voiceName || "ninguna"), { save: false });
+    keepDraft();
+    renderAudio(true);
+  });
+  const sample = action("Escuchar", "compact ghost", "play", () => playVoiceSample(voices.find(item => item.id === settings.voiceId)));
+  sample.disabled = !voices.find(item => item.id === settings.voiceId)?.preview;
+  sample.setAttribute("aria-label", "Escuchar una muestra de la voz elegida");
+  field.append(label, el("div", "voice-row", select, sample));
+  if (eleven.voicesError) field.append(el("p", "clip-warn", eleven.voicesError));
+  return field;
+}
+
 function langPanel(lang) {
   const settings = state.audio.langs[lang];
   const panel = el("section", "lang-panel");
@@ -15334,8 +15387,14 @@ function langPanel(lang) {
   }));
   choices.setAttribute("role", "radiogroup");
   choices.setAttribute("aria-label", "Narración en " + AUDIO_LANGS[lang].name.toLowerCase());
-  panel.append(el("div", "lang-head", el("h3", "", "Narración en " + AUDIO_LANGS[lang].name.toLowerCase())), choices);
+  const continuous = narrationMode() === "continuous";
+  panel.append(el("div", "lang-head", el("h3", "", (continuous ? "Voz en off en " : "Narración en ") + AUDIO_LANGS[lang].name.toLowerCase())), choices);
   if (settings.mode === "off") return panel;
+  if (continuous) {
+    if (settings.mode === "eleven") panel.append(voiceField(lang));
+    panel.append(voiceoverSection(lang));
+    return panel;
+  }
   const keys = state.plan.cuts.filter(cut => speakable(audioCutOf(cut.index)?.[lang])).map(cut => "narr:" + lang + ":" + cut.index);
   const ready = keys.filter(key => clipState(key) === "ready").length;
   const stale = keys.filter(key => clipState(key) === "stale").length;
@@ -15343,41 +15402,7 @@ function langPanel(lang) {
   const progress = el("p", "lang-progress", ready + " de " + keys.length + " frases listas" + (stale ? " · " + stale + " por actualizar" : "") + " · " + chars.toLocaleString("es-PE") + " caracteres");
   const actionsRow = el("div", "inline-actions");
   if (settings.mode === "eleven") {
-    const field = el("div", "voice-field");
-    const label = el("label", "field-label", "Voz de ElevenLabs");
-    label.htmlFor = "voice-" + lang;
-    const select = el("select", "");
-    select.id = "voice-" + lang;
-    select.disabled = Boolean(eleven.working) || !cloudKeys.elevenlabs;
-    const voices = eleven.voices || [];
-    const options = [el("option", "", eleven.voicesLoading ? "Cargando voces…" : voices.length ? "Elige una voz" : settings.voiceName || "Sin voces cargadas")];
-    options[0].value = "";
-    for (const voice of voices) {
-      const option = el("option", "", voice.name + (voice.detail ? " · " + voice.detail : ""));
-      option.value = voice.id;
-      options.push(option);
-    }
-    if (settings.voiceId && !voices.some(voice => voice.id === settings.voiceId)) {
-      const option = el("option", "", settings.voiceName || settings.voiceId);
-      option.value = settings.voiceId;
-      options.push(option);
-    }
-    select.replaceChildren(...options);
-    select.value = settings.voiceId;
-    select.addEventListener("change", () => {
-      const voice = voices.find(item => item.id === select.value);
-      settings.voiceId = select.value;
-      settings.voiceName = voice?.name || "";
-      logAction("Voz " + AUDIO_LANGS[lang].short + ": " + (settings.voiceName || "ninguna"), { save: false });
-      keepDraft();
-      renderAudio(true);
-    });
-    const sample = action("Escuchar", "compact ghost", "play", () => playVoiceSample(voices.find(item => item.id === settings.voiceId)));
-    sample.disabled = !voices.find(item => item.id === settings.voiceId)?.preview;
-    sample.setAttribute("aria-label", "Escuchar una muestra de la voz elegida");
-    field.append(label, el("div", "voice-row", select, sample));
-    if (eleven.voicesError) field.append(el("p", "clip-warn", eleven.voicesError));
-    panel.append(field);
+    panel.append(voiceField(lang));
     const pending = pendingNarration(lang);
     const pendingChars = pending.reduce((sum, key) => sum + speakable(audioCutOf(Number(key.split(":")[2]))[lang]).length, 0);
     const credits = Math.round(pendingChars * ELEVEN_MODELS[state.audio.model].credits);
@@ -15418,6 +15443,410 @@ function musicCard() {
   return card;
 }
 
+// ---------- Narración: sin, por corte o continua (voz en off) ----------
+// La continua es un texto en párrafos sobre todo el video (src/dominio/voz-en-off.js). Cada párrafo tiene su
+// audio «vo:<idioma>:<id>» (ElevenLabs, grabado o subido) y entra en su segundo, libre de los cortes.
+const narrationMode = () => modoNarracion(state.audio?.narration);
+const voLangs = () => Object.keys(AUDIO_LANGS).filter(lang => state.audio.langs[lang].mode !== "off");
+const voParagraphs = (lang) => state.audio.voiceover?.[lang] || [];
+const voParagraph = (lang, id) => voParagraphs(lang).find(p => p.id === id) || null;
+const voKey = (lang, id) => "vo:" + lang + ":" + id;
+const cutSpeaks = (cut) => Boolean(cut.lipsync) || cutLines(cut, false).some(l => plain(l.text));
+
+function voReview(lang) {
+  return repasar(voParagraphs(lang), state.plan.cuts, {
+    lang, hablan: cutSpeaks,
+    duracion: p => clipState(voKey(lang, p.id)) === "ready" ? state.audio.clips[voKey(lang, p.id)].duration || 0 : 0,
+  });
+}
+
+function voDone() {
+  const keys = voLangs().flatMap(lang => voParagraphs(lang).filter(p => plain(p.text)).map(p => voKey(lang, p.id)));
+  return keys.length > 0 && keys.every(key => clipState(key) === "ready");
+}
+
+// Cambiar el tipo de narración. No se borra nada: la narración por corte y los párrafos se guardan los dos.
+function setNarration(mode) {
+  mode = modoNarracion(mode);
+  if (narrationMode() === mode) return;
+  const before = narrationMode();
+  state.audio.narration = mode;
+  let note = "";
+  if (mode === "continuous" && state.plan && audioPlanReady()) {
+    for (const lang of Object.keys(AUDIO_LANGS)) {
+      if (voParagraphs(lang).length) continue;
+      state.audio.voiceover[lang] = parrafosDesdeCortes(state.plan.cuts, cut => audioCutOf(cut.index)?.[lang] || "", cutSpeaks);
+      if (state.audio.voiceover[lang].length) note = "Junté la narración de los cortes en párrafos. Revísalos.";
+    }
+  }
+  if (before === "continuous" && mode === "cut" && state.plan && audioPlanReady()) {
+    // Solo se llenan los cortes sin texto: lo que ya escribiste por corte se queda.
+    for (const lang of Object.keys(AUDIO_LANGS)) {
+      const parts = repartirEnCortes(voParagraphs(lang), state.plan.cuts, lang, p => state.audio.clips[voKey(lang, p.id)]?.duration || 0);
+      for (const [index, text] of Object.entries(parts)) {
+        const item = audioCutOf(Number(index));
+        if (item && !plain(item[lang])) { item[lang] = text; note = "Repartí la voz en off en los cortes que no tenían texto."; }
+      }
+    }
+  }
+  for (const input of $$('[name="narration"], [name="audio-narration"]')) input.checked = input.value === mode;
+  logAction("Narración: " + NARRACIONES[mode].toLowerCase(), { save: false });
+  keepDraft();
+  refreshNavigation();
+  if (stage === "audio") renderAudio(true);
+  if (note) toast(note);
+}
+
+function narrationChooser(name = "audio-narration") {
+  const box = el("div", "choices narrations");
+  box.setAttribute("role", "radiogroup");
+  box.setAttribute("aria-label", "Narración del video");
+  for (const [mode, label] of Object.entries(NARRACIONES)) {
+    const input = el("input", "");
+    input.type = "radio";
+    input.name = name;
+    input.value = mode;
+    input.checked = narrationMode() === mode;
+    input.disabled = Boolean(eleven.working);
+    input.addEventListener("change", () => setNarration(mode));
+    box.append(el("label", "choice", input, el("span", "", label)));
+  }
+  return box;
+}
+
+const NARRATION_HELP = {
+  none: "Sin narración: el video termina en Cortes. Aquí puedes sumar efectos o música si los quieres.",
+  cut: "Por corte: cada corte tiene su texto y su audio, en su tiempo.",
+  continuous: "Continua: una voz en off en párrafos sobre todo el video. No se corta en cada plano y hace pausa donde alguien habla en cuadro.",
+};
+
+// La tira: los cortes arriba (ámbar donde alguien habla) y los párrafos abajo, en su tiempo.
+function voStrip(lang, review) {
+  const total = review.total || state.plan.duration || 1;
+  const pct = (n) => (Math.max(0, Math.min(total, n)) / total * 100).toFixed(2) + "%";
+  const cuts = el("div", "vo-cuts");
+  for (const cut of state.plan.cuts) {
+    const block = el("span", "vo-cut" + (cutSpeaks(cut) ? " speaks" : ""));
+    block.style.flexGrow = String(cut.duration);
+    block.title = "Corte " + pad2(cut.index) + (cutSpeaks(cut) ? " · alguien habla" : "");
+    cuts.append(block);
+  }
+  const paras = el("div", "vo-paras");
+  review.parrafos.forEach((p, i) => {
+    const block = el("span", "vo-para" + (p.pisa.length || p.choca > 0.05 || p.pasaDelFinal > 0.05 ? " warn" : "") + (p.medido ? " ready" : ""), String(i + 1));
+    block.style.left = pct(p.desde);
+    block.style.width = "calc(" + pct(Math.min(p.hasta, total)) + " - " + pct(p.desde) + ")";
+    block.title = "Párrafo " + (i + 1) + " · " + timecode(p.desde) + "–" + timecode(p.hasta);
+    paras.append(block);
+  });
+  const strip = el("div", "vo-strip", cuts, paras);
+  strip.id = "vo-strip-" + lang;
+  strip.setAttribute("aria-hidden", "true");
+  return strip;
+}
+
+function voFit(review) {
+  const line = el("div", "vo-fit");
+  const bar = el("span", "vo-fit-bar", el("span", ""));
+  bar.firstChild.style.width = Math.min(100, review.libre ? review.voz / review.libre * 100 : 0).toFixed(1) + "%";
+  const ok = review.cabe;
+  const text = el("span", "vo-fit-text", timecode(review.voz) + " de " + timecode(review.libre) + (ok ? " · cabe" : review.problemas ? " · " + review.problemas + (review.problemas === 1 ? " párrafo para revisar" : " párrafos para revisar") : " · no cabe"));
+  line.dataset.tone = ok ? "ok" : "warn";
+  line.title = "Voz en off frente a los segundos del video donde nadie habla en cuadro.";
+  line.append(bar, text);
+  return line;
+}
+
+function voCutSelect(lang, p, n) {
+  const select = el("select", "vo-at");
+  select.id = "vo-at-" + lang + "-" + p.id;
+  const current = corteEn(state.plan.cuts, p.at)?.index;
+  for (const cut of state.plan.cuts) {
+    const option = el("option", "", "corte " + pad2(cut.index) + " · " + timecode(cut.start));
+    option.value = String(cut.index);
+    option.selected = cut.index === current;
+    select.append(option);
+  }
+  select.setAttribute("aria-label", "Corte en el que entra el párrafo " + n);
+  select.addEventListener("change", () => {
+    const cut = planCutOf(Number(select.value));
+    if (!cut) return;
+    p.at = Math.round((cut.start + 0.2) * 10) / 10;
+    voSort(lang);
+    keepDraft();
+    renderAudio(true);
+  });
+  return select;
+}
+
+function voSeconds(lang, p, n) {
+  const input = el("input", "vo-sec");
+  input.type = "number";
+  input.step = "0.1";
+  input.min = "0";
+  input.max = String(Math.max(0, state.plan.duration - 0.5));
+  input.value = String(p.at);
+  input.id = "vo-sec-" + lang + "-" + p.id;
+  input.setAttribute("aria-label", "Segundo en el que entra el párrafo " + n);
+  input.addEventListener("change", () => {
+    const value = Number(input.value);
+    if (!Number.isFinite(value)) return;
+    p.at = Math.round(Math.min(Math.max(0, value), state.plan.duration - 0.5) * 10) / 10;
+    voSort(lang);
+    keepDraft();
+    renderAudio(true);
+  });
+  return input;
+}
+
+const voSort = (lang) => state.audio.voiceover[lang].sort((a, b) => a.at - b.at);
+
+// Parte el párrafo justo antes de quien habla: lo que alcanza queda y el resto entra después de ese corte.
+function voSplitAt(lang, p, info, cutIndex) {
+  const cut = planCutOf(cutIndex);
+  if (!cut) return;
+  const room = Math.max(0, cut.start - 0.2 - p.at);
+  const [first, rest] = partirTexto(p.text, info.largo ? room / info.largo : 0.5);
+  const list = state.audio.voiceover[lang];
+  if (!plain(first)) {
+    p.at = Math.round((cut.end + 0.2) * 10) / 10;
+  } else {
+    p.text = first;
+    if (plain(rest)) list.push({ id: idNuevo(list), text: rest, at: Math.round((cut.end + 0.2) * 10) / 10 });
+  }
+  voSort(lang);
+  logAction("Voz en off " + AUDIO_LANGS[lang].short + ": párrafo partido para no pisar el corte " + pad2(cutIndex), { save: false });
+  keepDraft();
+  renderAudio(true);
+}
+
+function voParagraphBox(lang, p, info, n) {
+  const settings = state.audio.langs[lang];
+  const key = voKey(lang, p.id);
+  const box = el("section", "audio-box vo-box");
+  box.dataset.lang = lang;
+  box.dataset.para = p.id;
+  const counter = el("span", "word-count");
+  const updateCounter = () => {
+    const words = wordCount(p.text);
+    counter.textContent = words + " palabras · ~" + secondsText(segundosDeTexto(p.text, lang));
+  };
+  const head = el("div", "vo-head", el("b", "", "Párrafo " + n), el("span", "", "entra en el"), voCutSelect(lang, p, n), voSeconds(lang, p, n), el("span", "", "s"));
+  const remove = action("Quitar", "compact ghost icon-only", "close", () => {
+    state.audio.voiceover[lang] = voParagraphs(lang).filter(item => item.id !== p.id);
+    removeClip(key);
+    logAction("Voz en off " + AUDIO_LANGS[lang].short + ": párrafo " + n + " quitado", { save: false });
+    keepDraft();
+    renderAudio(true);
+  });
+  remove.setAttribute("aria-label", "Quitar el párrafo " + n);
+  head.append(remove);
+  const { wrap } = audioTextField("vo-" + lang + "-" + p.id, "Texto del párrafo " + n, p.text, value => {
+    p.text = value;
+    updateCounter();
+    refreshClipSlot(key);
+  }, { rows: 4, max: 3000, placeholder: "Lo que dice la voz en off desde aquí" });
+  wrap.querySelector("label").append(counter);
+  updateCounter();
+  box.append(head, wrap);
+  // Lo que hay que revisar, en una línea cada cosa.
+  for (const index of info?.pisa || []) {
+    const warn = el("div", "clip-warn vo-warn", el("span", "", "Se pisa con quien habla en el corte " + pad2(index) + "."));
+    const split = action("Partir antes del corte " + pad2(index), "compact", "wave", () => voSplitAt(lang, p, info, index));
+    warn.append(split);
+    box.append(warn);
+  }
+  if (info?.choca > 0.05) box.append(el("p", "clip-warn", "Se junta con el párrafo siguiente (" + secondsText(info.choca) + "): acórtalo o mueve el siguiente."));
+  if (info?.pasaDelFinal > 0.05) box.append(el("p", "clip-warn", "Termina " + secondsText(info.pasaDelFinal) + " después del final del video."));
+  box.append(clipSlot(key, current => {
+    if (!plain(p.text)) return [];
+    const buttons = [];
+    if (settings.mode === "record") {
+      const record = action(current === "none" ? "Grabar" : "Regrabar", "compact accent-outline", "mic", () => voRecord(lang, p, n));
+      record.disabled = Boolean(eleven.working);
+      buttons.push(record);
+    } else buttons.push(generateButton(key, "Generar voz", voWorker, settings.voiceId ? "" : "Elige una voz arriba"));
+    buttons.push(filePicker("vo-file-" + lang + "-" + p.id, current === "none" ? "Subir audio" : "Cambiar audio", false, files => voUpload(lang, p, files[0]), "audio/*", "upload"));
+    return buttons;
+  }));
+  return box;
+}
+
+async function voUpload(lang, p, file) {
+  if (!file) return;
+  const key = voKey(lang, p.id);
+  try {
+    const buffer = await decodeBlob(file);
+    storeClip(key, file, { source: "upload", hash: clipHash(key, "upload"), duration: buffer.duration });
+    logAction(clipLabel(key) + " subida", { save: false });
+    renderAudio(true);
+  } catch (error) {
+    setAudioStatus("No pude leer ese audio: " + error.message, "error");
+  }
+}
+
+// Grabarse: el teleprompter de líneas, con el párrafo como única línea y su espacio hasta el siguiente.
+function voRecord(lang, p, n) {
+  const list = voParagraphs(lang);
+  const next = list.find(item => item.at > p.at);
+  const end = Math.min(next ? next.at : state.plan.duration, state.plan.duration);
+  const span = { index: n, start: p.at, end: Math.max(end, p.at + segundosDeTexto(p.text, lang) + 0.5) };
+  const linea = { id: p.id, who: "vo", text: p.text, how: {} };
+  abrirTeleprompter(span, { solo: p.id, sub: "Voz en off · párrafo " + n + " · " + timecode(span.start) + "–" + timecode(span.end) }, {
+    lineas: () => [linea],
+    huecos: (c) => huecosDeLineas(c, [linea], () => 0, lang),
+    personajes: () => [{ id: "vo", name: "Voz en off" }],
+    urlDeLinea: async () => null,
+    decodificar: decodeBlob,
+    wav: (buffer, from, to) => waveBlob(buffer, from, to, { mono: true }),
+    guardarToma: async (_c, _linea, blob, duracion) => {
+      const key = voKey(lang, p.id);
+      storeClip(key, blob, { source: "record", hash: clipHash(key, "record"), duration: duracion });
+      logAction(clipLabel(key) + " grabada", { save: false });
+      if (stage === "audio") renderAudio(true);
+    },
+    aviso: toast,
+  });
+}
+
+async function generateVoiceover(lang, id) {
+  const list = voParagraphs(lang);
+  const index = list.findIndex(p => p.id === id);
+  const p = list[index];
+  const text = speakable(p?.text);
+  const settings = state.audio.langs[lang];
+  if (!p || !text) return;
+  if (!settings.voiceId) throw new Error("Elige una voz de ElevenLabs para la voz en off en " + AUDIO_LANGS[lang].name.toLowerCase() + ".");
+  const key = voKey(lang, id);
+  const model = state.audio.model;
+  const info = ELEVEN_MODELS[model];
+  const body = { text, model_id: model };
+  if (info.langCode) body.language_code = lang;
+  if (info.context) {
+    const before = speakable(list[index - 1]?.text);
+    const after = speakable(list[index + 1]?.text);
+    if (before) body.previous_text = before;
+    if (after) body.next_text = after;
+  }
+  const projectId = state.id;
+  const hash = clipHash(key, "eleven");
+  const response = await elevenFetch("/v1/text-to-speech/" + settings.voiceId, { method: "POST", query: { output_format: "mp3_44100_128" }, body });
+  const blob = new Blob([await response.blob()], { type: "audio/mpeg" });
+  const charged = Number(response.headers.get("character-cost"));
+  if (state.id !== projectId) return;
+  const buffer = await decodeBlob(blob);
+  storeClip(key, blob, { source: "eleven", hash, duration: buffer.duration, voice: settings.voiceName });
+  recordElevenUsage({
+    model, purpose: "Voz en off " + AUDIO_LANGS[lang].short + " · párrafo " + (index + 1), units: text.length, unit: "caracteres",
+    credits: charged || text.length * info.credits, cost: text.length / 1000 * info.price,
+  });
+  logAction(clipLabel(key) + " generada con ElevenLabs", { save: false });
+}
+
+const voWorker = (key) => { const [, lang, id] = key.split(":"); return generateVoiceover(lang, id); };
+
+// La IA escribe la voz en off: párrafos que entran en un corte, sin pisar a quien habla, con el largo del video.
+const voiceoverSchema = shape({ paragraphs: listOf(shape({ cut: types.integer, ...strings("es", "en") }), MAX_PARRAFOS, 1) });
+
+function voiceoverRequest() {
+  const plan = state.plan;
+  const talk = plan.cuts.filter(cutSpeaks);
+  const free = plan.duration - talk.reduce((sum, cut) => sum + cut.duration, 0);
+  return [
+    "Escribe la voz en off continua de este video narrativo: un texto que corre sobre todo el video, como la voz de un documental, sin cortarse en cada cambio de plano. Devuelve párrafos en orden.",
+    "Cada párrafo: cut = número del corte en el que empieza a sonar; es = el texto en español; en = el mismo texto en inglés, natural y no literal, de largo parecido.",
+    "No hables mientras alguien habla en cuadro: termina el párrafo antes de los cortes de hablaEnCuadro y empieza el siguiente después. Deja respiros.",
+    "En total no superes " + palabrasQueCaben(free, "es") + " palabras en español ni " + palabrasQueCaben(free, "en") + " en inglés. Escribe para leer en voz alta: frases naturales, números con palabras, sin acotaciones, comillas tipográficas ni emojis. No repitas lo que dicen los personajes.",
+    JSON.stringify({
+      relato: state.story, titulo: plan.title, sinopsis: plan.summary,
+      escenas: plan.chapters.map((chapter, index) => ({ indice: index, titulo: chapter.title, historia: chapter.story })),
+      cortes: plan.cuts.map(cut => ({ index: cut.index, inicio: cut.start, segundos: cut.duration, accion: cut.action, hablaEnCuadro: cutSpeaks(cut) || undefined })),
+    }),
+  ].join("\n\n");
+}
+
+async function writeVoiceover(button) {
+  if (busy || eleven.working) return;
+  const provider = proposalProvider;
+  if (!needKey(provider, "#audio-status")) return;
+  setBusy(true, button, "Escribiendo…");
+  setAudioStatus(PROVIDERS[provider].name + " está escribiendo la voz en off.");
+  try {
+    const raw = await requestAI(provider, [{ text: voiceoverRequest() }], provider === "gemini" ? voiceoverSchema : looseSchema(voiceoverSchema), { purpose: "Voz en off continua" });
+    const items = (Array.isArray(raw?.paragraphs) ? raw.paragraphs : []).filter(item => item && Number.isInteger(item.cut) && planCutOf(item.cut));
+    if (!items.length) throw new Error("La IA no devolvió párrafos. Intenta otra vez.");
+    for (const lang of Object.keys(AUDIO_LANGS)) {
+      const list = [];
+      for (const item of items) {
+        const text = plain(item[lang]).slice(0, 3000);
+        if (text) list.push({ id: "v" + (list.length + 1), text, at: Math.round((planCutOf(item.cut).start + 0.2) * 10) / 10 });
+      }
+      for (const old of voParagraphs(lang)) if (state.audio.clips[voKey(lang, old.id)] && !list.some(p => p.id === old.id)) removeClip(voKey(lang, old.id));
+      state.audio.voiceover[lang] = leerParrafos(list, state.plan.duration);
+    }
+    logAction("Voz en off escrita con " + aiSettings[provider].model, { save: false });
+    keepDraft();
+    setAudioStatus("Listo. Revisa los párrafos y dónde entra cada uno.", "success");
+  } catch (error) {
+    setAudioStatus(error.message, "error");
+  } finally {
+    setBusy(false, button);
+    renderAudio(true);
+  }
+}
+
+function voiceoverSection(lang) {
+  const settings = state.audio.langs[lang];
+  const wrap = el("div", "vo-section");
+  wrap.id = "vo-" + lang;
+  const review = voReview(lang);
+  const list = voParagraphs(lang);
+  const byId = new Map(review.parrafos.map(p => [p.id, p]));
+  if (list.length) wrap.append(voFit(review), voStrip(lang, review));
+  const tools = el("div", "inline-actions");
+  if (!list.length) {
+    const join = action("Juntar la narración de los cortes", "compact", "wave", () => {
+      state.audio.voiceover[lang] = parrafosDesdeCortes(state.plan.cuts, cut => audioCutOf(cut.index)?.[lang] || "", cutSpeaks);
+      if (!state.audio.voiceover[lang].length) { setAudioStatus("Los cortes no tienen narración en " + AUDIO_LANGS[lang].name.toLowerCase() + " para juntar.", "error"); return; }
+      keepDraft();
+      renderAudio(true);
+    });
+    join.disabled = !audioPlanReady();
+    const write = action("Escribir con IA", "compact primary", "spark", () => writeVoiceover(write));
+    write.id = "vo-write-" + lang;
+    tools.append(write, join);
+    wrap.append(el("p", "help", "Todavía no hay voz en off en " + AUDIO_LANGS[lang].name.toLowerCase() + "."));
+  }
+  list.forEach((p, i) => wrap.append(voParagraphBox(lang, p, byId.get(p.id), i + 1)));
+  const add = action("Agregar párrafo", "compact ghost", "plus", () => {
+    const last = review.parrafos.at(-1);
+    const at = last ? Math.min(state.plan.duration - 0.5, last.hasta + 0.5) : 0.2;
+    state.audio.voiceover[lang].push({ id: idNuevo(voParagraphs(lang)), text: "", at: Math.round(at * 10) / 10 });
+    voSort(lang);
+    keepDraft();
+    renderAudio(true);
+  });
+  add.id = "vo-add-" + lang;
+  tools.append(add);
+  const keys = list.filter(p => plain(p.text)).map(p => voKey(lang, p.id));
+  if (settings.mode === "eleven" && keys.length) {
+    const pending = keys.filter(key => clipState(key) !== "ready");
+    const all = action(pending.length ? "Generar " + pending.length + (pending.length === 1 ? " párrafo" : " párrafos") : "Todo generado", "compact primary", "spark", () => runEleven("vo:" + lang, pending, voWorker));
+    all.disabled = !pending.length || !settings.voiceId || Boolean(eleven.working) || busy || !cloudKeys.elevenlabs;
+    tools.append(all);
+  }
+  const copy = action("Copiar guion", "compact ghost", "copy", async () => {
+    const text = list.filter(p => plain(p.text)).map((p, i) => "[" + timecode(p.at) + "] Párrafo " + (i + 1) + "\n" + plain(p.text)).join("\n\n");
+    try { await navigator.clipboard.writeText(text); toast("Guion de la voz en off copiado."); } catch { toast("No se pudo copiar."); }
+  });
+  copy.disabled = !keys.length;
+  const zip = action("Audios (ZIP)", "compact ghost", "download", () => downloadClipsZip(keys.filter(key => state.audio.clips[key]), "voz-en-off-" + lang, zip));
+  zip.disabled = !keys.some(key => state.audio.clips[key]);
+  tools.append(copy, zip);
+  wrap.append(tools);
+  return wrap;
+}
+
 function renderAudio(preserve = false) {
   const view = $("#audio-view");
   const expanded = new Set(preserve ? $$(".cut[open]", view).map(row => row.dataset.cutIndex) : []);
@@ -15431,7 +15860,12 @@ function renderAudio(preserve = false) {
   title.id = "audio-title";
   title.tabIndex = -1;
   const card = el("section", "card audio-card", el("div", "result-heading", title, el("span", "badge", "Narración · música · efectos")));
-  card.append(el("p", "audio-intro", "Para cada idioma eliges si te grabas con el teleprompter o si la voz la genera ElevenLabs. La música de fondo y los efectos se generan por corte. Todo se guarda en tu proyecto y en Drive."));
+  const mode = narrationMode();
+  card.append(el("p", "audio-intro", mode === "none" ? "Este video no lleva narración, así que este paso es opcional: efectos por corte y música de fondo, si los quieres. Todo se guarda en tu proyecto y en Drive." :
+    "Para cada idioma eliges si te grabas con el teleprompter o si la voz la genera ElevenLabs. La música de fondo y los efectos se generan por corte. Todo se guarda en tu proyecto y en Drive."));
+  const modeBox = el("section", "audio-section narration-mode", el("h3", "", icon("mic"), "Narración"), narrationChooser(), el("p", "help", NARRATION_HELP[mode]));
+  modeBox.id = "narration-mode";
+  card.append(modeBox);
   const credits = el("p", "help", creditsText());
   credits.id = "eleven-credits";
   card.append(credits);
@@ -15441,11 +15875,12 @@ function renderAudio(preserve = false) {
   statusNode.setAttribute("role", "status");
   if (previousStatus) paintStatus(statusNode, statusText(previousStatus), previousStatus.dataset.tone === "busy" ? "busy" : previousStatus.dataset.tone || "");
   const ready = audioPlanReady();
-  if (!ready) {
+  if (!ready && mode !== "continuous") {
     const prepare = action(state.audio.plan ? "Preparar audio otra vez" : "Preparar audio con " + PROVIDERS[proposalProvider].name, "primary", "spark", () => prepareAudioPlan(prepare));
     prepare.id = "prepare-audio";
     card.append(el("div", "audio-start",
       el("p", "", state.audio.plan ? "El guion cambió después de preparar el audio. Vuelve a prepararlo para que la narración y los efectos coincidan con los cortes actuales (los audios anteriores se conservan hasta que los reemplaces)." :
+        mode === "none" ? "La IA escribe, a partir del guion aprobado, el prompt de la música de fondo y el de los efectos de sonido de cada corte." :
         "La IA escribe, a partir del guion aprobado, la narración en español e inglés con el largo justo para cada corte, el prompt de la música de fondo y el de los efectos de sonido."),
       prepare), statusNode);
     card.append(el("div", "review-actions", action("Volver a los prompts", "ghost", "back", () => setStage("prompts", true))));
@@ -15459,10 +15894,8 @@ function renderAudio(preserve = false) {
   }
   card.append(statusNode);
   const narration = el("section", "audio-section");
-  narration.append(el("h3", "", icon("mic"), "Narración"));
-  const langs = el("div", "lang-panels", ...Object.keys(AUDIO_LANGS).map(langPanel));
-  narration.append(langs);
-  if (narrationLangs().some(lang => state.audio.langs[lang].mode === "eleven")) {
+  if (mode !== "none") narration.append(el("div", "lang-panels", ...Object.keys(AUDIO_LANGS).map(langPanel)));
+  if (mode !== "none" && Object.keys(AUDIO_LANGS).some(lang => state.audio.langs[lang].mode === "eleven")) {
     const field = el("div", "voice-model");
     const label = el("label", "field-label", "Modelo de voz de ElevenLabs");
     label.htmlFor = "eleven-model";
@@ -15478,6 +15911,19 @@ function renderAudio(preserve = false) {
     field.append(label, select);
     narration.append(field);
   }
+  if (!ready) {
+    // Voz en off sin el audio preparado: los efectos y la música esperan a que se prepare.
+    const prepare = action(state.audio.plan ? "Preparar efectos y música otra vez" : "Preparar efectos y música", "compact", "spark", () => prepareAudioPlan(prepare));
+    prepare.id = "prepare-audio";
+    const extras = el("section", "audio-section", el("h3", "", icon("wave"), "Efectos y música"),
+      el("p", "help", "Opcional. La IA escribe el prompt de la música de fondo y el de los efectos de cada corte."), el("div", "inline-actions", prepare));
+    card.append(narration, extras, el("div", "review-actions", action("Volver a los prompts", "ghost", "back", () => setStage("prompts", true))));
+    view.replaceChildren(card);
+    drawIcons(view);
+    if (preserve) scrollTo(0, scroll);
+    hydrateClips();
+    return;
+  }
   const sfxPending = pendingSfx();
   const sfxKeys = state.plan.cuts.map(cut => "sfx:" + cut.index).filter(key => state.audio.clips[key]);
   const sfxSection = el("section", "audio-section");
@@ -15488,7 +15934,7 @@ function renderAudio(preserve = false) {
   const redo = action("Preparar audio otra vez", "compact ghost", "spark", () => prepareAudioPlan(redo));
   redo.disabled = Boolean(eleven.working);
   redo.title = "Vuelve a escribir narración, música y efectos (reemplaza tus ediciones)";
-  sfxSection.append(el("h3", "", icon("wave"), "Efectos y textos por corte"),
+  sfxSection.append(el("h3", "", icon("wave"), mode === "cut" ? "Efectos y textos por corte" : "Efectos por corte"),
     el("p", "help", "Cada efecto dura lo que su corte (máximo 30 s). Edita cualquier texto: el audio ya hecho se marca «por actualizar»."),
     el("div", "inline-actions", allSfx, sfxZip, redo));
   const list = el("div", "cut-list");
@@ -15986,6 +16432,7 @@ $$('[name="duration"]').forEach(input => input.addEventListener("change", () => 
   state.demo = false;
   markInputsChanged();
 }));
+$$('[name="narration"]').forEach(input => input.addEventListener("change", () => setNarration(input.value)));
 $$('[name="format"]').forEach(input => input.addEventListener("change", () => {
   state.format = input.value;
   markInputsChanged();

@@ -268,3 +268,29 @@ main .card, main section[id], [id$="-title"] { scroll-margin-top: calc(var(--top
 .cut-row[data-busy] .cut-thumb-num { opacity: 0.35; }
 @keyframes cut-busy { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .cut-row[data-busy] .cut-thumb::after { animation: none; border-color: #ff8ca1; } }
+
+/* Narración: sin, por corte o continua. Sin narración, el paso Audio se ve apagado (opcional). */
+[data-step][data-optional] { opacity: 0.6; }
+.choices.narrations { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.narration-mode .choices { margin: 4px 0 6px; }
+.vo-section { display: grid; gap: 10px; }
+.vo-fit { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.vo-fit-bar { flex: 1; height: 8px; border-radius: 9px; background: #2c2c35; overflow: hidden; }
+.vo-fit-bar > span { display: block; height: 100%; background: var(--green, #a6d8ba); }
+.vo-fit[data-tone="warn"] .vo-fit-bar > span { background: var(--amber, #f2ca8d); }
+.vo-fit-text { white-space: nowrap; color: var(--green, #a6d8ba); }
+.vo-fit[data-tone="warn"] .vo-fit-text { color: var(--amber, #f2ca8d); }
+.vo-strip { display: grid; gap: 4px; }
+.vo-cuts { display: flex; height: 22px; border-radius: 6px; overflow: hidden; }
+.vo-cut { flex-basis: 0; border-right: 1px solid var(--page, #09090b); background: #2a2230; }
+.vo-cut.speaks { background: #5a4526; }
+.vo-paras { position: relative; height: 20px; }
+.vo-para { position: absolute; top: 0; bottom: 0; min-width: 6px; border-radius: 5px; background: #4a3a6b; color: #e7defc; font: 700 10.5px/20px var(--mono); text-align: center; overflow: hidden; }
+.vo-para.ready { background: #5b4a86; }
+.vo-para.warn { box-shadow: inset 0 0 0 1px var(--amber, #f2ca8d); }
+.vo-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.vo-head b { color: var(--ink); }
+.vo-head .vo-at { width: auto; min-width: 0; max-width: 170px; padding: 6px 8px; }
+.vo-head .vo-sec { width: 72px; padding: 6px 8px; }
+.vo-head .icon-only { margin-left: auto; }
+.vo-warn { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

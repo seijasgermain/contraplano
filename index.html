@@ -64,6 +64,15 @@
             <label class="choice"><input type="radio" name="duration" value="600"><span>10 min</span></label>
           </div>
         </fieldset>
+        <fieldset id="narration-field">
+          <legend class="field-label">Narración</legend>
+          <div class="choices narrations">
+            <label class="choice"><input type="radio" name="narration" value="none"><span>Sin narración</span></label>
+            <label class="choice"><input type="radio" name="narration" value="cut" checked><span>Por corte</span></label>
+            <label class="choice"><input type="radio" name="narration" value="continuous"><span>Continua</span></label>
+          </div>
+          <p class="help">Por corte: un texto por corte. Continua: una voz en off sobre todo el video. Sin narración, el paso Audio queda opcional.</p>
+        </fieldset>
         <div id="song-duration-field" hidden>
           <fieldset class="clip-field">
             <legend class="field-label">Duración del videoclip</legend>

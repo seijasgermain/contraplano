@@ -184,6 +184,7 @@ export function clipLabel(key) {
   const [kind, a, b] = key.split(":");
   if (kind === "sfx") return "Efecto del corte " + pad2(a);
   if (kind === "line") return "Línea " + String(b).replace("l", "") + " del corte " + pad2(a);
+  if (kind === "vo") return "Voz en off " + AUDIO_LANGS[a].short + " · párrafo " + String(b).replace("v", "");
   return "Narración " + AUDIO_LANGS[a].short + " del corte " + pad2(b);
 }
 
