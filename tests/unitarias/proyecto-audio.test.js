@@ -45,7 +45,7 @@ describe("audio narrado", () => {
       clips: { "narr:en:1": { source: "eleven", hash: "h", duration: 3.456, mime: "audio/mpeg", driveId: "d1" }, "otro": {} },
     });
     expect(audio.langs.en).toEqual({ mode: "eleven", voiceId: "abcdEFGH1234", voiceName: "Ana" });
-    expect(audio.plan.cuts).toEqual([{ index: 1, sfx: "olas", loop: true, es: "Hola", en: "" }]);
+    expect(audio.plan.cuts).toEqual([{ index: 1, sfx: "olas", loop: true, music: "", musicPrompt: "", mood: "", es: "Hola", en: "" }]);
     expect(Object.keys(audio.clips)).toEqual(["narr:en:1"]);
     expect(audio.clips["narr:en:1"].duration).toBe(3.46);
     expect(restoreAudio([]).plan).toEqual(restoreAudio(null).plan);

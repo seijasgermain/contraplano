@@ -1,3 +1,14 @@
+# Música de fondo continua o por corte, con sentimientos; efectos por corte (15-dic-2026)
+
+- **Pedido de Belkis:** la música de fondo puede ser continua o por corte, algunos cortes con o sin música, y cambia de sentimiento (triste, alegre, nostálgica, enérgica, suspenso…). Los efectos siempre son por corte, con o sin. Diseño aprobado (lienzo de la serie, pantallas 12a a 12c).
+- **Audio › Música de fondo:** Sin música · Continua · Por corte (`audio.plan.musicMode`; los proyectos de antes quedan en Continua).
+  - **Continua:** una pieza de todo el video. Los cortes tocados se callan (`audio.plan.silent`): ahí se apaga con fundido y vuelve donde iba. El sentimiento cambia por tramos desde el corte elegido (`audio.plan.moods`) y va en el prompt con su minuto.
+  - **Por corte:** cada corte elige Música nueva, Sigue la anterior o Sin música (`cuts[].music`). Los cortes seguidos que comparten música son una pieza del largo exacto (`music:<corte>`, archivo `musica-cortes-01-02`), con su sentimiento y su prompt.
+  - 10 sentimientos (`src/dominio/musica.js`). La IA del audio propone el reparto, los sentimientos y los prompts; todo se cambia a mano.
+- **Efectos:** botón «Sin efecto» por corte (con deshacer). Un corte sin texto de efecto no suena en la línea de tiempo aunque el archivo exista.
+- **Línea de tiempo y Final:** la capa Música se arma desde el proyecto (tramos de la continua o piezas por corte). Si cambian el modo, los cortes callados o las piezas, se vuelve a armar.
+- Pruebas: `tests/unitarias/musica-fondo.test.js` y `tests/e2e/musica.spec.js`. Staging simulado devuelve música de ejemplo por corte.
+
 # Final: ver el resultado y exportar (15-dic-2026)
 
 - **Pedido de Belkis:** «al terminar de generar el video debería llevarme a una pantalla para ver el resultado y exportar». Diseño aprobado (lienzo de la serie, pantallas 11a a 11d).

@@ -114,7 +114,11 @@ export function datosDeIA(esquema, texto) {
     return { paragraphs: indicesDelPedido(texto).filter((_, i) => i % 3 === 0).map((cut) => ({ cut, es: "Voz en off de ejemplo que entra en el corte " + cut + " y sigue sobre los siguientes.", en: "Sample voice-over that starts on cut " + cut + " and carries on." })) };
   }
   if (tiene(esquema, "soundtrack", "cuts")) {
-    return { soundtrack: "Música ambiental suave" + SIM, cuts: indicesDelPedido(texto).map((index) => ({ index, sfx: "Lluvia suave" + SIM, es: "Narración de ejemplo del corte " + index + ".", en: "Sample narration for cut " + index + ".", loop: false })) };
+    return { soundtrack: "Música ambiental suave" + SIM, cuts: indicesDelPedido(texto).map((index, i) => ({
+      index, sfx: "Lluvia suave" + SIM, es: "Narración de ejemplo del corte " + index + ".", en: "Sample narration for cut " + index + ".", loop: false,
+      // Música de ejemplo: cambia cada 3 cortes y calla el quinto.
+      music: i === 4 ? "none" : i % 3 === 0 ? "new" : "follow", musicPrompt: i % 3 === 0 ? "Soft piano and strings" + SIM : "", mood: ["nostalgica", "suspenso", "calma"][Math.floor(i / 3) % 3],
+    })) };
   }
   if (cortes && tiene(cortes, "index", "image", "inicio")) {
     return { cuts: indicesDelPedido(texto).map((index) => ({ index, image: promptImagen(index), video: promptVideo(index), inicio: "Plano general de la protagonista.", pasa: "Camina hacia la cámara.", camara: "La sigue lentamente.", final: "Se detiene.", marcas: [] })) };

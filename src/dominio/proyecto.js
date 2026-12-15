@@ -7,6 +7,7 @@ import { leerLineas } from "./dialogo.js";
 import { codedList, list, nameKey, namesIn, pickOne, plain, required, shortText } from "./texto.js";
 import { fitDurations, tenths } from "./tiempo.js";
 import { leerParrafos, modoNarracion } from "./voz-en-off.js";
+import { leerMusicaDelPlan, musicaDelCorte, sentimiento } from "./musica.js";
 
 // ---------- Estilo del video y datos del artista ----------
 export const STYLE_VISUALS = ["Realista cinematográfico", "Animación 3D", "Anime", "Ilustración 2D", "Stop motion", "Documental cámara en mano", "Retro VHS/8 mm", "Blanco y negro", "Otro"];
@@ -326,7 +327,7 @@ export function safeMusicReference(reference) {
 
 
 
-export const AUDIO_CLIP_KEY = /^(?:music|sfx:\d{1,3}|narr:(?:es|en):\d{1,3}|line:\d{1,3}:l\d{1,2}|vo:(?:es|en):v\d{1,3})$/;
+export const AUDIO_CLIP_KEY = /^(?:music|music:\d{1,3}|sfx:\d{1,3}|narr:(?:es|en):\d{1,3}|line:\d{1,3}:l\d{1,2}|vo:(?:es|en):v\d{1,3})$/;
 
 export const VOICE_ID = /^[A-Za-z0-9]{8,40}$/;
 
@@ -347,9 +348,11 @@ export function restoreAudio(raw) {
   if (plan && typeof plan === "object" && Array.isArray(plan.cuts) && Number.isInteger(plan.revision)) {
     audio.plan = {
       revision: plan.revision, at: isDateText(plan.at) ? plan.at : "", soundtrack: String(plan.soundtrack || "").slice(0, 4000),
+      ...leerMusicaDelPlan(plan),
       cuts: plan.cuts.slice(0, 400).filter(cut => cut && Number.isInteger(cut.index) && cut.index > 0 && cut.index < 1000).map(cut => ({
         index: cut.index, sfx: String(cut.sfx || "").slice(0, 600), loop: cut.loop === true,
         es: String(cut.es || "").slice(0, 1500), en: String(cut.en || "").slice(0, 1500),
+        music: musicaDelCorte(cut.music), musicPrompt: String(cut.musicPrompt || "").slice(0, 2000), mood: sentimiento(cut.mood),
       })),
     };
   }
