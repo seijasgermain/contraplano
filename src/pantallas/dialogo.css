@@ -80,3 +80,4 @@
 .voice-list { display: grid; gap: 6px; max-height: 50vh; overflow: auto; margin: 0; padding: 0; list-style: none; }
 .voice-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .voice-list li .help { flex: 1; margin: 0; font-size: 12px; }
+.dlg-lipsync { margin: 10px 0 2px; }

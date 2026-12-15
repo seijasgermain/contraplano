@@ -113,3 +113,19 @@ test("agregar una línea y abrir el teleprompter en modo ensayo", async ({ page 
   await expect(tele.locator(".dlgp-now")).toContainText("Pensé que ya no llegaría");
   await expect(tele).toContainText("Ensayo terminado.", { timeout: 15000 });
 });
+
+test("en un narrativo ya aprobado, el lipsync se activa y se quita desde la pestaña Diálogo", async ({ page }) => {
+  await hastaPrompts(page);
+  const n = await page.evaluate(() => app().state.plan.cuts.find((c) => !c.lipsync)?.index);
+  expect(n).toBeTruthy();
+  await page.locator(`.cut-row[data-cut-index="${n}"]`).click();
+  await expect(page.locator("#cut-tab-lipsync")).toHaveCount(0);
+  await page.locator("#cut-tab-dialogo").click();
+  const casilla = page.getByLabel(/Lipsync en este corte/);
+  await expect(casilla).not.toBeChecked();
+  await casilla.check();
+  await expect(page.locator("#cut-tab-lipsync")).toBeVisible();
+  expect(await page.evaluate((i) => app().state.plan.cuts[i - 1].lipsync, n)).toBe(true);
+  await page.getByLabel(/Lipsync en este corte/).uncheck();
+  await expect(page.locator("#cut-tab-lipsync")).toHaveCount(0);
+});
