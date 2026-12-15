@@ -628,3 +628,8 @@ En este repositorio la versión mejorada ya es `index.html`; la original está e
 - No se probaron llamadas reales a las APIs porque no hay claves.
 
 Capturas antes y después en `capturas/`.
+
+### Guion más compacto (15-dic-2026)
+- Espacio bajo la barra superior para que el contenido no quede pegado.
+- «Dirección visual, personajes y escenarios»: una fila por personaje o escenario con código, nombre y lo esencial; dos columnas en pantallas anchas y el conteo en el título.
+- Al aprobar la propuesta queda plegada en una línea (título, escenas, cortes, duración) y se abre al tocarla.

@@ -136,3 +136,22 @@ test("Reparto es un paso propio con «Antes de generar»; Cortes solo lo recuerd
   await expect(page.locator("#cast-view #refs-pending")).toBeVisible();
   await expect(page.locator('[data-step="cast"]')).toHaveAttribute("aria-current", "step");
 });
+
+test("al aprobar, la propuesta queda plegada en una línea y se puede abrir", async ({ page }) => {
+  await apisFalsas(page);
+  await page.goto("/");
+  await page.evaluate(() => app().loadDemo());
+  await page.locator('label:has(input[name="style-visual"][value="Realista cinematográfico"])').click();
+  await page.locator("#propose").click();
+  await expect(page.locator(".approved-proposal")).toHaveCount(0);
+  await page.getByRole("button", { name: "Aprobar propuesta" }).click();
+  const plegada = page.locator(".approved-proposal");
+  await expect(plegada).not.toHaveAttribute("open", "");
+  await expect(plegada.locator(":scope > summary")).toContainText("12 cortes");
+  await expect(page.locator(".cut-list")).toBeHidden();
+  await plegada.locator(":scope > summary").click();
+  await expect(page.locator(".cut-list")).toBeVisible();
+  await page.getByRole("button", { name: "Quitar aprobación" }).click();
+  await expect(page.locator(".approved-proposal")).toHaveCount(0);
+  await expect(page.locator(".cut-list")).toBeVisible();
+});

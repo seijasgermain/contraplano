@@ -1539,13 +1539,18 @@ function buildStoryCard(plan) {
     track.append(button);
   });
   card.append(track, el("div", "track-time", el("span", "", "00:00"), el("span", "", timecode(plan.duration))), scenes);
-  const production = el("details", "result-details", el("summary", "", icon("sliders"), "Dirección visual, personajes y escenarios", icon("chevron", "chevron")));
-  const productionBody = el("div", "production-details", factList([["Dirección visual", plan.visual, true]]));
-  if (plan.cast.length) productionBody.append(el("section", "", el("h3", "", "Personajes y vestuario"),
-    ...plan.cast.map(person => factList([["Personaje", person.id + " · " + person.name, true], ["Rasgos", person.look], ["Vestuario", person.wardrobe],
-      ...(person.newLooks?.length ? [["Looks nuevos", person.newLooks.map(look => look.name + (look.wardrobe ? ": " + look.wardrobe : "")).join(" · ")]] : [])]))));
-  if (plan.locations.length) productionBody.append(el("section", "", el("h3", "", "Escenarios"),
-    factList(plan.locations.map(location => [location.id + " · " + location.name, location.description || "Sin descripción adicional."]))));
+  // Compacto (pedido de Belkis, 14-dic): una fila por personaje o escenario con su código, nombre y lo esencial en una línea.
+  const plural = (count, one, many) => count + " " + (count === 1 ? one : many);
+  const productionCount = [plan.cast.length && plural(plan.cast.length, "personaje", "personajes"), plan.locations.length && plural(plan.locations.length, "escenario", "escenarios")].filter(Boolean).join(" · ");
+  const production = el("details", "result-details", el("summary", "", icon("sliders"), el("span", "production-title", "Dirección visual, personajes y escenarios"), productionCount ? el("span", "production-count", productionCount) : "", icon("chevron", "chevron")));
+  const prodRow = (code, name, lines) => el("li", "prod-row", el("span", "prod-code", code), el("div", "prod-text", el("strong", "", name), ...lines.filter(([, value]) => value).map(([label, value]) => el("p", "", el("span", "prod-label", label + " "), value))));
+  const productionBody = el("div", "production-details");
+  if (plan.visual) productionBody.append(el("p", "prod-visual", el("span", "prod-label", "Dirección visual "), plan.visual));
+  if (plan.cast.length) productionBody.append(el("section", "", el("h3", "", "Personajes y vestuario"), el("ul", "prod-list",
+    ...plan.cast.map(person => prodRow(person.id, person.name, [["Rasgos", person.look], ["Vestuario", person.wardrobe],
+      ["Looks nuevos", (person.newLooks || []).map(look => look.name + (look.wardrobe ? ": " + look.wardrobe : "")).join(" · ")]])))));
+  if (plan.locations.length) productionBody.append(el("section", "", el("h3", "", "Escenarios"), el("ul", "prod-list",
+    ...plan.locations.map(location => prodRow(location.id, location.name, [["", location.description || "Sin descripción adicional."]])))));
   production.append(productionBody);
   card.append(production);
   return card;
@@ -1557,13 +1562,26 @@ function renderProposal() {
   const list = el("div", "cut-list", ...plan.cuts.map(cut => buildCutRow(cut, badge => makeCutDetails(cut, badge))));
   const cuts = el("section", "card", makeCardHeading("Plan de cortes", "Abre cada corte para ver su puesta en escena y el marcador de lipsync.", "film"), ...(plan.music ? [cutBarEntry()] : []), list);
   const controls = proposalControls();
-  view.replaceChildren(buildStoryCard(plan), cuts, controls);
+  const story = buildStoryCard(plan);
+  if (state.approved && isCurrentPlan()) {
+    // Pedido de Belkis (14-dic): al aprobar, la propuesta queda plegada en una línea; se abre para revisarla.
+    const heading = story.querySelector("#proposal-title");
+    heading.removeAttribute("id");
+    const title = el("span", "approved-title", plan.title);
+    title.id = "proposal-title";
+    title.tabIndex = -1;
+    const facts = [plan.chapters.length + (plan.chapters.length === 1 ? " escena" : " escenas"), plan.cuts.length + (plan.cuts.length === 1 ? " corte" : " cortes"), timecode(plan.duration)].join(" · ");
+    const folded = el("details", "card approved-proposal",
+      el("summary", "", icon("check"), el("span", "approved-text", title, el("span", "approved-facts", facts)), el("span", "badge green", "Aprobada"), icon("chevron", "chevron")),
+      el("div", "approved-body", story, cuts));
+    view.replaceChildren(folded, controls);
+  } else view.replaceChildren(story, cuts, controls);
   renderProjectSummary(plan);
   drawIcons(view);
 }
 
 function proposalControls() {
-  const card = el("section", "card", makeCardHeading("Revisar propuesta", "Cuando el guion y los cortes estén listos, apruébalos para pasar a los prompts.", "check"));
+  const card = el("section", "card", state.approved && isCurrentPlan() ? makeCardHeading("Siguiente: prompts", "La propuesta está aprobada. Ábrela arriba si quieres revisarla.", "check") : makeCardHeading("Revisar propuesta", "Cuando el guion y los cortes estén listos, apruébalos para pasar a los prompts.", "check"));
   const controls = el("div", "review-actions");
   const current = isCurrentPlan();
   if (current && !state.approved) {
