@@ -1276,6 +1276,7 @@ async function analyzeVideo({ force = false } = {}) {
   if (!needKey("gemini", "#reference-status")) return;
   const button = $("#analyze");
   setBusy(true, button, "Analizando…");
+  let analyzed = null;
   status("#reference-status", "Gemini está observando los cortes y la puesta en escena.", "busy");
   try {
     const data = validateAnalysis(await requestAI("gemini", [
@@ -1289,13 +1290,16 @@ async function analyzeVideo({ force = false } = {}) {
     renderReference();
     $("#reference-preview").open = true;
     status("#reference-status", "Análisis listo para usar. Guardándolo en tu biblioteca…", "success");
-    const saved = await keepAnalysisInLib({ data, url: fileData.fileUri, origin: "app" });
-    status("#reference-status", saved === "saved" ? "Análisis listo y guardado en tu biblioteca." : "Análisis listo. Se guardará en tu biblioteca al conectar Drive.", "success");
+    analyzed = data;
   } catch (error) {
     status("#reference-status", error.message, "error");
   } finally {
     setBusy(false, button);
   }
+  // Se guarda en la biblioteca sin bloquear la app: mientras sube a Drive se puede seguir escribiendo la historia.
+  if (!analyzed) return;
+  const saved = await keepAnalysisInLib({ data: analyzed, url: fileData.fileUri, origin: "app" });
+  if (state.reference?.data === analyzed) status("#reference-status", saved === "saved" ? "Análisis listo y guardado en tu biblioteca." : "Análisis listo. Se guardará en tu biblioteca al conectar Drive.", "success");
 }
 
 function useReference() {

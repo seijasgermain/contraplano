@@ -27,7 +27,7 @@ const analisis = () => ({
 });
 
 // Drive en memoria: carpetas, archivos con appProperties, subidas multipart, lectura y papelera.
-async function driveEnMemoria(page) {
+async function driveEnMemoria(page, { lento = 0 } = {}) {
   const archivos = new Map();
   let siguiente = 1;
   await page.route("**/api/drive/token", (route) => route.fulfill({ json: { access_token: "tok", expires_in: 3600 } }));
@@ -53,6 +53,7 @@ async function driveEnMemoria(page) {
       return route.fulfill({ json: { id: nuevo.id } });
     }
     if (url.pathname.startsWith("/upload/drive/v3/files")) {
+      if (lento) await new Promise((listo) => setTimeout(listo, lento));
       const cuerpo = request.postData() || "";
       const partes = cuerpo.split(/--[^\r\n]+\r\n/).filter((p) => p.includes("Content-Type"));
       const meta = JSON.parse(partes[0].split("\r\n\r\n")[1].trim());
@@ -147,4 +148,25 @@ test("la biblioteca separa narrativos y musicales, cambia el género y se hace p
   await expect(ventana.locator(".vidlib-item")).toHaveCount(0);
   await ventana.getByRole("button", { name: /^Musicales · 1/ }).click();
   await expect(ventana.locator(".vidlib-item")).toContainText("Rock");
+});
+
+test("mientras el análisis se guarda en Drive se puede seguir escribiendo la historia", async ({ page }) => {
+  await apisFalsas(page, {
+    drive: { configured: true, connected: true },
+    ia: (proveedor, cuerpo) => cuerpo.includes("Analiza el montaje") ? analisis() : promptsFalsos(cuerpo),
+  });
+  await driveEnMemoria(page, { lento: 4000 });
+  await abrirReferencia(page);
+  await page.locator("#reference-url").fill(VIDEO);
+  await page.locator("#analyze").click();
+  await expect(page.locator("#reference-status")).toContainText("Guardándolo en tu biblioteca");
+  // Antes, la app quedaba ocupada mientras subía a Drive y el cuadro de la historia se desactivaba (se cerraba el teclado).
+  await expect(page.locator("#story")).toBeEnabled({ timeout: 500 });
+  const historia = page.locator("#story-card");
+  if (await historia.getAttribute("data-folded") === "true") await historia.locator(":scope > .card-heading").click();
+  await page.locator("#story").click();
+  await page.keyboard.type("Una casa en silencio y una puerta que se abre sola", { delay: 40 });
+  await expect(page.locator("#story")).toBeFocused();
+  await expect(page.locator("#story")).toHaveValue("Una casa en silencio y una puerta que se abre sola");
+  await expect(page.locator("#reference-status")).toContainText("guardado en tu biblioteca", { timeout: 15000 });
 });
