@@ -1,3 +1,9 @@
+# Publicación en producción del 15-dic-2026 (PR 88)
+
+- Lleva a producción lo fusionado en staging desde el PR 76: los PR 78 a 87 (Serie, lipsync en narrativos, generar dentro del corte, Narración, Final y exportar, música por corte, archivar o desechar).
+- No cambia la base de datos ni las variables de Cloudflare. Hay una dependencia nueva, `mediabunny`, que sirve para exportar el video.
+- Pendiente aparte: el error que pierde las tomas largas al abrir o recargar un proyecto (todavía sin arreglo aprobado) y el PR 77 (Biblioteca › Análisis).
+
 # Archivar o desechar un proyecto (15-dic-2026)
 
 - **Pedido de Belkis:** «no veo la forma de archivar o desechar algún video que esté en progreso». Diseño aprobado (lienzo «Archivar o desechar un proyecto»).
