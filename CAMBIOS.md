@@ -1,3 +1,9 @@
+# La huella para gastos grandes vale 10 minutos (15-dic-2026)
+
+- **Pedido de Belkis:** que la huella no se pida en cada video y que, cuando haga falta, se pida directo.
+- **Nube:** un gasto de más de US$ 2 sigue pidiendo una huella de este dispositivo, pero esa huella ahora vale 10 minutos para todos los gastos grandes de ese rato (antes servía para un solo gasto y duraba 5 minutos). Cada gasto grande sigue quedando en el Historial. Las acciones de seguridad (Llaves de gasto, Claves de servicios) no cambian: huella de hace menos de 5 minutos y una por acción. Si se hace una de ellas, la ventana de 10 minutos termina (`worker/dominio/llaves.js` `FIRMA_GASTO`).
+- **App:** si este dispositivo ya tiene su llave, se pide la huella directo, sin la ventana «Confirma este gasto». La ventana solo sale si el navegador no dejó pedirla así, o si falta crear la llave, está pendiente o la quitaron.
+
 # Reproductor con línea de tiempo por capas (15-dic-2026)
 
 - **Para qué:** en un narrativo se ven y se oyen juntas todas las capas: la imagen o el video de cada corte, las voces del lipsync, la narración, los efectos y la música de fondo. Diseño aprobado por Belkis (lienzo de la serie, pantallas 8a a 8d), tras revisar cómo lo hacen CapCut, Premiere móvil y YouTube Create.
