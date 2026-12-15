@@ -26,7 +26,7 @@ function boton(cls, texto, alPulsar) {
 /**
  * Abre el teleprompter de un corte.
  * @param {object} c corte
- * @param {{ solo?: string }} opciones solo = id de una línea para grabar solo esa
+ * @param {{ solo?: string, sub?: string }} opciones solo = id de una línea para grabar solo esa; sub = texto bajo el título
  * @param {object} t funciones de la app: lineas, huecos, personajes, urlDeLinea, decodificar, wav, guardarToma, aviso
  */
 export function abrirTeleprompter(c, opciones, t) {
@@ -44,7 +44,7 @@ export function abrirTeleprompter(c, opciones, t) {
   titulo.id = "dlgp-title";
   const cerrar = boton("button ghost icon-button", "✕", () => dlg.close());
   cerrar.setAttribute("aria-label", "Cerrar el teleprompter");
-  const sub = nodo("p", "help", "Corte " + String(c.index).padStart(2, "0") + " · " + seg(c.start) + "–" + seg(c.end));
+  const sub = nodo("p", "help", opciones.sub || "Corte " + String(c.index).padStart(2, "0") + " · " + seg(c.start) + "–" + seg(c.end));
   const cuerpo = nodo("div", "dlgp-body");
   dlg.append(nodo("header", "dialog-head", nodo("div", "", titulo, sub), cerrar), cuerpo);
   document.body.append(dlg);

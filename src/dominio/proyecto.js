@@ -6,6 +6,7 @@ import { ELEVEN_MODELS, PROVIDERS } from "./modelos.js";
 import { leerLineas } from "./dialogo.js";
 import { codedList, list, nameKey, namesIn, pickOne, plain, required, shortText } from "./texto.js";
 import { fitDurations, tenths } from "./tiempo.js";
+import { leerParrafos, modoNarracion } from "./voz-en-off.js";
 
 // ---------- Estilo del video y datos del artista ----------
 export const STYLE_VISUALS = ["Realista cinematográfico", "Animación 3D", "Anime", "Ilustración 2D", "Stop motion", "Documental cámara en mano", "Retro VHS/8 mm", "Blanco y negro", "Otro"];
@@ -57,6 +58,9 @@ export const emptyAudio = () => ({
   clips: {},
   // Diálogo en líneas por corte (modo Serie): { "3": [{ id, who, text, how, nota, eleven }] }.
   lines: {},
+  // Narración: "none" (sin), "cut" (un trozo por corte) o "continuous" (voz en off en párrafos sobre todo el video).
+  narration: "cut",
+  voiceover: { es: [], en: [] },
 });
 
 export function emptyRefs() { return { items: [], cuts: {}, rev: -1 }; }
@@ -322,7 +326,7 @@ export function safeMusicReference(reference) {
 
 
 
-export const AUDIO_CLIP_KEY = /^(?:music|sfx:\d{1,3}|narr:(?:es|en):\d{1,3}|line:\d{1,3}:l\d{1,2})$/;
+export const AUDIO_CLIP_KEY = /^(?:music|sfx:\d{1,3}|narr:(?:es|en):\d{1,3}|line:\d{1,3}:l\d{1,2}|vo:(?:es|en):v\d{1,3})$/;
 
 export const VOICE_ID = /^[A-Za-z0-9]{8,40}$/;
 
@@ -350,6 +354,8 @@ export function restoreAudio(raw) {
     };
   }
   audio.lines = leerLineas(raw.lines);
+  audio.narration = modoNarracion(raw.narration);
+  for (const lang of Object.keys(AUDIO_LANGS)) audio.voiceover[lang] = leerParrafos(raw.voiceover?.[lang]);
   if (raw.clips && typeof raw.clips === "object" && !Array.isArray(raw.clips)) {
     for (const [key, clip] of Object.entries(raw.clips).slice(0, 1500)) {
       if (!AUDIO_CLIP_KEY.test(key) || !clip || typeof clip !== "object") continue;

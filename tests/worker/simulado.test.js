@@ -6,6 +6,13 @@ const list = (items) => ({ type: "array", items, minItems: 1 });
 const s = { type: "string" };
 
 describe("modo simulado: IA", () => {
+  it("la voz en off continua: un párrafo cada tres cortes, en español e inglés", () => {
+    const esquema = { type: "object", properties: { paragraphs: { type: "array", items: { type: "object", properties: { cut: { type: "integer" }, es: { type: "string" }, en: { type: "string" } } } } } };
+    const texto = JSON.stringify({ cortes: [1, 2, 3, 4, 5].map((index) => ({ index })) });
+    const datos = datosDeIA(esquema, texto);
+    expect(datos.paragraphs.map((p) => p.cut)).toEqual([1, 4]);
+    expect(datos.paragraphs[0].es).toContain("corte 1");
+  });
   it("lee los índices de cortes del pedido", () => {
     expect(indicesDelPedido('[{"index":3,"escena":1},{\\"index\\":5},{"index":3}]')).toEqual([3, 5]);
   });

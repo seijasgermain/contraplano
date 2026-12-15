@@ -18,7 +18,7 @@ const faltan = (n) => (n === 1 ? "1 falta" : n + " faltan");
  *   guion: { plan: boolean, current: boolean, approved: boolean },
  *   reparto: { available: boolean, pending: number },
  *   cortes: { available: boolean, total: number, ready: number },
- *   audio: { available: boolean, done: boolean },
+ *   audio: { available: boolean, done: boolean, optional?: boolean },
  * }} d
  * @returns {Record<string, Insignia>}
  */
@@ -30,7 +30,7 @@ export function insigniasDePasos(d) {
     reparto: !d.reparto.available ? vacia : d.reparto.pending ? { text: faltan(d.reparto.pending), tone: "warn" } : { text: "✓", tone: "done" },
     cortes: !d.cortes.available || !d.cortes.total ? vacia : { text: d.cortes.ready + "/" + d.cortes.total, tone: d.cortes.ready === d.cortes.total ? "done" : "" },
   };
-  if (!d.musical) out.audio = !d.audio.available ? vacia : d.audio.done ? { text: "✓", tone: "done" } : vacia;
+  if (!d.musical) out.audio = d.audio.optional ? { text: "opcional", tone: "" } : !d.audio.available ? vacia : d.audio.done ? { text: "✓", tone: "done" } : vacia;
   return out;
 }
 
@@ -39,9 +39,11 @@ export function insigniasDePasos(d) {
  * @param {string} etapa etapa interna (reference, story, proposal, cast, prompts, audio)
  * @param {boolean} musical
  * @param {{ total: number, ready: number }} cortes
+ * @param {boolean} [sinAudio] sin narración: Audio es opcional y no cuenta como paso (salvo si estás en él)
  */
-export function lineaDelPaso(etapa, musical, cortes) {
-  const pasos = musical ? ["idea", "guion", "reparto", "cortes"] : ["idea", "guion", "reparto", "cortes", "audio"];
+export function lineaDelPaso(etapa, musical, cortes, sinAudio = false) {
+  const enAudio = PASO_DE_ETAPA[etapa] === "audio";
+  const pasos = musical || (sinAudio && !enAudio) ? ["idea", "guion", "reparto", "cortes"] : ["idea", "guion", "reparto", "cortes", "audio"];
   const paso = PASO_DE_ETAPA[etapa] || "idea";
   const base = "Paso " + (pasos.indexOf(paso) + 1) + " de " + pasos.length + " · " + NOMBRE_PASO[paso];
   if (paso === "cortes" && cortes.total) return base + " · " + cortes.ready + " de " + cortes.total + " listos";

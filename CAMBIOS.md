@@ -1,3 +1,13 @@
+# Narración por corte o continua, y Audio solo si aplica (15-dic-2026)
+
+- **Pedido de Belkis:** «el último paso es el audio, pero esto es si aplica… podría haber narración aparte u omnipresente». Diseño aprobado (lienzo de la serie, pantallas 10a a 10e).
+- **Elegir la narración:** en Idea › Proyecto y arriba del paso Audio: Sin narración · Por corte · Continua. Se guarda en `audio.narration`; los proyectos de antes son «Por corte».
+- **Sin narración:** el paso Audio queda apagado con «opcional» (efectos y música si los quieres) y no cuenta en «Paso N de M».
+- **Continua (voz en off):** párrafos sobre todo el video (`audio.voiceover.es/en`, `{id, text, at}`). La IA los escribe sin pisar a quien habla en cuadro, o se juntan desde la narración por corte. Cada párrafo «entra en el corte N» (o en un segundo exacto). Una barra dice si cabe y una tira muestra los cortes (ámbar donde alguien habla) y los párrafos. Si un párrafo se pisa con un diálogo o un lipsync, «Partir antes del corte N» deja lo que alcanza y pasa el resto después. Audio por párrafo `vo:<idioma>:<id>`: ElevenLabs, grabarse con el teleprompter de líneas o subir un archivo.
+- **Al cambiar de tipo no se borra nada:** de por corte a continua se juntan los textos; de continua a por corte se reparten solo en los cortes sin texto.
+- **Reproductor:** cada párrafo es un bloque libre de la capa Narración («A su lugar» lo devuelve a su segundo).
+- **Lógica pura:** `src/dominio/voz-en-off.js` (14 pruebas en `tests/unitarias/voz-en-off.test.js`). Staging simulado responde la voz en off (`worker/dominio/simulado.js`).
+
 # Se genera dentro del corte, sin ventana aparte (15-dic-2026)
 
 - **Pedido de Belkis:** quitar la ventana de generar imagen o video. Diseño aprobado (lienzo «Generar sin ventana», pantallas 6 a 9).
