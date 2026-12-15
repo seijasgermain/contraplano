@@ -1,3 +1,13 @@
+# Reproductor con línea de tiempo por capas (15-dic-2026)
+
+- **Para qué:** en un narrativo se ven y se oyen juntas todas las capas: la imagen o el video de cada corte, las voces del lipsync, la narración, los efectos y la música de fondo. Diseño aprobado por Belkis (lienzo de la serie, pantallas 8a a 8d), tras revisar cómo lo hacen CapCut, Premiere móvil y YouTube Create.
+- **Distribución:** la vista arriba; una fila con el tiempo, ▶, deshacer y zoom; la línea con el cabezal fijo al centro; abajo una barra de herramientas que cambia según lo que eliges. Sin leyenda ni texto fijo: el detalle del corte es una hoja que se abre con «Corte» (en la PC queda a la derecha). Pellizcar acerca o aleja.
+- **Capas:** las voces (líneas en su hueco, igual que el audio del lipsync) y la narración de un corte con lipsync van con candado, pegadas a su corte. La narración y los efectos se mueven libres (se pegan a los bordes de corte y al cabezal) y vuelven «A su corte». Cada capa se silencia desde su ícono.
+- **Música:** se estira con sus asas sobre un corte, varios o todo el video; «Dividir» en el cabezal, «Fundido» (0 / 0,5 / 1 / 2 s), volumen, «Baja con voz», «Cambiar» por un audio tuyo (va a la carpeta del proyecto en Drive) y «Otra». Deshacer y rehacer.
+- **Fluidez:** todo el sonido se decodifica antes de reproducir y suena agendado con el reloj de Web Audio (exacto a la muestra); ▶ espera a que esté listo. Se precarga todo el video, no solo los 2 cortes siguientes.
+- **Caché:** lo que se trae de Drive (imágenes, videos y audios) queda guardado en el dispositivo (IndexedDB `contraplano-player-cache`, hasta 1,5 GB, se sueltan primero los menos usados) y la próxima vez abre al momento. En ⋯ se ve cuánto ocupa.
+- Lo elegido se guarda aparte en `reproductor.json` (`audio`: music, moves, vol, mute); no cambia el proyecto. Ejemplo: `reproductor.html?demo=narrativo`. Pruebas: `tests/e2e/reproductor.spec.js`.
+
 # Análisis de video en la Biblioteca (15-dic-2026)
 
 - **Para qué:** un análisis de un video de referencia (por ejemplo, uno de terror) se guarda y se reutiliza en otro proyecto del mismo tipo sin pagar otra vez. Diseño aprobado por Belkis; eligió guardar siempre.
