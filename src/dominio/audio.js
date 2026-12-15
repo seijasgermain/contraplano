@@ -183,6 +183,7 @@ export function clipLabel(key) {
   if (key === "music") return "Música de fondo";
   const [kind, a, b] = key.split(":");
   if (kind === "sfx") return "Efecto del corte " + pad2(a);
+  if (kind === "line") return "Línea " + String(b).replace("l", "") + " del corte " + pad2(a);
   return "Narración " + AUDIO_LANGS[a].short + " del corte " + pad2(b);
 }
 

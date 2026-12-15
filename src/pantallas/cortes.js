@@ -6,6 +6,7 @@
 // Todo lo de cada prompt (copiar, marcar usado, generar, notas, «Qué debe coincidir»…) sigue saliendo de
 // promptBox() de la app: aquí solo se reordena, así nada deja de funcionar y siempre se puede hacer por fuera.
 
+import { pintarDialogo } from "./dialogo.js";
 import { TEXTO_ESTADO, agruparPorEscena, corteListo, palabras, pasaFiltro, pestanaInicial } from "./cortes-datos.js";
 
 /** Lo que recuerda la lista entre un dibujo y el siguiente (marcar usado vuelve a dibujar todo). */
@@ -117,6 +118,7 @@ function filaCorte(c, api) {
   miniatura.dataset.cutThumb = c.index;
   if (api.hasImage(c)) api.thumb(c, miniatura);
   const chips = nodo("span", "piece-chips", chip("IMG", e.img, "Imagen"), chip("VID", e.vid, "Video"));
+  if (api.dialogo && api.dialogo.lineas(c, false).length) chips.append(chip("DIÁ", api.dialogo.estadoCorte(c), "Diálogo"));
   if (e.lip !== "none") chips.append(chip("LIP", e.lip, "Lipsync"));
   if (e.ref) chips.append(chip("REF", "stale", "Referencias: falta una foto, un look o una ficha"));
   if (e.timing) chips.append(chip("TIEMPO", "stale", "El corte cambió de tiempos después de su prompt o su video"));
@@ -175,6 +177,7 @@ function pintarCorte(c, api) {
 
   // Pestañas con su punto de estado.
   const pestanas = [["image", "Imagen", e.img], ["animation", "Video", e.vid]];
+  if (api.dialogo) pestanas.push(["dialogo", "Diálogo", api.dialogo.estadoCorte(c)]);
   if (e.lip !== "none") pestanas.push(["lipsync", "Lipsync", e.lip]);
   if (!pestanas.some(([k]) => k === vistaCortes.pestana)) vistaCortes.pestana = "image";
   const tabs = nodo("div", "cut-tabs");
@@ -199,6 +202,7 @@ function pintarCorte(c, api) {
   panel.setAttribute("aria-labelledby", "cut-tab-" + vistaCortes.pestana);
   const barra = nodo("div", "cut-bar");
   if (vistaCortes.pestana === "lipsync") pintarLipsync(c, api, panel, barra);
+  else if (vistaCortes.pestana === "dialogo") pintarDialogo(c, api, panel, barra);
   else pintarPrompt(c, vistaCortes.pestana, api, panel, barra);
 
   const pantalla = nodo("section", "card cut-screen", cabeza, resumen, tabs, panel, barra);

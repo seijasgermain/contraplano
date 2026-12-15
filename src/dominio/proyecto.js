@@ -3,6 +3,7 @@
 import { AUDIO_LANGS, AUDIO_MODES, VOICE_EDGE, asBpm, normalizeMusicAnalysis, validMusicDuration } from "./audio.js";
 import { REF_ROLES } from "./fichas.js";
 import { ELEVEN_MODELS, PROVIDERS } from "./modelos.js";
+import { leerLineas } from "./dialogo.js";
 import { codedList, list, nameKey, namesIn, pickOne, plain, required, shortText } from "./texto.js";
 import { fitDurations, tenths } from "./tiempo.js";
 
@@ -54,6 +55,8 @@ export const emptyAudio = () => ({
   langs: { es: { mode: "record", voiceId: "", voiceName: "" }, en: { mode: "eleven", voiceId: "", voiceName: "" } },
   model: "eleven_v4",
   clips: {},
+  // Diálogo en líneas por corte (modo Serie): { "3": [{ id, who, text, how, nota, eleven }] }.
+  lines: {},
 });
 
 export function emptyRefs() { return { items: [], cuts: {}, rev: -1 }; }
@@ -319,7 +322,7 @@ export function safeMusicReference(reference) {
 
 
 
-export const AUDIO_CLIP_KEY = /^(?:music|sfx:\d{1,3}|narr:(?:es|en):\d{1,3})$/;
+export const AUDIO_CLIP_KEY = /^(?:music|sfx:\d{1,3}|narr:(?:es|en):\d{1,3}|line:\d{1,3}:l\d{1,2})$/;
 
 export const VOICE_ID = /^[A-Za-z0-9]{8,40}$/;
 
@@ -346,11 +349,12 @@ export function restoreAudio(raw) {
       })),
     };
   }
+  audio.lines = leerLineas(raw.lines);
   if (raw.clips && typeof raw.clips === "object" && !Array.isArray(raw.clips)) {
     for (const [key, clip] of Object.entries(raw.clips).slice(0, 1500)) {
       if (!AUDIO_CLIP_KEY.test(key) || !clip || typeof clip !== "object") continue;
       const clean = {
-        source: clip.source === "record" ? "record" : "eleven",
+        source: ["record", "upload"].includes(clip.source) ? clip.source : "eleven",
         hash: String(clip.hash || "").slice(0, 16),
         at: isDateText(clip.at) ? clip.at : "",
         duration: Number.isFinite(clip.duration) && clip.duration > 0 ? Math.round(clip.duration * 100) / 100 : 0,
@@ -412,6 +416,11 @@ export function restoreRefs(raw) {
         return clean;
       });
     const restored = { id: item.id, type: item.type, name: shortText(item.name, 80) || item.id, description: shortText(item.description, 800), measures: shortText(item.measures, 160), looks, photos };
+    // Voz del personaje (modo Serie): la misma en todos sus cortes. id de ElevenLabs o vacío si la graba una persona.
+    if (item.type === "character" && item.voice && typeof item.voice === "object") {
+      const voice = { id: VOICE_ID.test(item.voice.id || "") ? item.voice.id : "", name: shortText(item.voice.name, 80), how: shortText(item.voice.how, 160) };
+      if (voice.id || voice.how) restored.voice = voice;
+    }
     if (item.lib && LIB_ID.test(item.lib.id || "") && Number.isInteger(item.lib.version)) restored.lib = { id: item.lib.id, version: item.lib.version };
     refs.items.push(restored);
   }

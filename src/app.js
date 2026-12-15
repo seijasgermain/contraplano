@@ -11,6 +11,8 @@ import { WAVE_ID, WAVE_PHASES, crearWaveSpeed, waveProgress } from "./proveedore
 import { insigniasDePasos, lineaDelPaso, PASO_DE_ETAPA } from "./pantallas/pasos.js";
 import { pintarReparto } from "./pantallas/reparto.js";
 import { pintarCortes, vistaCortes } from "./pantallas/cortes.js";
+import { abrirTeleprompter } from "./pantallas/teleprompter-lineas.js";
+import { archivoLinea, claveLinea, huecos as huecosDeLineas, lineasDesdeTexto, sinEtiquetas, textoEleven, velocidad as velocidadLinea } from "./dominio/dialogo.js";
 import { estadoPieza } from "./pantallas/cortes-datos.js";
 import { plegarIdea } from "./pantallas/idea.js";
 import { cleanMarks, crc32, hashText, joinWhat, joinWords, list, nameKey, pad2, plain, promptToText, searchWords, shortText } from "./dominio/texto.js";
@@ -1356,7 +1358,7 @@ function planRequest(notes) {
     "Para cada escena, escribe qué ocurre y su audio (diálogo, voz en off, ambiente o silencio). Usa el campo chapter como índice de escena empezando por cero. Cada escena requiere uno o más cortes. Ordena los cortes de inicio a fin.",
     "La columna action debe especificar la acción visible, su composición y una acción principal que físicamente cabe en el corte. Los campos cast, wardrobe y location deben identificar rasgos, prendas y lugares con suficiente detalle para que cada corte funcione como insumo para un prompt independiente. Evita repetir el tipo de plano por inercia o cambiar de vestuario sin motivo. Deja los campos opcionales vacíos cuando no apliquen.",
     "Propón duraciones positivas en segundos y haz que en total sumen la duración pedida. Equilibra la velocidad de referencia y el tiempo que necesita la acción. Evita cortar un diálogo a mitad de frase salvo decisión deliberada. Distingue cámara lenta de cámara normal.",
-    "Marca lipsync=true únicamente cuando alguien hable en cuadro y su boca sea visible para sincronizarla después. Copia el parlamento en dialogue e identifica al hablante; para voz en off o habla fuera de cuadro, usa lipsync=false. Respeta el relato y los diálogos proporcionados.",
+    "Marca lipsync=true únicamente cuando alguien hable en cuadro y su boca sea visible para sincronizarla después. Copia el parlamento en dialogue con una intervención por renglón y el formato «Nombre: texto», usando el nombre exacto del personaje; para voz en off o habla fuera de cuadro, usa lipsync=false. Respeta el relato y los diálogos proporcionados.",
     "Usa descripciones concisas. El número de cortes debe corresponder al ritmo de la referencia y a la nueva duración; límite 180.",
     CODES_RULE,
     fixedRefs() ? FIXED_RULE : "",
@@ -1929,7 +1931,7 @@ function renderPrompts(preferredKind = "image", preserveOpen = false) {
   if (syncRefItems()) keepDraft();
   const view = $("#prompts-view");
   stopVoicePreview();
-  if (!preserveOpen && ["image", "animation", "lipsync"].includes(preferredKind) && vistaCortes.abierto) vistaCortes.pestana = preferredKind;
+  if (!preserveOpen && ["image", "animation", "lipsync", "dialogo"].includes(preferredKind) && vistaCortes.abierto) vistaCortes.pestana = preferredKind;
   pintarCortes(view, {
     plan,
     projectId: state.id,
@@ -1967,8 +1969,9 @@ function renderPrompts(preferredKind = "image", preserveOpen = false) {
     action,
     toCast: () => setStage("cast", true),
     toAudio: state.kind !== "music" ? () => setStage("audio", true) : null,
+    dialogo: dialogApi(),
   });
-  promptKind = vistaCortes.pestana === "lipsync" ? "animation" : vistaCortes.pestana;
+  promptKind = ["lipsync", "dialogo"].includes(vistaCortes.pestana) ? "animation" : vistaCortes.pestana;
   drawIcons(view);
   if ($("#cut-screen")) fillCutImages($("#cut-screen"));
   renderProjectSummary(plan);
@@ -5907,6 +5910,11 @@ function audioDone() {
 function clipHash(key, source = state.audio.clips[key]?.source) {
   if (key === "music") return hashText("music|" + (state.audio.plan?.soundtrack || "").trim() + "|" + Math.round(state.plan.duration));
   const [kind, a, b] = key.split(":");
+  if (kind === "line") {
+    const linea = lineOf(Number(a), b);
+    if (source === "record" || source === "upload") return hashText("rec|" + plain(linea?.text));
+    return hashText("line|" + (linea ? textoEleven(linea) : "") + "|" + (refItem(linea?.who || "")?.voice?.id || "") + "|" + velocidadLinea(linea || {}) + "|" + state.audio.model);
+  }
   if (kind === "sfx") {
     const cut = planCutOf(Number(a));
     const item = audioCutOf(Number(a));
@@ -5976,6 +5984,11 @@ function clipFileName(key, mime = state.audio.clips[key]?.mime || "audio/mpeg") 
   if (key === "music") return "musica-de-fondo" + ext;
   const [kind, a, b] = key.split(":");
   if (kind === "sfx") return "corte-" + pad2(a) + "-efecto" + ext;
+  if (kind === "line") {
+    const lineas = state.audio.lines?.[a] || [];
+    const pos = Math.max(0, lineas.findIndex(l => l.id === b)) + 1;
+    return archivoLinea(Number(a), pos, refItem(lineas[pos - 1]?.who || "")?.name || "", ext.slice(1));
+  }
   return "corte-" + pad2(b) + "-narracion-" + a + ext;
 }
 
@@ -12887,6 +12900,8 @@ function lipAudioInfo(cut) {
     const range = voiceRange(cut);
     return { key: "vocal", ready: true, label: "Voz aislada · " + timecode(Math.max(0, range.from + state.music.offset)) + "–" + timecode(range.to + state.music.offset) + " en la canción" };
   }
+  const conAudio = cutLines(cut, false).filter(l => lineClipInfo(cut, l).estado === "ready");
+  if (conAudio.length) return { key: "dialog:" + cut.index, ready: true, label: "Diálogo del corte · " + conAudio.length + (conAudio.length === 1 ? " línea" : " líneas") + " en su hueco" };
   const langs = narrationLangs().filter(lang => state.audio.clips["narr:" + lang + ":" + cut.index]);
   if (!langs.length) return { key: "narr", label: "Narración del corte", missing: "Todavía no hay narración de este corte. Grábala o genérala en el paso 05 Audio, o elige un audio tuyo." };
   const lang = langs.includes(media.lipLang) ? media.lipLang : langs[0];
@@ -12897,6 +12912,7 @@ function lipSeconds(cut, info) {
   if (media.audio?.key === info.key) return media.audio.duration;
   if (info.key === "file") return media.audioFile.duration || cut.duration;
   if (info.key === "vocal") { const range = voiceRange(cut); return range.to - range.from; }
+  if (info.key.startsWith("dialog:")) return cut.duration;
   return state.audio.clips[info.key]?.duration || cut.duration;
 }
 
@@ -12915,6 +12931,9 @@ async function lipAudio(cut) {
     // A WaveSpeed se envía en mono: pesa la mitad y la boca solo necesita la voz.
     upload = waveBlob(buffer, from, to, { mono: true });
     duration = to - from;
+  } else if (info.key.startsWith("dialog:")) {
+    blob = upload = await cutDialogueWave(cut);
+    duration = cut.duration;
   } else {
     blob = upload = await ensureClip(info.key);
     if (!blob) throw new Error("No se pudo cargar la narración de este corte. Ábrela en el paso 05 Audio y vuelve a intentarlo.");
@@ -12930,7 +12949,7 @@ const lipKeepText = (cut, seconds) => "WaveSpeed lo entrega con lo que dura el a
   (seconds > cut.duration + 0.05 ? ", con el video entero aparte como «-completo»." : ".");
 
 // En qué segundo del lipsync empieza el corte (para el reproductor): 0 si es exacto; con ajuste a mano, lo que empieza antes.
-const lipLead = (cut, audio) => audio.key === "vocal" ? voiceRange(cut).before : audio.key.startsWith("narr:") ? 0 : undefined;
+const lipLead = (cut, audio) => audio.key === "vocal" ? voiceRange(cut).before : audio.key.startsWith("narr:") || audio.key.startsWith("dialog:") ? 0 : undefined;
 
 // Guarda el audio del corte junto a sus imágenes y videos (corte-07-voz.wav) para poder hacer el lipsync también por fuera.
 async function keepLipAudio(job, audio) {
@@ -14235,6 +14254,261 @@ async function runEleven(label, keys, worker) {
 
 const narrationWorker = (key) => { const [, lang, index] = key.split(":"); return generateNarration(lang, Number(index)); };
 const sfxWorker = (key) => generateSfx(Number(key.split(":")[1]));
+
+// ---------- Diálogo en líneas (modo Serie, fase 1) ----------
+// Cada corte narrativo puede tener varias líneas, cada una dicha por un personaje con su voz (ficha › voice).
+// Las líneas se guardan en state.audio.lines y su audio en audio.clips («line:3:l2»), como la narración: en este
+// navegador y en la carpeta Audio del proyecto en Drive, cada una como su propio archivo.
+const lineOf = (index, id) => (state.audio.lines?.[index] || []).find(l => l.id === id) || null;
+
+function cutLines(cut, seed = true) {
+  state.audio.lines ||= {};
+  const key = String(cut.index);
+  if (state.audio.lines[key]) return state.audio.lines[key];
+  const texto = plain(cut.dialogue);
+  if (!texto) return [];
+  const personajes = refItems("character").map(item => ({ id: item.id, name: item.name }));
+  const lineas = lineasDesdeTexto(texto, personajes, cutRefs(cut).chars.map(entry => entry.item.id));
+  if (!seed) return lineas;
+  state.audio.lines[key] = lineas;
+  keepDraft({ touch: false });
+  return lineas;
+}
+
+function lineClipInfo(cut, linea) {
+  const key = claveLinea(cut.index, linea.id);
+  const clip = state.audio.clips[key];
+  return {
+    key, estado: clipState(key), fuente: clip?.source || "", duracion: clip?.duration || 0,
+    archivo: clip ? clipFileName(key) + (clip.driveId ? " · en Drive" : "") : "",
+  };
+}
+
+function lineSlots(cut) {
+  return huecosDeLineas(cut, cutLines(cut), linea => {
+    const info = lineClipInfo(cut, linea);
+    return info.estado === "ready" ? info.duracion : 0;
+  });
+}
+
+function lineCost(lineas) {
+  const info = ELEVEN_MODELS[state.audio.model];
+  const chars = lineas.reduce((n, l) => n + textoEleven(l).length, 0);
+  const cost = chars / 1000 * info.price;
+  return cost < 0.01 ? "~$" + cost.toFixed(3) : "~$" + cost.toFixed(2);
+}
+
+function rerenderCutScreen() {
+  const scroll = scrollY;
+  renderPrompts(promptKind, true);
+  scrollTo(0, scroll);
+}
+
+async function generateLine(cut, linea) {
+  const voice = refItem(linea.who)?.voice;
+  if (!voice?.id) throw new Error("Elige la voz de " + (refItem(linea.who)?.name || "este personaje") + " antes de generar.");
+  const model = state.audio.model;
+  const info = ELEVEN_MODELS[model];
+  // Solo Eleven v4 entiende las [etiquetas]; con otros modelos se leerían en voz alta.
+  const text = model === "eleven_v4" ? textoEleven(linea) : sinEtiquetas(textoEleven(linea));
+  if (!text) return;
+  const key = claveLinea(cut.index, linea.id);
+  const projectId = state.id;
+  const hash = clipHash(key, "eleven");
+  const response = await elevenFetch("/v1/text-to-speech/" + voice.id, {
+    method: "POST", query: { output_format: "mp3_44100_128" },
+    body: { text, model_id: model, voice_settings: { speed: velocidadLinea(linea) } },
+  });
+  const blob = new Blob([await response.blob()], { type: "audio/mpeg" });
+  const charged = Number(response.headers.get("character-cost"));
+  if (state.id !== projectId) return;
+  const buffer = await decodeBlob(blob);
+  storeClip(key, blob, { source: "eleven", hash, duration: buffer.duration, voice: voice.name });
+  recordElevenUsage({
+    model, purpose: "Diálogo · corte " + pad2(cut.index) + " · " + (refItem(linea.who)?.name || ""), units: text.length, unit: "caracteres",
+    credits: charged || text.length * info.credits, cost: text.length / 1000 * info.price,
+  });
+  logAction(clipLabel(key) + " generada con ElevenLabs", { save: false });
+}
+
+const dialogWork = { busy: false };
+
+async function generateLines(cut, lineas) {
+  if (dialogWork.busy || !lineas.length) return;
+  dialogWork.busy = true;
+  let done = 0;
+  try {
+    for (const linea of lineas) {
+      toast("Generando " + (done + 1) + " de " + lineas.length + " · " + (refItem(linea.who)?.name || "") + "…");
+      await generateLine(cut, linea);
+      done += 1;
+    }
+    toast(done === 1 ? "Línea generada y guardada." : done + " líneas generadas y guardadas.");
+  } catch (error) {
+    toast(error.message || "No se pudo generar la línea.");
+  } finally {
+    dialogWork.busy = false;
+    keepDraft();
+    loadElevenCredits();
+    if (stage === "prompts") rerenderCutScreen();
+  }
+}
+
+async function uploadLine(cut, linea, file) {
+  try {
+    const buffer = await decodeBlob(file);
+    const key = claveLinea(cut.index, linea.id);
+    const blob = new Blob([file], { type: file.type || "audio/mpeg" });
+    storeClip(key, blob, { source: "upload", hash: clipHash(key, "upload"), duration: buffer.duration });
+    logAction(clipLabel(key) + " subida · " + file.name, { save: false });
+    toast("Audio de la línea guardado (" + secondsText(buffer.duration) + ").");
+  } catch (error) {
+    toast(error.message || "No se pudo leer ese audio.");
+  }
+  rerenderCutScreen();
+}
+
+let linePlayer = null;
+async function playLine(cut, linea) {
+  const blob = await ensureClip(claveLinea(cut.index, linea.id));
+  if (!blob) { toast("No se pudo cargar el audio de esa línea."); return; }
+  linePlayer?.pause();
+  linePlayer = new Audio(audioStore.urls.get(claveLinea(cut.index, linea.id)));
+  linePlayer.play().catch(() => toast("El navegador no dejó reproducir: toca otra vez."));
+}
+
+// Elegir la voz de un personaje entre las voces de ElevenLabs de la cuenta.
+async function chooseCharacterVoice(id) {
+  const item = refItem(id);
+  if (!item) return;
+  const dlg = el("dialog", "voice-picker");
+  const title = el("h2", "", "Voz de " + item.name);
+  title.id = "voice-picker-title";
+  dlg.setAttribute("aria-labelledby", title.id);
+  const close = el("button", "button ghost icon-button", "✕");
+  close.type = "button";
+  close.setAttribute("aria-label", "Cerrar");
+  close.addEventListener("click", () => dlg.close());
+  const body = el("div", "voice-picker-body");
+  dlg.append(el("header", "dialog-head", title, close), body);
+  document.body.append(dlg);
+  dlg.addEventListener("close", () => { eleven.preview?.pause(); dlg.remove(); });
+  dlg.showModal();
+  const how = el("input", "");
+  how.type = "text";
+  how.id = "voice-picker-how";
+  how.maxLength = 160;
+  how.placeholder = "Joven, cálida, rápida…";
+  how.value = item.voice?.how || "";
+  const howLabel = el("label", "dlg-label", "Cómo habla (para ti y para elegir la voz)");
+  howLabel.htmlFor = how.id;
+  const filter = el("input", "");
+  filter.type = "search";
+  filter.id = "voice-picker-filter";
+  filter.placeholder = "Buscar por nombre o tipo";
+  const filterLabel = el("label", "dlg-label", "Voces de tu cuenta de ElevenLabs");
+  filterLabel.htmlFor = filter.id;
+  const list = el("ul", "voice-list");
+  const choose = (voice) => {
+    item.voice = { id: voice?.id || "", name: voice?.name || "", how: how.value.trim() };
+    if (!item.voice.id && !item.voice.how) delete item.voice;
+    logAction("Voz de " + item.id + " " + item.name + ": " + (voice ? voice.name : "la graba una persona"));
+    keepDraft();
+    dlg.close();
+    toast(voice ? "Voz «" + voice.name + "» para " + item.name + "." : item.name + ": sus líneas se graban.");
+    if (stage === "prompts") rerenderCutScreen();
+  };
+  const paint = () => {
+    if (!cloudKeys.elevenlabs) { list.replaceChildren(el("li", "help", "Falta la clave de ElevenLabs: puedes grabar o subir las líneas de este personaje.")); return; }
+    if (!eleven.voices) { list.replaceChildren(el("li", "help", eleven.voicesError || "Cargando voces…")); return; }
+    const words = searchWords(filter.value).split(" ").filter(Boolean);
+    const voices = eleven.voices.filter(v => words.every(w => searchWords(v.name + " " + v.detail).includes(w))).slice(0, 80);
+    list.replaceChildren(...voices.map(voice => {
+      const pick = action(voice.name, "compact" + (item.voice?.id === voice.id ? " primary" : " ghost"), "check", () => choose(voice));
+      const row = el("li", "", pick, el("span", "help", voice.detail));
+      if (voice.preview) row.append(action("Escuchar", "compact ghost", "play", () => { eleven.preview?.pause(); eleven.preview = new Audio(voice.preview); eleven.preview.play().catch(() => {}); }));
+      return row;
+    }));
+    if (!voices.length) list.append(el("li", "help", "Ninguna voz coincide."));
+  };
+  filter.addEventListener("input", paint);
+  body.append(el("div", "dlg-field", howLabel, how), el("div", "dlg-field", filterLabel, filter), list,
+    el("div", "dlgp-actions", action("Sin voz: la grabo yo", "compact ghost", "mic", () => choose(null))));
+  paint();
+  drawIcons(dlg);
+  if (cloudKeys.elevenlabs && !eleven.voices) { await loadVoices(); paint(); drawIcons(dlg); }
+}
+
+function dialogApi() {
+  if (state.kind === "music") return null;
+  return {
+    lineas: (cut, seed = true) => cutLines(cut, seed),
+    personajes: () => refItems("character").map(item => ({ id: item.id, name: item.name, voice: item.voice })),
+    delCorte: (cut) => cutRefs(cut).chars.map(entry => entry.item.id),
+    huecos: lineSlots,
+    estado: lineClipInfo,
+    estadoCorte: (cut) => {
+      const lineas = cutLines(cut, false).filter(l => plain(l.text));
+      if (!lineas.length) return "none";
+      return lineas.every(l => lineClipInfo(cut, l).estado === "ready") ? "made" : "pending";
+    },
+    voz: (who) => refItem(who)?.voice?.id || "",
+    puedeGenerar: () => Boolean(cloudKeys.elevenlabs),
+    costo: lineCost,
+    cambio: () => { keepDraft(); rerenderCutScreen(); },
+    guardar: () => keepDraft({ touch: false }),
+    generar: generateLines,
+    subir: uploadLine,
+    escuchar: playLine,
+    borrarAudio: (cut, linea) => removeClip(claveLinea(cut.index, linea.id)),
+    elegirVoz: chooseCharacterVoice,
+    copiar: async (text, message) => {
+      try { await navigator.clipboard.writeText(text); toast(message); } catch { toast("No se pudo copiar."); }
+    },
+    grabar: (cut, options) => abrirTeleprompter(cut, options, {
+      lineas: cutLines,
+      huecos: lineSlots,
+      personajes: () => refItems("character").map(item => ({ id: item.id, name: item.name })),
+      urlDeLinea: async (c, linea) => {
+        const key = claveLinea(c.index, linea.id);
+        if (!state.audio.clips[key]) return null;
+        await ensureClip(key);
+        return audioStore.urls.get(key) || null;
+      },
+      decodificar: decodeBlob,
+      wav: (buffer, from, to) => waveBlob(buffer, from, to, { mono: true }),
+      guardarToma: async (c, linea, blob, duracion) => {
+        const key = claveLinea(c.index, linea.id);
+        storeClip(key, blob, { source: "record", hash: clipHash(key, "record"), duration: duracion });
+        logAction(clipLabel(key) + " grabada", { save: false });
+        keepDraft();
+        if (stage === "prompts") rerenderCutScreen();
+      },
+      aviso: toast,
+    }),
+  };
+}
+
+// Audio de lipsync de un corte con diálogo: las líneas en su hueco, con silencio entre ellas, exacto al corte.
+async function cutDialogueWave(cut) {
+  const plan = lineSlots(cut);
+  const rate = AUDIO_RATE;
+  const length = Math.max(1, Math.round(cut.duration * rate));
+  const out = new AudioBuffer({ length, sampleRate: rate, numberOfChannels: 1 });
+  const data = out.getChannelData(0);
+  for (const linea of cutLines(cut)) {
+    const info = lineClipInfo(cut, linea);
+    if (info.estado !== "ready") continue;
+    const blob = await ensureClip(info.key);
+    if (!blob) continue;
+    const context = new OfflineAudioContext(1, 1, rate);
+    const buffer = await context.decodeAudioData(await blob.arrayBuffer());
+    const at = Math.round(((plan.lineas.find(h => h.id === linea.id)?.desde ?? cut.start) - cut.start) * rate);
+    const source = buffer.getChannelData(0);
+    for (let i = 0; i < source.length && at + i < length; i++) if (at + i >= 0) data[at + i] += source[i];
+  }
+  return waveBlob(out, 0, cut.duration, { mono: true });
+}
 
 function pendingNarration(lang) {
   return state.plan.cuts.filter(cut => speakable(audioCutOf(cut.index)?.[lang])).map(cut => "narr:" + lang + ":" + cut.index)
