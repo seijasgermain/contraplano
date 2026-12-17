@@ -16,6 +16,7 @@ describe("pedido", () => {
     const claude = aiRequest("claude", { key: "k", model: "claude-haiku-4-5", effort: "high" }, [{ text: "a" }, { text: "b" }], schema);
     expect(claude.body.messages[0].content).toBe("a\n\nb");
     expect(claude.body.thinking).toBeUndefined();
+    expect(claude.body.max_tokens).toBe(64000);
     expect(claude.body.output_config.format.schema.additionalProperties).toBe(false);
     const openai = aiRequest("openai", { key: "k", model: "gpt-5.4", effort: "high" }, [{ text: "a" }], schema);
     expect(openai.body.reasoning).toEqual({ effort: "high" });

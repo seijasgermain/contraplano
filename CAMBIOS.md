@@ -1,3 +1,7 @@
+# Arreglo: «Claude cortó la respuesta» al proponer el videoclip (17-dic-2026)
+
+- Con «Seguir esta composición» la propuesta trae muchos cortes y no entraba en el tope de respuesta de Claude (32 768 tokens, contando lo que piensa). El tope de Claude sube a 64 000. Solo se paga lo que escribe; Gemini y OpenAI no cambian.
+
 # Referencias de videoclip por ritmo, parte 3: adaptar a tu canción (17-dic-2026)
 
 - **Tipo de sección:** cada sección de tu canción tiene un tipo fijo (intro, verso, precoro, coro, puente, instrumental o final). Lo sugiere Gemini o se deduce del nombre, y se cambia en «Ver estructura musical».
