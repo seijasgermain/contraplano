@@ -2105,7 +2105,7 @@ function budgetOptions() {
   const texts = (MODEL_CATALOG[provider] || []).filter((m) => AI_PRICES[m.id]).map((m) => ({ valor: m.id, texto: m.name }));
   if (!texts.some((t) => t.valor === current)) texts.unshift({ valor: current, texto: current });
   // Con tomas largas, la boca la puede hacer MAGI-2 (sin lipsync aparte).
-  const lipsync = budgetTakes() ? [o.lipsync[0], { valor: BOCA_MAGI, texto: "La boca la hace MAGI-2 · US$ 0 (respaldo: lipsync aparte)" }, ...o.lipsync.slice(1)] : o.lipsync;
+  const lipsync = budgetTakes() ? [o.lipsync[0], { valor: BOCA_MAGI, texto: "Boca de MAGI-2 · US$ 0" }, ...o.lipsync.slice(1)] : o.lipsync;
   return { ...o, lipsync, texto: texts };
 }
 
