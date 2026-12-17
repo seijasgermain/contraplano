@@ -7,6 +7,7 @@
 import { WAVE_IMAGE_MODELS, WAVE_LIPSYNC_MODELS, WAVE_TALK_MODELS, WAVE_VIDEO_MODELS } from "../../compartido/modelos-wavespeed.js";
 import { AI_PRICES, AI_PRICES_2027, aiPrice } from "../../compartido/precios.js";
 import { ELEVEN_MODELS, SONIDO_PRECIOS } from "./modelos.js";
+import { MIO, restaurarPropio } from "./por-mi-cuenta.js";
 
 /** Fallos que se pagan de más por cada pieza (pedido de Belkis: 2 por imagen, 1 por video, 1 por lipsync). */
 export const MARGEN_INICIAL = Object.freeze({ imagen: 2, video: 1, lipsync: 1, voces: 1, sonido: 1 });
@@ -74,10 +75,12 @@ export function opcionesDeModelos() {
   const porRes = (grupo, tipo) => Object.entries(grupo).flatMap(([id, m]) => Object.keys(m.prices).map((res) => ({
     valor: (tipo ? tipo + ":" : "") + id + "@" + res, texto: m.name.split(" · ")[0] + (res === "orig" ? "" : " · " + res.toUpperCase().replace("P", "p")),
   })));
+  // «Por mi cuenta»: la tarea se hace en otra herramienta y se sube el resultado (sin IA, US$ 0).
+  const propio = { valor: MIO, texto: "Por mi cuenta · US$ 0" };
   return {
-    imagen: porRes(WAVE_IMAGE_MODELS),
-    video: porRes(WAVE_VIDEO_MODELS),
-    lipsync: [...porRes(WAVE_LIPSYNC_MODELS, "normal").map((o) => ({ ...o, grupo: "Sobre el video del corte" })),
+    imagen: [propio, ...porRes(WAVE_IMAGE_MODELS)],
+    video: [propio, ...porRes(WAVE_VIDEO_MODELS)],
+    lipsync: [propio, ...porRes(WAVE_LIPSYNC_MODELS, "normal").map((o) => ({ ...o, grupo: "Sobre el video del corte" })),
       ...porRes(WAVE_TALK_MODELS, "onestep").map((o) => ({ ...o, grupo: "En un paso: imagen y audio" }))],
     voces: [...Object.entries(ELEVEN_MODELS).map(([id, m]) => ({ valor: id, texto: "ElevenLabs " + m.name.split(" · ")[0] })),
       { valor: "rec", texto: "Grabo las voces (sin costo)" }],
@@ -108,10 +111,12 @@ export function calcularPresupuesto(datos, eleccion, margen = MARGEN_INICIAL, ho
   const img = opcion(WAVE_IMAGE_MODELS, im.id, im.res) || opcion(WAVE_IMAGE_MODELS, "nano-banana", "2k");
   const porRef = (refs) => Math.max(0, refs - (img.m.refFree || 0)) * (img.m.refPath ? img.m.refEach || 0 : 0);
   const imgBase = suma(cortes.map((c) => img.precio + porRef(c.refs)));
-  tareas.imagen = { base: imgBase, detalle: cortes.length + " imágenes × " + tarifa(cortes.length ? imgBase / cortes.length : img.precio) };
+  tareas.imagen = eleccion.imagen === MIO ? { base: 0, detalle: cortes.length + (cortes.length === 1 ? " imagen" : " imágenes") + " · por tu cuenta, sin IA" }
+    : { base: imgBase, detalle: cortes.length + " imágenes × " + tarifa(cortes.length ? imgBase / cortes.length : img.precio) };
 
   const lp = leerValor(eleccion.lipsync);
-  const enUnPaso = lp.modo === "onestep";
+  const lipPropio = eleccion.lipsync === MIO;
+  const enUnPaso = !lipPropio && lp.modo === "onestep";
   const lip = enUnPaso ? opcion(WAVE_TALK_MODELS, lp.id, lp.res) || opcion(WAVE_TALK_MODELS, "infinitetalk", "720p")
     : opcion(WAVE_LIPSYNC_MODELS, lp.id, lp.res) || opcion(WAVE_LIPSYNC_MODELS, "sync3", "orig");
 
@@ -122,14 +127,14 @@ export function calcularPresupuesto(datos, eleccion, margen = MARGEN_INICIAL, ho
   const minV = vid.m.min || 0;
   const vSeg = suma(animados.map((c) => Math.max(minV, c.d)));
   const cortos = animados.filter((c) => c.d < minV).length;
-  tareas.video = {
+  tareas.video = eleccion.video === MIO ? { base: 0, detalle: animados.length + (animados.length === 1 ? " corte" : " cortes") + " · por tu cuenta, sin IA" } : {
     base: vSeg * vid.precio,
     detalle: animados.length ? r2(vSeg) + " s × " + tarifa(vid.precio) + (cortos ? " · " + cortos + (cortos === 1 ? " corte corto se cobra " : " cortes cortos se cobran ") + minV + " s" : "") : "ningún corte",
   };
 
   const minL = lip.m.minBill || 0;
   const lSeg = suma(lipCortes.map((c) => Math.max(minL, c.d)));
-  tareas.lipsync = { base: lSeg * lip.precio, detalle: lipCortes.length ? r2(lSeg) + " s × " + tarifa(lip.precio) + " · " + lipCortes.length + (lipCortes.length === 1 ? " corte" : " cortes") : "ningún corte con lipsync" };
+  tareas.lipsync = lipPropio ? { base: 0, detalle: lipCortes.length ? lipCortes.length + (lipCortes.length === 1 ? " corte" : " cortes") + " · por tu cuenta, sin IA" : "ningún corte con lipsync" } : { base: lSeg * lip.precio, detalle: lipCortes.length ? r2(lSeg) + " s × " + tarifa(lip.precio) + " · " + lipCortes.length + (lipCortes.length === 1 ? " corte" : " cortes") : "ningún corte con lipsync" };
 
   const grabadas = eleccion.voces === "rec" || !ELEVEN_MODELS[eleccion.voces];
   const voz = ELEVEN_MODELS[eleccion.voces] || ELEVEN_MODELS.eleven_v4;
@@ -199,7 +204,8 @@ export function restaurarPresupuesto(raw) {
       ? [{ id: t.id, base: num(t.base), conMargen: num(t.conMargen), fallos: entero(t.fallos, 0, MARGEN_MAX, 0), caracteres: num(t.caracteres) ?? undefined }] : []) : [],
   } : null;
   // «rec»: las voces se graban (no cuestan). Si no, se usa el modelo de ElevenLabs del proyecto.
-  return { margen, aprobado, voces: raw?.voces === "rec" ? "rec" : "" };
+  // propio: tareas que se hacen por tu cuenta (sin IA) y los cortes que se cambiaron a mano (src/dominio/por-mi-cuenta.js).
+  return { margen, aprobado, voces: raw?.voces === "rec" ? "rec" : "", propio: restaurarPropio(raw?.propio) };
 }
 
 /** Qué aprueba el botón: el cálculo de ahora, con su fecha y su huella. */
