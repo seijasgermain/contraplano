@@ -1,3 +1,7 @@
+# Arreglo: «Claude cortó la respuesta» al proponer el videoclip (17-dic-2026)
+
+- Con «Seguir esta composición» la propuesta trae muchos cortes y no entraba en el tope de respuesta de Claude (32 768 tokens, contando lo que piensa). El tope de Claude sube a 64 000. Solo se paga lo que escribe; Gemini y OpenAI no cambian.
+
 # Publicación en producción del 17-dic-2026
 
 - Lleva a producción lo fusionado en staging desde el PR 92: presupuesto de IA (PR 90), los 4 modelos de texto en Ajustes de IA (PR 93) y las referencias de videoclip por ritmo, partes 1 a 3 (PR 94, 95 y 96). Los tonos (PR 91) ya estaban en producción por el PR 92.
