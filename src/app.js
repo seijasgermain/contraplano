@@ -12,6 +12,9 @@ import { insigniasDePasos, lineaDelPaso, PASO_DE_ETAPA } from "./pantallas/pasos
 import { pintarReparto } from "./pantallas/reparto.js";
 import { pintarCortes, vistaCortes } from "./pantallas/cortes.js";
 import { pintarFinal } from "./pantallas/final.js";
+import { AI_PRICES } from "../compartido/precios.js";
+import { pintarGastoContraPresupuesto, pintarPrecios, pintarPresupuesto } from "./pantallas/presupuesto.js";
+import { FUENTES, MARGEN_MAX, aplicarPreciosPropios, aprobar as aprobarPresupuesto, calcularPresupuesto, cambiarPrecio, datosDelPlan, dolares, estadoGasto, firmaPresupuesto, gastoReal, leerValor, opcionesDeModelos, preciosDe, preciosPropios, restaurarPrecio, restaurarPresupuesto } from "./dominio/presupuesto.js";
 import { MODOS_MUSICA, MUSICA_CORTE, SENTIMIENTOS, modoMusica, musicaDelCorte, nombrePieza, piezasPorCorte, promptMusica, sentimiento, textoPieza, tramosSentimiento } from "./dominio/musica.js";
 import { cambiosDesde, nombreBase, restaurarFinal, textoCambios, textoFaltan } from "./dominio/exportar.js";
 import { abrirTeleprompter } from "./pantallas/teleprompter-lineas.js";
@@ -20,7 +23,7 @@ import { estadoPieza } from "./pantallas/cortes-datos.js";
 import { plegarIdea } from "./pantallas/idea.js";
 import { cleanMarks, crc32, hashText, joinWhat, joinWords, list, nameKey, pad2, plain, promptToText, searchWords, shortText } from "./dominio/texto.js";
 import { parseClock, rangeOf, sec, sizeText, tenths, timecode } from "./dominio/tiempo.js";
-import { EFFORT_LABELS, ELEVEN_MODELS, MODEL_CATALOG, PROVIDERS, WAVE_IMAGE_MODELS, WAVE_LIPSYNC_MODELS, WAVE_TALK_MODELS, WAVE_VIDEO_MODELS } from "./dominio/modelos.js";
+import { EFFORT_LABELS, ELEVEN_MODELS, MODEL_CATALOG, PROVIDERS, SONIDO_PRECIOS, WAVE_IMAGE_MODELS, WAVE_LIPSYNC_MODELS, WAVE_TALK_MODELS, WAVE_VIDEO_MODELS } from "./dominio/modelos.js";
 import { AUDIO_LANGS, AUDIO_MODES, DEEZER_SPAN, VOICE_EDGE, asBpm, clipAnalysis, clipExtension, clipLabel, countableBpm, formattedAudio, narrationScript, normalizeMusicAnalysis, tempoAt, tempoAutocorr, tempoFft, validMusicDuration, voiceEnvelope, voiceLevels, voiceLoudness } from "./dominio/audio.js";
 import { REF_ROLES, SHEET_ROLES, SHEET_STYLES, bodyPhoto, facePhoto, refHasPhoto, refPhotoKey, sheetPrompt, sheetRealistic, sheetRoleFor, sheetTargets, sheetTextPrompt, viewPhoto } from "./dominio/fichas.js";
 import { addLookWardrobe, garmentName, lookSpans, lookSwaps, lookTerms, nextLookId, sameGarment, scriptWardrobe, suggestedLookName, suggestedLookWardrobe, wardrobeCheck, wardrobeFixReport, wardrobeFixRules, wardrobeIssue } from "./dominio/vestuario.js";
@@ -32,7 +35,10 @@ import { cutRange, gapWarning, savedVideoText, secondsText, sectionColor } from 
 import { looseSchema, modelEffort, modelProfile } from "./proveedores/ia-formatos.js";
 import { MODEL_ID, emptyProject, newId, readProject, validFolderName } from "./dominio/archivo.js";
 import { conEstado, estadoDe, juntarSinRepetir, repartirPorEstado, resumenPendientes } from "./dominio/estado-proyecto.js";
-import { ANALYSIS_FORMATS, ANALYSIS_GENRES, ANALYSIS_KINDS, ANALYSIS_KINDS_PLURAL, ANALYSIS_PARTS, ANALYSIS_SCHEMA, DEFAULT_PARTS, MARKS, analysisPrompt, availableParts, cleanRecord, filterRecords, genreHint, markUsed, newRecord, parsePastedAnalysis, recordFileName, recordMarkdown, recordTitle, referencePayload, rhythmOf, sourceKey, suggestRecords, validateAnalysis } from "./dominio/analisis.js";
+import { ANALYSIS_FORMATS, ANALYSIS_GENRES, ANALYSIS_KINDS, ANALYSIS_KINDS_PLURAL, ANALYSIS_PARTS, DEFAULT_PARTS, MARKS, analysisPrompt, analysisSchema, availableParts, beatsOf, placeInRange, styleOf, cleanRecord, filterRecords, genreHint, markUsed, newRecord, parsePastedAnalysis, recordFileName, recordMarkdown, recordTitle, referencePayload, rhythmOf, sourceKey, suggestRecords, validateAnalysis } from "./dominio/analisis.js";
+import { adaptComposition, applyComposition, beatPhase, compositionKey, compositionPayload } from "./dominio/composicion.js";
+import { SONG_SECTIONS } from "./dominio/secciones.js";
+import { SONGS_TEMPLATE, VISIBLE_REFERENCES, deltaLabel, parsePastedSongs, rankReferences, referenceMatches, tempoDelta } from "./dominio/referencias.js";
 import { MAX_PARRAFOS, NARRACIONES, corteEn, idNuevo, leerParrafos, modoNarracion, palabrasQueCaben, parrafosDesdeCortes, partirTexto, repartirEnCortes, repasar, segundosDeTexto } from "./dominio/voz-en-off.js";
 
 // La generación de imagen, video y lipsync: va dentro de la pantalla del corte (ver embedMedia).
@@ -330,11 +336,14 @@ function renderAiUsage() {
     return item;
   }));
   $("#ai-usage-searches").hidden = !entries.some(entry => entry.search);
+  renderBudgetVsReal();
 }
 
 function openAiUsage() {
   renderAiUsage();
   $("#ai-usage-dialog").showModal();
+  // Saldos para comparar con el presupuesto aprobado (si hay claves en la nube); al llegar, se vuelve a dibujar.
+  if (state.budget?.aprobado) Promise.allSettled([loadWaveBalance(), loadElevenCredits()]).then(() => { if ($("#ai-usage-dialog").open) renderBudgetVsReal(); });
 }
 
 function restoreProject() {
@@ -518,6 +527,8 @@ function refreshNavigation() {
   const musical = state.kind === "music";
   $("#music-card").hidden = !musical;
   $("#music-references").hidden = !musical;
+  $("#reference-bpm-field").hidden = !musical;
+  $("#reference-options-title").textContent = musical ? "Tramo y BPM del video" : "Analizar solo un tramo";
   $("#narrative-duration").hidden = musical;
   $("#narration-field").hidden = musical;
   $("#song-duration-field").hidden = !musical;
@@ -693,6 +704,8 @@ function initializeProject(project, next = "reference", saveNew = false) {
   status("#proposal-status");
   status("#music-status");
   status("#music-reference-status");
+  // El tramo y el BPM del video son de este proyecto: se vacían al cambiar (el BPM vuelve con su análisis).
+  for (const id of ["#reference-from", "#reference-to", "#reference-bpm"]) $(id).value = "";
   renderReference();
   renderMusic();
   renderStyle();
@@ -710,7 +723,7 @@ function updateStoryCount() {
 
 function setBusy(value, button, message) {
   busy = value;
-  const controls = "#analyze, #propose, #use-reference, #import-reference, #reference-url, #reference-text, #story, #project-name, #home, #new-project, #choose-root, #open-projects, #open-settings, #analyze-song, #reanalyze-song, #find-music-references, #select-song, #select-vocal, #library-song, #select-pair, #music-bpm, #vocal-offset, [name='duration'], [name='format'], [name='project-kind'], [name='clip-mode'], [name='clip-length'], #clip-seconds, #clip-start, #clip-suggest";
+  const controls = "#analyze, #reference-from, #reference-to, #reference-bpm, #propose, #use-reference, #import-reference, #reference-url, #reference-text, #story, #project-name, #home, #new-project, #choose-root, #open-projects, #open-settings, #analyze-song, #reanalyze-song, #find-music-references, #select-song, #select-vocal, #library-song, #select-pair, #music-bpm, #vocal-offset, [name='duration'], [name='format'], [name='project-kind'], [name='clip-mode'], [name='clip-length'], #clip-seconds, #clip-start, #clip-suggest";
   $$(controls).forEach(node => { node.disabled = value; });
   if (button) {
     const label = button.querySelector("span");
@@ -763,14 +776,16 @@ function renderReference() {
   preview.hidden = !reference;
   renderReferenceLib();
   renderKnownAnalysis();
-  if (!reference) return;
+  if (!reference) { renderComposition(); return; }
   if (reference.kind === "imported") {
     $("#reference-title").textContent = "Ver análisis importado";
     output.append(el("pre", "", reference.text));
+    renderComposition();
     return;
   }
   const data = reference.data;
   const rhythm = rhythmOf(data.cuts);
+  if (data.songBpm && document.activeElement !== $("#reference-bpm")) $("#reference-bpm").value = data.songBpm;
   $("#reference-title").textContent = "Ver análisis · " + data.cuts.length + " cortes aproximados";
   output.append(factList([
     ["Ritmo (medido por la app)", rhythm.perMinute + " cortes por minuto · media " + rhythm.mean + " s · de " + rhythm.shortest + " s a " + rhythm.longest + " s", true],
@@ -778,13 +793,267 @@ function renderReference() {
     ["Arco (inferido por la IA)", (data.arc || []).map(item => timecode(item.start) + " " + [item.beat, item.note].filter(Boolean).join(": ")).join(" · "), true],
     ["Recursos (inferidos por la IA)", (data.devices || []).map(item => item.name).join(" · "), true],
   ]));
+  const bpm = data.songBpm || 0;
+  const style = styleOf(data.cuts, bpm);
+  if (style) output.append(styleBox(style, bpm, data.range));
   const list = el("div", "cut-list");
   for (const [index, source] of data.cuts.entries()) {
-    const cut = { ...source, index: index + 1, end: source.start + source.duration };
-    list.append(buildCutRow(cut, badge => makeCutDetails(cut, badge)));
+    const cut = { ...source, index: index + 1, end: source.start + source.duration, lipsync: source.sings === "sí" };
+    const row = buildCutRow(cut, () => referenceCutDetails(cut, bpm));
+    if (cut.lipsync) row.querySelector(".badge").textContent = "CANTA";
+    list.append(row);
   }
   output.append(list);
   drawIcons(output);
+  renderComposition();
+}
+
+// Estilo de dirección, plegado: lo cuenta la app sobre los cortes que vio Gemini (no es un juicio de la IA).
+function styleBox(style, bpm, range) {
+  const share = (items) => items.map(item => item.label + " " + item.count).join(" · ");
+  const box = el("details", "import-box style-box", el("summary", "", el("span", "", "Estilo de dirección"), " ", el("span", "mark-tag", "Contado por la app sobre lo que vio Gemini"), icon("chevron", "chevron")));
+  box.append(factList([
+    ["Tramo analizado", range ? timecode(range.from) + "–" + timecode(range.to) : ""],
+    ["Cortes", style.total + " · " + style.rhythm.perMinute + " por minuto"],
+    ["Duración de los cortes", "media " + sec(style.rhythm.mean) + " · mediana " + sec(style.rhythm.median) + (style.beats ? " · en beats: media " + style.beats.mean + ", mediana " + style.beats.median : "")],
+    ["Canta en cuadro", style.sings ? style.sings.yes + " de " + style.total + " cortes" + (style.sings.no ? " · no canta en " + style.sings.no : "") : ""],
+    ["Planos", share(style.shots), true],
+    ["Movimiento de cámara", share(style.cameras), true],
+    ["Ángulo", share(style.angles)],
+    ["Posición", share(style.positions)],
+  ]));
+  if (!bpm && state.kind === "music") box.append(el("p", "help", "Escribe el BPM de la canción del video en «Tramo y BPM del video» para contar los cortes en beats."));
+  return box;
+}
+
+// ---------- Adaptar a tu canción la composición de la referencia (sin IA) ----------
+// Secciones del video que vas a hacer (la canción o el fragmento, con tiempos desde cero) y su clave.
+function compositionSections() {
+  const analysis = clipAnalysis(state.music.analysis, clipRange());
+  return analysis?.sections || [];
+}
+const followComposition = () => state.kind === "music" && Boolean(state.music.composition?.follow) && compositionCurrent();
+const currentCompositionKey = () => compositionKey(compositionSections(), state.music.bpm);
+
+// Primer beat en tiempos del video que vas a hacer (si hay fragmento, desde su inicio). null si no se sabe.
+function firstBeatInVideo() {
+  const beat = state.music.firstBeat;
+  if (!beat || beat.signature !== songSignature(state.music.song) || beat.bpm !== state.music.bpm) return null;
+  const start = clipRange()?.start || 0;
+  const period = 60 / state.music.bpm;
+  return ((beat.at - start) % period + period) % period;
+}
+
+// La composición vale para el proyecto si sigue igual la canción (secciones, fragmento) y el BPM.
+const compositionCurrent = () => Boolean(state.music.composition && state.music.composition.key === currentCompositionKey());
+
+function adaptToSong() {
+  const data = state.reference?.kind === "analysis" ? state.reference.data : null;
+  try {
+    if (!data) throw new Error("Analiza primero un video de referencia.");
+    const result = adaptComposition({ refCuts: data.cuts, refBpm: data.songBpm, sections: compositionSections(), bpm: state.music.bpm, firstBeat: firstBeatInVideo() });
+    state.music.composition = {
+      source: { title: data.suggestion?.title || "", url: state.reference.url || "", bpm: data.songBpm }, bpm: state.music.bpm,
+      key: currentCompositionKey(), follow: true, sections: result.sections, cuts: result.cuts,
+    };
+    logAction("Composición adaptada a tu canción · " + result.cuts.length + " cortes", { save: false });
+    keepDraft();
+    renderComposition();
+    $("#composition-box").open = true;
+    status("#composition-status", "Listo: " + result.cuts.length + " cortes. Revísalos y edita lo que quieras.", "success");
+  } catch (error) {
+    status("#composition-status", error.message, "error");
+  }
+}
+
+// Mide dónde cae el primer beat en tu canción (en tu navegador, sin IA).
+async function measureFirstBeat() {
+  const decoded = audioFiles.song;
+  const bpm = state.music.bpm;
+  if (!decoded?.buffer || !bpm) {
+    status("#composition-status", !bpm ? "Falta el BPM de tu canción." : "Adjunta la canción completa para medir el primer beat.", "error");
+    return;
+  }
+  status("#composition-status", "Buscando el primer beat en tu canción…", "busy");
+  try {
+    const buffer = decoded.buffer;
+    const channels = Array.from({ length: Math.min(2, buffer.numberOfChannels) }, (_, index) => buffer.getChannelData(index));
+    const { bands, fps } = await tempoOnsets(channels, buffer.sampleRate, 120);
+    const envelope = new Float32Array(bands[0].length);
+    bands.forEach((band, i) => band.forEach((value, j) => { envelope[j] += value * TEMPO_BANDS[i]; }));
+    const at = beatPhase(envelope, fps, bpm);
+    if (at === null) throw new Error("No encontré un pulso claro. Escribe el primer beat a mano.");
+    state.music.firstBeat = { signature: songSignature(state.music.song), bpm, at, measured: true };
+    keepDraft();
+    renderComposition();
+    status("#composition-status", "Primer beat medido en " + at.toFixed(2) + " s. Escúchalo con el clic para comprobarlo.", "success");
+  } catch (error) {
+    status("#composition-status", error.message, "error");
+  }
+}
+
+// Escuchar 8 s de tu canción con un clic en cada beat, desde el inicio del video que vas a hacer.
+let beatPreview = null;
+function listenWithClick() {
+  const decoded = audioFiles.song;
+  const beat = state.music.firstBeat;
+  if (beatPreview) { beatPreview.close(); beatPreview = null; renderComposition(); return; }
+  if (!decoded?.buffer || !beat) return;
+  const context = new AudioContext();
+  beatPreview = context;
+  const from = clipRange()?.start || 0;
+  const length = 8;
+  const source = context.createBufferSource();
+  source.buffer = decoded.buffer;
+  source.connect(context.destination);
+  const now = context.currentTime + 0.1;
+  source.start(now, from, length);
+  const period = 60 / beat.bpm;
+  for (let t = beat.at + Math.ceil((from - beat.at) / period) * period; t < from + length; t += period) {
+    const click = context.createOscillator();
+    const gain = context.createGain();
+    click.frequency.value = 1500;
+    gain.gain.setValueAtTime(0.5, now + t - from);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + t - from + 0.05);
+    click.connect(gain).connect(context.destination);
+    click.start(now + t - from);
+    click.stop(now + t - from + 0.06);
+  }
+  source.onended = () => { if (beatPreview === context) { context.close(); beatPreview = null; renderComposition(); } };
+  renderComposition();
+}
+
+function compositionTable(composition) {
+  const csvCell = (value) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
+  const columns = [["N.º", c => c.index], ["Sección", c => c.sectionType], ["Inicio (s)", c => c.start], ["Fin (s)", c => c.end], ["Duración (s)", c => c.duration], ["Beats", c => c.beats],
+    ["Plano", c => c.shot], ["Cámara", c => c.camera], ["Ángulo", c => c.angle], ["Posición", c => c.position], ["Altura", c => c.height], ["Enfoca", c => c.focus],
+    ["Canta", c => c.sings], ["Transición", c => c.transition], ["Corte de la referencia", c => c.refIndex], ["En la referencia", c => c.refAction], ["Nota", c => c.note]];
+  return {
+    csv: [columns.map(([name]) => csvCell(name)).join(","), ...composition.cuts.map(cut => columns.map(([, value]) => csvCell(value(cut))).join(","))].join("\n"),
+    md: ["# Composición adaptada" + (composition.source.title ? " · " + composition.source.title : ""), "",
+      "Referencia a " + composition.source.bpm + " BPM → tu canción a " + composition.bpm + " BPM. Duración = beats × 60 ÷ " + composition.bpm + "; el último corte de cada sección se ajusta para que la sección dure exacto.", "",
+      "| " + columns.map(([name]) => name).join(" | ") + " |", "|" + columns.map(() => "---|").join(""),
+      ...composition.cuts.map(cut => "| " + columns.map(([, value]) => String(value(cut) ?? "").replace(/\|/g, "/")).join(" | ") + " |")].join("\n"),
+  };
+}
+
+function renderComposition() {
+  const box = $("#composition-box");
+  const body = $("#composition-body");
+  if (!box || !body) return;
+  const musical = state.kind === "music";
+  const data = state.reference?.kind === "analysis" ? state.reference.data : null;
+  const composition = state.music.composition;
+  box.hidden = !musical || (!data && !composition);
+  if (box.hidden) return;
+  const current = compositionCurrent();
+  $("#composition-summary").textContent = composition ? "· " + composition.cuts.length + " cortes" + (current ? "" : " · desactualizada") : "";
+  const parts = [];
+  parts.push(el("p", "help", "Toma la secuencia de cortes de la referencia contada en beats y la pasa a los tiempos de tu canción: tu coro sigue a su coro, tu verso a su verso. Sin IA. El último corte de cada sección se ajusta para que dure exacto."));
+  // Lo que falta para adaptar, dicho antes del botón.
+  const missing = [!state.music.analysis && "analiza tu canción", !state.music.bpm && "el BPM de tu canción",
+    data && !data.songBpm && "el BPM de la canción del video (en «Tramo y BPM del video»)", data && !data.cuts.some(cut => cut.section) && "un análisis con la sección de la canción en cada corte (vuelve a analizar el video)"].filter(Boolean);
+  if (missing.length) parts.push(el("p", "composition-note", "Falta: " + missing.join(", ") + "."));
+  // Primer beat: medido o escrito, para que los cortes caigan en el beat.
+  const beat = state.music.firstBeat;
+  const beatValid = beat && beat.signature === songSignature(state.music.song) && beat.bpm === state.music.bpm;
+  const beatInput = el("input", "");
+  beatInput.type = "number"; beatInput.min = "0"; beatInput.max = "30"; beatInput.step = "0.01"; beatInput.id = "first-beat";
+  beatInput.value = beatValid ? beat.at : "";
+  beatInput.placeholder = "Sin medir";
+  beatInput.addEventListener("change", () => {
+    const value = Number(beatInput.value);
+    state.music.firstBeat = beatInput.value !== "" && Number.isFinite(value) && value >= 0 && value < 30 && state.music.song && state.music.bpm ?
+      { signature: songSignature(state.music.song), bpm: state.music.bpm, at: Math.round(value * 1000) / 1000, measured: false } : null;
+    keepDraft();
+    renderComposition();
+  });
+  const beatRow = el("div", "first-beat", el("label", "field-label", "Primer beat de tu canción (s) ", beatInput),
+    action("Medir", "compact ghost", "spark", measureFirstBeat), action(beatPreview ? "Parar" : "Escuchar con clic", "compact ghost", "play", listenWithClick));
+  beatRow.querySelectorAll("button").forEach(button => { button.disabled = busy || !state.music.song || !state.music.bpm; });
+  beatRow.lastElementChild.disabled ||= !beatValid;
+  parts.push(beatRow, el("p", "help", beatValid ? (beat.measured ? "Medido en tu navegador. " : "Escrito a mano. ") + "Los cortes caen en el beat de tu canción." : "Opcional: sin el primer beat, los cortes empiezan en el inicio de cada sección y siguen los beats desde ahí."));
+  const adapt = action(composition ? "Volver a adaptar" : "Adaptar a tu canción", "accent-outline", "spark", adaptToSong);
+  adapt.disabled = busy || Boolean(missing.length) || !data;
+  parts.push(el("div", "inline-actions", adapt));
+  const statusLine = el("p", "status", "");
+  statusLine.id = "composition-status";
+  statusLine.setAttribute("role", "status");
+  parts.push(statusLine);
+  if (composition) {
+    if (!current) parts.push(el("p", "composition-note", "Tu canción cambió (secciones, fragmento o BPM) después de adaptar. Vuelve a adaptar para usarla en el guion."));
+    parts.push(el("p", "help", "Referencia" + (composition.source.title ? " «" + composition.source.title + "»" : "") + " a " + composition.source.bpm + " BPM → tu canción a " + composition.bpm + " BPM."));
+    const notes = composition.sections.filter(item => item.note);
+    if (notes.length) parts.push(el("p", "composition-note", notes.map(item => (item.name || item.type) + ": " + item.note).join(" ")));
+    const follow = el("input", "");
+    follow.type = "checkbox";
+    follow.id = "composition-follow";
+    follow.checked = composition.follow;
+    follow.disabled = !current;
+    follow.addEventListener("change", () => { composition.follow = follow.checked; keepDraft(); markInputsChanged(); });
+    parts.push(el("label", "check-row", follow, el("span", "", "Seguir esta composición al proponer el guion"),
+      el("span", "help", " · la IA conserva duración, plano, cámara, posición, a quién enfoca y si canta; solo escribe qué se ve con tu artista, personajes y escenarios")));
+    const list = el("div", "cut-list");
+    for (const cut of composition.cuts) list.append(compositionRow(cut));
+    parts.push(list);
+    const files = compositionTable(composition);
+    parts.push(el("div", "inline-actions",
+      action("Descargar CSV", "compact ghost", "download", () => downloadBlob(new Blob(["\ufeff" + files.csv], { type: "text/csv" }), "composicion.csv")),
+      action("Descargar .md", "compact ghost", "download", () => downloadBlob(new Blob([files.md], { type: "text/markdown" }), "composicion.md")),
+      action("Quitar", "compact ghost", "trash", () => { state.music.composition = null; keepDraft(); markInputsChanged(); renderComposition(); })));
+  }
+  body.replaceChildren(...parts);
+  drawIcons(body);
+}
+
+// Una línea por corte: plegada muestra plano, tiempo y beats; abierta deja editar plano, cámara, enfoque, si canta y una nota.
+function compositionRow(cut) {
+  const row = buildCutRow({ ...cut, lipsync: cut.sings === "sí" }, () => {
+    const edit = el("div", "composition-edit");
+    const field = (label, key) => {
+      const input = el("input", "");
+      input.value = cut[key] || "";
+      input.maxLength = 200;
+      input.addEventListener("change", () => { cut[key] = plain(input.value).slice(0, 200); keepDraft(); markInputsChanged(); });
+      edit.append(el("label", "", label, input));
+    };
+    field("Plano", "shot");
+    field("Cámara", "camera");
+    field("Ángulo", "angle");
+    field("Posición", "position");
+    field("Enfoca a", "focus");
+    const sings = el("select", "");
+    sings.append(...["", "sí", "no", "no se distingue"].map(value => { const option = el("option", "", value || "Sin dato"); option.value = value; return option; }));
+    sings.value = cut.sings || "";
+    sings.addEventListener("change", () => { cut.sings = sings.value; keepDraft(); markInputsChanged(); renderComposition(); });
+    edit.append(el("label", "", "Canta", sings));
+    field("Nota para la IA", "note");
+    return el("div", "cut-meta", factList([
+      ["Duración", sec(cut.duration) + " · " + cut.beats + " beats"], ["Sección", cut.sectionType],
+      ["En la referencia", "Corte " + cut.refIndex + " (" + timecode(cut.refStart) + "): " + cut.refAction, true],
+    ]), edit);
+  });
+  row.classList.add("composition-row");
+  row.querySelector(".cut-caption").append(el("span", "help", cut.beats + " beats"));
+  if (cut.sings === "sí") row.querySelector(".badge").textContent = "CANTA";
+  return row;
+}
+
+function referenceCutDetails(cut, bpm) {
+  return el("div", "cut-meta", factList([
+    ["Acción visible", cut.action, true],
+    ["Duración", sec(cut.duration) + (bpm ? " · " + beatsOf(cut.duration, bpm) + " beats" : "")],
+    ["Sección de la canción", cut.section],
+    ["Canta", cut.sings ? cut.sings + (cut.mouth ? " · boca visible: " + cut.mouth : "") : ""],
+    ["Movimiento de cámara", cut.camera],
+    ["Ángulo · posición · altura", [cut.angle, cut.position, cut.height].filter(Boolean).join(" · ")],
+    ["Enfoca a", cut.focus],
+    ["Transición", cut.transition],
+    ["Velocidad", cut.speed],
+    ["Escenario", cut.location],
+    ["Personajes", cut.cast],
+    ["Vestuario", cut.wardrobe],
+  ]));
 }
 
 
@@ -810,7 +1079,7 @@ const planSchema = shape({
 const strictPlanSchema = looseSchema(planSchema);
 const audioAnalysisSchema = shape({
   bpm: types.number, description: types.string,
-  sections: listOf(shape({ start: types.number, ...strings("name", "energy"), vocals: types.bool }), 10, 1),
+  sections: listOf(shape({ start: types.number, ...strings("name", "energy"), type: { type: "string", enum: [...SONG_SECTIONS, ""] }, vocals: types.bool }), 10, 1),
 });
 
 
@@ -1281,6 +1550,17 @@ function needKey(provider, statusSelector) {
   return false;
 }
 
+// Tramo del video a analizar: null (completo), { from, to } o false si no es válido.
+function referenceRange() {
+  const from = $("#reference-from").value === "" ? NaN : Number($("#reference-from").value);
+  const to = $("#reference-to").value === "" ? NaN : Number($("#reference-to").value);
+  if (!Number.isFinite(from) && !Number.isFinite(to)) return null;
+  const start = Number.isFinite(from) ? Math.max(0, Math.round(from * 10) / 10) : 0;
+  if (!Number.isFinite(to)) return start > 0 ? false : null;
+  const end = Math.round(to * 10) / 10;
+  return end > start ? { from: start, to: end } : false;
+}
+
 async function analyzeVideo({ force = false } = {}) {
   if (busy) return;
   let fileData;
@@ -1304,15 +1584,27 @@ async function analyzeVideo({ force = false } = {}) {
   vidLib.known = null;
   renderKnownAnalysis();
   if (!needKey("gemini", "#reference-status")) return;
+  const range = referenceRange();
+  if (range === false) {
+    status("#reference-status", "El tramo no es válido: «Hasta» debe ser mayor que «Desde».", "error");
+    $("#reference-options").open = true;
+    $("#reference-to").focus();
+    return;
+  }
+  const music = state.kind === "music";
+  const songBpm = asBpm($("#reference-bpm").value);
   const button = $("#analyze");
   setBusy(true, button, "Analizando…");
   let analyzed = null;
-  status("#reference-status", "Gemini está observando los cortes y la puesta en escena.", "busy");
+  status("#reference-status", range ? "Gemini está observando los cortes del segundo " + range.from + " al " + range.to + "." : "Gemini está observando los cortes y la puesta en escena.", "busy");
   try {
-    const data = validateAnalysis(await requestAI("gemini", [
-      { fileData, videoMetadata: { fps: 4 } },
-      { text: analysisPrompt() },
-    ], ANALYSIS_SCHEMA, { purpose: "Análisis del video de referencia" }));
+    // Un tramo se mira con más fotogramas por segundo: se escapan menos cortes rápidos.
+    const videoMetadata = range ? { fps: 10, startOffset: range.from + "s", endOffset: range.to + "s" } : { fps: 4 };
+    const raw = await requestAI("gemini", [
+      { fileData, videoMetadata },
+      { text: analysisPrompt({ music, range }) },
+    ], analysisSchema({ music }), { purpose: "Análisis del video de referencia" });
+    const data = validateAnalysis({ ...placeInRange(validateAnalysis(raw), range), ...(songBpm ? { songBpm } : {}) });
     state.reference = { kind: "analysis", url: fileData.fileUri, data };
     state.demo = false;
     logAction("Video de referencia analizado con " + aiSettings.gemini.model + " · " + data.cuts.length + " cortes", { save: false });
@@ -1374,10 +1666,12 @@ function planRequest(notes) {
     "Si artista trae lugarNuevo, crea un escenario con esa descripción y úsalo como lugar principal del videoclip. Si trae lugaresElegidos, esos escenarios de fichasFijas son los lugares principales. Si no trae ninguno, propón tú los escenarios.",
     clipRange() ? "Este videoclip usa solo un fragmento de la canción (campo fragmento), para un video corto" + (state.format === "9:16" ? " vertical (TikTok, Shorts, Reels)" : "") + ". Las secciones de analisisMusical ya están recortadas a ese tramo y sus tiempos empiezan en cero. Engancha desde el primer segundo y no cuentes una historia que necesite más tiempo." : "",
     "Marca lipsync=true solo cuando una persona interpreta la canción en cuadro con la boca visible, y solo en una sección vocal. Deja dialogue vacío. Usa audio para indicar la función musical de cada escena. En secciones instrumentales usa planos que no requieran sincronización vocal.",
+    followComposition() ? "Sigue exactamente la composición (campo composicion): devuelve los mismos cortes, en el mismo orden, con la misma escena (chapter), duración, plano y cámara. Donde canta es «sí», la persona que canta interpreta la canción en cuadro con la boca visible y lipsync=true; donde es «no», no canta. Respeta a quién enfoca, el ángulo y la posición. Tu trabajo es escribir qué se ve (action), personajes, vestuario y escenario con el artista, las fichas y la idea visual del proyecto. enLaReferencia es lo que pasaba en el video de referencia: tómalo solo como guía de composición y no copies a sus personas ni su historia." : "",
     JSON.stringify({
       ideaVisual: state.story, estilo: styleBrief(), artista: artistBrief(), fichasFijas: fixedRefs(), analisisMusical: clipAnalysis(state.music.analysis, clipRange()), bpm: state.music.bpm || null, formato: state.format,
       fragmento: clipRange() ? { inicioEnLaCancion: clipRange().start, finEnLaCancion: clipRange().end, segundos: clipRange().length } : undefined,
-      analisisDeReferencia: reference, cambiosSolicitados: notes || undefined, propuestaAnterior: currentDraft,
+      composicion: followComposition() ? compositionPayload(state.music.composition) : undefined,
+      analisisDeReferencia: followComposition() ? undefined : reference, cambiosSolicitados: notes || undefined, propuestaAnterior: currentDraft,
     }),
   ].filter(Boolean).join("\n\n");
   return [
@@ -1439,7 +1733,10 @@ async function generateProposal(notes = "", button = $("#propose")) {
   status(feedback, PROVIDERS[provider].name + " está distribuyendo las escenas y los cortes.", "busy");
   let finished = false;
   try {
-    const raw = await requestAI(provider, [{ text: planRequest(notes) }], provider === "gemini" ? planSchema : strictPlanSchema, { purpose: state.kind === "music" ? "Propuesta de videoclip" : "Propuesta de guion" });
+    const following = musical && followComposition();
+    const answer = await requestAI(provider, [{ text: planRequest(notes) }], provider === "gemini" ? planSchema : strictPlanSchema, { purpose: state.kind === "music" ? "Propuesta de videoclip" : "Propuesta de guion" });
+    // Con «Seguir esta composición» la estructura la pone la composición, no la IA: mismos cortes, duraciones, plano y cámara.
+    const raw = following ? applyComposition(answer, state.music.composition) : answer;
     const range = musical ? clipRange() : null;
     const duration = musical ? (range ? range.length : state.music.song.duration) : state.duration;
     const music = musical ? { ...clipAnalysis(state.music.analysis, range), bpm: state.music.bpm, ...(range ? { clip: { start: range.start, end: range.end } } : {}) } : null;
@@ -1604,14 +1901,16 @@ function renderProposal() {
     const folded = el("details", "card approved-proposal",
       el("summary", "", icon("check"), el("span", "approved-text", title, el("span", "approved-facts", facts)), el("span", "badge green", "Aprobada"), icon("chevron", "chevron")),
       el("div", "approved-body", story, cuts));
-    view.replaceChildren(folded, controls);
-  } else view.replaceChildren(story, cuts, controls);
+    view.replaceChildren(folded, ...budgetNodes(), controls);
+  } else view.replaceChildren(story, cuts, ...budgetNodes(), controls);
   renderProjectSummary(plan);
   drawIcons(view);
 }
 
 function proposalControls() {
-  const card = el("section", "card", state.approved && isCurrentPlan() ? makeCardHeading("Siguiente: prompts", "La propuesta está aprobada. Ábrela arriba si quieres revisarla.", "check") : makeCardHeading("Revisar propuesta", "Cuando el guion y los cortes estén listos, apruébalos para pasar a los prompts.", "check"));
+  const waitBudget = state.approved && isCurrentPlan() && !state.prompts && budgetPending();
+  const card = el("section", "card", waitBudget ? makeCardHeading("Siguiente: presupuesto", "Revisa el presupuesto de arriba y apruébalo con su botón. Después se abren los prompts.", "coin") :
+    state.approved && isCurrentPlan() ? makeCardHeading("Siguiente: prompts", "La propuesta y el presupuesto están aprobados. Ábrelos arriba si quieres revisarlos.", "check") : makeCardHeading("Revisar propuesta", "Cuando el guion y los cortes estén listos, apruébalos para pasar al presupuesto y a los prompts.", "check"));
   const controls = el("div", "review-actions");
   const current = isCurrentPlan();
   if (current && !state.approved) {
@@ -1624,16 +1923,19 @@ function proposalControls() {
       autoExport();
       renderProposal();
       refreshNavigation();
-      $("#generate-prompts").focus();
-      toast("Propuesta aprobada.");
+      ($("#approve-budget") || $("#generate-prompts")).focus();
+      toast("Propuesta aprobada. Ahora revisa y aprueba el presupuesto.");
     }));
   } else if (current) {
     const generate = action(state.prompts ? "Ver prompts" : "Generar prompts", "primary", "spark", async () => {
       if (busy || !state.approved || !isCurrentPlan()) return;
+      // Aprobación explícita del presupuesto antes de los prompts (pedido de Belkis, 15-dic-2026).
+      if (!state.prompts && budgetPending()) { $("#approve-budget")?.focus(); return; }
       if (!state.prompts && !(await generateAiPrompts(generate, "#prompts-gen-status"))) return;
       setStage("prompts", true);
     });
     generate.id = "generate-prompts";
+    generate.hidden = waitBudget;
     controls.append(generate, action("Quitar aprobación", "ghost", "back", () => {
       if (busy) return;
       state.approved = false;
@@ -1687,6 +1989,217 @@ function proposalControls() {
 function viewReview() {
   $("#proposal-view").lastElementChild.querySelector("button")?.focus();
 }
+
+// ---------- Presupuesto de IA (src/dominio/presupuesto.js y src/pantallas/presupuesto.js) ----------
+// Diseño aprobado por Belkis el 15-dic-2026: sale de la propuesta sin pedir datos, se aprueba con un botón antes de
+// los prompts, y Gastos IA lo compara con lo gastado. Informa y avisa; solo «Generar prompts» espera la aprobación.
+const PRICES_STORAGE = "contraplano:precios";
+try { aplicarPreciosPropios(JSON.parse(fromStorage(PRICES_STORAGE) || "null")); } catch { /* Sin precios propios: los de la fuente. */ }
+const budgetUi = { open: false, folds: {}, editing: "" };
+
+function budgetState() {
+  if (!state.budget) state.budget = restaurarPresupuesto(null);
+  return state.budget;
+}
+
+function budgetChoice() {
+  const b = budgetState();
+  const provider = promptProvider();
+  return {
+    imagen: media.imageModel + "@" + media.imageRes,
+    video: media.videoModel + "@" + media.videoRes,
+    lipsync: media.lipMode === "onestep" ? "onestep:" + media.talkModel + "@" + media.talkRes : "normal:" + media.lipModel + "@" + media.lipRes,
+    voces: b.voces === "rec" ? "rec" : state.audio?.model || "eleven_v4",
+    texto: { proveedor: provider, modelo: promptModelName(), nombre: PROVIDERS[provider]?.name || "Textos" },
+  };
+}
+
+function budgetNow() {
+  const b = budgetState();
+  const datos = datosDelPlan(state, { narracion: narrationMode(), musica: musicMode() });
+  const eleccion = budgetChoice();
+  const calculo = calcularPresupuesto(datos, eleccion, b.margen, isoDate());
+  const firma = firmaPresupuesto(datos, eleccion, b.margen);
+  return { datos, eleccion, calculo, firma, cambio: Boolean(b.aprobado && b.aprobado.firma !== firma) };
+}
+
+/** Falta aprobar el presupuesto (o cambió después de aprobarlo). */
+function budgetPending() {
+  if (!state.plan) return false;
+  try {
+    const now = budgetNow();
+    return !budgetState().aprobado || now.cambio;
+  } catch { return false; }
+}
+
+function budgetChips(datos) {
+  const seconds = datos.cortes.reduce((a, c) => a + c.d, 0);
+  const lip = datos.cortes.filter((c) => c.lip).length;
+  const chars = datos.cortes.reduce((a, c) => a + c.chars, 0);
+  const chips = [datos.cortes.length + (datos.cortes.length === 1 ? " corte · " : " cortes · ") + Math.round(seconds) + " s", lip + " con lipsync"];
+  if (datos.musical) chips.push("tu canción");
+  else {
+    if (chars) chips.push("diálogo " + chars.toLocaleString("es-PE") + " car.");
+    chips.push(datos.narracion === "none" ? "sin narración" : "narración " + NARRACIONES[datos.narracion].toLowerCase());
+    const eleven = Object.entries(state.audio?.langs || {}).filter(([, l]) => l.mode === "eleven").map(([k]) => AUDIO_LANGS[k]?.short || k);
+    if (datos.narracion !== "none") chips.push(eleven.length ? "narra ElevenLabs en " + eleven.join(" y ") : "narración grabada");
+    chips.push(datos.musica === "none" ? "sin música" : "música " + (MODOS_MUSICA[datos.musica] || "").toLowerCase());
+    chips.push(datos.escenas + (datos.escenas === 1 ? " escena" : " escenas"));
+  }
+  return chips;
+}
+
+function budgetOptions() {
+  const o = opcionesDeModelos();
+  const provider = promptProvider();
+  const current = promptModelName();
+  const texts = (MODEL_CATALOG[provider] || []).filter((m) => AI_PRICES[m.id]).map((m) => ({ valor: m.id, texto: m.name }));
+  if (!texts.some((t) => t.valor === current)) texts.unshift({ valor: current, texto: current });
+  return { ...o, texto: texts };
+}
+
+function buildBudget() {
+  const now = budgetNow();
+  const b = budgetState();
+  const eleccion = { ...now.eleccion, texto: now.eleccion.texto.modelo };
+  return pintarPresupuesto({
+    calculo: now.calculo, aprobado: b.aprobado, cambio: now.cambio, plegado: !budgetUi.open,
+    puedeAprobar: Boolean(state.approved && isCurrentPlan() && (!b.aprobado || now.cambio || budgetUi.open)),
+    fecha: (iso) => formatWhen(iso), chips: budgetChips(now.datos), opciones: budgetOptions(), eleccion, margen: b.margen, abiertas: budgetUi.folds,
+    nota: "Imagen, video y lipsync usan aquí el mismo modelo que al generar. Los textos son los prompts (Ajustes › IA de los prompts).",
+    alElegir: chooseBudgetModel,
+    alMargen: (k, d) => {
+      b.margen[k] = Math.max(0, Math.min(MARGEN_MAX, (b.margen[k] || 0) + d));
+      keepDraft();
+      refreshBudget("[data-margin='" + k + "']");
+    },
+    alAprobar: approveBudget,
+    alAbrir: () => { budgetUi.open = true; refreshBudget(".budget-title"); },
+    alPrecios: openPrices,
+    alPlegar: (k, open) => { budgetUi.folds[k] = open; },
+  });
+}
+
+function budgetNodes() {
+  if (!state.plan || !isCurrentPlan()) return [];
+  try { return [buildBudget()]; } catch (error) { console.error(error); return []; }
+}
+
+/** Vuelve a dibujar el presupuesto en su lugar, sin perder el foco. */
+function refreshBudget(focus = "") {
+  const old = $("#budget-card") || $("#budget-line");
+  if (!old) return;
+  const active = document.activeElement?.id;
+  old.replaceWith(buildBudget());
+  renderProposalControls();
+  (active && document.getElementById(active) || (focus && $(focus)))?.focus?.();
+}
+
+function renderProposalControls() {
+  const view = $("#proposal-view");
+  const last = view.lastElementChild;
+  if (!last) return;
+  const fresh = proposalControls();
+  last.replaceWith(fresh);
+  drawIcons(fresh);
+}
+
+function chooseBudgetModel(task, value) {
+  const { modo, id, res } = leerValor(value);
+  if (task === "imagen" && WAVE_IMAGE_MODELS[id]) {
+    media.imageModel = id; media.imageRes = res; remember("image", id); remember("image-res", res);
+  } else if (task === "video" && WAVE_VIDEO_MODELS[id]) {
+    media.videoModel = id; media.videoRes = res; remember("video", id); remember("video-res", res);
+  } else if (task === "lipsync") {
+    if (modo === "onestep" && WAVE_TALK_MODELS[id]) { media.lipMode = "onestep"; media.talkModel = id; media.talkRes = res; remember("talk", id); remember("talk-res", res); }
+    else if (WAVE_LIPSYNC_MODELS[id]) { media.lipMode = "normal"; media.lipModel = id; media.lipRes = res; remember("lip", id); remember("lip-res", res); }
+    remember("lip-mode", media.lipMode);
+  } else if (task === "voces") {
+    budgetState().voces = value === "rec" ? "rec" : "";
+    if (ELEVEN_MODELS[value]) state.audio.model = value;
+    keepDraft();
+  } else if (task === "texto" && MODEL_ID.test(value)) {
+    const provider = promptProvider();
+    promptAi = { provider, model: value, effort: modelEffort(provider, value, "auto") };
+    toStorage("contraplano:prompt-ai", JSON.stringify(promptAi));
+  }
+  refreshBudget("#budget-model-" + task);
+}
+
+function approveBudget() {
+  if (busy || !state.approved || !isCurrentPlan()) return;
+  const now = budgetNow();
+  budgetState().aprobado = aprobarPresupuesto(now.calculo, now.firma, isoDate());
+  budgetUi.open = false;
+  logAction("Presupuesto aprobado: " + dolares(now.calculo.base) + " base · " + dolares(now.calculo.conMargen) + " con margen", { save: false });
+  keepDraft();
+  autoExport();
+  renderProposal();
+  refreshNavigation();
+  $("#generate-prompts")?.focus();
+  toast("Presupuesto aprobado. Ya puedes generar los prompts.");
+}
+
+function renderPrices() {
+  pintarPrecios($("#prices-body"), {
+    grupos: FUENTES.map((g) => ({ grupo: g.grupo, filas: g.filas.map((f) => ({ ...f, precios: preciosDe(f.clave) })) })),
+    editando: budgetUi.editing, hoy: isoDate(),
+    fecha: (d) => shortDay.format(new Date(d + "T12:00:00")).replace(".", ""),
+    alEditar: (clave) => { budgetUi.editing = clave; renderPrices(); $("#prices-body form input")?.focus(); },
+    alGuardar: (clave, valores) => {
+      for (const [res, valor] of Object.entries(valores)) cambiarPrecio(clave, res, valor);
+      savePrices(clave);
+    },
+    alRestaurar: (clave) => { restaurarPrecio(clave); savePrices(clave); },
+  });
+}
+
+function savePrices(clave) {
+  toStorage(PRICES_STORAGE, JSON.stringify(preciosPropios()));
+  budgetUi.editing = "";
+  renderPrices();
+  $("#prices-body [data-key='" + clave + "'] .price-btn:last-child")?.focus();
+  refreshBudget();
+  renderAiUsage();
+}
+
+function openPrices() {
+  budgetUi.editing = "";
+  renderPrices();
+  $("#prices-dialog").showModal();
+}
+
+/** Arriba de Gastos IA: el presupuesto aprobado contra lo gastado desde entonces. */
+function renderBudgetVsReal() {
+  const box = $("#ai-budget");
+  if (!box) return;
+  const a = state.budget?.aprobado;
+  if (!a || !state.plan) { pintarGastoContraPresupuesto(box, null); return; }
+  const real = gastoReal(state.aiUsage, a.at);
+  const prov = (id) => a.proveedores.find((p) => p.id === id) || { conMargen: 0, nombre: id };
+  const saldos = [];
+  const waveNeed = Math.max(0, prov("wavespeed").conMargen - real.proveedores.wavespeed);
+  if (media.balance !== null && Number.isFinite(media.balance)) {
+    const missing = waveNeed - media.balance;
+    saldos.push({ id: "wavespeed", texto: "WaveSpeed · saldo " + dolares(media.balance), accion: missing > 0.005 ? "recargar " + dolares(missing) : "alcanza", tono: missing > 0.005 ? "warn" : "ok" });
+  } else saldos.push({ id: "wavespeed", texto: "WaveSpeed · saldo sin leer", accion: "faltan " + dolares(waveNeed), tono: "" });
+  const elevenNeed = Math.max(0, prov("elevenlabs").conMargen - real.proveedores.elevenlabs);
+  const sub = eleven.subscription;
+  if (sub?.limit) {
+    const left = Math.max(0, sub.limit - sub.used);
+    const info = ELEVEN_MODELS[state.audio?.model] || ELEVEN_MODELS.eleven_v4;
+    const credits = Math.ceil(elevenNeed / info.price * 1000 * info.credits);
+    saldos.push({ id: "elevenlabs", texto: "ElevenLabs · " + left.toLocaleString("es-PE") + " créditos", accion: left >= credits ? "alcanza" : "faltan ≈ " + (credits - left).toLocaleString("es-PE") + " créditos", tono: left >= credits ? "ok" : "warn" });
+  } else saldos.push({ id: "elevenlabs", texto: "ElevenLabs · créditos sin leer", accion: "faltan " + dolares(elevenNeed), tono: "" });
+  const texto = a.proveedores.find((p) => p.id !== "wavespeed" && p.id !== "elevenlabs");
+  if (texto) saldos.push({ id: texto.id, texto: (texto.nombre || "Textos") + " · sin saldo que leer", accion: "quedan " + dolares(Math.max(0, texto.conMargen - real.proveedores.texto)), tono: "" });
+  let changed = false;
+  try { changed = budgetNow().cambio; } catch { /* Sin cálculo: no se marca. */ }
+  pintarGastoContraPresupuesto(box, {
+    aprobado: a, real, estado: estadoGasto(real.total, a.base, a.conMargen), fecha: (iso) => formatWhen(iso), saldos, cambio: changed,
+  });
+}
+
 
 
 const promptKey = (cut, kind) => cut.index + ":" + kind;
@@ -3182,14 +3695,27 @@ function renderMusic() {
     content.append(factList([["Lectura musical", analysis.description, true]]));
     const sections = el("div", "chapters");
     for (const section of analysis.sections) {
+      // El tipo (intro, verso, coro…) decide qué parte de la referencia sigue al adaptar la composición.
+      const type = el("select", "compact-select");
+      type.setAttribute("aria-label", "Tipo de la sección " + section.name);
+      type.append(el("option", "", "Sin tipo"), ...SONG_SECTIONS.map(value => el("option", "", value)));
+      type.options[0].value = "";
+      type.value = section.type || "";
+      type.addEventListener("change", () => {
+        section.type = type.value;
+        keepDraft();
+        renderComposition();
+      });
       sections.append(el("article", "chapter",
         el("div", "chapter-heading", el("h3", "", section.name), el("span", "time-tag", rangeOf(section))),
-        factList([["Energía", section.energy], ["Voz principal", section.vocals ? "Detectada" : "Instrumental"]])
+        factList([["Energía", section.energy], ["Voz principal", section.vocals ? "Detectada" : "Instrumental"]]),
+        el("label", "field-label section-type", "Tipo ", type)
       ));
     }
     content.append(sections);
   }
   renderMusicReferences();
+  renderComposition();
   refreshSongButton();
 }
 
@@ -3875,7 +4401,7 @@ async function analyzeSong({ force = false } = {}) {
     const audio = waveBlob(audioFiles.song.buffer, 0, duration, { rate: 8000, mono: true });
     const analysis = normalizeMusicAnalysis(await requestAI("gemini", [
       { inlineData: { mimeType: "audio/wav", data: await base64Audio(audio) } },
-      { text: "Escucha la canción completa de " + duration + " segundos. " + (state.music.bpm && bpmSource() !== "gemini" ? "El tempo ya se midió en el audio: " + state.music.bpm + " BPM; devuélvelo tal cual en bpm. " : "Estima el tempo principal en pulsos por minuto (BPM); si no puedes estimarlo, devuelve cero. ") + "Describe el estilo y la energía. Marca el inicio en segundos de hasta diez secciones cronológicas que cubran toda la canción. Empieza en cero y separa entradas o salidas importantes de voz principal. En vocals indica si hay voz principal cantada en la sección. No transcribas la letra. Describe el tempo nominal, no el doble ni la mitad salvo que corresponda a lo que se oye." },
+      { text: "Escucha la canción completa de " + duration + " segundos. " + (state.music.bpm && bpmSource() !== "gemini" ? "El tempo ya se midió en el audio: " + state.music.bpm + " BPM; devuélvelo tal cual en bpm. " : "Estima el tempo principal en pulsos por minuto (BPM); si no puedes estimarlo, devuelve cero. ") + "Describe el estilo y la energía. Marca el inicio en segundos de hasta diez secciones cronológicas que cubran toda la canción. Empieza en cero y separa entradas o salidas importantes de voz principal. En type indica qué parte es (" + SONG_SECTIONS.join(", ") + "). En vocals indica si hay voz principal cantada en la sección. No transcribas la letra. Describe el tempo nominal, no el doble ni la mitad salvo que corresponda a lo que se oye." },
     ], audioAnalysisSchema, { purpose: "Análisis de la canción" }), duration);
     if (!analysis) throw new Error("Gemini no devolvió una estructura musical utilizable.");
     state.music.analysis = analysis;
@@ -4059,32 +4585,89 @@ async function rankBySimilarity(songs) {
 // Búsqueda web (como haría una persona): Gemini busca en Google canciones famosas de ese tempo y la página de
 // BPM donde lo vio. Luego cada una se comprueba en YouTube (videoclip oficial y vistas). El tempo no se mide.
 // Se aceptan también canciones al doble o a la mitad (contables al mismo pulso).
-const webSongSchema = shape({ songs: listOf(shape({ ...strings("artist", "title", "source"), bpm: types.number }), 20) });
+const webSongSchema = shape({ songs: listOf(shape({ ...strings("artist", "title", "source", "genre", "videoType", "reason"), bpm: types.number }), 20) });
 
 
-async function webCatalog(bpm, onStep = () => {}) {
-  onStep("Buscando en la web canciones famosas de " + Math.round(bpm) + " BPM");
+// El pedido de la búsqueda web. external: para pegarlo en Gemini por fuera, con la forma exacta de la respuesta.
+function webSearchPrompt(bpm, { external = false } = {}) {
   const genre = plain(state.artist?.genre);
   const description = plain(state.music.analysis?.description);
-  const result = await requestAI("gemini", [{ text: [
+  return [
     "Busca en Google canciones famosas, con videoclip oficial en YouTube muy visto, cuyo tempo sea " + Math.round(bpm) + " BPM. También valen canciones de " + Math.round(bpm * 2) + " BPM (se cuentan al mismo pulso).",
     "Consulta páginas de BPM como tunebat.com, songbpm.com, getsongbpm.com o musicstax.com y usa solo canciones cuyo BPM aparezca en una de ellas. No inventes canciones ni tempos.",
     description || genre ? "Prefiere canciones parecidas a esta: " + [genre, description].filter(Boolean).join(". ") + "." : "",
     "Devuelve hasta 20 canciones con artista, título, el BPM que indica la fuente y la URL de la página de BPM donde lo viste (vacía si no la tienes).",
-  ].filter(Boolean).join("\n") }], webSongSchema, { googleSearch: true, purpose: "Búsqueda web de canciones por BPM", override: { effort: "low" } });
+    "Para cada una agrega también: genre, el género musical, uno de " + ARTIST_GENRES.join(", ") + "; videoType, el tipo de su videoclip oficial, uno de " + ARTIST_TYPES.join(", ") + " (Interpretación: el artista canta a cámara la mayor parte; Narrativo: cuenta una historia; Conceptual: imágenes simbólicas o de estilo; Mixto: combina interpretación e historia); y reason, una frase corta de por qué su ritmo, energía y estilo se parecen a la canción del proyecto. Si no lo sabes con seguridad, deja ese campo vacío.",
+    external ? "Responde solo con un objeto JSON con esta forma exacta (las mismas claves en inglés), sin texto antes ni después: " + JSON.stringify(SONGS_TEMPLATE) : "",
+  ].filter(Boolean).join("\n");
+}
+
+// Canciones de la respuesta (de la app o pegada): sin repetir y solo las de un tempo contable al tuyo.
+function webSongsFrom(result, bpm) {
   const seen = new Set();
   const songs = [];
-  for (const item of list(result.songs)) {
-    const artist = plain(item.artist);
-    const title = plain(item.title);
-    const tempo = asBpm(item.bpm);
+  for (const item of list(result?.songs)) {
+    const artist = plain(item?.artist);
+    const title = plain(item?.title);
+    const tempo = asBpm(item?.bpm);
     const key = nameKey(artist + " " + title);
     if (!artist || !title || !countableBpm(tempo, bpm) || seen.has(key)) continue;
     seen.add(key);
     songs.push({ id: "web:" + key, title, artist, genres: [], year: "", bpm: tempo, check: Math.round(bpm),
-      source: tempoSource(item.source) || tempoSearchLink(artist, title), web: true });
+      source: tempoSource(item.source) || tempoSearchLink(artist, title), web: true, genre: item.genre, videoType: item.videoType, reason: item.reason });
   }
   return songs;
+}
+
+async function webCatalog(bpm, onStep = () => {}) {
+  onStep("Buscando en la web canciones famosas de " + Math.round(bpm) + " BPM");
+  const result = await requestAI("gemini", [{ text: webSearchPrompt(bpm) }], webSongSchema,
+    { googleSearch: true, purpose: "Búsqueda web de canciones por BPM", override: { effort: "low" } });
+  return webSongsFrom(result, bpm);
+}
+
+// Por fuera: copiar el pedido, pegarlo en Gemini (con búsqueda) y traer la respuesta. YouTube la comprueba igual.
+async function copyWebSearchPrompt() {
+  const bpm = state.music.bpm;
+  if (!bpm) {
+    status("#music-reference-status", "Analiza la canción o introduce su BPM para copiar el pedido.", "error");
+    return;
+  }
+  try { await navigator.clipboard.writeText(webSearchPrompt(bpm, { external: true })); toast("Pedido copiado. Pégalo en Gemini y trae aquí su respuesta."); } catch { toast("No se pudo copiar."); }
+}
+
+async function usePastedSongs() {
+  if (busy) return;
+  const bpm = state.music.bpm;
+  const data = parsePastedSongs($("#music-reference-paste").value);
+  if (!bpm) {
+    status("#music-reference-status", "Analiza la canción o introduce su BPM primero.", "error");
+    return;
+  }
+  if (!data) {
+    status("#music-reference-status", "No encontré la lista de canciones en lo pegado. Pega la respuesta completa de Gemini (el JSON con «songs»).", "error");
+    return;
+  }
+  const songs = webSongsFrom(data, bpm);
+  if (!songs.length) {
+    status("#music-reference-status", "Ninguna canción pegada tiene un tempo cercano a " + Math.round(bpm) + " BPM (ni al doble o la mitad).", "error");
+    return;
+  }
+  const button = $("#use-pasted-songs");
+  setBusy(true, button, "Comprobando…");
+  try {
+    const { videos, checked } = await verifyYoutubeReferences(songs, text => status("#music-reference-status", text, "busy"));
+    state.music.recommendations = rankReferences(videos, bpm, state.artist);
+    keepDraft();
+    renderMusicReferences();
+    status("#music-reference-status", videos.length ? (videos.length === 1 ? "Una referencia cumple los criterios." : videos.length + " referencias cumplen los criterios.") + " Revisa el BPM en su fuente antes de usarla." :
+      "Revisé " + checked + " canciones pegadas y ninguna tiene un videoclip oficial con más de 10 millones de vistas.", videos.length ? "success" : "");
+    if (videos.length) $("#music-reference-outside").open = false;
+  } catch (error) {
+    status("#music-reference-status", error.message || "No se pudieron comprobar las referencias.", "error");
+  } finally {
+    setBusy(false, button);
+  }
 }
 
 // Para cada canción se busca su videoclip oficial en YouTube y se verifican título, artista y vistas.
@@ -4197,7 +4780,8 @@ async function findMusicReferences() {
     const { videos, checked } = await verifyYoutubeReferences(ranked, onStep);
     progress.finished = true;
     renderBpmSteps(videos.length ? null : progress);
-    state.music.recommendations = videos;
+    // Primero las que coinciden con tu proyecto (género y tipo de videoclip), luego la de tempo más cercano.
+    state.music.recommendations = rankReferences(videos, bpm, state.artist);
     keepDraft();
     renderMusicReferences();
     status("#music-reference-status", videos.length ?
@@ -4214,28 +4798,51 @@ async function findMusicReferences() {
 
 function renderMusicReferences() {
   const container = $("#music-suggestions");
-  const count = new Intl.NumberFormat("es-PE");
-  container.replaceChildren(...state.music.recommendations.map(item => {
-    const video = el("a", "button compact", "Ver en YouTube");
-    video.href = item.youtube;
-    video.target = "_blank";
-    video.rel = "noopener noreferrer";
-    const sourceHost = (() => { try { return new URL(item.source).hostname.replace(/^www\./, ""); } catch { return ""; } })();
-    const source = el("a", "link-button", sourceHost === "deezer.com" ? "Ver en Deezer" : sourceHost === "google.com" ? "Buscar el BPM" : "Fuente del BPM · " + sourceHost);
-    source.href = item.source;
-    source.target = "_blank";
-    source.rel = "noopener noreferrer";
-    const use = action("Usar enlace", "compact", "link", () => {
-      $("#reference-url").value = item.youtube;
-      $("#reference-url").dispatchEvent(new Event("input", { bubbles: true }));
-      $("#analyze").focus();
-    });
-    const row = el("article", "chapter", el("h3", "", item.title),
-      factList([["Tempo de la pista", item.bpm + " BPM" + (item.check ? " · contable a " + item.check : "")], ["Vistas verificadas", count.format(item.views)]]),
-      el("div", "inline-actions", video, use, source));
-    return row;
-  }));
+  const items = state.music.recommendations;
+  const cards = items.map(item => musicReferenceCard(item));
+  const visible = cards.slice(0, VISIBLE_REFERENCES);
+  const rest = cards.slice(VISIBLE_REFERENCES);
+  const parts = [...visible];
+  if (rest.length) {
+    const more = el("details", "more-references", el("summary", "", "Ver " + rest.length + " más"), el("div", "music-suggestions", ...rest));
+    parts.push(more);
+  }
+  if (items.length > 1) parts.unshift(el("p", "help reference-order", "Ordenadas por coincidencias con tu proyecto (género y tipo de videoclip) y luego por cercanía de tempo."));
+  container.replaceChildren(...parts);
   drawIcons(container);
+}
+
+// Tarjeta de una referencia: lo comprobado (tempo de la fuente, vistas de YouTube) y lo que dice la IA, marcado.
+function musicReferenceCard(item) {
+  const count = new Intl.NumberFormat("es-PE");
+  const bpmText = new Intl.NumberFormat("es-PE", { maximumFractionDigits: 1 });
+  const video = el("a", "button compact", "Ver en YouTube");
+  video.href = item.youtube;
+  video.target = "_blank";
+  video.rel = "noopener noreferrer";
+  const sourceHost = (() => { try { return new URL(item.source).hostname.replace(/^www\./, ""); } catch { return ""; } })();
+  const source = el("a", "link-button", sourceHost === "deezer.com" ? "Ver en Deezer" : sourceHost === "google.com" ? "Buscar el BPM" : "Fuente del BPM · " + sourceHost);
+  source.href = item.source;
+  source.target = "_blank";
+  source.rel = "noopener noreferrer";
+  const use = action("Usar como referencia", "compact", "link", () => {
+    $("#reference-bpm").value = item.bpm;
+    $("#reference-url").value = item.youtube;
+    $("#reference-url").dispatchEvent(new Event("input", { bubbles: true }));
+    $("#analyze").focus();
+  });
+  const tempo = tempoDelta(item.bpm, state.music.bpm);
+  const matches = referenceMatches(item, state.artist);
+  const matchText = (value, mine, ok) => !value ? "" : value + (ok === true ? " · coincide" : ok === false ? " · tu proyecto: " + mine : "");
+  const row = el("article", "chapter reference-card", el("h3", "", item.title),
+    factList([
+      ["Tempo · respecto a tu canción", bpmText.format(item.bpm) + " BPM" + (tempo && tempo.counted !== item.bpm ? " (contable a " + bpmText.format(tempo.counted) + ")" : "") + (tempo ? " · " + deltaLabel(tempo.delta) : "")],
+      ["Vistas verificadas", count.format(item.views)],
+      ["Género · tipo de videoclip", [matchText(item.genre, state.artist.genre, matches.genre), matchText(item.videoType, state.artist.type, matches.type)].filter(Boolean).join(" · "), true],
+    ]));
+  if (item.reason) row.append(el("p", "reference-reason", el("span", "mark-tag", MARKS.inferido), " ", item.reason));
+  row.append(el("div", "inline-actions", video, use, source));
+  return row;
 }
 
 function vocalClipForCut(cut) {
@@ -5248,7 +5855,7 @@ function renderVidLibOutside(dialog) {
   statusNode.id = "vidlib-status";
   statusNode.setAttribute("role", "status");
   nodes.push(el("p", "help", "El mismo prompt que usa la app. Sirve también para videos que la app no puede abrir, como los de tu teléfono, y no gasta desde Contraplano."), statusNode);
-  const prompt = analysisPrompt({ external: true });
+  const prompt = analysisPrompt({ external: true, music: state.kind === "music" });
   const copy = action(draft.copied ? "Copiado · prompt usado" : "1 · Copiar prompt", draft.copied ? "compact ghost" : "compact", draft.copied ? "check" : "copy", async () => {
     try { await navigator.clipboard.writeText(prompt); draft.copied = true; toast("Prompt copiado. Pégalo en Gemini con tu video."); renderVidLib(); } catch { toast("No se pudo copiar: ábrelo y cópialo a mano."); }
   });
@@ -6530,8 +7137,9 @@ refreshDriveUi();
 
 const ELEVEN_SFX_MODEL = "eleven_text_to_sound_v3";
 const ELEVEN_MUSIC_MODEL = "music_v2_5";
-const ELEVEN_SFX_PER_SECOND = 0.12 / 60;
-const ELEVEN_MUSIC_PER_SECOND = 0.15 / 60;
+// Por segundo, según SONIDO_PRECIOS (se pueden cambiar a mano en Precios y fuentes).
+const sfxPerSecond = () => SONIDO_PRECIOS.efectos / 60;
+const musicPerSecond = () => SONIDO_PRECIOS.musica / 60;
 const AUDIO_RATE = 44100;
 
 
@@ -15109,7 +15717,7 @@ async function generateSfx(index) {
   if (state.id !== projectId) return;
   const buffer = await decodeBlob(blob);
   storeClip(key, blob, { source: "eleven", hash, duration: buffer.duration });
-  recordElevenUsage({ model: ELEVEN_SFX_MODEL, purpose: "Efecto de sonido · corte " + pad2(index), units: seconds, unit: "segundos", credits: charged, cost: seconds * ELEVEN_SFX_PER_SECOND });
+  recordElevenUsage({ model: ELEVEN_SFX_MODEL, purpose: "Efecto de sonido · corte " + pad2(index), units: seconds, unit: "segundos", credits: charged, cost: seconds * sfxPerSecond() });
   logAction(clipLabel(key) + " generado con ElevenLabs", { save: false });
 }
 
@@ -15133,7 +15741,7 @@ async function generateMusic(key = "music") {
   const buffer = await decodeBlob(blob);
   storeClip(key, blob, { source: "eleven", hash, duration: buffer.duration });
   const what = key === "music" ? "Música de fondo" : "Música · " + textoPieza(piece.cortes).toLowerCase();
-  recordElevenUsage({ model: ELEVEN_MUSIC_MODEL, purpose: what, units: seconds, unit: "segundos", credits: charged, cost: seconds * ELEVEN_MUSIC_PER_SECOND });
+  recordElevenUsage({ model: ELEVEN_MUSIC_MODEL, purpose: what, units: seconds, unit: "segundos", credits: charged, cost: seconds * musicPerSecond() });
   logAction(what + " generada con ElevenLabs · " + timecode(seconds), { save: false });
 }
 
@@ -17101,6 +17709,16 @@ $("#reference-url").addEventListener("input", event => {
   }
   keepDraft();
 });
+// El BPM de la canción del video también se puede poner o corregir después del análisis: solo cambia los beats.
+$("#reference-bpm").addEventListener("change", event => {
+  const data = state.reference?.kind === "analysis" ? state.reference.data : null;
+  if (!data) return;
+  const bpm = asBpm(event.target.value);
+  if (bpm) data.songBpm = bpm;
+  else delete data.songBpm;
+  keepDraft();
+  renderReference();
+});
 $("#reference-url").addEventListener("keydown", event => {
   if (event.key === "Enter") analyzeVideo();
 });
@@ -17137,6 +17755,8 @@ for (const key of ["song", "vocal"]) {
   });
 }
 $("#analyze-song").addEventListener("click", () => analyzeSong());
+$("#copy-web-search").addEventListener("click", copyWebSearchPrompt);
+$("#use-pasted-songs").addEventListener("click", usePastedSongs);
 $("#reanalyze-song").addEventListener("click", () => {
   if (busy || !state.music.analysis) return;
   if (!reanalyzeArmed) {

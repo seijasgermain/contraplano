@@ -67,6 +67,7 @@ test("del ejemplo a los prompts con la IA simulada, sin gasto", async ({ page })
   await page.locator('label:has(input[name="style-visual"][value="Realista cinematográfico"])').click();
   await page.locator("#propose").click();
   await page.getByRole("button", { name: "Aprobar propuesta" }).click();
+  await page.locator("#approve-budget").click();
   await page.locator("#generate-prompts").click();
   // El primer gasto en este dispositivo pide activarlo con la huella, y luego sigue solo.
   await expect(page.locator("#llave-dialog")).toContainText("Activa este dispositivo para gastar");
@@ -184,4 +185,81 @@ test("analizar un video con la IA simulada trae el análisis completo y queda pa
   expect(referencia.data.suggestion.genre).toBe("Terror");
   expect(referencia.lib.id).toMatch(/^[0-9a-f]{16}$/);
   await expect(page.getByRole("checkbox", { name: /Escenas y arco/ })).toBeChecked();
+});
+
+test("buscar videoclips por BPM: 3 tarjetas con género, tipo y diferencia de tempo, y 2 más plegadas", async ({ page }) => {
+  await entrar(page);
+  await page.locator('label:has(input[name="project-kind"][value="music"])').click();
+  // El BPM se escribe en la tarjeta de la canción (plegada): se pone como al escribirlo.
+  await page.locator("#music-bpm").evaluate((input) => { input.value = "140"; input.dispatchEvent(new Event("change", { bubbles: true })); });
+  const tarjeta = page.locator("#reference-card");
+  if (await tarjeta.getAttribute("data-folded") === "true") await tarjeta.locator(":scope > .card-heading").click();
+  await page.locator("#find-music-references").click();
+  const llave = page.locator("#llave-dialog");
+  if (await llave.waitFor({ timeout: 3000 }).then(() => true, () => false)) await page.locator("#llave-confirmar").click();
+  await expect(page.locator("#music-reference-status")).toContainText("5 referencias cumplen", { timeout: 15000 });
+  const visibles = page.locator("#music-suggestions > .reference-card");
+  await expect(visibles).toHaveCount(3);
+  await expect(page.locator("#music-suggestions .more-references summary")).toHaveText("Ver 2 más");
+  await expect(visibles.first()).toContainText("respecto a tu canción");
+  await expect(visibles.first()).toContainText("Inferido por la IA");
+  await expect(page.locator("#music-suggestions")).not.toContainText("%");
+  await visibles.first().getByRole("button", { name: "Usar como referencia" }).click();
+  await expect(page.locator("#reference-url")).toHaveValue(/youtube\.com\/watch\?v=sim/);
+  // El desglose: trae el BPM de la tarjeta, cuenta beats, dice si canta y resume el estilo de dirección.
+  await expect(page.locator("#reference-bpm")).not.toHaveValue("");
+  await page.locator("#analyze").click();
+  await expect(page.locator("#reference-status")).toContainText("Análisis listo", { timeout: 15000 });
+  const datos = await page.evaluate(() => window.contraplano.state.reference.data);
+  expect(datos.songBpm).toBeGreaterThan(130);
+  expect(datos.cuts[1]).toMatchObject({ sings: "sí", section: "verso", angle: "normal" });
+  await page.locator("#reference-preview").evaluate((d) => { d.open = true; });
+  await expect(page.locator("#reference-output .cut .badge", { hasText: "CANTA" }).first()).toBeVisible();
+  await page.locator("#reference-output .style-box > summary").click();
+  await expect(page.locator("#reference-output .style-box")).toContainText("Canta en cuadro");
+  await expect(page.locator("#reference-output .style-box")).toContainText("en beats");
+  await page.locator("#reference-output .cut").nth(1).locator("summary").click();
+  await expect(page.locator("#reference-output .cut").nth(1)).toContainText("beats");
+});
+
+test("adaptar la composición de la referencia a tu canción y seguirla en el guion", async ({ page }) => {
+  await entrar(page);
+  await page.locator('label:has(input[name="project-kind"][value="music"])').click();
+  // Canción ya analizada (sin subir audio): 24 s con verso y coro, a 120 BPM.
+  await page.evaluate(() => {
+    const music = window.contraplano.state.music;
+    music.song = { name: "mi-cancion.wav", duration: 24, size: 1000, signature: "abc" };
+    music.vocal = { name: "mi-voz.wav", duration: 24, size: 1000, signature: "def" };
+    music.bpm = 120;
+    music.analysis = { description: "Pop", bpm: 120, sections: [{ start: 0, end: 12, name: "Verso", type: "verso", energy: "media", vocals: true }, { start: 12, end: 24, name: "Coro", type: "coro", energy: "alta", vocals: true }] };
+  });
+  const tarjeta = page.locator("#reference-card");
+  if (await tarjeta.getAttribute("data-folded") === "true") await tarjeta.locator(":scope > .card-heading").click();
+  await page.locator("#reference-url").fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+  await page.locator("#reference-options").evaluate((d) => { d.open = true; });
+  await page.locator("#reference-bpm").fill("120");
+  await page.locator("#analyze").click();
+  const llave = page.locator("#llave-dialog");
+  if (await llave.waitFor({ timeout: 3000 }).then(() => true, () => false)) await page.locator("#llave-confirmar").click();
+  await expect(page.locator("#reference-status")).toContainText("Análisis listo", { timeout: 15000 });
+  await page.locator("#composition-box").evaluate((d) => { d.open = true; });
+  await page.getByRole("button", { name: "Adaptar a tu canción" }).click();
+  await expect(page.locator("#composition-status")).toContainText("Listo");
+  const composicion = await page.evaluate(() => window.contraplano.state.music.composition);
+  // Cada sección suma exacto: 12 s y 12 s.
+  for (const chapter of [0, 1]) {
+    const cortes = composicion.cuts.filter((c) => c.chapter === chapter);
+    expect(Math.round(cortes.reduce((suma, c) => suma + c.duration, 0) * 10) / 10).toBe(12);
+  }
+  expect(composicion.cuts.find((c) => c.chapter === 1).sectionType).toBe("coro");
+  await expect(page.locator("#composition-follow")).toBeChecked();
+  // El guion sigue la composición: mismos cortes y duraciones.
+  await page.locator('input[name="style-visual"][value="Realista cinematográfico"]').evaluate((input) => input.click());
+  await page.locator("#propose").evaluate((button) => button.click());
+  if (await llave.waitFor({ timeout: 3000 }).then(() => true, () => false)) await page.locator("#llave-confirmar").click();
+  await expect(page.getByRole("button", { name: "Aprobar propuesta" })).toBeVisible({ timeout: 15000 });
+  const plan = await page.evaluate(() => window.contraplano.state.plan);
+  expect(plan.cuts.map((c) => c.duration)).toEqual(composicion.cuts.map((c) => c.duration));
+  expect(plan.cuts.map((c) => c.shot)).toEqual(composicion.cuts.map((c) => c.shot));
+  expect(plan.cuts.map((c) => c.lipsync)).toEqual(composicion.cuts.map((c) => c.sings === "sí"));
 });

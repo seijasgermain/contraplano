@@ -1,9 +1,58 @@
+# Publicación en producción del 17-dic-2026
+
+- Lleva a producción lo fusionado en staging desde el PR 92: presupuesto de IA (PR 90), los 4 modelos de texto en Ajustes de IA (PR 93) y las referencias de videoclip por ritmo, partes 1 a 3 (PR 94, 95 y 96). Los tonos (PR 91) ya estaban en producción por el PR 92.
+- No cambia la base de datos ni las variables de Cloudflare. No hay dependencias nuevas.
+- Queda fuera el arreglo de las tomas largas (PR 89), que sigue abierto.
+
+# Referencias de videoclip por ritmo, parte 3: adaptar a tu canción (17-dic-2026)
+
+- **Tipo de sección:** cada sección de tu canción tiene un tipo fijo (intro, verso, precoro, coro, puente, instrumental o final). Lo sugiere Gemini o se deduce del nombre, y se cambia en «Ver estructura musical».
+- **Primer beat:** «Medir» lo busca en tu navegador; «Escuchar con clic» suena 8 s con un clic en cada beat para comprobarlo; también se escribe a mano. Es opcional: con él los cortes caen en el beat.
+- **Adaptar a tu canción** (sin IA): cada sección tuya toma la del mismo tipo en la referencia (o la más parecida, y lo dice), copia sus cortes en beats y los pasa a segundos con tu BPM; si tu sección es más larga se repite, si es más corta se corta, y el último corte se ajusta para que dure exacto (un resto de menos de 0,4 s se une al anterior).
+- Una línea por corte con plano, tiempo, beats y «CANTA»; abierta deja editar plano, cámara, ángulo, posición, a quién enfoca, si canta y una nota para la IA. Se descarga en CSV y .md.
+- **Seguir esta composición** (marcado por defecto): al proponer el guion, la estructura la pone la composición (mismos cortes, duraciones, plano y cámara; lipsync donde canta) y la IA escribe qué se ve con tu artista, personajes y escenarios. Si cambian las secciones, el fragmento o el BPM, avisa que está desactualizada y no se usa.
+
+# Referencias de videoclip por ritmo, parte 2: desglose por corte (17-dic-2026)
+
+- **Cada corte** trae ahora ángulo, posición y altura de la cámara, a quién enfoca y la transición. En videoclips también la sección de la canción (verso, coro…), si quien canta canta en ese corte y si se le ve la boca. Solo valores de las listas de la app; lo que no se distingue queda vacío.
+- **Beats:** con el BPM de la canción del video (lo trae «Usar como referencia» o se escribe en «Tramo y BPM del video») la app calcula cuántos beats dura cada corte, al medio beat. No lo dice la IA.
+- **Tramo:** se puede analizar solo un tramo (por ejemplo, su coro). Gemini lo mira a 10 fotogramas por segundo en vez de 4. Si Gemini cuenta los tiempos desde el inicio del tramo, la app los pasa al tiempo del video.
+- **Estilo de dirección** (plegado, «Contado por la app sobre lo que vio Gemini»): cortes por minuto, duración media y mediana en segundos y en beats, en cuántos canta, y cuántos de cada plano, movimiento, ángulo y posición.
+- Los cortes en que canta llevan la etiqueta «CANTA». El .md de la Biblioteca suma las columnas nuevas cuando las hay. El prompt «por fuera» pide los mismos campos.
+
+# Referencias de videoclip por ritmo, parte 1: 3 tarjetas para decidir (17-dic-2026)
+
+- **Pedido de Belkis:** partir de su canción, recibir 3 videoclips de ritmo parecido, elegir uno y desglosarlo corte por corte para un videoclip nuevo. Propuesta aprobada en 3 PR; este es el primero.
+- **Búsqueda por BPM:** la misma búsqueda web de Gemini trae ahora, por canción, el género y el tipo de videoclip (de las listas de la app) y una frase de por qué se parece, marcada «Inferido por la IA».
+- **Tarjetas:** se ven 3 y el resto («Ver 2 más») queda plegado. Cada una muestra el tempo, la diferencia con tu canción («−0.3 BPM», contando al doble o la mitad), las vistas, el género y el tipo con «coincide» o «tu proyecto: …». Ordenadas por coincidencias con tu proyecto y luego por cercanía de tempo. Sin porcentajes de parecido.
+- **Por fuera:** «Buscar por fuera de la app» copia el pedido para Gemini y comprueba en YouTube la respuesta pegada.
+- **Arreglo:** al reabrir un proyecto ya no se pierden las referencias contadas al doble o a la mitad del tempo.
+- **Staging simulado:** la búsqueda y YouTube responden con 5 canciones de ejemplo marcadas «(simulado)».
+
+# Modelos nuevos en Ajustes de IA (17-dic-2026)
+
+- **Pedido de Belkis:** en Ajustes de IA no aparecían completos los modelos. Propuesta aprobada: agregar los 4 modelos de texto que los proveedores ya ofrecen y la app no mostraba.
+- **Claude Fable 5.2** (`claude-fable-5-2`): US$ 8 / 40 por millón de tokens, esfuerzo de Bajo a Máximo. Fuente: platform.claude.com/docs/en/models/overview.
+- **Gemini 4 Neon** (`gemini-4-neon`): US$ 3 / 15, esfuerzo de Bajo a Muy alto, recibe video y audio (sirve también para el análisis). Fuentes: aistudio.google.com/docs/models/gemini-4-neon y /docs/pricing.
+- **GPT-6.2 Sol** (`gpt-6.2-sol`): US$ 2 / 10, esfuerzo de Bajo a Máximo (no acepta «Sin razonamiento»). **GPT-6.1 Terra** (`gpt-6.1-terra`): US$ 1 / 5, de Sin razonamiento a Máximo. Fuente: developers.openai.com/api/docs/pricing y /models.
+- Los precios están en `compartido/precios.js`, así que Gastos IA, el presupuesto y el límite de la nube los usan. Una prueba comprueba que cada modelo de Ajustes tenga precio.
+
 # Más tonos en «Tono (hasta 2)» (17-dic-2026)
 
 - **Pedido de Belkis:** más opciones de tono, como algo «potente, con energía». Propuesta aprobada: 8 tonos nuevos, cada tono con su guía corta, máximo de 2 y el tono también orienta la música.
 - **Tonos nuevos:** Enérgico, Intenso, Tenso, Nostálgico, Esperanzador, Sereno, Misterioso y Crudo (16 en total). Se siguen eligiendo hasta 2.
 - **Guía por tono:** el guion, el videoclip y los prompts reciben, además del nombre, una línea que dice cómo se lee cada tono elegido (`TONE_GUIDES` en `src/dominio/proyecto.js`). La huella del estilo no incluye la guía, así que los prompts ya generados no se marcan como «estilo cambiado» por esta actualización.
 - **Música:** el plan de sonido (narración, efectos y música por corte) recibe el tono, su guía y los sentimientos sugeridos (Enérgico → Enérgica, Tenso → Tensión y Suspenso…), y los prefiere salvo que una escena pida otro. Crudo no sugiere sentimiento.
+
+# Presupuesto de IA antes de los prompts (15-dic-2026)
+
+- **Pedido de Belkis:** estimar el gasto en APIs antes de empezar un video, con el modelo de cada tarea, el margen de error (2 fallos por imagen, 1 por video, 1 por lipsync), la base y aparte el total con margen, y verlo contra lo gastado de verdad. Diseño aprobado en tres pasos: sale de la propuesta sin llenar nada dos veces, va antes de los prompts y se aprueba con un botón.
+- **Guion:** tarjeta «Presupuesto antes de los prompts» bajo la propuesta. Lee los cortes (segundos exactos y el mínimo que cobra cada modelo), los que llevan lipsync, el diálogo en caracteres exactos, la narración y la música. Lo que aún no se sabe se estima a la vista: narración a 15 caracteres por segundo, un efecto de 3 s por escena y unos 3000 + 1500 tokens de texto por corte.
+- **Aprobación explícita:** «Aprobar presupuesto · US$ …» después de aprobar la propuesta. «Generar prompts» aparece solo cuando está aprobado. Si después cambia la propuesta, un modelo o el margen, pasa a «Cambió» y se aprueba otra vez. Lo ya generado no se toca, y los proyectos que ya tienen prompts siguen con «Ver prompts».
+- **Modelos:** los mismos que usa la app al generar (imagen, video, lipsync normal o en un paso, voz de ElevenLabs o grabada, y la IA de los prompts).
+- **Precios y fuentes:** cada precio con su enlace y la fecha en que se revisó (el 15-dic se revisaron los de WaveSpeed y ElevenLabs). Se pueden cambiar a mano, solo en este navegador, y se usan en el presupuesto y en Gastos IA.
+- **Gastos IA:** arriba, el presupuesto aprobado contra lo gastado desde la aprobación, por tarea, con los reintentos usados frente a los previstos y el saldo de WaveSpeed y los créditos de ElevenLabs cuando la nube los puede leer. Si se pasa la base o el margen, solo avisa.
+- **Lógica pura:** `src/dominio/presupuesto.js` (pruebas en `tests/unitarias/presupuesto.test.js`). La pantalla está en `src/pantallas/presupuesto.js` y la prueba e2e en `tests/e2e/presupuesto.spec.js`. En proyecto.json, `budget: { margen, aprobado, voces }`.
 
 # Publicación en producción del 15-dic-2026 (PR 88)
 

@@ -182,13 +182,35 @@
             <button type="button" class="button accent-outline" id="analyze"><i class="icon" data-icon="spark"></i> <span>Analizar video</span></button>
           </div>
           <p class="help" id="reference-help">Gemini analiza YouTube público o MP4/WebM directo por HTTPS (hasta 15 MB).</p>
+          <details class="import-box" id="reference-options">
+            <summary><i class="icon" data-icon="film"></i> <span id="reference-options-title">Tramo y BPM del video</span> <i class="icon chevron" data-icon="chevron"></i></summary>
+            <div class="import-body">
+              <div class="music-numbers">
+                <div><label class="field-label" for="reference-from">Analizar desde (s)</label><input id="reference-from" type="number" min="0" max="7200" step="0.1" placeholder="Inicio del video"></div>
+                <div><label class="field-label" for="reference-to">Hasta (s)</label><input id="reference-to" type="number" min="0" max="7200" step="0.1" placeholder="Final del video"></div>
+              </div>
+              <p class="help">Con un tramo corto (por ejemplo, solo su coro) Gemini mira 10 fotogramas por segundo en vez de 4 y se le escapan menos cortes rápidos. Deja vacío para el video completo.</p>
+              <div id="reference-bpm-field"><label class="field-label" for="reference-bpm">BPM de la canción del video</label><input id="reference-bpm" type="number" min="30" max="300" step="0.1" placeholder="Para contar cada corte en beats">
+              <p class="help">Lo trae «Usar como referencia». Con él la app cuenta cuántos beats dura cada corte.</p></div>
+            </div>
+          </details>
           <p class="status" id="reference-status" role="status"></p>
           <div class="music-references" id="music-references" hidden>
             <button type="button" class="button accent-outline" id="find-music-references"><i class="icon" data-icon="spark"></i> <span>Buscar videoclips por BPM</span></button>
-            <p class="help">Hasta cinco videoclips oficiales de YouTube con al menos 10 millones de vistas y el tempo a menos de 3 BPM del tuyo. Gemini busca en Google canciones de ese tempo en páginas de BPM (tunebat, songbpm…) y cada una trae el enlace para revisarlo; si encuentra pocas, se completan con <a href="https://www.deezer.com" target="_blank" rel="noopener">Deezer</a> (respaldo: <a href="https://getsongbpm.com" target="_blank" rel="noopener">GetSongBPM.com</a>). El tempo no se mide en el audio. Las vistas, de YouTube.</p>
+            <p class="help">Tres videoclips oficiales de YouTube (y hasta dos más, plegados) con al menos 10 millones de vistas y el tempo a menos de 3 BPM del tuyo. Cada uno trae su género, el tipo de videoclip y en qué coincide con tu proyecto. Gemini busca en Google canciones de ese tempo en páginas de BPM (tunebat, songbpm…) y cada una trae el enlace para revisarlo; si encuentra pocas, se completan con <a href="https://www.deezer.com" target="_blank" rel="noopener">Deezer</a> (respaldo: <a href="https://getsongbpm.com" target="_blank" rel="noopener">GetSongBPM.com</a>). El tempo no se mide en el audio. Las vistas, de YouTube.</p>
             <ol class="progress-steps" id="music-reference-steps" aria-label="Pasos de la búsqueda" hidden></ol>
             <p class="status" id="music-reference-status" role="status"></p>
             <div id="music-suggestions" class="music-suggestions"></div>
+            <details class="import-box" id="music-reference-outside">
+              <summary><i class="icon" data-icon="import"></i> Buscar por fuera de la app <i class="icon chevron" data-icon="chevron"></i></summary>
+              <div class="import-body">
+                <p class="help">Copia el pedido, pégalo en Gemini con la búsqueda de Google activa y pega aquí su respuesta. La app comprueba cada canción en YouTube igual que en la búsqueda normal.</p>
+                <button type="button" class="button compact" id="copy-web-search"><i class="icon" data-icon="copy"></i> <span>Copiar pedido</span></button>
+                <label class="field-label" for="music-reference-paste">Respuesta de Gemini</label>
+                <textarea id="music-reference-paste" maxlength="60000" placeholder='{"songs": [ … ]}'></textarea>
+                <button type="button" class="button accent-outline" id="use-pasted-songs"><i class="icon" data-icon="check"></i> <span>Comprobar en YouTube</span></button>
+              </div>
+            </details>
           </div>
           <details class="import-box" id="import-box">
             <summary><i class="icon" data-icon="import"></i> Usar un análisis que ya tengo <i class="icon chevron" data-icon="chevron"></i></summary>
@@ -202,6 +224,10 @@
           </details>
           <details class="reference-preview status" id="reference-preview" hidden>
             <summary id="reference-title">Ver análisis de referencia</summary><div class="scroll-area" id="reference-output"></div>
+          </details>
+          <details class="import-box composition-box" id="composition-box" hidden>
+            <summary><i class="icon" data-icon="film"></i> <span>Adaptar a tu canción</span> <span class="help" id="composition-summary"></span> <i class="icon chevron" data-icon="chevron"></i></summary>
+            <div class="import-body" id="composition-body"></div>
           </details>
         </section>
 
@@ -412,6 +438,7 @@
 </dialog>
 <dialog id="ai-usage-dialog" aria-labelledby="ai-usage-heading">
   <div class="dialog-head"><h2 id="ai-usage-heading">Gastos de IA del proyecto</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
+  <section class="ai-budget" id="ai-budget" aria-label="Presupuesto aprobado contra lo gastado" hidden></section>
   <p id="ai-usage-empty">Todavía no hay consultas de IA en este proyecto.</p>
   <div id="ai-usage-summary">
     <p class="ai-usage-total"><span>Total estimado</span><strong id="ai-usage-total">US$ 0.00</strong><span class="help" id="ai-usage-count"></span></p>
@@ -420,6 +447,10 @@
   <ol class="ai-usage-list" id="ai-usage-list" tabindex="0" aria-label="Consultas de IA"></ol>
   <p class="help">Estimación con las tarifas estándar de cada modelo según los tokens que informa el proveedor. En ElevenLabs se calcula por caracteres o segundos de audio y, con tu plan, se descuenta de tus créditos. En WaveSpeed, por imagen o por segundo de video según su tarifa publicada. La factura real está en el panel de cada proveedor.</p>
   <p class="help" id="ai-usage-searches" hidden>Las búsquedas de Google de Gemini no se suman: las primeras 5.000 al mes son gratis y después cuestan US$ 14 por cada 1.000.</p>
+</dialog>
+<dialog id="prices-dialog" aria-labelledby="prices-heading">
+  <div class="dialog-head"><h2 id="prices-heading">Precios y fuentes</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
+  <div id="prices-body"></div>
 </dialog>
 <dialog id="drive-conflict-dialog" aria-labelledby="drive-conflict-heading">
   <div class="dialog-head"><h2 id="drive-conflict-heading">Hay otra versión en Drive</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>

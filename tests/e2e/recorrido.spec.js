@@ -9,6 +9,7 @@ async function hastaPrompts(page) {
   await page.locator('label:has(input[name="style-visual"][value="Realista cinematográfico"])').click();
   await page.locator("#propose").click();
   await page.getByRole("button", { name: "Aprobar propuesta" }).click();
+  await page.locator("#approve-budget").click();
   await page.locator("#generate-prompts").click();
   await expect(page.locator(".filter-chip", { hasText: "Todos" })).toBeVisible();
 }
@@ -112,6 +113,7 @@ test("si la IA llega a su límite, la app lo explica y no se queda cargando", as
   await page.locator('label:has(input[name="style-visual"][value="Realista cinematográfico"])').click();
   await page.locator("#propose").click();
   await page.getByRole("button", { name: "Aprobar propuesta" }).click();
+  await page.locator("#approve-budget").click();
   await page.locator("#generate-prompts").click();
   await expect(page.locator("#prompts-gen-status")).toContainText("límite de uso");
   await expect(page.locator("#generate-prompts")).toBeEnabled();

@@ -225,6 +225,10 @@ details[open] > summary .chevron { rotate: 180deg; }
 .music-analysis summary { color: var(--text); font-weight: 750; }
 .music-analysis .facts { margin-top: 8px; }
 .music-suggestions .chapter .inline-actions { margin-top: 8px; }
+.reference-reason { margin-top: 7px; font-size: 13px; color: var(--muted); }
+.reference-reason .mark-tag { margin-right: 4px; }
+.more-references > summary { display: flex; align-items: center; gap: 8px; padding: 6px 0; color: var(--accent-bright); font-weight: 750; cursor: pointer; }
+.more-references > .music-suggestions { padding-top: 6px; }
 .music-duration { color: var(--text); font-weight: 750; }
 .music-audio { border: 1px solid #ab714b; background: #392820; padding: 9px; border-radius: 7px; margin-top: 8px; color: #ffcb9a; }
 .music-audio .help { margin-top: 5px; }
@@ -1132,3 +1136,16 @@ dialog:not(#cuts-dialog) > .dialog-head { position: sticky; top: -23px; z-index:
 .vidlib-reading p { margin: 0; }
 .vidlib-reading .warn { color: var(--amber); }
 .vidlib-dialog > .vidlib-field { margin-bottom: 10px; }
+.style-box { margin-bottom: 10px; }
+.style-box > summary { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--text); font-weight: 750; }
+.style-box .facts { margin-top: 8px; }
+.composition-box > summary .help { margin-left: 4px; font-weight: 500; }
+.composition-row summary .help { margin-left: 6px; }
+.composition-edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.composition-edit label { display: grid; gap: 3px; font-size: 12px; color: var(--muted); }
+.composition-note { font-size: 13px; color: var(--muted); }
+.first-beat { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.first-beat input { width: 110px; }
+@media (max-width: 560px) { .composition-edit { grid-template-columns: 1fr; } }
+.section-type { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; }
+.compact-select { padding: 4px 8px; font-size: 13px; width: auto; }

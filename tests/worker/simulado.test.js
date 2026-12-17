@@ -75,3 +75,23 @@ describe("modo simulado: medios", () => {
     expect(wav.length).toBe(44 + 32000);
   });
 });
+
+describe("modo simulado: búsqueda por BPM", async () => {
+  const { cancionesDeEjemplo, youtubeDeEjemplo } = await import("../../worker/dominio/simulado.js");
+  it("cinco canciones al tempo pedido, marcadas como simuladas", () => {
+    const { songs } = cancionesDeEjemplo("Busca en Google canciones famosas ... cuyo tempo sea 140 BPM. También");
+    expect(songs).toHaveLength(5);
+    expect(songs.every((song) => Math.abs(song.bpm - 140) < 3 && song.reason.includes("simulado"))).toBe(true);
+  });
+  it("YouTube encuentra el video de cada canción con más de 10 millones de vistas", () => {
+    const [song] = cancionesDeEjemplo("cuyo tempo sea 100 BPM").songs;
+    const { items: [hit] } = youtubeDeEjemplo("/youtube/v3/search", new URLSearchParams({ q: song.artist + " " + song.title + " official video" }));
+    const { items: [video] } = youtubeDeEjemplo("/youtube/v3/videos", new URLSearchParams({ id: hit.id.videoId }));
+    expect(video.snippet.title).toContain(song.title);
+    expect(Number(video.statistics.viewCount)).toBeGreaterThan(10000000);
+  });
+  it("con búsqueda en Google la respuesta de Gemini dice que buscó", () => {
+    expect(respuestaDeIA("gemini", {}, true).candidates[0].groundingMetadata.webSearchQueries).toHaveLength(1);
+    expect(respuestaDeIA("gemini", {}).candidates[0].groundingMetadata).toBeUndefined();
+  });
+});

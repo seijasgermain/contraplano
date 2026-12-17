@@ -20,6 +20,7 @@ async function hastaCortes(page) {
   await page.locator('label:has(input[name="style-visual"][value="Realista cinematográfico"])').click();
   await page.locator("#propose").click();
   await page.getByRole("button", { name: "Aprobar propuesta" }).click();
+  await page.locator("#approve-budget").click();
   await page.locator("#generate-prompts").click();
   await expect(page.locator(".filter-chip", { hasText: "Todos" })).toBeVisible();
   // Sin narración: el video termina en Cortes.

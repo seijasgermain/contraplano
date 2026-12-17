@@ -2,6 +2,7 @@
 // Sacado de app.js sin cambiar el código (Etapa 4). Sin DOM ni estado: se prueba en tests/unitarias.
 import { rangeOf, timecode } from "./tiempo.js";
 import { pad2, plain } from "./texto.js";
+import { sectionType } from "./secciones.js";
 
 // ---------- Audio del video narrativo: narración ES/EN, música de fondo y efectos ----------
 // ElevenLabs se usa solo a través del intermediario de Cloudflare: la clave ELEVENLABS_API_KEY nunca llega al navegador.
@@ -29,6 +30,8 @@ export function normalizeMusicAnalysis(raw, duration) {
     .map(section => ({
       start: Math.min(duration - 0.1, Math.round(section.start * 10) / 10),
       name: plain(section.name) || "Sección musical",
+      // Tipo fijo (intro, verso, coro…): lo sugiere Gemini o se deduce del nombre; se cambia con un clic.
+      type: sectionType(section.type, section.name),
       energy: plain(section.energy),
       vocals: section.vocals === true,
     })).sort((a, b) => a.start - b.start)
