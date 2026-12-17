@@ -27,8 +27,8 @@ describe("secciones", () => {
   it("normalizeMusicAnalysis ordena, empieza en 0 y cierra con la duración", () => {
     const out = normalizeMusicAnalysis({ bpm: 88, sections: [{ start: 30, name: "Coro", vocals: true }, { start: 2, name: "Intro" }, { start: 500 }] }, 60);
     expect(out.sections).toEqual([
-      { start: 0, end: 30, name: "Intro", energy: "", vocals: false },
-      { start: 30, end: 60, name: "Coro", energy: "", vocals: true },
+      { start: 0, end: 30, name: "Intro", type: "intro", energy: "", vocals: false },
+      { start: 30, end: 60, name: "Coro", type: "coro", energy: "", vocals: true },
     ]);
     expect(out.bpm).toBe(88);
     expect(normalizeMusicAnalysis({ sections: [] }, 60)).toBeNull();

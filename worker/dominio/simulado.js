@@ -78,7 +78,7 @@ function analisisCancion(texto) {
   const partes = 4;
   return {
     bpm: 100, description: "Pop de ejemplo, energía media" + SIM,
-    sections: Array.from({ length: partes }, (_, i) => ({ start: Math.round((segundos * i) / partes * 10) / 10, name: ["Intro", "Verso", "Coro", "Final"][i], energy: i === 2 ? "alta" : "media", vocals: i === 1 || i === 2 })),
+    sections: Array.from({ length: partes }, (_, i) => ({ start: Math.round((segundos * i) / partes * 10) / 10, name: ["Intro", "Verso", "Coro", "Final"][i], type: ["intro", "verso", "coro", "final"][i], energy: i === 2 ? "alta" : "media", vocals: i === 1 || i === 2 })),
   };
 }
 
