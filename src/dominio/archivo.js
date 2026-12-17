@@ -27,6 +27,8 @@ export const emptyProject = () => ({
 });
 
 // Lee un proyecto guardado sin confiar en él. Los prompts y las tomas largas los restaura quien los conoce (se pasan como piezas).
+const copiaCruda = (valor) => (valor && typeof valor === "object" ? JSON.parse(JSON.stringify(valor)) : null);
+
 export function readProject(file, { prompts: leerPrompts, tomas: leerTomas = null }) {
   if (file && typeof file === "object") {
     file.format = normalizeFormat(file.format);
@@ -70,7 +72,9 @@ export function readProject(file, { prompts: leerPrompts, tomas: leerTomas = nul
     project.cutTimes = restoreCutTimes(file.cutTimes, plan);
     project.cutPins = restoreCutPins(file.cutPins, plan);
     // Tomas largas: varios cortes animados en un solo video.
-    project.takes = leerTomas ? leerTomas(file.takes, plan) : null;
+    // Sin el lector de tomas (todavía no cargó), se guardan tal como llegaron: descartarlas aquí las borraba
+    // del borrador y de Drive al recargar la app (15-dic-2026).
+    project.takes = leerTomas ? leerTomas(file.takes, plan) : copiaCruda(file.takes);
   }
   project.promptLang = file.promptLang === "es" ? "es" : "en";
   project.style = restoreStyle(file.style);

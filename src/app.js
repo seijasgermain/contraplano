@@ -275,6 +275,8 @@ function hideToast() {
 }
 
 // Tomas largas (tomas.js): varios cortes animados en un solo video.
+// Las tomas se leen con tomas.restore, que se define al final de este archivo. Al abrir la app el proyecto se carga
+// antes: entonces no hay lector y las tomas pasan tal cual (readProject no las descarta); se revisan cuando carga.
 const projectFrom = (file) => readProject(file, { prompts: restorePrompts, tomas: window.tomas ? tomas.restore : null });
 const titleOf = (project) => project.name.trim() || "Proyecto sin título";
 
@@ -18841,6 +18843,8 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
   }
 
   window.tomas = { restore, entry, cutLine, open: openTakes, finish, suggestions, layout, place, promptOf, detect, cutPieces, test: { takeAudio, lipInfo } };
+  // El proyecto abierto al iniciar se leyó sin este lector: sus tomas llegaron tal cual y aquí se revisan.
+  if (state?.takes) state.takes = restore(state.takes, state.plan);
 })();
 
 
