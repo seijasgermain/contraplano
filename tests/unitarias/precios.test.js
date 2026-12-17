@@ -1,12 +1,22 @@
 // Precios de IA compartidos por la app y la nube.
 import { describe, expect, it } from "vitest";
 import { aiCost, aiPrice, aiTokens } from "../../compartido/precios.js";
+import { MODEL_CATALOG } from "../../src/dominio/modelos.js";
 
 describe("aiPrice", () => {
   it("usa el precio vigente y el de 2027 desde el 1 de enero (hora de Lima)", () => {
     expect(aiPrice("gemini-3.8-flash", "2026-12-31T23:59:00-05:00")).toEqual([0.75, 3.75]);
     expect(aiPrice("gemini-3.8-flash", "2027-01-01T00:00:00-05:00")).toEqual([1.5, 7.5]);
     expect(aiPrice("claude-opus-5-5", "2027-03-01T00:00:00-05:00")).toEqual([4, 20]);
+  });
+
+  it("cada modelo de Ajustes de IA tiene precio, también los agregados el 17-dic", () => {
+    const sinPrecio = Object.values(MODEL_CATALOG).flat().filter((m) => !aiPrice(m.id, "2026-12-17T12:00:00-05:00")).map((m) => m.id);
+    expect(sinPrecio).toEqual([]);
+    expect(aiPrice("gemini-4-neon", "2026-12-17T12:00:00-05:00")).toEqual([3, 15]);
+    expect(aiPrice("claude-fable-5-2", "2026-12-17T12:00:00-05:00")).toEqual([8, 40]);
+    expect(aiPrice("gpt-6.2-sol", "2026-12-17T12:00:00-05:00")).toEqual([2, 10]);
+    expect(aiPrice("gpt-6.1-terra", "2026-12-17T12:00:00-05:00")).toEqual([1, 5]);
   });
 
   it("un modelo desconocido no tiene precio", () => {
