@@ -186,3 +186,24 @@ test("analizar un video con la IA simulada trae el análisis completo y queda pa
   expect(referencia.lib.id).toMatch(/^[0-9a-f]{16}$/);
   await expect(page.getByRole("checkbox", { name: /Escenas y arco/ })).toBeChecked();
 });
+
+test("buscar videoclips por BPM: 3 tarjetas con género, tipo y diferencia de tempo, y 2 más plegadas", async ({ page }) => {
+  await entrar(page);
+  await page.locator('label:has(input[name="project-kind"][value="music"])').click();
+  // El BPM se escribe en la tarjeta de la canción (plegada): se pone como al escribirlo.
+  await page.locator("#music-bpm").evaluate((input) => { input.value = "140"; input.dispatchEvent(new Event("change", { bubbles: true })); });
+  const tarjeta = page.locator("#reference-card");
+  if (await tarjeta.getAttribute("data-folded") === "true") await tarjeta.locator(":scope > .card-heading").click();
+  await page.locator("#find-music-references").click();
+  const llave = page.locator("#llave-dialog");
+  if (await llave.waitFor({ timeout: 3000 }).then(() => true, () => false)) await page.locator("#llave-confirmar").click();
+  await expect(page.locator("#music-reference-status")).toContainText("5 referencias cumplen", { timeout: 15000 });
+  const visibles = page.locator("#music-suggestions > .reference-card");
+  await expect(visibles).toHaveCount(3);
+  await expect(page.locator("#music-suggestions .more-references summary")).toHaveText("Ver 2 más");
+  await expect(visibles.first()).toContainText("respecto a tu canción");
+  await expect(visibles.first()).toContainText("Inferido por la IA");
+  await expect(page.locator("#music-suggestions")).not.toContainText("%");
+  await visibles.first().getByRole("button", { name: "Usar como referencia" }).click();
+  await expect(page.locator("#reference-url")).toHaveValue(/youtube\.com\/watch\?v=sim/);
+});

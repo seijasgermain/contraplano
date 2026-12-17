@@ -225,6 +225,10 @@ details[open] > summary .chevron { rotate: 180deg; }
 .music-analysis summary { color: var(--text); font-weight: 750; }
 .music-analysis .facts { margin-top: 8px; }
 .music-suggestions .chapter .inline-actions { margin-top: 8px; }
+.reference-reason { margin-top: 7px; font-size: 13px; color: var(--muted); }
+.reference-reason .mark-tag { margin-right: 4px; }
+.more-references > summary { display: flex; align-items: center; gap: 8px; padding: 6px 0; color: var(--accent-bright); font-weight: 750; cursor: pointer; }
+.more-references > .music-suggestions { padding-top: 6px; }
 .music-duration { color: var(--text); font-weight: 750; }
 .music-audio { border: 1px solid #ab714b; background: #392820; padding: 9px; border-radius: 7px; margin-top: 8px; color: #ffcb9a; }
 .music-audio .help { margin-top: 5px; }

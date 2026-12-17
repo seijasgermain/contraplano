@@ -185,10 +185,20 @@
           <p class="status" id="reference-status" role="status"></p>
           <div class="music-references" id="music-references" hidden>
             <button type="button" class="button accent-outline" id="find-music-references"><i class="icon" data-icon="spark"></i> <span>Buscar videoclips por BPM</span></button>
-            <p class="help">Hasta cinco videoclips oficiales de YouTube con al menos 10 millones de vistas y el tempo a menos de 3 BPM del tuyo. Gemini busca en Google canciones de ese tempo en páginas de BPM (tunebat, songbpm…) y cada una trae el enlace para revisarlo; si encuentra pocas, se completan con <a href="https://www.deezer.com" target="_blank" rel="noopener">Deezer</a> (respaldo: <a href="https://getsongbpm.com" target="_blank" rel="noopener">GetSongBPM.com</a>). El tempo no se mide en el audio. Las vistas, de YouTube.</p>
+            <p class="help">Tres videoclips oficiales de YouTube (y hasta dos más, plegados) con al menos 10 millones de vistas y el tempo a menos de 3 BPM del tuyo. Cada uno trae su género, el tipo de videoclip y en qué coincide con tu proyecto. Gemini busca en Google canciones de ese tempo en páginas de BPM (tunebat, songbpm…) y cada una trae el enlace para revisarlo; si encuentra pocas, se completan con <a href="https://www.deezer.com" target="_blank" rel="noopener">Deezer</a> (respaldo: <a href="https://getsongbpm.com" target="_blank" rel="noopener">GetSongBPM.com</a>). El tempo no se mide en el audio. Las vistas, de YouTube.</p>
             <ol class="progress-steps" id="music-reference-steps" aria-label="Pasos de la búsqueda" hidden></ol>
             <p class="status" id="music-reference-status" role="status"></p>
             <div id="music-suggestions" class="music-suggestions"></div>
+            <details class="import-box" id="music-reference-outside">
+              <summary><i class="icon" data-icon="import"></i> Buscar por fuera de la app <i class="icon chevron" data-icon="chevron"></i></summary>
+              <div class="import-body">
+                <p class="help">Copia el pedido, pégalo en Gemini con la búsqueda de Google activa y pega aquí su respuesta. La app comprueba cada canción en YouTube igual que en la búsqueda normal.</p>
+                <button type="button" class="button compact" id="copy-web-search"><i class="icon" data-icon="copy"></i> <span>Copiar pedido</span></button>
+                <label class="field-label" for="music-reference-paste">Respuesta de Gemini</label>
+                <textarea id="music-reference-paste" maxlength="60000" placeholder='{"songs": [ … ]}'></textarea>
+                <button type="button" class="button accent-outline" id="use-pasted-songs"><i class="icon" data-icon="check"></i> <span>Comprobar en YouTube</span></button>
+              </div>
+            </details>
           </div>
           <details class="import-box" id="import-box">
             <summary><i class="icon" data-icon="import"></i> Usar un análisis que ya tengo <i class="icon chevron" data-icon="chevron"></i></summary>

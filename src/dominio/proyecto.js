@@ -8,6 +8,7 @@ import { codedList, list, nameKey, namesIn, pickOne, plain, required, shortText 
 import { fitDurations, tenths } from "./tiempo.js";
 import { leerParrafos, modoNarracion } from "./voz-en-off.js";
 import { leerMusicaDelPlan, musicaDelCorte, sentimiento } from "./musica.js";
+import { cleanLabel, tempoDelta } from "./referencias.js";
 
 // ---------- Estilo del video y datos del artista ----------
 export const STYLE_VISUALS = ["Realista cinematográfico", "Animación 3D", "Anime", "Ilustración 2D", "Stop motion", "Documental cámara en mano", "Retro VHS/8 mm", "Blanco y negro", "Otro"];
@@ -317,7 +318,7 @@ export function restoreMusic(raw) {
   }
   music.analysis = music.song ? normalizeMusicAnalysis(raw.analysis, music.song.duration) : null;
   music.recommendations = Array.isArray(raw.recommendations) ? raw.recommendations.map(safeMusicReference)
-    .filter(item => item && Math.abs(item.bpm - music.bpm) <= BPM_TOLERANCE).slice(0, 5) : [];
+    .filter(item => item && Math.abs(tempoDelta(item.bpm, music.bpm)?.delta ?? 999) <= BPM_TOLERANCE).slice(0, 5) : [];
   return music;
 }
 
@@ -353,6 +354,13 @@ export function safeMusicReference(reference) {
   const check = asBpm(reference.check);
   const clean = { title: plain(reference.title), source, bpm, views, youtube: "https://www.youtube.com/watch?v=" + id };
   if (check && Math.abs(check - bpm) > 6) clean.check = check;
+  // Lo que trae la búsqueda web para decidir: género y tipo de videoclip de las listas de la app, y el porqué (IA).
+  const genre = cleanLabel(reference.genre, ARTIST_GENRES);
+  const videoType = cleanLabel(reference.videoType, ARTIST_TYPES);
+  const reason = plain(reference.reason).slice(0, 240);
+  if (genre) clean.genre = genre;
+  if (videoType) clean.videoType = videoType;
+  if (reason) clean.reason = reason;
   return clean;
 }
 

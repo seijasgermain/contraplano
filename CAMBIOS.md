@@ -1,3 +1,12 @@
+# Referencias de videoclip por ritmo, parte 1: 3 tarjetas para decidir (17-dic-2026)
+
+- **Pedido de Belkis:** partir de su canción, recibir 3 videoclips de ritmo parecido, elegir uno y desglosarlo corte por corte para un videoclip nuevo. Propuesta aprobada en 3 PR; este es el primero.
+- **Búsqueda por BPM:** la misma búsqueda web de Gemini trae ahora, por canción, el género y el tipo de videoclip (de las listas de la app) y una frase de por qué se parece, marcada «Inferido por la IA».
+- **Tarjetas:** se ven 3 y el resto («Ver 2 más») queda plegado. Cada una muestra el tempo, la diferencia con tu canción («−0.3 BPM», contando al doble o la mitad), las vistas, el género y el tipo con «coincide» o «tu proyecto: …». Ordenadas por coincidencias con tu proyecto y luego por cercanía de tempo. Sin porcentajes de parecido.
+- **Por fuera:** «Buscar por fuera de la app» copia el pedido para Gemini y comprueba en YouTube la respuesta pegada.
+- **Arreglo:** al reabrir un proyecto ya no se pierden las referencias contadas al doble o a la mitad del tempo.
+- **Staging simulado:** la búsqueda y YouTube responden con 5 canciones de ejemplo marcadas «(simulado)».
+
 # Modelos nuevos en Ajustes de IA (17-dic-2026)
 
 - **Pedido de Belkis:** en Ajustes de IA no aparecían completos los modelos. Propuesta aprobada: agregar los 4 modelos de texto que los proveedores ya ofrecen y la app no mostraba.

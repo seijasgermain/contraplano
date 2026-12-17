@@ -1,7 +1,7 @@
 // Modo simulado: con SIMULADO=si el intermediario NO llama a ningún servicio de pago; responde él mismo
 // con datos de ejemplo (dominio/simulado.js) y archivos de muestra de /simulado/. Pensado para staging.
 import { json } from "../comun/respuestas.js";
-import { archivoDeTrabajo, datosDeIA, idDeTrabajo, leerPedidoIA, respuestaDeIA, segundosDeAudio, wavDeTono } from "../dominio/simulado.js";
+import { archivoDeTrabajo, datosDeIA, idDeTrabajo, leerPedidoIA, respuestaDeIA, segundosDeAudio, wavDeTono, youtubeDeEjemplo } from "../dominio/simulado.js";
 
 export const simulado = (env) => String(env.SIMULADO || "").toLowerCase() === "si";
 
@@ -22,8 +22,10 @@ async function archivo(env, url, ruta, mime) {
 /** Respuesta simulada para /api/ai/<servicio><ruta>. */
 export async function responderSimulado(request, env, url, servicio, ruta) {
   if (servicio === "gemini" || servicio === "claude" || servicio === "openai") {
-    const { esquema, texto } = leerPedidoIA(servicio, await cuerpoJSON(request));
-    return json(respuestaDeIA(servicio, datosDeIA(esquema, texto)));
+    const cuerpo = await cuerpoJSON(request);
+    const { esquema, texto } = leerPedidoIA(servicio, cuerpo);
+    const conBusqueda = Array.isArray(cuerpo?.tools) && cuerpo.tools.some((tool) => tool?.googleSearch || tool?.google_search);
+    return json(respuestaDeIA(servicio, datosDeIA(esquema, texto), conBusqueda));
   }
   if (servicio === "wavespeed") {
     if (ruta === "/api/v3/balance") return json({ code: 200, data: { balance: 999 } });
@@ -46,7 +48,7 @@ export async function responderSimulado(request, env, url, servicio, ruta) {
     const segundos = segundosDeAudio(ruta, await cuerpoJSON(request));
     return new Response(wavDeTono(segundos, ruta.startsWith("/v1/music") ? 330 : 220), { headers: { "Content-Type": "audio/wav", "character-cost": "0", "Cache-Control": "no-store" } });
   }
-  if (servicio === "youtube") return json({ items: [] });
+  if (servicio === "youtube") return json(youtubeDeEjemplo(ruta, url.searchParams));
   if (servicio === "getsongbpm") return json({ tempo: [] });
   if (servicio === "deezer") return json(ruta.startsWith("/track/") ? { id: 1, bpm: 0 } : { data: [] });
   return json({ error: { message: "Servicio no simulado." } }, 404);
