@@ -18368,8 +18368,9 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
   const MAX = 30, MIN = 4, MARGIN = 0.3, MAX_SHOTS = 6;
   // Las tomas que propone la app duran hasta 10 s (pedido de Belkis, 17-dic). A mano se puede llegar a 30 s.
   const SUGGEST_MAX = TOMA.max;
-  // Ritmo con el que MAGI-2 sincroniza bien la boca en pruebas publicadas: unas 2,2 palabras por segundo (10–14 cada 5 s).
-  const WORDS_PER_SECOND = 2.8;
+  // Ritmo con el que MAGI-2 sincroniza bien la boca según pruebas publicadas (no es dato oficial): entre 2 y 2,8 palabras
+  // por segundo (10–14 cada 5 s; un validador público avisa pasado ~12 cada 5 s). Se avisa pasado 2,4.
+  const WORDS_PER_SECOND = 2.4;
   const I2V = "/api/v3/sand-ai/magi-2/image-to-video";
   const R2V = "/api/v3/sand-ai/magi-2/reference-to-video";
   const REMOTE_HOURS = 20;
@@ -18543,7 +18544,10 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
   // Con tomas largas y «La boca la hace MAGI-2» en el presupuesto, la toma con lipsync se pide con el audio de MAGI-2
   // encendido y la letra exacta de cada plano entre comillas. El lipsync aparte queda de respaldo, toma por toma.
   const magiMouth = (take) => budgetMagiMouth() && take.cuts.some(index => planCutOf(index)?.lipsync);
-  const lineOf = (cut) => String(cut.dialogue || "").replace(/\s+/g, " ").trim();
+  // La línea del corte sin el «Nombre:» del guion ni comillas: solo las palabras que se dicen o cantan.
+  const speakerOf = (cut) => /^\s*([^:«"]{1,40}):\s*\S/.exec(String(cut.dialogue || ""))?.[1].trim() || "";
+  const lineOf = (cut) => String(cut.dialogue || "").replace(/\s+/g, " ").trim()
+    .replace(/^[^:«"]{1,40}:\s*/, "").replace(/^[«"“]+|[»"”]+[.!?…]*$/g, "").trim();
   const wordsOf = (text) => text ? text.split(" ").filter(Boolean).length : 0;
 
   /** Cortes con lipsync cuya letra falta o no cabe al ritmo en que MAGI-2 sincroniza bien. */
@@ -18560,7 +18564,57 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
     return out;
   }
 
+  // Prompt de una toma con boca de MAGI-2. Estructura de la guía oficial de Sand AI (SandAI-org/magi-skills,
+  // magi2-prompt-guide-skill, revisada el 17-dic-2026): visión general, una línea de tiempo con cada tramo «inicio–fin»
+  // en su propia línea y la acción debajo, sonido aparte con quién canta o habla, las palabras exactas en su idioma
+  // (sin traducir), cómo se dicen y en qué segundos, y al final las restricciones clave (duración, cortes, timecodes
+  // que no salen en la imagen). Los planos sin voz piden labios cerrados; sin música ni subtítulos (después va tu audio).
+  function mouthPrompt(mode, plan) {
+    const en = state.promptLang !== "es";
+    const num = (value) => { const text = (Math.round(value * 10) / 10).toFixed(1); return en ? text : text.replace(".", ","); };
+    const span = (a, b) => num(a) + "–" + num(b) + (en ? " seconds" : " segundos");
+    const join = (list) => list.length < 2 ? list.join("") : list.slice(0, -1).join(", ") + (en ? " and " : " y ") + list.at(-1);
+    const n = plan.shots.length;
+    const refs = mode === "refs";
+    const sing = Boolean(state.plan.music);
+    const cuts = join(plan.shots.slice(0, -1).map(shot => num(shot.b)));
+    const who = (cut) => speakerOf(cut) || cutRefs(cut).chars[0]?.item.name || (en ? (sing ? "the singer" : "the speaker") : (sing ? "la persona que canta" : "la persona que habla"));
+    const format = state.plan.format === "9:16" ? (en ? "vertical" : "vertical") : (en ? "horizontal" : "horizontal");
+    const out = [en ? "[Overview]" : "[Visión general]", en ?
+      "One " + plan.total + "-second " + format + " video made of " + n + " shots joined by hard cuts. " + (refs ? "Image 1 to Image " + n + " show how each shot begins, in order; keep the same faces, hair, earrings, wardrobe and place as in those images." : "Shot 1 starts exactly on the first frame; the same people, place and wardrobe in every shot, with faces, hair, earrings and clothes exactly as in the first frame, also in wide shots.") :
+      "Un video " + format + " de " + plan.total + " segundos con " + n + " planos unidos por cortes secos. " + (refs ? "De Image 1 a Image " + n + " se ve cómo empieza cada plano, en orden; mantén las mismas caras, cabello, aretes, vestuario y lugar de esas imágenes." : "El plano 1 empieza exactamente en el primer fotograma; las mismas personas, lugar y vestuario en todos los planos, con caras, cabello, aretes y ropa exactamente como en el primer fotograma, también en los planos abiertos."),
+    "", en ? "[Shot progression]" : "[Planos]"];
+    const voices = [];
+    plan.shots.forEach((shot, i) => {
+      const cut = planCutOf(shot.cut);
+      const texts = cutTexts(cut);
+      const parts = [];
+      if (i) parts.push(en ? "Hard cut to a new framing." : "Corte seco a un encuadre nuevo.");
+      if (refs) parts.push("(Image " + (i + 1) + ")");
+      if (i || refs) parts.push(shortText(texts.image, 400));
+      parts.push(shortText(texts.video, 400));
+      if (cut.lipsync) {
+        parts.push(en ? who(cut) + "'s face and mouth are clearly visible; only " + who(cut) + " " + (sing ? "sings" : "speaks") + ", to camera." :
+          "La cara y la boca de " + who(cut) + " se ven claras; solo " + who(cut) + " " + (sing ? "canta" : "habla") + ", a cámara.");
+        const line = lineOf(cut);
+        voices.push(span(shot.from, shot.to) + ": " + (line ? (en ? who(cut) + (sing ? " sings" : " says") + " exactly \"" + line + "\" (keep these words and this language; do not translate), " + (sing ? "on the beat, " : "") + "lips matching every syllable." :
+          who(cut) + (sing ? " canta" : " dice") + " exactamente \"" + line + "\" (estas palabras y en este idioma, sin traducir), " + (sing ? "a tiempo, " : "") + "con los labios en cada sílaba.") :
+          (en ? who(cut) + (sing ? " sings" : " speaks") + ", lips matching the voice." : who(cut) + (sing ? " canta" : " habla") + ", con los labios siguiendo la voz.")));
+      } else {
+        parts.push(en ? "Lips closed, nobody speaks or sings." : "Labios cerrados, nadie habla ni canta.");
+        voices.push(span(shot.a, shot.b) + (en ? ": silence, lips closed." : ": silencio, labios cerrados."));
+      }
+      out.push(span(shot.a, shot.b), parts.filter(Boolean).join(" "), "");
+    });
+    out.push(en ? "[Sound]" : "[Sonido]", en ? "Only the voice, close and dry. No music, no other voices, no subtitles." : "Solo la voz, cercana y seca. Sin música, sin otras voces, sin subtítulos.", ...voices, "");
+    out.push(en ? "[Key constraints]" : "[Restricciones clave]", en ?
+      "Total duration " + plan.total + " seconds, " + n + " shots, hard cuts at " + cuts + " seconds; no fades or transitions. Timecodes are instructions only and must not appear in the image. Lips move only during the quoted words." :
+      "Duración total " + plan.total + " segundos, " + n + " planos, cortes secos en los segundos " + cuts + "; sin fundidos ni transiciones. Los tiempos son instrucciones y no deben verse en la imagen. Los labios solo se mueven con las palabras entre comillas.");
+    return out.join("\n");
+  }
+
   function autoPrompt(mode, plan, mouth = false) {
+    if (mouth) return mouthPrompt(mode, plan);
     const en = state.promptLang !== "es";
     const num = (value) => { const text = String(Math.round(value * 10) / 10); return en ? text : text.replace(".", ","); };
     const join = (list) => list.length < 2 ? list.join("") : list.slice(0, -1).join(", ") + (en ? " and " : " y ") + list.at(-1);
@@ -18582,18 +18636,9 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
       const parts = [];
       if (i || refs) parts.push(shortText(texts.image, 500));
       parts.push(shortText(texts.video, 500));
-      if (cut.lipsync && mouth) {
-        const line = lineOf(cut);
-        const sing = Boolean(state.plan.music);
-        parts.push(line ? (en ? "Face and mouth clearly visible, only this person " + (sing ? "sings" : "says") + " to camera: \"" + line + "\", lips in sync with every word." :
-          "Rostro y boca bien visibles, solo esta persona " + (sing ? "canta" : "dice") + " a cámara: \"" + line + "\", con los labios sincronizados en cada palabra.") :
-          (en ? "Face and mouth clearly visible, " + (sing ? "singing" : "speaking") + " to camera, lips in sync with the voice." : "Rostro y boca bien visibles, " + (sing ? "cantando" : "hablando") + " a cámara, con los labios sincronizados con la voz."));
-      } else if (cut.lipsync) parts.push(en ? "Face and mouth clearly visible, performing to camera (lip sync is added later)." : "Rostro y boca bien visibles, interpretando a cámara (el lipsync se agrega después).");
-      else if (mouth) parts.push(en ? "Lips completely closed, no speaking." : "Labios cerrados, sin hablar.");
+      if (cut.lipsync) parts.push(en ? "Face and mouth clearly visible, performing to camera (lip sync is added later)." : "Rostro y boca bien visibles, interpretando a cámara (el lipsync se agrega después).");
       lines.push((en ? "Shot " : "Plano ") + (i + 1) + ", " + num(shot.a) + "–" + num(shot.b) + " s" + (refs ? " (Image " + (i + 1) + ")" : "") + ": " + parts.filter(Boolean).join(" "));
     });
-    // Sin música ni texto: la voz de MAGI-2 queda limpia para la boca (después se pone tu audio).
-    if (mouth) lines.push("", en ? "Only the voice in quotes, no music, no other voices, no on-screen text." : "Solo la voz entre comillas, sin música, sin otras voces, sin texto en pantalla.");
     return lines.join("\n");
   }
 

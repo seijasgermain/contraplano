@@ -73,8 +73,10 @@ test("con MAGI-2 el presupuesto ofrece tomas largas y la boca de MAGI-2, y las t
     const lips = window.contraplano.state.plan.cuts.filter((c) => c.lipsync).map((c) => c.index);
     return window.tomas.promptOf({ id: "t99", cuts: lips, mode: "image", runs: 0 }).text;
   });
+  expect(texto).toContain("\"Pensé que ya no llegaría\"");
   expect(texto).toMatch(/no music|sin música/i);
-  expect(texto).toMatch(/lips in sync|labios sincronizados/i);
+  expect(texto).toMatch(/\[Key constraints\]|\[Restricciones clave\]/);
+  expect(texto).toMatch(/must not appear in the image|no deben verse en la imagen/);
   for (const t of armadas) {
     expect(t.seg).toBeLessThanOrEqual(10);
     expect(new Set(t.lip).size).toBe(1);
