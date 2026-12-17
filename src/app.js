@@ -24,7 +24,7 @@ import { EFFORT_LABELS, ELEVEN_MODELS, MODEL_CATALOG, PROVIDERS, WAVE_IMAGE_MODE
 import { AUDIO_LANGS, AUDIO_MODES, DEEZER_SPAN, VOICE_EDGE, asBpm, clipAnalysis, clipExtension, clipLabel, countableBpm, formattedAudio, narrationScript, normalizeMusicAnalysis, tempoAt, tempoAutocorr, tempoFft, validMusicDuration, voiceEnvelope, voiceLevels, voiceLoudness } from "./dominio/audio.js";
 import { REF_ROLES, SHEET_ROLES, SHEET_STYLES, bodyPhoto, facePhoto, refHasPhoto, refPhotoKey, sheetPrompt, sheetRealistic, sheetRoleFor, sheetTargets, sheetTextPrompt, viewPhoto } from "./dominio/fichas.js";
 import { addLookWardrobe, garmentName, lookSpans, lookSwaps, lookTerms, nextLookId, sameGarment, scriptWardrobe, suggestedLookName, suggestedLookWardrobe, wardrobeCheck, wardrobeFixReport, wardrobeFixRules, wardrobeIssue } from "./dominio/vestuario.js";
-import { ARTIST_GENRES, ARTIST_TYPES, ARTIST_WHO, BPM_TOLERANCE, DRIVE_FILE_ID, LIB_ID, LOOK_ID, MAX_CUT_VERSIONS, MAX_LOOKS, MAX_REF_ITEMS, MAX_REF_PHOTOS, PHOTO_ID, REF_TYPES, STYLE_PALETTES, STYLE_TONES, STYLE_VISUALS, isDateText, isoDate, parseVideoURL, planKeyOf, safeMusicReference, songSignature, tempoSource, validEdgeUnits, validRange, validatePlan, voiceTrimValue } from "./dominio/proyecto.js";
+import { ARTIST_GENRES, ARTIST_TYPES, ARTIST_WHO, BPM_TOLERANCE, DRIVE_FILE_ID, LIB_ID, LOOK_ID, MAX_CUT_VERSIONS, MAX_LOOKS, MAX_REF_ITEMS, MAX_REF_PHOTOS, PHOTO_ID, REF_TYPES, STYLE_PALETTES, STYLE_TONES, STYLE_VISUALS, isDateText, toneGuides, toneMoods, isoDate, parseVideoURL, planKeyOf, safeMusicReference, songSignature, tempoSource, validEdgeUnits, validRange, validatePlan, voiceTrimValue } from "./dominio/proyecto.js";
 import { anotarAccion, anotarGasto, gastoDeElevenLabs, gastoDeIA, gastoDeWaveSpeed } from "./dominio/registro.js";
 import { alternarUsado, estadoDelPrompt, limpiarEntrada, marcarCopiado } from "./dominio/prompts-usados.js";
 import { cambioEnOtroLado, esConflicto } from "./dominio/sincronia.js";
@@ -838,16 +838,18 @@ function fixedRefs() {
     looks: item.type === "character" ? item.looks.map(look => ({ nombre: look.name, vestuario: look.wardrobe || undefined })) : undefined,
   }));
 }
-const STYLE_RULE = "Respeta el estilo elegido por la autora (campo estilo): define con él la dirección visual, la luz, la paleta, los personajes y los encuadres, y no incluyas nada de lo que pide evitar. Si el estilo no indica algo, propónlo tú de forma coherente.";
+const STYLE_RULE = "Respeta el estilo elegido por la autora (campo estilo): define con él la dirección visual, la luz, la paleta, los personajes y los encuadres, y no incluyas nada de lo que pide evitar. Lee cada tono con su guiaDelTono. Si el estilo no indica algo, propónlo tú de forma coherente.";
 
 
 
 
 const visualName = (style = state.style) => style.visual === "Otro" ? plain(style.other) || "" : style.visual;
 
-function styleBrief(style = state.style) {
+// guide=false deja fuera la guía de los tonos: así la huella del estilo (styleHash) no cambia al actualizar las guías.
+function styleBrief(style = state.style, guide = true) {
   const brief = {
     estiloVisual: visualName(style) || undefined, tono: style.tones.length ? style.tones.join(" y ") : undefined,
+    guiaDelTono: guide && style.tones.length ? toneGuides(style.tones) : undefined,
     paletaYLuz: style.palette || undefined, epocaYLugar: plain(style.era) || undefined,
     referencias: plain(style.refs) || undefined, evitar: plain(style.avoid) || undefined,
   };
@@ -860,7 +862,7 @@ function styleLine(style = state?.style) {
     .filter(Boolean).join(" · ");
 }
 
-const styleHash = () => hashText(JSON.stringify(styleBrief() || {}) + "|" + JSON.stringify(state.kind === "music" ? artistBrief() || {} : {}));
+const styleHash = () => hashText(JSON.stringify(styleBrief(state.style, false) || {}) + "|" + JSON.stringify(state.kind === "music" ? artistBrief() || {} : {}));
 
 // Quien canta, si se eligió de la biblioteca: su ficha en este proyecto.
 const singerItem = (artist = state.artist) => artist.singerMode === "library" && artist.singerRef ? state.refs?.items.find(item => item.id === artist.singerRef && item.type === "character") || null : null;
@@ -15476,8 +15478,10 @@ function audioPlanRequest() {
     "3. es: la narración en off en español que se lee durante ese corte. Cuenta la historia con continuidad de un corte al siguiente, sin repetir lo que dicen los personajes en cuadro. Respeta la voz en off que ya traiga el relato. Escribe para leer en voz alta: frases naturales, números y siglas escritos con palabras, sin acotaciones, comillas tipográficas ni emojis. No superes maxPalabrasEs de cada corte; puedes dejar cortes sin narración para dar respiro.",
     "4. en: la misma narración en inglés, natural y no literal, con una longitud parecida y sin superar maxPalabrasEn. Si es vacía en español, también en inglés.",
     "5. Música por corte: mood, el sentimiento de la música en ese corte, uno de: " + Object.keys(SENTIMIENTOS).join(", ") + " (vacío si ese corte va sin música). music: \"new\" si ahí empieza una música distinta, \"follow\" si sigue la del corte anterior y \"none\" si el corte va sin música (silencio dramático, diálogo íntimo). musicPrompt: solo en los cortes con \"new\", un prompt en inglés para Eleven Music de esa pieza (género, instrumentos, tempo, sin voces ni nombres reales); vacío en los demás.",
+    state.style.tones.length ? "Tono del video (campo tono): la emoción de soundtrack y los mood de cada corte lo acompañan; prefiere los sentimientos de tono.sentimientos, salvo que una escena pida claramente otro." : "",
     "Devuelve un elemento por cada corte, en orden.",
     JSON.stringify({
+      tono: state.style.tones.length ? { nombre: state.style.tones.join(" y "), guia: toneGuides(state.style.tones), sentimientos: toneMoods(state.style.tones) } : undefined,
       relato: state.story, titulo: plan.title, sinopsis: plan.summary, direccionVisual: plan.visual,
       escenas: plan.chapters.map((chapter, index) => ({ indice: index, titulo: chapter.title, historia: chapter.story, audio: chapter.audio })),
       cortes: plan.cuts.map(cut => ({
@@ -15485,7 +15489,7 @@ function audioPlanRequest() {
         dialogoEnCuadro: cut.dialogue || undefined, maxPalabrasEs: maxWords(cut, "es"), maxPalabrasEn: maxWords(cut, "en"),
       })),
     }),
-  ].join("\n\n");
+  ].filter(Boolean).join("\n\n");
 }
 
 function validateAudioPlan(raw) {
