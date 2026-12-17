@@ -12,7 +12,38 @@ import { leerMusicaDelPlan, musicaDelCorte, sentimiento } from "./musica.js";
 // ---------- Estilo del video y datos del artista ----------
 export const STYLE_VISUALS = ["Realista cinematográfico", "Animación 3D", "Anime", "Ilustración 2D", "Stop motion", "Documental cámara en mano", "Retro VHS/8 mm", "Blanco y negro", "Otro"];
 
-export const STYLE_TONES = ["Íntimo", "Melancólico", "Épico", "Divertido", "Oscuro", "Romántico", "Onírico", "Sacro"];
+export const STYLE_TONES = ["Íntimo", "Melancólico", "Épico", "Divertido", "Oscuro", "Romántico", "Onírico", "Sacro",
+  "Enérgico", "Intenso", "Tenso", "Nostálgico", "Esperanzador", "Sereno", "Misterioso", "Crudo"];
+
+/**
+ * Cómo se lee cada tono: la guía va a Claude junto al nombre (guion y prompts) para que siempre se entienda igual,
+ * y los sentimientos (claves de SENTIMIENTOS en musica.js) orientan la música del plan de sonido.
+ * Crudo no sugiere sentimiento: su música queda libre según la escena.
+ */
+export const TONE_GUIDES = {
+  "Íntimo": ["cercano y personal: planos cerrados, gestos pequeños, luz suave, poco movimiento", ["calma", "romantica"]],
+  "Melancólico": ["tristeza serena: ritmo lento, luz apagada, espacios vacíos", ["triste", "nostalgica"]],
+  "Épico": ["grandeza: planos amplios, cámara que se eleva, momentos heroicos", ["epica"]],
+  "Divertido": ["humor y ligereza: colores vivos, gestos expresivos, ritmo ágil", ["alegre"]],
+  "Oscuro": ["amenaza: sombras profundas, contraste alto, colores apagados", ["tension", "misterio"]],
+  "Romántico": ["ternura entre personas: luz cálida, miradas, cercanía", ["romantica"]],
+  "Onírico": ["como un sueño: luz difusa, movimientos lentos, imágenes que flotan", ["misterio", "calma"]],
+  "Sacro": ["solemne y espiritual: simetría, luz que entra desde lo alto, quietud", ["calma", "epica"]],
+  "Enérgico": ["cortes más cortos y seguidos, cámara en movimiento, acción física", ["energica"]],
+  "Intenso": ["emoción al límite: primeros planos, luz de contraste fuerte", ["epica", "tension"]],
+  "Tenso": ["suspenso: encuadres que esconden, pausas, cámara que acecha", ["tension", "suspenso"]],
+  "Nostálgico": ["recuerdo: luz cálida y suave, textura de película, ritmo pausado", ["nostalgica"]],
+  "Esperanzador": ["va de menos a más y la luz se abre hacia el final", ["alegre", "epica"]],
+  "Sereno": ["calma: planos largos, cámara quieta, paleta suave", ["calma"]],
+  "Misterioso": ["sombras, niebla, se revela poco", ["misterio", "suspenso"]],
+  "Crudo": ["realista: cámara en mano, luz natural, sin adornos", []],
+};
+
+/** Guía de los tonos elegidos, en el orden elegido («Tono: guía»). */
+export const toneGuides = (tones = []) => tones.filter(tone => TONE_GUIDES[tone]).map(tone => tone + ": " + TONE_GUIDES[tone][0]);
+
+/** Sentimientos de música que acompañan los tonos elegidos, sin repetir. */
+export const toneMoods = (tones = []) => [...new Set(tones.flatMap(tone => TONE_GUIDES[tone]?.[1] || []))];
 
 export const STYLE_PALETTES = ["Cálida", "Fría", "Neón nocturna", "Pastel", "Alto contraste", "Natural"];
 
