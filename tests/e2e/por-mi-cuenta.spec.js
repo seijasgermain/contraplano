@@ -1,24 +1,20 @@
 // «Por mi cuenta» (diseño aprobado el 17-dic-2026): en cada pestaña del corte se lleva el prompt a otra herramienta y
 // se sube el resultado. Lo subido queda como hecho, exacto al corte, y nada llama a la IA.
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { apisFalsas, sinRedExterna } from "./apis-falsas.js";
 
-const dir = mkdtempSync(join(tmpdir(), "por-mi-cuenta-"));
-function medio(nombre, args) {
-  const ruta = join(dir, nombre);
-  execFileSync("ffmpeg", ["-v", "error", "-y", ...args, ruta]);
-  return { name: nombre, mimeType: nombre.endsWith(".png") ? "image/png" : "video/mp4", buffer: readFileSync(ruta) };
+// Medios de prueba en tests/e2e/medios (16:9, como el ejemplo): una imagen 1:1 y videos de 12, 10 y 30 s.
+function medio(nombre) {
+  return { name: nombre, mimeType: nombre.endsWith(".png") ? "image/png" : "video/mp4", buffer: readFileSync(join(import.meta.dirname, "medios", nombre)) };
 }
 // CAPTURAS=carpeta guarda cómo se ve cada paso (para mostrarlo), sin compararlo.
 const foto = async (page, nombre) => { if (process.env.CAPTURAS) await page.locator("#cut-screen, #takes-dialog[open]").first().screenshot({ path: join(process.env.CAPTURAS, nombre + "-" + test.info().project.name + ".png") }); };
-const tamano = (formato) => (formato === "9:16" ? "540x960" : formato === "1:1" ? "720x720" : "960x540");
 
 async function hastaPrompts(page) {
   await page.goto("/");
+  await page.waitForFunction(() => window.contraplano); // La app armada carga como módulo: se espera a que esté lista.
   await page.evaluate(() => app().loadDemo());
   await page.locator('label:has(input[name="style-visual"][value="Realista cinematográfico"])').click();
   await page.locator("#propose").click();
@@ -46,7 +42,7 @@ test.afterEach(async ({}, testInfo) => {
 
 test("imagen y video por mi cuenta: llevar, subir y queda hecho y exacto al corte", async ({ page }) => {
   await hastaPrompts(page);
-  const formato = await page.evaluate(() => app().state.plan.format);
+  expect(await page.evaluate(() => app().state.plan.format)).toBe("16:9");
   const duracion = await page.evaluate(() => { const c = app().state.plan.cuts[0]; return Math.round((c.end - c.start) * 1000) / 1000; });
   await page.locator('.cut-row[data-cut-index="1"]').click();
   const corte = page.locator("#cut-screen");
@@ -55,12 +51,12 @@ test("imagen y video por mi cuenta: llevar, subir y queda hecho y exacto al cort
   await expect(corte.locator("#media-own")).toBeVisible();
   await expect(corte.locator("#media-own")).toContainText("Sin IA y sin huella");
   await expect(corte.locator("#media-image-go")).toHaveCount(0);
-  await expect(corte.locator("#media-own")).toContainText(formato);
+  await expect(corte.locator("#media-own")).toContainText("16:9");
   await expect(corte.locator("#media-own-copy")).toBeVisible();
   await foto(page, "1-imagen-llevar");
 
   // Una imagen con otra proporción: avisa y se confirma.
-  const otra = medio("otra.png", ["-f", "lavfi", "-i", "color=c=red:s=300x300", "-frames:v", "1"]);
+  const otra = medio("otra.png");
   await corte.locator("#media-own-file").setInputFiles(otra);
   await expect(corte.locator("#media-own")).toContainText("300×300 (1:1)");
   await foto(page, "2-imagen-otra-proporcion");
@@ -76,7 +72,7 @@ test("imagen y video por mi cuenta: llevar, subir y queda hecho y exacto al cort
   await expect(corte.locator("#media-video-go")).toBeVisible();
   await corte.locator('label:has(#media-own-mine)').click();
   await expect(corte.locator("#media-own")).toContainText("pide " + Math.ceil(duracion - 0.001) + " s");
-  const largo = medio("largo.mp4", ["-f", "lavfi", "-i", "testsrc2=s=" + tamano(formato) + ":r=25:d=" + (duracion + 1.5).toFixed(2), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "25"]);
+  const largo = medio("largo.mp4");
   await corte.locator("#media-own-tool").fill("Kling web");
   await corte.locator("#media-own-file").setInputFiles(largo);
   await expect(corte.locator("#media-own-start")).toBeVisible();
@@ -97,6 +93,7 @@ test("imagen y video por mi cuenta: llevar, subir y queda hecho y exacto al cort
 
 test("el presupuesto deja imágenes y video por mi cuenta en US$ 0 y los cortes abren así", async ({ page }) => {
   await page.goto("/");
+  await page.waitForFunction(() => window.contraplano); // La app armada carga como módulo: se espera a que esté lista.
   await page.evaluate(() => app().loadDemo());
   await page.locator('label:has(input[name="style-visual"][value="Realista cinematográfico"])').click();
   await page.locator("#propose").click();
@@ -125,17 +122,19 @@ test("el presupuesto deja imágenes y video por mi cuenta en US$ 0 y los cortes 
 
 test("lipsync por mi cuenta: se lleva el audio y el video del corte, y lo subido queda como lipsync", async ({ page }) => {
   await hastaPrompts(page);
-  const formato = await page.evaluate(() => app().state.plan.format);
+  expect(await page.evaluate(() => app().state.plan.format)).toBe("16:9");
   await page.evaluate(() => { app().state.plan.cuts[9].lipsync = true; });
-  const duracion = await page.evaluate(() => { const c = app().state.plan.cuts[9]; return Math.round((c.end - c.start) * 1000) / 1000; });
   await page.locator('.cut-row[data-cut-index="10"]').click();
   await page.locator("#cut-tab-lipsync").click();
   const corte = page.locator("#cut-screen");
   await corte.locator('label:has(#media-own-mine)').click();
   await expect(corte.locator("#media-own")).toContainText("Audio del corte");
   await expect(corte.locator("#media-lip-go")).toHaveCount(0);
-  const video = medio("lip.mp4", ["-f", "lavfi", "-i", "testsrc2=s=" + tamano(formato) + ":r=25:d=" + duracion.toFixed(2), "-c:v", "libx264", "-pix_fmt", "yuv420p"]);
+  const video = medio("lip.mp4");
   await corte.locator("#media-own-file").setInputFiles(video);
+  // Dura más que el corte: entra desde el segundo 0 (donde empieza el audio que se llevó) y se guarda exacto.
+  await expect(corte.locator("#media-own-start")).toHaveValue("0");
+  await corte.locator("#media-own-save").click();
   await expect(corte.locator(".media-own-done")).toContainText("Subido por ti");
   const ultimo = await page.evaluate(() => app().state.promptLog["10:animation"].files.at(-1));
   expect(ultimo.file).toContain("-lipsync");
@@ -159,7 +158,7 @@ test("lo subido en el reproductor (y en Drive) queda como hecho en el corte", as
 
 test("toma larga por mi cuenta: se lleva el prompt y se sube la toma, que se corta en sus cortes", async ({ page }) => {
   await hastaPrompts(page);
-  const formato = await page.evaluate(() => app().state.plan.format);
+  expect(await page.evaluate(() => app().state.plan.format)).toBe("16:9");
   await page.getByRole("button", { name: "Tomas largas: animar varios cortes en un solo video" }).click();
   const ventana = page.locator("#takes-dialog");
   const usar = ventana.getByRole("button", { name: /^Usar la toma con los cortes/, includeHidden: true }).first();
@@ -169,9 +168,8 @@ test("toma larga por mi cuenta: se lleva el prompt y se sube la toma, que se cor
   await ventana.locator('label:has([id^="take-own-mine-"])').click();
   await expect(ventana).toContainText("Sin IA y sin huella");
   await expect(ventana.locator('[id^="take-go-"]')).toHaveCount(0);
-  const total = await ventana.locator(".media-own-data").textContent();
-  const segundos = Number(total.match(/pide (\d+) s/)[1]);
-  const toma = medio("toma.mp4", ["-f", "lavfi", "-i", "testsrc2=s=" + tamano(formato) + ":r=25:d=" + segundos, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-g", "25"]);
+  await expect(ventana.locator(".media-own-data")).toContainText("pide");
+  const toma = medio("toma.mp4");
   await ventana.locator('[id^="take-own-file-"]').setInputFiles(toma);
   await expect(ventana.locator('[id^="takes-status-"]')).toContainText("cortes exactos", { timeout: 20_000 });
   const modelos = await page.evaluate(() => Object.values(app().state.promptLog).flatMap((e) => e.files || []).map((f) => f.model));
