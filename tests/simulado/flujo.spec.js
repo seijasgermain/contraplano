@@ -206,4 +206,18 @@ test("buscar videoclips por BPM: 3 tarjetas con género, tipo y diferencia de te
   await expect(page.locator("#music-suggestions")).not.toContainText("%");
   await visibles.first().getByRole("button", { name: "Usar como referencia" }).click();
   await expect(page.locator("#reference-url")).toHaveValue(/youtube\.com\/watch\?v=sim/);
+  // El desglose: trae el BPM de la tarjeta, cuenta beats, dice si canta y resume el estilo de dirección.
+  await expect(page.locator("#reference-bpm")).not.toHaveValue("");
+  await page.locator("#analyze").click();
+  await expect(page.locator("#reference-status")).toContainText("Análisis listo", { timeout: 15000 });
+  const datos = await page.evaluate(() => window.contraplano.state.reference.data);
+  expect(datos.songBpm).toBeGreaterThan(130);
+  expect(datos.cuts[1]).toMatchObject({ sings: "sí", section: "verso", angle: "normal" });
+  await page.locator("#reference-preview").evaluate((d) => { d.open = true; });
+  await expect(page.locator("#reference-output .cut .badge", { hasText: "CANTA" }).first()).toBeVisible();
+  await page.locator("#reference-output .style-box > summary").click();
+  await expect(page.locator("#reference-output .style-box")).toContainText("Canta en cuadro");
+  await expect(page.locator("#reference-output .style-box")).toContainText("en beats");
+  await page.locator("#reference-output .cut").nth(1).locator("summary").click();
+  await expect(page.locator("#reference-output .cut").nth(1)).toContainText("beats");
 });

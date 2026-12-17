@@ -35,7 +35,7 @@ import { cutRange, gapWarning, savedVideoText, secondsText, sectionColor } from 
 import { looseSchema, modelEffort, modelProfile } from "./proveedores/ia-formatos.js";
 import { MODEL_ID, emptyProject, newId, readProject, validFolderName } from "./dominio/archivo.js";
 import { conEstado, estadoDe, juntarSinRepetir, repartirPorEstado, resumenPendientes } from "./dominio/estado-proyecto.js";
-import { ANALYSIS_FORMATS, ANALYSIS_GENRES, ANALYSIS_KINDS, ANALYSIS_KINDS_PLURAL, ANALYSIS_PARTS, ANALYSIS_SCHEMA, DEFAULT_PARTS, MARKS, analysisPrompt, availableParts, cleanRecord, filterRecords, genreHint, markUsed, newRecord, parsePastedAnalysis, recordFileName, recordMarkdown, recordTitle, referencePayload, rhythmOf, sourceKey, suggestRecords, validateAnalysis } from "./dominio/analisis.js";
+import { ANALYSIS_FORMATS, ANALYSIS_GENRES, ANALYSIS_KINDS, ANALYSIS_KINDS_PLURAL, ANALYSIS_PARTS, DEFAULT_PARTS, MARKS, analysisPrompt, analysisSchema, availableParts, beatsOf, placeInRange, styleOf, cleanRecord, filterRecords, genreHint, markUsed, newRecord, parsePastedAnalysis, recordFileName, recordMarkdown, recordTitle, referencePayload, rhythmOf, sourceKey, suggestRecords, validateAnalysis } from "./dominio/analisis.js";
 import { SONGS_TEMPLATE, VISIBLE_REFERENCES, deltaLabel, parsePastedSongs, rankReferences, referenceMatches, tempoDelta } from "./dominio/referencias.js";
 import { MAX_PARRAFOS, NARRACIONES, corteEn, idNuevo, leerParrafos, modoNarracion, palabrasQueCaben, parrafosDesdeCortes, partirTexto, repartirEnCortes, repasar, segundosDeTexto } from "./dominio/voz-en-off.js";
 
@@ -525,6 +525,8 @@ function refreshNavigation() {
   const musical = state.kind === "music";
   $("#music-card").hidden = !musical;
   $("#music-references").hidden = !musical;
+  $("#reference-bpm-field").hidden = !musical;
+  $("#reference-options-title").textContent = musical ? "Tramo y BPM del video" : "Analizar solo un tramo";
   $("#narrative-duration").hidden = musical;
   $("#narration-field").hidden = musical;
   $("#song-duration-field").hidden = !musical;
@@ -700,6 +702,8 @@ function initializeProject(project, next = "reference", saveNew = false) {
   status("#proposal-status");
   status("#music-status");
   status("#music-reference-status");
+  // El tramo y el BPM del video son de este proyecto: se vacían al cambiar (el BPM vuelve con su análisis).
+  for (const id of ["#reference-from", "#reference-to", "#reference-bpm"]) $(id).value = "";
   renderReference();
   renderMusic();
   renderStyle();
@@ -717,7 +721,7 @@ function updateStoryCount() {
 
 function setBusy(value, button, message) {
   busy = value;
-  const controls = "#analyze, #propose, #use-reference, #import-reference, #reference-url, #reference-text, #story, #project-name, #home, #new-project, #choose-root, #open-projects, #open-settings, #analyze-song, #reanalyze-song, #find-music-references, #select-song, #select-vocal, #library-song, #select-pair, #music-bpm, #vocal-offset, [name='duration'], [name='format'], [name='project-kind'], [name='clip-mode'], [name='clip-length'], #clip-seconds, #clip-start, #clip-suggest";
+  const controls = "#analyze, #reference-from, #reference-to, #reference-bpm, #propose, #use-reference, #import-reference, #reference-url, #reference-text, #story, #project-name, #home, #new-project, #choose-root, #open-projects, #open-settings, #analyze-song, #reanalyze-song, #find-music-references, #select-song, #select-vocal, #library-song, #select-pair, #music-bpm, #vocal-offset, [name='duration'], [name='format'], [name='project-kind'], [name='clip-mode'], [name='clip-length'], #clip-seconds, #clip-start, #clip-suggest";
   $$(controls).forEach(node => { node.disabled = value; });
   if (button) {
     const label = button.querySelector("span");
@@ -778,6 +782,7 @@ function renderReference() {
   }
   const data = reference.data;
   const rhythm = rhythmOf(data.cuts);
+  if (data.songBpm && document.activeElement !== $("#reference-bpm")) $("#reference-bpm").value = data.songBpm;
   $("#reference-title").textContent = "Ver análisis · " + data.cuts.length + " cortes aproximados";
   output.append(factList([
     ["Ritmo (medido por la app)", rhythm.perMinute + " cortes por minuto · media " + rhythm.mean + " s · de " + rhythm.shortest + " s a " + rhythm.longest + " s", true],
@@ -785,13 +790,53 @@ function renderReference() {
     ["Arco (inferido por la IA)", (data.arc || []).map(item => timecode(item.start) + " " + [item.beat, item.note].filter(Boolean).join(": ")).join(" · "), true],
     ["Recursos (inferidos por la IA)", (data.devices || []).map(item => item.name).join(" · "), true],
   ]));
+  const bpm = data.songBpm || 0;
+  const style = styleOf(data.cuts, bpm);
+  if (style) output.append(styleBox(style, bpm, data.range));
   const list = el("div", "cut-list");
   for (const [index, source] of data.cuts.entries()) {
-    const cut = { ...source, index: index + 1, end: source.start + source.duration };
-    list.append(buildCutRow(cut, badge => makeCutDetails(cut, badge)));
+    const cut = { ...source, index: index + 1, end: source.start + source.duration, lipsync: source.sings === "sí" };
+    const row = buildCutRow(cut, () => referenceCutDetails(cut, bpm));
+    if (cut.lipsync) row.querySelector(".badge").textContent = "CANTA";
+    list.append(row);
   }
   output.append(list);
   drawIcons(output);
+}
+
+// Estilo de dirección, plegado: lo cuenta la app sobre los cortes que vio Gemini (no es un juicio de la IA).
+function styleBox(style, bpm, range) {
+  const share = (items) => items.map(item => item.label + " " + item.count).join(" · ");
+  const box = el("details", "import-box style-box", el("summary", "", el("span", "", "Estilo de dirección"), " ", el("span", "mark-tag", "Contado por la app sobre lo que vio Gemini"), icon("chevron", "chevron")));
+  box.append(factList([
+    ["Tramo analizado", range ? timecode(range.from) + "–" + timecode(range.to) : ""],
+    ["Cortes", style.total + " · " + style.rhythm.perMinute + " por minuto"],
+    ["Duración de los cortes", "media " + sec(style.rhythm.mean) + " · mediana " + sec(style.rhythm.median) + (style.beats ? " · en beats: media " + style.beats.mean + ", mediana " + style.beats.median : "")],
+    ["Canta en cuadro", style.sings ? style.sings.yes + " de " + style.total + " cortes" + (style.sings.no ? " · no canta en " + style.sings.no : "") : ""],
+    ["Planos", share(style.shots), true],
+    ["Movimiento de cámara", share(style.cameras), true],
+    ["Ángulo", share(style.angles)],
+    ["Posición", share(style.positions)],
+  ]));
+  if (!bpm && state.kind === "music") box.append(el("p", "help", "Escribe el BPM de la canción del video en «Tramo y BPM del video» para contar los cortes en beats."));
+  return box;
+}
+
+function referenceCutDetails(cut, bpm) {
+  return el("div", "cut-meta", factList([
+    ["Acción visible", cut.action, true],
+    ["Duración", sec(cut.duration) + (bpm ? " · " + beatsOf(cut.duration, bpm) + " beats" : "")],
+    ["Sección de la canción", cut.section],
+    ["Canta", cut.sings ? cut.sings + (cut.mouth ? " · boca visible: " + cut.mouth : "") : ""],
+    ["Movimiento de cámara", cut.camera],
+    ["Ángulo · posición · altura", [cut.angle, cut.position, cut.height].filter(Boolean).join(" · ")],
+    ["Enfoca a", cut.focus],
+    ["Transición", cut.transition],
+    ["Velocidad", cut.speed],
+    ["Escenario", cut.location],
+    ["Personajes", cut.cast],
+    ["Vestuario", cut.wardrobe],
+  ]));
 }
 
 
@@ -1288,6 +1333,17 @@ function needKey(provider, statusSelector) {
   return false;
 }
 
+// Tramo del video a analizar: null (completo), { from, to } o false si no es válido.
+function referenceRange() {
+  const from = $("#reference-from").value === "" ? NaN : Number($("#reference-from").value);
+  const to = $("#reference-to").value === "" ? NaN : Number($("#reference-to").value);
+  if (!Number.isFinite(from) && !Number.isFinite(to)) return null;
+  const start = Number.isFinite(from) ? Math.max(0, Math.round(from * 10) / 10) : 0;
+  if (!Number.isFinite(to)) return start > 0 ? false : null;
+  const end = Math.round(to * 10) / 10;
+  return end > start ? { from: start, to: end } : false;
+}
+
 async function analyzeVideo({ force = false } = {}) {
   if (busy) return;
   let fileData;
@@ -1311,15 +1367,27 @@ async function analyzeVideo({ force = false } = {}) {
   vidLib.known = null;
   renderKnownAnalysis();
   if (!needKey("gemini", "#reference-status")) return;
+  const range = referenceRange();
+  if (range === false) {
+    status("#reference-status", "El tramo no es válido: «Hasta» debe ser mayor que «Desde».", "error");
+    $("#reference-options").open = true;
+    $("#reference-to").focus();
+    return;
+  }
+  const music = state.kind === "music";
+  const songBpm = asBpm($("#reference-bpm").value);
   const button = $("#analyze");
   setBusy(true, button, "Analizando…");
   let analyzed = null;
-  status("#reference-status", "Gemini está observando los cortes y la puesta en escena.", "busy");
+  status("#reference-status", range ? "Gemini está observando los cortes del segundo " + range.from + " al " + range.to + "." : "Gemini está observando los cortes y la puesta en escena.", "busy");
   try {
-    const data = validateAnalysis(await requestAI("gemini", [
-      { fileData, videoMetadata: { fps: 4 } },
-      { text: analysisPrompt() },
-    ], ANALYSIS_SCHEMA, { purpose: "Análisis del video de referencia" }));
+    // Un tramo se mira con más fotogramas por segundo: se escapan menos cortes rápidos.
+    const videoMetadata = range ? { fps: 10, startOffset: range.from + "s", endOffset: range.to + "s" } : { fps: 4 };
+    const raw = await requestAI("gemini", [
+      { fileData, videoMetadata },
+      { text: analysisPrompt({ music, range }) },
+    ], analysisSchema({ music }), { purpose: "Análisis del video de referencia" });
+    const data = validateAnalysis({ ...placeInRange(validateAnalysis(raw), range), ...(songBpm ? { songBpm } : {}) });
     state.reference = { kind: "analysis", url: fileData.fileUri, data };
     state.demo = false;
     logAction("Video de referencia analizado con " + aiSettings.gemini.model + " · " + data.cuts.length + " cortes", { save: false });
@@ -4523,6 +4591,7 @@ function musicReferenceCard(item) {
   source.target = "_blank";
   source.rel = "noopener noreferrer";
   const use = action("Usar como referencia", "compact", "link", () => {
+    $("#reference-bpm").value = item.bpm;
     $("#reference-url").value = item.youtube;
     $("#reference-url").dispatchEvent(new Event("input", { bubbles: true }));
     $("#analyze").focus();
@@ -5551,7 +5620,7 @@ function renderVidLibOutside(dialog) {
   statusNode.id = "vidlib-status";
   statusNode.setAttribute("role", "status");
   nodes.push(el("p", "help", "El mismo prompt que usa la app. Sirve también para videos que la app no puede abrir, como los de tu teléfono, y no gasta desde Contraplano."), statusNode);
-  const prompt = analysisPrompt({ external: true });
+  const prompt = analysisPrompt({ external: true, music: state.kind === "music" });
   const copy = action(draft.copied ? "Copiado · prompt usado" : "1 · Copiar prompt", draft.copied ? "compact ghost" : "compact", draft.copied ? "check" : "copy", async () => {
     try { await navigator.clipboard.writeText(prompt); draft.copied = true; toast("Prompt copiado. Pégalo en Gemini con tu video."); renderVidLib(); } catch { toast("No se pudo copiar: ábrelo y cópialo a mano."); }
   });
@@ -17404,6 +17473,16 @@ $("#reference-url").addEventListener("input", event => {
     }
   }
   keepDraft();
+});
+// El BPM de la canción del video también se puede poner o corregir después del análisis: solo cambia los beats.
+$("#reference-bpm").addEventListener("change", event => {
+  const data = state.reference?.kind === "analysis" ? state.reference.data : null;
+  if (!data) return;
+  const bpm = asBpm(event.target.value);
+  if (bpm) data.songBpm = bpm;
+  else delete data.songBpm;
+  keepDraft();
+  renderReference();
 });
 $("#reference-url").addEventListener("keydown", event => {
   if (event.key === "Enter") analyzeVideo();

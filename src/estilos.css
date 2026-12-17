@@ -1136,3 +1136,6 @@ dialog:not(#cuts-dialog) > .dialog-head { position: sticky; top: -23px; z-index:
 .vidlib-reading p { margin: 0; }
 .vidlib-reading .warn { color: var(--amber); }
 .vidlib-dialog > .vidlib-field { margin-bottom: 10px; }
+.style-box { margin-bottom: 10px; }
+.style-box > summary { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--text); font-weight: 750; }
+.style-box .facts { margin-top: 8px; }

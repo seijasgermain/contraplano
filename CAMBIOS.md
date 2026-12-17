@@ -1,3 +1,11 @@
+# Referencias de videoclip por ritmo, parte 2: desglose por corte (17-dic-2026)
+
+- **Cada corte** trae ahora ángulo, posición y altura de la cámara, a quién enfoca y la transición. En videoclips también la sección de la canción (verso, coro…), si quien canta canta en ese corte y si se le ve la boca. Solo valores de las listas de la app; lo que no se distingue queda vacío.
+- **Beats:** con el BPM de la canción del video (lo trae «Usar como referencia» o se escribe en «Tramo y BPM del video») la app calcula cuántos beats dura cada corte, al medio beat. No lo dice la IA.
+- **Tramo:** se puede analizar solo un tramo (por ejemplo, su coro). Gemini lo mira a 10 fotogramas por segundo en vez de 4. Si Gemini cuenta los tiempos desde el inicio del tramo, la app los pasa al tiempo del video.
+- **Estilo de dirección** (plegado, «Contado por la app sobre lo que vio Gemini»): cortes por minuto, duración media y mediana en segundos y en beats, en cuántos canta, y cuántos de cada plano, movimiento, ángulo y posición.
+- Los cortes en que canta llevan la etiqueta «CANTA». El .md de la Biblioteca suma las columnas nuevas cuando las hay. El prompt «por fuera» pide los mismos campos.
+
 # Referencias de videoclip por ritmo, parte 1: 3 tarjetas para decidir (17-dic-2026)
 
 - **Pedido de Belkis:** partir de su canción, recibir 3 videoclips de ritmo parecido, elegir uno y desglosarlo corte por corte para un videoclip nuevo. Propuesta aprobada en 3 PR; este es el primero.
