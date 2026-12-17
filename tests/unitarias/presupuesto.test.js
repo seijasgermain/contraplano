@@ -122,7 +122,7 @@ describe("aprobación", () => {
     expect(leido.aprobado).toMatchObject({ at: HOY, conMargen: c.conMargen, firma: "abc" });
     expect(leido.aprobado.proveedores).toHaveLength(3);
     expect(restaurarPresupuesto({ aprobado: { at: "no", base: 1, conMargen: 2 } }).aprobado).toBeNull();
-    expect(restaurarPresupuesto(null)).toEqual({ margen: { ...MARGEN_INICIAL }, aprobado: null, voces: "" });
+    expect(restaurarPresupuesto(null)).toEqual({ margen: { ...MARGEN_INICIAL }, aprobado: null, voces: "", propio: { tareas: { imagen: false, video: false, lipsync: false }, cortes: {} } });
   });
 });
 
@@ -175,5 +175,31 @@ describe("precios editables", () => {
     expect(preciosDe("wave:video:magi").propio).toBe(false);
     expect(cambiarPrecio("wave:video:nada", "1080p", 1)).toBe(false);
     expect(cambiarPrecio("wave:video:magi", "1080p", -1)).toBe(false);
+  });
+});
+
+describe("por mi cuenta en el presupuesto", () => {
+  const d = datosDelPlan(proyecto(), { narracion: "continuous", musica: "continuous" });
+  it("cada tarea de WaveSpeed ofrece «Por mi cuenta · US$ 0» primero", () => {
+    const o = opcionesDeModelos();
+    for (const t of ["imagen", "video", "lipsync"]) expect(o[t][0]).toEqual({ valor: "mine", texto: "Por mi cuenta · US$ 0" });
+    expect(o.voces[0].valor).not.toBe("mine");
+  });
+  it("imágenes, video y lipsync por tu cuenta suman US$ 0", () => {
+    const c = calcularPresupuesto(d, { ...eleccion, imagen: "mine", video: "mine", lipsync: "mine" }, MARGEN_INICIAL, HOY);
+    for (const t of ["imagen", "video", "lipsync"]) {
+      expect(tarea(c, t).base).toBe(0);
+      expect(tarea(c, t).conMargen).toBe(0);
+      expect(tarea(c, t).detalle).toContain("por tu cuenta");
+    }
+    expect(c.proveedores.find((p) => p.id === "wavespeed").base).toBe(0);
+  });
+  it("solo las imágenes por tu cuenta: el video sigue costando", () => {
+    const c = calcularPresupuesto(d, { ...eleccion, imagen: "mine" }, MARGEN_INICIAL, HOY);
+    expect(tarea(c, "imagen").base).toBe(0);
+    expect(tarea(c, "video").base).toBeGreaterThan(0);
+  });
+  it("cambiar a por mi cuenta cambia la firma (hay que aprobar de nuevo)", () => {
+    expect(firmaPresupuesto(d, { ...eleccion, imagen: "mine" }, MARGEN_INICIAL)).not.toBe(firmaPresupuesto(d, eleccion, MARGEN_INICIAL));
   });
 });

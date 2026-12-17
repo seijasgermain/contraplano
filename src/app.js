@@ -1,6 +1,7 @@
 import { borradores, proyectoActual, sesion } from "./equipo.js";
 import { crearColaDrive } from "./casos/cola-drive.js";
 import { almacen, nombreBD, cuentaEnDireccion } from "./proveedores/almacen.js";
+import { MIO, TAREAS_PROPIAS, elegirEnCorte, elegirEnProyecto, esModeloPropio, esPropio, inicioValido, leerSubidasDelReproductor, mismaProporcion, modeloPropio, revisarSubida, segundosAPedir, textoProporcion } from "./dominio/por-mi-cuenta.js";
 import "./proveedores/recorte-mp4.js";
 import { crearIA } from "./proveedores/ia.js";
 import { crearElevenLabs } from "./proveedores/elevenlabs.js";
@@ -14,7 +15,7 @@ import { pintarCortes, vistaCortes } from "./pantallas/cortes.js";
 import { pintarFinal } from "./pantallas/final.js";
 import { AI_PRICES } from "../compartido/precios.js";
 import { pintarGastoContraPresupuesto, pintarPrecios, pintarPresupuesto } from "./pantallas/presupuesto.js";
-import { FUENTES, MARGEN_MAX, aplicarPreciosPropios, aprobar as aprobarPresupuesto, calcularPresupuesto, cambiarPrecio, datosDelPlan, dolares, estadoGasto, firmaPresupuesto, gastoReal, leerValor, opcionesDeModelos, preciosDe, preciosPropios, restaurarPrecio, restaurarPresupuesto } from "./dominio/presupuesto.js";
+import { FUENTES, MARGEN_MAX, NOMBRE_TAREA, aplicarPreciosPropios, aprobar as aprobarPresupuesto, calcularPresupuesto, cambiarPrecio, datosDelPlan, dolares, estadoGasto, firmaPresupuesto, gastoReal, leerValor, opcionesDeModelos, preciosDe, preciosPropios, restaurarPrecio, restaurarPresupuesto } from "./dominio/presupuesto.js";
 import { MODOS_MUSICA, MUSICA_CORTE, SENTIMIENTOS, modoMusica, musicaDelCorte, nombrePieza, piezasPorCorte, promptMusica, sentimiento, textoPieza, tramosSentimiento } from "./dominio/musica.js";
 import { cambiosDesde, nombreBase, restaurarFinal, textoCambios, textoFaltan } from "./dominio/exportar.js";
 import { abrirTeleprompter } from "./pantallas/teleprompter-lineas.js";
@@ -714,7 +715,35 @@ function initializeProject(project, next = "reference", saveNew = false) {
   setStage(next);
   syncAudio();
   setTimeout(resumeWave, 0);
+  setTimeout(takePlayerUploads, 0);
 }
+
+// Lo subido en el reproductor (y guardado en Drive) cuenta como hecho: queda en el registro del corte.
+const PLAYER_UPLOADS = "contraplano:subidos:";
+function takePlayerUploads() {
+  if (!state?.id || !state.plan) return;
+  const key = PLAYER_UPLOADS + state.id;
+  const list = leerSubidasDelReproductor(fromStorage(key));
+  if (!list.length) return;
+  let added = 0;
+  for (const item of list) {
+    const cut = planCutOf(item.cut);
+    if (!cut) continue;
+    const jobKind = item.kind === "video" ? "video" : "image";
+    if (generatedFiles(cut.index, MEDIA_PROMPT[jobKind]).some(file => file.file === item.name)) continue;
+    rememberGenerated({ projectId: state.id, cutIndex: cut.index, kind: jobKind }, { file: item.name, where: "Google Drive (subido en el reproductor)", drive: item.drive || undefined, dur: item.dur },
+      modeloPropio("reproductor"), item.at || isoDate(), { lead: 0 });
+    added++;
+  }
+  try { almacen.removeItem(key); } catch { /* Se vuelve a leer y no se repite. */ }
+  if (added) {
+    keepDraft();
+    toast(added === 1 ? "1 archivo subido en el reproductor quedó como hecho." : added + " archivos subidos en el reproductor quedaron como hechos.");
+  }
+}
+window.addEventListener("storage", (event) => {
+  if (state?.id && event.key && event.key.endsWith(PLAYER_UPLOADS + state.id) && event.newValue) takePlayerUploads();
+});
 
 function updateStoryCount() {
   const count = $("#story").value.length;
@@ -2005,10 +2034,12 @@ function budgetState() {
 function budgetChoice() {
   const b = budgetState();
   const provider = promptProvider();
+  // «Por mi cuenta» en una tarea: se hace fuera y cuenta US$ 0 (src/dominio/por-mi-cuenta.js).
+  const mine = (task) => b.propio?.tareas?.[task] === true;
   return {
-    imagen: media.imageModel + "@" + media.imageRes,
-    video: media.videoModel + "@" + media.videoRes,
-    lipsync: media.lipMode === "onestep" ? "onestep:" + media.talkModel + "@" + media.talkRes : "normal:" + media.lipModel + "@" + media.lipRes,
+    imagen: mine("imagen") ? MIO : media.imageModel + "@" + media.imageRes,
+    video: mine("video") ? MIO : media.videoModel + "@" + media.videoRes,
+    lipsync: mine("lipsync") ? MIO : media.lipMode === "onestep" ? "onestep:" + media.talkModel + "@" + media.talkRes : "normal:" + media.lipModel + "@" + media.lipRes,
     voces: b.voces === "rec" ? "rec" : state.audio?.model || "eleven_v4",
     texto: { proveedor: provider, modelo: promptModelName(), nombre: PROVIDERS[provider]?.name || "Textos" },
   };
@@ -2066,7 +2097,7 @@ function buildBudget() {
     calculo: now.calculo, aprobado: b.aprobado, cambio: now.cambio, plegado: !budgetUi.open,
     puedeAprobar: Boolean(state.approved && isCurrentPlan() && (!b.aprobado || now.cambio || budgetUi.open)),
     fecha: (iso) => formatWhen(iso), chips: budgetChips(now.datos), opciones: budgetOptions(), eleccion, margen: b.margen, abiertas: budgetUi.folds,
-    nota: "Imagen, video y lipsync usan aquí el mismo modelo que al generar. Los textos son los prompts (Ajustes › IA de los prompts).",
+    nota: "Imagen, video y lipsync usan aquí el mismo modelo que al generar. «Por mi cuenta» los deja en US$ 0: cada corte te da el prompt y las referencias para hacerlos fuera y el botón para subir el resultado. Los textos son los prompts (Ajustes › IA de los prompts).",
     alElegir: chooseBudgetModel,
     alMargen: (k, d) => {
       b.margen[k] = Math.max(0, Math.min(MARGEN_MAX, (b.margen[k] || 0) + d));
@@ -2105,6 +2136,16 @@ function renderProposalControls() {
 }
 
 function chooseBudgetModel(task, value) {
+  if (TAREAS_PROPIAS.includes(task)) {
+    const b = budgetState();
+    const mine = value === MIO;
+    if (Boolean(b.propio?.tareas?.[task]) !== mine) {
+      b.propio = elegirEnProyecto(b.propio, task, mine);
+      logAction(NOMBRE_TAREA[task] + ": " + (mine ? "por mi cuenta en todo el proyecto" : "con la app"), { save: false });
+      keepDraft();
+    }
+    if (mine) return refreshBudget("#budget-model-" + task);
+  }
   const { modo, id, res } = leerValor(value);
   if (task === "imagen" && WAVE_IMAGE_MODELS[id]) {
     media.imageModel = id; media.imageRes = res; remember("image", id); remember("image-res", res);
@@ -2318,7 +2359,8 @@ function promptBox(plan, cut, kind) {
   used.setAttribute("aria-label", "Marcar como usado el prompt de " + type.name + " del corte " + String(cut.index).padStart(2, "0"));
   used.dataset.usedKey = promptKey(cut, kind);
   const heading = kind === "image" ? "Prompt de imagen fija" : "Prompt de video";
-  const make = action(kind === "image" ? "Generar imagen" : "Animar", "compact make-media", kind === "image" ? "spark" : "video", () => openMedia(cut, kind === "image" ? "image" : "video"));
+  const mineHere = esPropio(budgetState().propio, cut.index, kind === "image" ? "imagen" : cut.lipsync && media.lipMode === "onestep" ? "lipsync" : "video");
+  const make = action(mineHere ? (kind === "image" ? "Imagen por mi cuenta" : "Video por mi cuenta") : kind === "image" ? "Generar imagen" : "Animar", "compact make-media", mineHere ? "upload" : kind === "image" ? "spark" : "video", () => openMedia(cut, kind === "image" ? "image" : "video"));
   make.setAttribute("aria-label", (kind === "image" ? "Generar imagen del corte " : "Animar el corte ") + String(cut.index).padStart(2, "0"));
   const actions = [make];
   if (kind === "animation" && cut.lipsync) {
@@ -2339,7 +2381,7 @@ function promptBox(plan, cut, kind) {
   if (files.length) {
     const last = files[files.length - 1];
     box.append(el("p", "prompt-files", icon(kind === "image" ? "image" : "video"),
-      el("span", "", (files.length > 1 ? files.length + " archivos generados · último: " : "Generado: ") + last.file + " (" + last.model + ", " + formatWhen(last.at) + ") en " + last.where + ".")));
+      el("span", "", (files.length > 1 ? files.length + " archivos · último: " : esModeloPropio(last.model) ? "Subido: " : "Generado: ") + last.file + " (" + last.model + ", " + formatWhen(last.at) + ") en " + last.where + ".")));
     const moved = kind === "animation" ? videoTimingChange(cut) : null;
     if (moved) {
       const warn = el("p", "prompt-refs", icon("wave"), el("span", "", videoTimingText(cut, moved)));
@@ -11023,7 +11065,7 @@ function rememberGenerated(job, saved, model, at = isoDate(), extra = {}) {
   entry.status = "used";
   entry.usedAt = isoDate();
   entry.hash = hashText(promptText(state, cut, kind));
-  logAction(cutLabel(cut, kind) + " generado con " + model + " · " + saved.file + (saved.full ? " (exacto al corte) y " + saved.full.file + " (completo)" : ""));
+  logAction(cutLabel(cut, kind) + (esModeloPropio(model) ? " " + model : " generado con " + model) + " · " + saved.file + (saved.full ? " (exacto al corte) y " + saved.full.file + " (completo)" : ""));
   rerenderPrompts();
 }
 
@@ -14130,6 +14172,8 @@ function closeMediaSession() {
   for (const key of [...progressJobs.keys()]) if (typeof key === "string" && key.startsWith("media-")) progressJobs.delete(key);
   progressTick();
   for (const item of [media.image, media.source, media.video, media.audio, media.audioFile, media.lipVideo, media.lip, media.talk, media.prev, ...media.refs]) if (item?.url) URL.revokeObjectURL(item.url);
+  if (media.own?.url) URL.revokeObjectURL(media.own.url);
+  media.own = null;
   media.image = media.source = media.video = media.audio = media.audioFile = media.lipVideo = media.lip = media.talk = media.prev = null;
   media.refs = [];
   media.refSkip = new Set();
@@ -15189,6 +15233,383 @@ function mediaEmptyPreview(cut, text) {
   return el("div", "media-empty", icon("image"), el("p", "", cut.action || ""), el("small", "", text));
 }
 
+// ---------- Por mi cuenta (src/dominio/por-mi-cuenta.js) ----------
+// Diseño aprobado por Belkis el 17-dic-2026: en cada pestaña del corte se elige «Con la app» o «Por mi cuenta».
+// Por mi cuenta tiene dos pasos: 1 · Llevar (prompt, referencias y datos para otra herramienta) y 2 · Subir el
+// resultado. Lo subido se guarda igual que lo generado (carpeta y Drive, exacto al corte) y cuenta como hecho.
+// Nada de esto llama a la IA ni pide la huella.
+const OWN_TOOL = "contraplano:own-tool";
+
+// La tarea de la pestaña: en «lipsync en un paso» el video del corte es el lipsync.
+function ownTask(cut, tab = media.tab) {
+  if (tab === "lip") return "lipsync";
+  if (tab === "video") return cut.lipsync && media.lipMode === "onestep" ? "lipsync" : "video";
+  return "imagen";
+}
+
+const ownMode = (cut, tab = media.tab) => esPropio(budgetState().propio, cut.index, ownTask(cut, tab));
+
+function setOwnMode(cut, mine) {
+  const b = budgetState();
+  const task = ownTask(cut);
+  b.propio = elegirEnCorte(b.propio, cut.index, task, mine);
+  if (media.own?.url) URL.revokeObjectURL(media.own.url);
+  media.own = null;
+  keepDraft();
+  logAction("Corte " + pad2(cut.index) + " · " + NOMBRE_TAREA[task].toLowerCase() + ": " + (mine ? "por mi cuenta" : "con la app"), { save: false });
+  renderMedia();
+  $("#media-own-" + (mine ? "mine" : "app"))?.focus();
+}
+
+function ownSwitch(cut) {
+  const mine = ownMode(cut);
+  const box = el("div", "choices formats media-own-switch");
+  box.setAttribute("role", "radiogroup");
+  box.setAttribute("aria-label", "Quién hace " + (media.tab === "image" ? "la imagen" : media.tab === "lip" ? "el lipsync" : "el video"));
+  for (const [value, text] of [["app", "Con la app"], ["mine", "Por mi cuenta"]]) {
+    const radio = el("input", "");
+    radio.type = "radio";
+    radio.name = "media-own";
+    radio.id = "media-own-" + value;
+    radio.value = value;
+    radio.checked = (value === "mine") === mine;
+    radio.addEventListener("change", () => setOwnMode(cut, value === "mine"));
+    const label = el("label", "choice", radio, el("span", "", text));
+    box.append(label);
+  }
+  return box;
+}
+
+// «Animar y luego lipsync» o «Lipsync en un paso» (cambia qué se sube en la pestaña Video).
+function lipModeField() {
+  const modes = el("div", "choices formats media-modes");
+  for (const [value, text] of [["normal", "Animar y luego lipsync"], ["onestep", "Lipsync en un paso"]]) {
+    const radio = el("input", "");
+    radio.type = "radio";
+    radio.name = "media-lip-mode";
+    radio.value = value;
+    radio.checked = media.lipMode === value;
+    radio.addEventListener("change", () => {
+      media.lipMode = value;
+      remember("lip-mode", value);
+      renderMedia();
+      $("#media-body input[name='media-lip-mode']:checked")?.focus();
+    });
+    modes.append(el("label", "choice", radio, el("span", "", text)));
+  }
+  return el("fieldset", "media-mode", el("legend", "field-label", "Este corte lleva lipsync"), modes);
+}
+
+function ownStep(number, title, ...children) {
+  return el("section", "media-step media-own-step", el("h3", "", el("span", "media-num", String(number)), title), ...children.filter(Boolean));
+}
+
+// Lo que se lleva y lo que se sube, según la pestaña.
+function ownWhat(cut) {
+  const oneStep = cut.lipsync && media.lipMode === "onestep";
+  if (media.tab === "image") return { job: "image", suffix: "", accept: "image/*", noun: "imagen", art: "tu", result: media.image, slot: "image" };
+  if (media.tab === "lip") return { job: "lipsync", suffix: "-lipsync", accept: "video/*,.mp4,.mov", noun: "lipsync", art: "tu", result: media.lip, slot: "lip" };
+  return oneStep ? { job: "lipsync", suffix: "-lipsync", accept: "video/*,.mp4,.mov", noun: "video con lipsync", art: "tu", result: media.talk, slot: "talk" } :
+    { job: "video", suffix: "", accept: "video/*,.mp4,.mov", noun: "video", art: "tu", result: media.video, slot: "video" };
+}
+
+// Copia el prompt de imagen con las líneas de las referencias delante («La imagen 1 es…»), como lo recibe la IA.
+function ownImageRefs(cut) {
+  const model = WAVE_IMAGE_MODELS[media.imageModel];
+  return assembleRefs(cut, model.refPath ? model : WAVE_IMAGE_MODELS["nano-banana"]);
+}
+
+async function ownCopyImage(cut) {
+  const { list, refs } = ownImageRefs(cut);
+  const text = [refPromptBlock(list, refs), media.imagePrompt.trim()].filter(Boolean).join("\n\n");
+  await copyPrompt(text, "image", cut, $("#media-body"));
+  renderMedia();
+}
+
+async function ownSaveRefs(cut) {
+  const { list } = ownImageRefs(cut);
+  let directory = null;
+  if (rootFolder && (rootWritable || await authorizeRoot())) {
+    try { directory = await rootFolder.getDirectoryHandle(state.folder ||= folderName(state), { create: true }); } catch { directory = null; }
+  }
+  await loadCutRefPhotos(cut);
+  let count = 0;
+  for (const [index, entry] of list.entries()) {
+    const blob = entry.photo ? await refBlob(entry.photo) : entry.blob;
+    if (!blob) continue;
+    const name = ownRefName(cut, entry, index, blob);
+    if (directory) await writeFile(directory, name, blob).catch(() => downloadBlob(blob, name));
+    else downloadBlob(blob, name);
+    count++;
+  }
+  media.ownRefsSaved = media.session;
+  logAction("Corte " + pad2(cut.index) + ": " + count + " referencias guardadas para hacerlo por mi cuenta", { save: false });
+  toast(count + (count === 1 ? " foto guardada" : " fotos guardadas") + " como corte-" + pad2(cut.index) + "-ref-1…" + (directory ? " en la carpeta del proyecto." : " en Descargas."));
+  renderMedia();
+}
+
+function ownRefName(cut, entry, index, blob) {
+  const code = entry.item?.id || (entry.kind === "prev" ? "corte-" + pad2(entry.cutIndex) : "extra");
+  return "corte-" + pad2(cut.index) + "-ref-" + (index + 1) + "-" + code + "." + (blob?.type === "image/png" ? "png" : "jpg");
+}
+
+function ownDownload(item, fallback) {
+  const blob = item?.blob || item?.file;
+  if (!blob) return;
+  downloadBlob(blob, (item.saved?.file || fallback).split("/").pop());
+}
+
+function ownCarry(cut) {
+  const what = ownWhat(cut);
+  const format = state.plan.format;
+  const parts = [];
+  const buttons = el("div", "inline-actions media-own-carry");
+  const used = promptState(cut, media.tab === "image" ? "image" : "animation");
+  if (media.tab === "image") {
+    const { list, block } = ownImageRefs(cut);
+    parts.push(el("p", "media-own-data", format + " · " + (list.length ? list.length + (list.length === 1 ? " foto de referencia" : " fotos de referencia, en este orden") : "sin fotos de referencia")));
+    // Sin esa foto, la otra herramienta también inventaría la apariencia: se avisa, pero no se bloquea.
+    if (block && !/todavía no recibe/.test(block)) parts.push(el("p", "audio-warn", block.replace(/Sin ella no se genera[^.]*\./, "Consíguela antes: sin ella, tu herramienta inventará su apariencia.")));
+    const copy = action(used === "copied" || used === "used" ? "Copiado ✓" : list.length ? "Copiar prompt con referencias" : "Copiar prompt", "compact", "copy", () => ownCopyImage(cut));
+    copy.id = "media-own-copy";
+    buttons.append(copy);
+    if (list.length) {
+      const save = action(media.ownRefsSaved === media.session ? "Fotos guardadas ✓" : "Guardar " + (list.length === 1 ? "la foto" : "las " + list.length + " fotos"), "compact", "download", () => ownSaveRefs(cut));
+      save.id = "media-own-refs";
+      buttons.append(save);
+    }
+    parts.push(buttons);
+    const rows = list.map((entry, index) => el("li", "", el("strong", "", "Imagen " + (index + 1)), " · " + refLabelText(entry) + " → " + ownRefName(cut, entry, index, entry.photo ? null : entry.blob)));
+    const area = el("textarea", "media-prompt");
+    area.id = "media-own-prompt";
+    area.rows = 5;
+    area.value = media.imagePrompt;
+    area.addEventListener("input", () => { media.imagePrompt = area.value; });
+    parts.push(mediaFold("own-prompt", "Prompt y referencias", list.length ? list.length + (list.length === 1 ? " foto" : " fotos") : wordCount(media.imagePrompt) + " palabras", "",
+      labeled(area.id, "Prompt de imagen", area),
+      rows.length ? el("ol", "media-own-refs", ...rows) : null,
+      el("p", "help", rows.length ? "El texto copiado empieza con «La imagen 1 es…» y sigue con el prompt. Sube las fotos en tu herramienta en el mismo orden." : "Este corte no tiene fotos de referencia.")));
+    return parts;
+  }
+  const start = media.image || media.source;
+  const startName = media.image?.saved?.file || media.source?.file?.name || "";
+  const oneStep = what.slot === "talk";
+  if (what.slot === "video" || oneStep) {
+    const ask = segundosAPedir(cut.duration);
+    parts.push(el("p", "media-own-data", format + " · el corte dura " + secondsText(cut.duration) + (oneStep ? " · el audio manda la duración" : " → pide " + ask + " s (o lo más corto que permita tu herramienta). Al subirlo se guarda exacto al corte.")));
+    const copy = action(used === "copied" || used === "used" ? "Copiado ✓" : "Copiar prompt de video", "compact", "copy", async () => { await copyPrompt(media.videoPrompt, "animation", cut, $("#media-body")); renderMedia(); });
+    copy.id = "media-own-copy";
+    copy.disabled = videoPromptStale(cut);
+    buttons.append(copy);
+    if (start) {
+      const save = action("Descargar imagen de inicio", "compact", "download", () => ownDownload(media.image || { file: media.source.file }, "corte-" + pad2(cut.index) + ".png"));
+      save.id = "media-own-start-image";
+      buttons.append(save);
+    }
+    parts.push(buttons);
+    parts.push(el("p", "help", start ? "Imagen de inicio: " + startName + "." : "Falta la imagen de inicio: hazla o súbela en la pestaña Imagen."));
+    if (videoPromptStale(cut)) parts.push(el("p", "audio-warn", STALE_VIDEO_TEXT));
+  }
+  if (what.slot === "lip" || oneStep) {
+    const info = lipAudioInfo(cut);
+    const seconds = lipSeconds(cut, info);
+    parts.push(lipAudioBlock(cut, info, seconds));
+    if (what.slot === "lip") {
+      const source = media.video || media.lipVideo;
+      parts.push(el("p", "media-own-data", "Video del corte: " + (source ? (source.saved?.file || source.name || "corte-" + pad2(cut.index) + ".mp4") : "corte-" + pad2(cut.index) + ".mp4 en tu carpeta") + " · audio exacto de " + secondsText(seconds) + "."));
+      if (source) {
+        const down = action("Descargar video del corte", "compact", "download", () => ownDownload(source, "corte-" + pad2(cut.index) + ".mp4"));
+        down.id = "media-own-video";
+        parts.push(el("div", "inline-actions", down));
+      }
+    }
+    parts.push(el("p", "help", "Lleva el audio exacto del corte («Guardar en mi carpeta» lo deja como corte-" + pad2(cut.index) + "-voz.wav). Así lo que subas empieza donde empieza el corte."));
+  }
+  if (what.slot !== "lip") {
+    const area = el("textarea", "media-prompt");
+    area.id = "media-own-prompt";
+    area.rows = 4;
+    area.value = media.videoPrompt;
+    area.addEventListener("input", () => { media.videoPrompt = area.value; });
+    parts.push(mediaFold("own-prompt", "Prompt y qué debe pasar", wordCount(media.videoPrompt) + " palabras", "", labeled(area.id, "Prompt de video", area), videoSummaryBlock(cut, null)));
+  }
+  return parts;
+}
+
+// Texto corto de cada referencia: «cara de Lucía (P1)», «escenario E2».
+function refLabelText(entry) {
+  const item = entry.item;
+  switch (entry.kind) {
+    case "face": return "cara de " + item.name + " (" + item.id + ")";
+    case "body": return "vestuario de " + item.name + (entry.look?.name ? ", look «" + entry.look.name + "»" : "");
+    case "sheet": return item.name + " (" + item.id + "), otro ángulo";
+    case "location": return "escenario " + item.id + ", " + item.name;
+    case "location-extra": return "otra vista del escenario " + item.id;
+    case "prev": return "plano anterior (corte " + pad2(entry.cutIndex) + ")";
+    case "object": return "objeto " + item.id + ", " + item.name;
+    case "style": return "referencia de estilo";
+    default: return "foto extra";
+  }
+}
+
+// Lee el archivo elegido (tamaño y duración) y lo revisa contra el corte.
+async function ownPick(cut, files) {
+  const what = ownWhat(cut);
+  const isImage = what.job === "image";
+  const file = files.find(item => isImage ? /^image\//.test(item.type) : /^video\//.test(item.type) || /\.(?:mp4|mov|m4v|webm)$/i.test(item.name));
+  if (!file) return toast(isImage ? "Ese archivo no es una imagen." : "Ese archivo no es un video.");
+  const session = media.session;
+  let width = 0, height = 0, duration = 0;
+  if (isImage) {
+    try { const bitmap = await createImageBitmap(file); width = bitmap.width; height = bitmap.height; bitmap.close(); } catch { /* Se guarda igual. */ }
+  } else ({ width, height, duration } = await mediaMeta(file, "video"));
+  if (session !== media.session) return;
+  const check = revisarSubida({ tipo: isImage ? "imagen" : "video", ancho: width, alto: height, duracion: duration }, { formato: state.plan.format, duracion: isImage ? 0 : cutSpan(cut) });
+  // Un lipsync hecho con el audio del corte empieza donde empieza ese audio (si se alargó a mano, el corte empieza después).
+  const lead = what.job === "lipsync" ? Math.max(0, voiceLeadFor(cut)) : 0;
+  if (media.own?.url) URL.revokeObjectURL(media.own.url);
+  media.own = { tab: media.tab, file, url: URL.createObjectURL(file), width, height, duration, check, start: inicioValido(lead, check.sobra), saving: false, message: "" };
+  // Sin avisos ni segundos de más, se guarda de una vez (si hace falta pedir la carpeta, se espera el botón).
+  const needsGesture = (rootFolder && !rootWritable) || (!rootFolder && !useFolderInput);
+  if (!check.avisos.length && !check.sobra && !needsGesture) return ownSave(cut);
+  renderMedia();
+  $("#media-own-save")?.focus();
+}
+
+function voiceLeadFor(cut) {
+  try {
+    const info = lipAudioInfo(cut);
+    return info.key === "vocal" ? voiceRange(cut).before || 0 : 0;
+  } catch { return 0; }
+}
+
+async function ownSave(cut) {
+  const own = media.own;
+  if (!own || own.saving) return;
+  const what = ownWhat(cut);
+  own.saving = true;
+  own.message = "Guardando…";
+  renderMedia();
+  const job = await mediaJob(what.job, what.suffix);
+  const tool = $("#media-own-tool")?.value ?? fromStorage(OWN_TOOL) ?? "";
+  toStorage(OWN_TOOL, tool.trim().slice(0, 40));
+  try {
+    const isImage = what.job === "image";
+    const span = isImage ? null : { start: own.start, length: cutSpan(cut), lead: own.start };
+    const saved = await saveGenerated(job, own.file, span);
+    const at = isoDate();
+    if (isImage && state.id === job.projectId) keepCutImage(job.projectId, job.cutIndex, { file: saved.file.slice(0, 200), at }, own.file);
+    const extra = isImage ? {} : { dur: own.duration || undefined, lead: own.start, range: unitsRange(cut) };
+    rememberGenerated(job, saved, modeloPropio(tool), at, extra);
+    if (job.session === media.session) {
+      const blob = saved.blob || own.file;
+      const item = { url: URL.createObjectURL(blob), saved, blob, remote: "", duration: saved.dur || own.duration };
+      const old = media[what.slot];
+      if (old?.url) URL.revokeObjectURL(old.url);
+      media[what.slot] = item;
+      if (isImage) {
+        if (media.source?.url) URL.revokeObjectURL(media.source.url);
+        media.source = null;
+      }
+      URL.revokeObjectURL(own.url);
+      media.own = null;
+    }
+    toast(isImage ? "Imagen guardada como " + saved.file + "." : savedVideoText(what.noun.charAt(0).toUpperCase() + what.noun.slice(1), saved));
+  } catch (error) {
+    if (media.own === own) { own.saving = false; own.message = "No se pudo guardar: " + error.message; }
+  } finally {
+    if (job.session === media.session) renderMedia();
+  }
+}
+
+function ownUpload(cut) {
+  const what = ownWhat(cut);
+  const own = media.own?.tab === media.tab ? media.own : null;
+  const parts = [];
+  const tool = el("input", "");
+  tool.id = "media-own-tool";
+  tool.maxLength = 40;
+  tool.placeholder = "Midjourney, Kling, CapCut…";
+  tool.value = fromStorage(OWN_TOOL) || "";
+  tool.addEventListener("change", () => toStorage(OWN_TOOL, tool.value.trim().slice(0, 40)));
+  if (own) {
+    const facts = [own.check.proporcion, own.duration ? secondsText(own.duration) : ""].filter(Boolean).join(" · ");
+    const preview = what.job === "image" ? Object.assign(el("img", "media-own-thumb"), { src: own.url, alt: "Tu imagen para el corte " + pad2(cut.index) }) :
+      Object.assign(el("video", "media-own-thumb"), { src: own.url, muted: true, playsInline: true, controls: true });
+    parts.push(el("div", "media-own-review", preview, el("p", "help", (own.file.name || what.noun) + (facts ? " · " + facts : ""))));
+    for (const aviso of own.check.avisos) parts.push(el("p", "audio-warn", aviso.texto));
+    if (own.check.sobra > 0) {
+      const range = el("input", "");
+      range.type = "range";
+      range.id = "media-own-start";
+      range.min = "0";
+      range.max = String(own.check.sobra);
+      range.step = "0.1";
+      range.value = String(own.start);
+      const out = el("p", "help", "");
+      const say = () => { out.textContent = "Entra desde el segundo " + secondsText(own.start) + " hasta el " + secondsText(own.start + cutSpan(cut)) + ". Se guarda exacto al corte (" + secondsText(cutSpan(cut)) + ") y el video entero como «-completo»."; };
+      say();
+      range.addEventListener("input", () => {
+        own.start = inicioValido(range.value, own.check.sobra);
+        say();
+        const player = range.closest(".media-own-step")?.querySelector("video.media-own-thumb");
+        if (player) try { player.currentTime = own.start; } catch { /* Sin vista previa. */ }
+      });
+      parts.push(labeled(range.id, "Tu video dura " + secondsText(own.duration) + " y el corte " + secondsText(cutSpan(cut)) + ". ¿Desde qué segundo entra?", range), out);
+    }
+    parts.push(labeled(tool.id, "Herramienta (opcional)", tool));
+    const save = action(own.saving ? "Guardando…" : (own.check.avisos.length ? "Usar igual y guardar" : "Guardar"), "primary", "check", () => ownSave(cut));
+    save.id = "media-own-save";
+    save.disabled = own.saving;
+    const other = action("Elegir otro", "compact ghost", "close", () => { URL.revokeObjectURL(own.url); media.own = null; renderMedia(); });
+    parts.push(el("div", "inline-actions", save, other));
+    if (own.message) {
+      const status = el("p", "status", own.message);
+      status.setAttribute("role", "status");
+      parts.push(status);
+    }
+    return parts;
+  }
+  if (what.result) {
+    const done = esModeloPropio(lastFileModel(cut)) ? "Subido por ti" : "Hecho";
+    parts.push(el("p", "media-own-done", "✓ " + done + ": " + (what.result.saved?.file || what.noun) + ". Cuenta como hecho para los pasos siguientes."));
+  }
+  parts.push(labeled(tool.id, "Herramienta (opcional)", tool));
+  const pick = filePicker("media-own-file", what.result ? "Subir otro archivo" : "Subir " + what.art + " " + what.noun, false, files => ownPick(cut, files), what.accept, "upload");
+  pick.classList.add("media-own-pick");
+  parts.push(pick, el("p", "help", what.job === "image" ? "Queda como corte-" + pad2(cut.index) + ".png (o .jpg) en tu carpeta y en Drive. Es la imagen del corte: se anima y sirve de referencia al corte siguiente." :
+    "Queda como corte-" + pad2(cut.index) + what.suffix + ".mp4, exacto al corte (" + secondsText(cutSpan(cut)) + "), en tu carpeta y en Drive. Si dura más, eliges desde qué segundo entra; si dura menos, te aviso."));
+  return parts;
+}
+
+function lastFileModel(cut) {
+  const kind = media.tab === "image" ? "image" : "animation";
+  const files = generatedFiles(cut.index, kind).filter(file => media.tab === "image" ? true : ownWhat(cut).suffix ? file.file.includes("-lipsync") : !file.file.includes("-lipsync"));
+  return files[files.length - 1]?.model || "";
+}
+
+function ownPart(cut) {
+  const what = ownWhat(cut);
+  const section = el("section", "media-part media-own");
+  section.id = "media-own";
+  if (media.tab === "video" && cut.lipsync) section.append(lipModeField());
+  if (what.result) {
+    if (what.job === "image") {
+      const picture = el("img", "media-result");
+      picture.src = what.result.url;
+      picture.alt = "Imagen del corte " + pad2(cut.index);
+      section.append(mediaPreview(picture, el("span", "media-chip", what.result.saved?.file || "imagen")));
+    } else section.append(resultVideo(what.result, what.noun + " del corte " + pad2(cut.index)));
+  }
+  section.append(el("p", "help media-own-free", "Sin IA y sin huella: aquí no se gasta nada."),
+    ownStep(1, "Llevar a tu herramienta", ...ownCarry(cut)),
+    ownStep(2, "Subir el resultado", ...ownUpload(cut)));
+  const next = !what.result ? null : media.tab === "image" ? mediaNext("Siguiente: animar", "video") :
+    media.tab === "video" && cut.lipsync && what.slot === "video" ? mediaNext("Siguiente: lipsync", "lip") : null;
+  const main = next || el("p", "help media-own-hint", "El corte cuenta como hecho cuando subes el resultado.");
+  return { section, bar: mediaBar(cut, media.tab === "lip" ? "" : media.tab === "image" ? "image" : "animation", main) };
+}
+
 function renderMedia() {
   // Se busca dentro del nodo: al redibujar la pantalla del corte, todavía no está en la página.
   const body = mediaNode.querySelector("#media-body");
@@ -15198,10 +15619,11 @@ function renderMedia() {
   mediaNode.querySelector("#media-heading").textContent = "Corte " + pad2(cut.index);
   const top = [];
   top.push(el("p", "help media-cut", cut.shot + " · " + sec(cut.duration) + " · " + plan.format + (cut.lipsync ? " · con lipsync" : "")));
-  if (!cloudKeys.wavespeed) top.push(el("p", "audio-warn", "Para generar registra WAVESPEED_API_KEY como Secret en Cloudflare (Settings › Variables and Secrets) y recarga la página."));
+  const own = ownMode(cut);
+  if (!cloudKeys.wavespeed && !own) top.push(el("p", "audio-warn", "Para generar registra WAVESPEED_API_KEY como Secret en Cloudflare (Settings › Variables and Secrets) y recarga la página, o elige «Por mi cuenta»."));
   const pendingTop = cutDraftBlock(cut, "media-cutdraft");
   if (pendingTop) top.push(pendingTop);
-  top.push(mediaTabs(cut));
+  top.push(mediaTabs(cut), ownSwitch(cut));
   const balance = el("p", "help media-balance-line", balanceText());
   balance.id = "media-balance";
   const destination = mediaFold("save", "Guardar en", rootFolder ? (driveConfigured() && driveLinked() ? "carpeta y Drive" : "tu carpeta") : useFolderInput ? "Descargas" : "falta elegir carpeta", rootFolder ? "" : "warn",
@@ -15212,8 +15634,8 @@ function renderMedia() {
       ". La última imagen de cada corte sí queda en este navegador. El prompt queda marcado como usado. Los precios son aproximados según la tarifa publicada por WaveSpeed."),
     plan.music ? el("div", "inline-actions media-cutbar", cutBarLink(cut)) : null);
 
-  const parts = media.tab === "video" ? videoPart(cut) : media.tab === "lip" ? lipPart(cut) : imagePart(cut);
-  body.replaceChildren(...top, parts.section, destination, balance, parts.bar);
+  const parts = own ? ownPart(cut) : media.tab === "video" ? videoPart(cut) : media.tab === "lip" ? lipPart(cut) : imagePart(cut);
+  body.replaceChildren(...top, parts.section, destination, ...(own ? [] : [balance]), parts.bar);
   drawIcons(body);
 }
 
@@ -15320,25 +15742,7 @@ function videoPart(cut) {
   const oneStep = cut.lipsync && media.lipMode === "onestep";
   const section = el("section", "media-part");
   section.id = "media-video";
-  if (cut.lipsync) {
-    const modes = el("div", "choices formats media-modes");
-    for (const [value, text] of [["normal", "Animar y luego lipsync"], ["onestep", "Lipsync en un paso"]]) {
-      const radio = el("input", "");
-      radio.type = "radio";
-      radio.name = "media-lip-mode";
-      radio.value = value;
-      radio.checked = media.lipMode === value;
-      radio.addEventListener("change", () => {
-        media.lipMode = value;
-        remember("lip-mode", value);
-        renderMedia();
-        $("#media-video input[name='media-lip-mode']:checked")?.focus();
-      });
-      modes.append(el("label", "choice", radio, el("span", "", text)));
-    }
-    const legend = el("legend", "field-label", "Este corte lleva lipsync");
-    section.append(el("fieldset", "media-mode", legend, modes));
-  }
+  if (cut.lipsync) section.append(lipModeField());
   // Vista previa: el video listo, o la imagen que se anima.
   const result = oneStep ? media.talk : media.video;
   const startImage = media.image || media.source;
@@ -17941,6 +18345,8 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
       if (cuts.length < 2) continue;
       cuts.forEach(index => used.add(index));
       const take = { id: item.id, cuts, mode: item.mode === "refs" ? "refs" : "image", runs: Number.isInteger(item.runs) && item.runs > 0 ? Math.min(item.runs, 999) : 0 };
+      // «Por mi cuenta»: la toma se hace en otra herramienta y se sube (true/false; sin el campo, lo del proyecto).
+      if (typeof item.own === "boolean") take.own = item.own;
       if (typeof item.prompt === "string" && item.prompt.trim()) {
         take.prompt = item.prompt.slice(0, 15000);
         take.promptFor = typeof item.promptFor === "string" ? item.promptFor.slice(0, 40) : "";
@@ -18402,21 +18808,72 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
     step2.append(labeled(area.id, "Prompt de la toma (" + (prompt.edited ? "editado por ti" : "un plano por corte, con sus segundos") + ")", area), el("div", "button-row", ...tools));
     parts.push(step2);
 
-    // 3 · Animar
+    // 3 · Animar con la app, o hacerla por tu cuenta y subirla.
     const name = takeBase(take);
-    const go = action("Animar la toma · " + plan.total + " s · " + usd(plan.total * price()), "", "video", () => animate(take));
-    go.id = "take-go-" + take.id;
-    go.disabled = Boolean(busy) || problems.block.length > 0;
-    const status = el("p", "status");
-    status.id = "takes-status-" + take.id;
-    status.setAttribute("role", "status");
-    const step3 = el("section", "media-step", el("h3", "", el("span", "media-num", "3"), "Animar la toma"),
-      el("p", "help", "MAGI-2 · 1080p a 25 fps · sin sonido · cobra los " + plan.total + " s de la toma. Se guarda entera como " + name + ".mp4 y cada corte exacto como corte-NN.mp4" +
-        (driveConfigured() ? ", también en Google Drive" : "") + ". Si recargas mientras anima, la app la recupera al volver."),
-      el("div", "button-row", go), status);
-    if (ui.status[take.id]) paintStatus(status, ui.status[take.id].message, ui.status[take.id].tone);
-    if (take.video) step3.append(resultBlock(take, "video"));
-    parts.push(step3);
+    const mine = takeOwn(take);
+    const who = el("div", "choices formats media-own-switch");
+    who.setAttribute("role", "radiogroup");
+    who.setAttribute("aria-label", "Quién hace la toma");
+    for (const [value, text] of [["app", "Con la app"], ["mine", "Por mi cuenta"]]) {
+      const radio = el("input", "");
+      radio.type = "radio";
+      radio.name = "take-own-" + take.id;
+      radio.id = "take-own-" + value + "-" + take.id;
+      radio.checked = (value === "mine") === mine;
+      radio.disabled = Boolean(busy);
+      radio.addEventListener("change", () => {
+        take.own = value === "mine";
+        saveTakes(takesNow());
+        render();
+        $("#take-own-" + value + "-" + take.id)?.focus();
+      });
+      who.append(el("label", "choice", radio, el("span", "", text)));
+    }
+    if (mine) {
+      const status = el("p", "status");
+      status.id = "takes-status-" + take.id;
+      status.setAttribute("role", "status");
+      if (ui.status[take.id]) paintStatus(status, ui.status[take.id].message, ui.status[take.id].tone);
+      const startImage = action("Descargar imagen de inicio", "compact", "download", async () => {
+        const record = await cutImage(take.cuts[0]);
+        if (!record?.blob) return setStatus(take.id, "Falta la imagen del corte " + pad2(take.cuts[0]) + ": hazla o súbela en ese corte.", "error");
+        downloadBlob(record.blob, (record.file || "corte-" + pad2(take.cuts[0]) + ".png").split("/").pop());
+      });
+      const tool = el("input", "");
+      tool.id = "take-own-tool-" + take.id;
+      tool.maxLength = 40;
+      tool.placeholder = "Kling, Veo, CapCut…";
+      tool.value = fromStorage(OWN_TOOL) || "";
+      tool.addEventListener("change", () => toStorage(OWN_TOOL, tool.value.trim().slice(0, 40)));
+      const pick = filePicker("take-own-file-" + take.id, take.video ? "Subir otra toma" : "Subir mi toma", false, files => uploadTake(take, files), "video/mp4,.mp4", "upload");
+      if (busy) pick.querySelector("input").disabled = true;
+      const step3 = el("section", "media-step", el("h3", "", el("span", "media-num", "3"), "Hacer la toma"), who,
+        el("p", "help media-own-free", "Sin IA y sin huella: aquí no se gasta nada."),
+        el("p", "media-own-data", state.plan.format + " · " + take.cuts.length + " cortes · pide " + Math.ceil(plan.total) + " s (" + secondsText(plan.total) + " con los márgenes) · un plano por corte, con cortes secos, como dice el prompt de arriba."),
+        el("div", "inline-actions", action("Copiar prompt", "compact", "copy", async () => {
+          try { await navigator.clipboard.writeText(area.value); toast("Prompt de la toma copiado."); } catch { area.select(); toast("Selecciona el texto y cópialo."); }
+        }), startImage),
+        labeled(tool.id, "Herramienta (opcional)", tool), pick,
+        el("p", "help", "Sube la toma en MP4. Se guarda entera como " + name + ".mp4 y la app la corta en cada corte exacto (corte-NN.mp4), buscando dónde cambia cada plano" + (driveConfigured() ? ", también en Google Drive" : "") + ". Cada corte queda hecho."),
+        status);
+      if (take.video) step3.append(resultBlock(take, "video"));
+      parts.push(step3);
+    }
+    if (!mine) {
+      const go = action("Animar la toma · " + plan.total + " s · " + usd(plan.total * price()), "", "video", () => animate(take));
+      go.id = "take-go-" + take.id;
+      go.disabled = Boolean(busy) || problems.block.length > 0;
+      const status = el("p", "status");
+      status.id = "takes-status-" + take.id;
+      status.setAttribute("role", "status");
+      const step3 = el("section", "media-step", el("h3", "", el("span", "media-num", "3"), "Animar la toma"), who,
+        el("p", "help", "MAGI-2 · 1080p a 25 fps · sin sonido · cobra los " + plan.total + " s de la toma. Se guarda entera como " + name + ".mp4 y cada corte exacto como corte-NN.mp4" +
+          (driveConfigured() ? ", también en Google Drive" : "") + ". Si recargas mientras anima, la app la recupera al volver."),
+        el("div", "button-row", go), status);
+      if (ui.status[take.id]) paintStatus(status, ui.status[take.id].message, ui.status[take.id].tone);
+      if (take.video) step3.append(resultBlock(take, "video"));
+      parts.push(step3);
+    }
 
     // 4 · Lipsync
     const lip = lipBlock(take);
@@ -18522,11 +18979,7 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
       Object.assign(task, {
         what: "Toma", slot: "take", model,
         usage: { model, purpose: "Toma de los cortes " + cutsWord(take.cuts), units: plan.total, unit: "segundos", cost: price() * plan.total },
-        take: {
-          id: take.id, kind: "video", cuts: take.cuts.slice(), total: plan.total, sig: layoutSig(plan), mode: take.mode,
-          base: takeBase(take) + (take.runs > 1 ? "-" + take.runs : ""),
-          shots: plan.shots.map(shot => ({ cut: shot.cut, d: shot.d, pre: shot.pre, post: shot.post, a: shot.a, b: shot.b })),
-        },
+        take: takeInfo(take, plan),
       });
       const label = "Toma con " + model;
       const result = await waveRun(path, body, {
@@ -18543,6 +18996,49 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
       show(waveSettle(task, error), "error");
     } finally {
       if (task.id) waveRelease(task.id);
+      delete ui.busy[take.id];
+      render();
+    }
+  }
+
+  function takeInfo(take, plan) {
+    return {
+      id: take.id, kind: "video", cuts: take.cuts.slice(), total: plan.total, sig: layoutSig(plan), mode: take.mode,
+      base: takeBase(take) + (take.runs > 1 ? "-" + take.runs : ""),
+      shots: plan.shots.map(shot => ({ cut: shot.cut, d: shot.d, pre: shot.pre, post: shot.post, a: shot.a, b: shot.b })),
+    };
+  }
+
+  // «Por mi cuenta»: lo elegido en la toma o, si no, lo del proyecto para el video de su primer corte.
+  function takeOwn(take) {
+    return typeof take.own === "boolean" ? take.own : esPropio(budgetState().propio, take.cuts[0], "video");
+  }
+
+  // La toma hecha en otra herramienta: se guarda entera y se corta en sus cortes igual que la de MAGI-2. Sin IA.
+  async function uploadTake(take, files) {
+    if (ui.busy[take.id]) return;
+    const file = files.find(item => /^video\/mp4$/.test(item.type) || /\.(?:mp4|m4v)$/i.test(item.name));
+    if (!file) return setStatus(take.id, "Sube la toma en MP4 (la app la corta sin volver a codificarla).", "error");
+    const prompt = promptOf(take);
+    const plan = prompt.plan;
+    const tool = $("#take-own-tool-" + take.id)?.value ?? fromStorage(OWN_TOOL) ?? "";
+    toStorage(OWN_TOOL, tool.trim().slice(0, 40));
+    const job = await newJob("video", "", take.cuts[0]);
+    ui.busy[take.id] = "video";
+    render();
+    try {
+      const meta = await mediaMeta(file, "video");
+      const notes = [];
+      if (meta.width && meta.height && !mismaProporcion(meta.width, meta.height, state.plan.format)) notes.push("Ojo: tu toma es " + textoProporcion(meta.width, meta.height) + " y el proyecto " + state.plan.format + ".");
+      if (meta.duration && meta.duration < plan.total - 0.2) notes.push("Tu toma dura " + secondsText(meta.duration) + " y se pidieron " + secondsText(plan.total) + ": los últimos cortes pueden quedar cortos.");
+      take.runs = (take.runs || 0) + 1;
+      saveTakes(takesNow());
+      const task = { take: takeInfo(take, plan), model: modeloPropio(tool) };
+      const saved = await finish(task, job, file);
+      setStatus(take.id, [saved.takeText, ...notes].join(" "), saved.warn || notes.length ? "warn" : "success");
+    } catch (error) {
+      setStatus(take.id, "No se pudo guardar la toma: " + error.message, "error");
+    } finally {
       delete ui.busy[take.id];
       render();
     }
