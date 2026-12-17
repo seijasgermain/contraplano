@@ -1,3 +1,11 @@
+# Referencias de videoclip por ritmo, parte 3: adaptar a tu canción (17-dic-2026)
+
+- **Tipo de sección:** cada sección de tu canción tiene un tipo fijo (intro, verso, precoro, coro, puente, instrumental o final). Lo sugiere Gemini o se deduce del nombre, y se cambia en «Ver estructura musical».
+- **Primer beat:** «Medir» lo busca en tu navegador; «Escuchar con clic» suena 8 s con un clic en cada beat para comprobarlo; también se escribe a mano. Es opcional: con él los cortes caen en el beat.
+- **Adaptar a tu canción** (sin IA): cada sección tuya toma la del mismo tipo en la referencia (o la más parecida, y lo dice), copia sus cortes en beats y los pasa a segundos con tu BPM; si tu sección es más larga se repite, si es más corta se corta, y el último corte se ajusta para que dure exacto (un resto de menos de 0,4 s se une al anterior).
+- Una línea por corte con plano, tiempo, beats y «CANTA»; abierta deja editar plano, cámara, ángulo, posición, a quién enfoca, si canta y una nota para la IA. Se descarga en CSV y .md.
+- **Seguir esta composición** (marcado por defecto): al proponer el guion, la estructura la pone la composición (mismos cortes, duraciones, plano y cámara; lipsync donde canta) y la IA escribe qué se ve con tu artista, personajes y escenarios. Si cambian las secciones, el fragmento o el BPM, avisa que está desactualizada y no se usa.
+
 # Referencias de videoclip por ritmo, parte 2: desglose por corte (17-dic-2026)
 
 - **Cada corte** trae ahora ángulo, posición y altura de la cámara, a quién enfoca y la transición. En videoclips también la sección de la canción (verso, coro…), si quien canta canta en ese corte y si se le ve la boca. Solo valores de las listas de la app; lo que no se distingue queda vacío.

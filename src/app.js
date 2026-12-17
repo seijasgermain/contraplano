@@ -36,6 +36,8 @@ import { looseSchema, modelEffort, modelProfile } from "./proveedores/ia-formato
 import { MODEL_ID, emptyProject, newId, readProject, validFolderName } from "./dominio/archivo.js";
 import { conEstado, estadoDe, juntarSinRepetir, repartirPorEstado, resumenPendientes } from "./dominio/estado-proyecto.js";
 import { ANALYSIS_FORMATS, ANALYSIS_GENRES, ANALYSIS_KINDS, ANALYSIS_KINDS_PLURAL, ANALYSIS_PARTS, DEFAULT_PARTS, MARKS, analysisPrompt, analysisSchema, availableParts, beatsOf, placeInRange, styleOf, cleanRecord, filterRecords, genreHint, markUsed, newRecord, parsePastedAnalysis, recordFileName, recordMarkdown, recordTitle, referencePayload, rhythmOf, sourceKey, suggestRecords, validateAnalysis } from "./dominio/analisis.js";
+import { adaptComposition, applyComposition, beatPhase, compositionKey, compositionPayload } from "./dominio/composicion.js";
+import { SONG_SECTIONS } from "./dominio/secciones.js";
 import { SONGS_TEMPLATE, VISIBLE_REFERENCES, deltaLabel, parsePastedSongs, rankReferences, referenceMatches, tempoDelta } from "./dominio/referencias.js";
 import { MAX_PARRAFOS, NARRACIONES, corteEn, idNuevo, leerParrafos, modoNarracion, palabrasQueCaben, parrafosDesdeCortes, partirTexto, repartirEnCortes, repasar, segundosDeTexto } from "./dominio/voz-en-off.js";
 
@@ -774,10 +776,11 @@ function renderReference() {
   preview.hidden = !reference;
   renderReferenceLib();
   renderKnownAnalysis();
-  if (!reference) return;
+  if (!reference) { renderComposition(); return; }
   if (reference.kind === "imported") {
     $("#reference-title").textContent = "Ver análisis importado";
     output.append(el("pre", "", reference.text));
+    renderComposition();
     return;
   }
   const data = reference.data;
@@ -802,6 +805,7 @@ function renderReference() {
   }
   output.append(list);
   drawIcons(output);
+  renderComposition();
 }
 
 // Estilo de dirección, plegado: lo cuenta la app sobre los cortes que vio Gemini (no es un juicio de la IA).
@@ -820,6 +824,219 @@ function styleBox(style, bpm, range) {
   ]));
   if (!bpm && state.kind === "music") box.append(el("p", "help", "Escribe el BPM de la canción del video en «Tramo y BPM del video» para contar los cortes en beats."));
   return box;
+}
+
+// ---------- Adaptar a tu canción la composición de la referencia (sin IA) ----------
+// Secciones del video que vas a hacer (la canción o el fragmento, con tiempos desde cero) y su clave.
+function compositionSections() {
+  const analysis = clipAnalysis(state.music.analysis, clipRange());
+  return analysis?.sections || [];
+}
+const followComposition = () => state.kind === "music" && Boolean(state.music.composition?.follow) && compositionCurrent();
+const currentCompositionKey = () => compositionKey(compositionSections(), state.music.bpm);
+
+// Primer beat en tiempos del video que vas a hacer (si hay fragmento, desde su inicio). null si no se sabe.
+function firstBeatInVideo() {
+  const beat = state.music.firstBeat;
+  if (!beat || beat.signature !== songSignature(state.music.song) || beat.bpm !== state.music.bpm) return null;
+  const start = clipRange()?.start || 0;
+  const period = 60 / state.music.bpm;
+  return ((beat.at - start) % period + period) % period;
+}
+
+// La composición vale para el proyecto si sigue igual la canción (secciones, fragmento) y el BPM.
+const compositionCurrent = () => Boolean(state.music.composition && state.music.composition.key === currentCompositionKey());
+
+function adaptToSong() {
+  const data = state.reference?.kind === "analysis" ? state.reference.data : null;
+  try {
+    if (!data) throw new Error("Analiza primero un video de referencia.");
+    const result = adaptComposition({ refCuts: data.cuts, refBpm: data.songBpm, sections: compositionSections(), bpm: state.music.bpm, firstBeat: firstBeatInVideo() });
+    state.music.composition = {
+      source: { title: data.suggestion?.title || "", url: state.reference.url || "", bpm: data.songBpm }, bpm: state.music.bpm,
+      key: currentCompositionKey(), follow: true, sections: result.sections, cuts: result.cuts,
+    };
+    logAction("Composición adaptada a tu canción · " + result.cuts.length + " cortes", { save: false });
+    keepDraft();
+    renderComposition();
+    $("#composition-box").open = true;
+    status("#composition-status", "Listo: " + result.cuts.length + " cortes. Revísalos y edita lo que quieras.", "success");
+  } catch (error) {
+    status("#composition-status", error.message, "error");
+  }
+}
+
+// Mide dónde cae el primer beat en tu canción (en tu navegador, sin IA).
+async function measureFirstBeat() {
+  const decoded = audioFiles.song;
+  const bpm = state.music.bpm;
+  if (!decoded?.buffer || !bpm) {
+    status("#composition-status", !bpm ? "Falta el BPM de tu canción." : "Adjunta la canción completa para medir el primer beat.", "error");
+    return;
+  }
+  status("#composition-status", "Buscando el primer beat en tu canción…", "busy");
+  try {
+    const buffer = decoded.buffer;
+    const channels = Array.from({ length: Math.min(2, buffer.numberOfChannels) }, (_, index) => buffer.getChannelData(index));
+    const { bands, fps } = await tempoOnsets(channels, buffer.sampleRate, 120);
+    const envelope = new Float32Array(bands[0].length);
+    bands.forEach((band, i) => band.forEach((value, j) => { envelope[j] += value * TEMPO_BANDS[i]; }));
+    const at = beatPhase(envelope, fps, bpm);
+    if (at === null) throw new Error("No encontré un pulso claro. Escribe el primer beat a mano.");
+    state.music.firstBeat = { signature: songSignature(state.music.song), bpm, at, measured: true };
+    keepDraft();
+    renderComposition();
+    status("#composition-status", "Primer beat medido en " + at.toFixed(2) + " s. Escúchalo con el clic para comprobarlo.", "success");
+  } catch (error) {
+    status("#composition-status", error.message, "error");
+  }
+}
+
+// Escuchar 8 s de tu canción con un clic en cada beat, desde el inicio del video que vas a hacer.
+let beatPreview = null;
+function listenWithClick() {
+  const decoded = audioFiles.song;
+  const beat = state.music.firstBeat;
+  if (beatPreview) { beatPreview.close(); beatPreview = null; renderComposition(); return; }
+  if (!decoded?.buffer || !beat) return;
+  const context = new AudioContext();
+  beatPreview = context;
+  const from = clipRange()?.start || 0;
+  const length = 8;
+  const source = context.createBufferSource();
+  source.buffer = decoded.buffer;
+  source.connect(context.destination);
+  const now = context.currentTime + 0.1;
+  source.start(now, from, length);
+  const period = 60 / beat.bpm;
+  for (let t = beat.at + Math.ceil((from - beat.at) / period) * period; t < from + length; t += period) {
+    const click = context.createOscillator();
+    const gain = context.createGain();
+    click.frequency.value = 1500;
+    gain.gain.setValueAtTime(0.5, now + t - from);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + t - from + 0.05);
+    click.connect(gain).connect(context.destination);
+    click.start(now + t - from);
+    click.stop(now + t - from + 0.06);
+  }
+  source.onended = () => { if (beatPreview === context) { context.close(); beatPreview = null; renderComposition(); } };
+  renderComposition();
+}
+
+function compositionTable(composition) {
+  const csvCell = (value) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
+  const columns = [["N.º", c => c.index], ["Sección", c => c.sectionType], ["Inicio (s)", c => c.start], ["Fin (s)", c => c.end], ["Duración (s)", c => c.duration], ["Beats", c => c.beats],
+    ["Plano", c => c.shot], ["Cámara", c => c.camera], ["Ángulo", c => c.angle], ["Posición", c => c.position], ["Altura", c => c.height], ["Enfoca", c => c.focus],
+    ["Canta", c => c.sings], ["Transición", c => c.transition], ["Corte de la referencia", c => c.refIndex], ["En la referencia", c => c.refAction], ["Nota", c => c.note]];
+  return {
+    csv: [columns.map(([name]) => csvCell(name)).join(","), ...composition.cuts.map(cut => columns.map(([, value]) => csvCell(value(cut))).join(","))].join("\n"),
+    md: ["# Composición adaptada" + (composition.source.title ? " · " + composition.source.title : ""), "",
+      "Referencia a " + composition.source.bpm + " BPM → tu canción a " + composition.bpm + " BPM. Duración = beats × 60 ÷ " + composition.bpm + "; el último corte de cada sección se ajusta para que la sección dure exacto.", "",
+      "| " + columns.map(([name]) => name).join(" | ") + " |", "|" + columns.map(() => "---|").join(""),
+      ...composition.cuts.map(cut => "| " + columns.map(([, value]) => String(value(cut) ?? "").replace(/\|/g, "/")).join(" | ") + " |")].join("\n"),
+  };
+}
+
+function renderComposition() {
+  const box = $("#composition-box");
+  const body = $("#composition-body");
+  if (!box || !body) return;
+  const musical = state.kind === "music";
+  const data = state.reference?.kind === "analysis" ? state.reference.data : null;
+  const composition = state.music.composition;
+  box.hidden = !musical || (!data && !composition);
+  if (box.hidden) return;
+  const current = compositionCurrent();
+  $("#composition-summary").textContent = composition ? "· " + composition.cuts.length + " cortes" + (current ? "" : " · desactualizada") : "";
+  const parts = [];
+  parts.push(el("p", "help", "Toma la secuencia de cortes de la referencia contada en beats y la pasa a los tiempos de tu canción: tu coro sigue a su coro, tu verso a su verso. Sin IA. El último corte de cada sección se ajusta para que dure exacto."));
+  // Lo que falta para adaptar, dicho antes del botón.
+  const missing = [!state.music.analysis && "analiza tu canción", !state.music.bpm && "el BPM de tu canción",
+    data && !data.songBpm && "el BPM de la canción del video (en «Tramo y BPM del video»)", data && !data.cuts.some(cut => cut.section) && "un análisis con la sección de la canción en cada corte (vuelve a analizar el video)"].filter(Boolean);
+  if (missing.length) parts.push(el("p", "composition-note", "Falta: " + missing.join(", ") + "."));
+  // Primer beat: medido o escrito, para que los cortes caigan en el beat.
+  const beat = state.music.firstBeat;
+  const beatValid = beat && beat.signature === songSignature(state.music.song) && beat.bpm === state.music.bpm;
+  const beatInput = el("input", "");
+  beatInput.type = "number"; beatInput.min = "0"; beatInput.max = "30"; beatInput.step = "0.01"; beatInput.id = "first-beat";
+  beatInput.value = beatValid ? beat.at : "";
+  beatInput.placeholder = "Sin medir";
+  beatInput.addEventListener("change", () => {
+    const value = Number(beatInput.value);
+    state.music.firstBeat = beatInput.value !== "" && Number.isFinite(value) && value >= 0 && value < 30 && state.music.song && state.music.bpm ?
+      { signature: songSignature(state.music.song), bpm: state.music.bpm, at: Math.round(value * 1000) / 1000, measured: false } : null;
+    keepDraft();
+    renderComposition();
+  });
+  const beatRow = el("div", "first-beat", el("label", "field-label", "Primer beat de tu canción (s) ", beatInput),
+    action("Medir", "compact ghost", "spark", measureFirstBeat), action(beatPreview ? "Parar" : "Escuchar con clic", "compact ghost", "play", listenWithClick));
+  beatRow.querySelectorAll("button").forEach(button => { button.disabled = busy || !state.music.song || !state.music.bpm; });
+  beatRow.lastElementChild.disabled ||= !beatValid;
+  parts.push(beatRow, el("p", "help", beatValid ? (beat.measured ? "Medido en tu navegador. " : "Escrito a mano. ") + "Los cortes caen en el beat de tu canción." : "Opcional: sin el primer beat, los cortes empiezan en el inicio de cada sección y siguen los beats desde ahí."));
+  const adapt = action(composition ? "Volver a adaptar" : "Adaptar a tu canción", "accent-outline", "spark", adaptToSong);
+  adapt.disabled = busy || Boolean(missing.length) || !data;
+  parts.push(el("div", "inline-actions", adapt));
+  const statusLine = el("p", "status", "");
+  statusLine.id = "composition-status";
+  statusLine.setAttribute("role", "status");
+  parts.push(statusLine);
+  if (composition) {
+    if (!current) parts.push(el("p", "composition-note", "Tu canción cambió (secciones, fragmento o BPM) después de adaptar. Vuelve a adaptar para usarla en el guion."));
+    parts.push(el("p", "help", "Referencia" + (composition.source.title ? " «" + composition.source.title + "»" : "") + " a " + composition.source.bpm + " BPM → tu canción a " + composition.bpm + " BPM."));
+    const notes = composition.sections.filter(item => item.note);
+    if (notes.length) parts.push(el("p", "composition-note", notes.map(item => (item.name || item.type) + ": " + item.note).join(" ")));
+    const follow = el("input", "");
+    follow.type = "checkbox";
+    follow.id = "composition-follow";
+    follow.checked = composition.follow;
+    follow.disabled = !current;
+    follow.addEventListener("change", () => { composition.follow = follow.checked; keepDraft(); markInputsChanged(); });
+    parts.push(el("label", "check-row", follow, el("span", "", "Seguir esta composición al proponer el guion"),
+      el("span", "help", " · la IA conserva duración, plano, cámara, posición, a quién enfoca y si canta; solo escribe qué se ve con tu artista, personajes y escenarios")));
+    const list = el("div", "cut-list");
+    for (const cut of composition.cuts) list.append(compositionRow(cut));
+    parts.push(list);
+    const files = compositionTable(composition);
+    parts.push(el("div", "inline-actions",
+      action("Descargar CSV", "compact ghost", "download", () => downloadBlob(new Blob(["\ufeff" + files.csv], { type: "text/csv" }), "composicion.csv")),
+      action("Descargar .md", "compact ghost", "download", () => downloadBlob(new Blob([files.md], { type: "text/markdown" }), "composicion.md")),
+      action("Quitar", "compact ghost", "trash", () => { state.music.composition = null; keepDraft(); markInputsChanged(); renderComposition(); })));
+  }
+  body.replaceChildren(...parts);
+  drawIcons(body);
+}
+
+// Una línea por corte: plegada muestra plano, tiempo y beats; abierta deja editar plano, cámara, enfoque, si canta y una nota.
+function compositionRow(cut) {
+  const row = buildCutRow({ ...cut, lipsync: cut.sings === "sí" }, () => {
+    const edit = el("div", "composition-edit");
+    const field = (label, key) => {
+      const input = el("input", "");
+      input.value = cut[key] || "";
+      input.maxLength = 200;
+      input.addEventListener("change", () => { cut[key] = plain(input.value).slice(0, 200); keepDraft(); markInputsChanged(); });
+      edit.append(el("label", "", label, input));
+    };
+    field("Plano", "shot");
+    field("Cámara", "camera");
+    field("Ángulo", "angle");
+    field("Posición", "position");
+    field("Enfoca a", "focus");
+    const sings = el("select", "");
+    sings.append(...["", "sí", "no", "no se distingue"].map(value => { const option = el("option", "", value || "Sin dato"); option.value = value; return option; }));
+    sings.value = cut.sings || "";
+    sings.addEventListener("change", () => { cut.sings = sings.value; keepDraft(); markInputsChanged(); renderComposition(); });
+    edit.append(el("label", "", "Canta", sings));
+    field("Nota para la IA", "note");
+    return el("div", "cut-meta", factList([
+      ["Duración", sec(cut.duration) + " · " + cut.beats + " beats"], ["Sección", cut.sectionType],
+      ["En la referencia", "Corte " + cut.refIndex + " (" + timecode(cut.refStart) + "): " + cut.refAction, true],
+    ]), edit);
+  });
+  row.classList.add("composition-row");
+  row.querySelector(".cut-caption").append(el("span", "help", cut.beats + " beats"));
+  if (cut.sings === "sí") row.querySelector(".badge").textContent = "CANTA";
+  return row;
 }
 
 function referenceCutDetails(cut, bpm) {
@@ -862,7 +1079,7 @@ const planSchema = shape({
 const strictPlanSchema = looseSchema(planSchema);
 const audioAnalysisSchema = shape({
   bpm: types.number, description: types.string,
-  sections: listOf(shape({ start: types.number, ...strings("name", "energy"), vocals: types.bool }), 10, 1),
+  sections: listOf(shape({ start: types.number, ...strings("name", "energy"), type: { type: "string", enum: [...SONG_SECTIONS, ""] }, vocals: types.bool }), 10, 1),
 });
 
 
@@ -1449,10 +1666,12 @@ function planRequest(notes) {
     "Si artista trae lugarNuevo, crea un escenario con esa descripción y úsalo como lugar principal del videoclip. Si trae lugaresElegidos, esos escenarios de fichasFijas son los lugares principales. Si no trae ninguno, propón tú los escenarios.",
     clipRange() ? "Este videoclip usa solo un fragmento de la canción (campo fragmento), para un video corto" + (state.format === "9:16" ? " vertical (TikTok, Shorts, Reels)" : "") + ". Las secciones de analisisMusical ya están recortadas a ese tramo y sus tiempos empiezan en cero. Engancha desde el primer segundo y no cuentes una historia que necesite más tiempo." : "",
     "Marca lipsync=true solo cuando una persona interpreta la canción en cuadro con la boca visible, y solo en una sección vocal. Deja dialogue vacío. Usa audio para indicar la función musical de cada escena. En secciones instrumentales usa planos que no requieran sincronización vocal.",
+    followComposition() ? "Sigue exactamente la composición (campo composicion): devuelve los mismos cortes, en el mismo orden, con la misma escena (chapter), duración, plano y cámara. Donde canta es «sí», la persona que canta interpreta la canción en cuadro con la boca visible y lipsync=true; donde es «no», no canta. Respeta a quién enfoca, el ángulo y la posición. Tu trabajo es escribir qué se ve (action), personajes, vestuario y escenario con el artista, las fichas y la idea visual del proyecto. enLaReferencia es lo que pasaba en el video de referencia: tómalo solo como guía de composición y no copies a sus personas ni su historia." : "",
     JSON.stringify({
       ideaVisual: state.story, estilo: styleBrief(), artista: artistBrief(), fichasFijas: fixedRefs(), analisisMusical: clipAnalysis(state.music.analysis, clipRange()), bpm: state.music.bpm || null, formato: state.format,
       fragmento: clipRange() ? { inicioEnLaCancion: clipRange().start, finEnLaCancion: clipRange().end, segundos: clipRange().length } : undefined,
-      analisisDeReferencia: reference, cambiosSolicitados: notes || undefined, propuestaAnterior: currentDraft,
+      composicion: followComposition() ? compositionPayload(state.music.composition) : undefined,
+      analisisDeReferencia: followComposition() ? undefined : reference, cambiosSolicitados: notes || undefined, propuestaAnterior: currentDraft,
     }),
   ].filter(Boolean).join("\n\n");
   return [
@@ -1514,7 +1733,10 @@ async function generateProposal(notes = "", button = $("#propose")) {
   status(feedback, PROVIDERS[provider].name + " está distribuyendo las escenas y los cortes.", "busy");
   let finished = false;
   try {
-    const raw = await requestAI(provider, [{ text: planRequest(notes) }], provider === "gemini" ? planSchema : strictPlanSchema, { purpose: state.kind === "music" ? "Propuesta de videoclip" : "Propuesta de guion" });
+    const following = musical && followComposition();
+    const answer = await requestAI(provider, [{ text: planRequest(notes) }], provider === "gemini" ? planSchema : strictPlanSchema, { purpose: state.kind === "music" ? "Propuesta de videoclip" : "Propuesta de guion" });
+    // Con «Seguir esta composición» la estructura la pone la composición, no la IA: mismos cortes, duraciones, plano y cámara.
+    const raw = following ? applyComposition(answer, state.music.composition) : answer;
     const range = musical ? clipRange() : null;
     const duration = musical ? (range ? range.length : state.music.song.duration) : state.duration;
     const music = musical ? { ...clipAnalysis(state.music.analysis, range), bpm: state.music.bpm, ...(range ? { clip: { start: range.start, end: range.end } } : {}) } : null;
@@ -3473,14 +3695,27 @@ function renderMusic() {
     content.append(factList([["Lectura musical", analysis.description, true]]));
     const sections = el("div", "chapters");
     for (const section of analysis.sections) {
+      // El tipo (intro, verso, coro…) decide qué parte de la referencia sigue al adaptar la composición.
+      const type = el("select", "compact-select");
+      type.setAttribute("aria-label", "Tipo de la sección " + section.name);
+      type.append(el("option", "", "Sin tipo"), ...SONG_SECTIONS.map(value => el("option", "", value)));
+      type.options[0].value = "";
+      type.value = section.type || "";
+      type.addEventListener("change", () => {
+        section.type = type.value;
+        keepDraft();
+        renderComposition();
+      });
       sections.append(el("article", "chapter",
         el("div", "chapter-heading", el("h3", "", section.name), el("span", "time-tag", rangeOf(section))),
-        factList([["Energía", section.energy], ["Voz principal", section.vocals ? "Detectada" : "Instrumental"]])
+        factList([["Energía", section.energy], ["Voz principal", section.vocals ? "Detectada" : "Instrumental"]]),
+        el("label", "field-label section-type", "Tipo ", type)
       ));
     }
     content.append(sections);
   }
   renderMusicReferences();
+  renderComposition();
   refreshSongButton();
 }
 
@@ -4166,7 +4401,7 @@ async function analyzeSong({ force = false } = {}) {
     const audio = waveBlob(audioFiles.song.buffer, 0, duration, { rate: 8000, mono: true });
     const analysis = normalizeMusicAnalysis(await requestAI("gemini", [
       { inlineData: { mimeType: "audio/wav", data: await base64Audio(audio) } },
-      { text: "Escucha la canción completa de " + duration + " segundos. " + (state.music.bpm && bpmSource() !== "gemini" ? "El tempo ya se midió en el audio: " + state.music.bpm + " BPM; devuélvelo tal cual en bpm. " : "Estima el tempo principal en pulsos por minuto (BPM); si no puedes estimarlo, devuelve cero. ") + "Describe el estilo y la energía. Marca el inicio en segundos de hasta diez secciones cronológicas que cubran toda la canción. Empieza en cero y separa entradas o salidas importantes de voz principal. En vocals indica si hay voz principal cantada en la sección. No transcribas la letra. Describe el tempo nominal, no el doble ni la mitad salvo que corresponda a lo que se oye." },
+      { text: "Escucha la canción completa de " + duration + " segundos. " + (state.music.bpm && bpmSource() !== "gemini" ? "El tempo ya se midió en el audio: " + state.music.bpm + " BPM; devuélvelo tal cual en bpm. " : "Estima el tempo principal en pulsos por minuto (BPM); si no puedes estimarlo, devuelve cero. ") + "Describe el estilo y la energía. Marca el inicio en segundos de hasta diez secciones cronológicas que cubran toda la canción. Empieza en cero y separa entradas o salidas importantes de voz principal. En type indica qué parte es (" + SONG_SECTIONS.join(", ") + "). En vocals indica si hay voz principal cantada en la sección. No transcribas la letra. Describe el tempo nominal, no el doble ni la mitad salvo que corresponda a lo que se oye." },
     ], audioAnalysisSchema, { purpose: "Análisis de la canción" }), duration);
     if (!analysis) throw new Error("Gemini no devolvió una estructura musical utilizable.");
     state.music.analysis = analysis;

@@ -4,6 +4,9 @@
 // parte se manda al guion. Sin DOM ni Drive: se prueba en tests/unitarias/analisis.test.js.
 import { ARTIST_GENRES } from "./proyecto.js";
 import { nameKey, plain } from "./texto.js";
+import { SONG_SECTIONS, beatsOf } from "./secciones.js";
+
+export { SONG_SECTIONS, beatsOf };
 
 export const ANALYSIS_KINDS = { narrative: "Narrativo", music: "Musical" };
 export const ANALYSIS_KINDS_PLURAL = { narrative: "Narrativos", music: "Musicales", unclassified: "Sin clasificar" };
@@ -40,7 +43,6 @@ export const DEFAULT_PARTS = ["ritmo", "escenas", "recursos"];
 export const UNSEEN = "No se distingue";
 
 // Desglose de cámara por corte (todos los análisis) y, en videoclips, la parte de la canción y si se canta.
-export const SONG_SECTIONS = ["intro", "verso", "precoro", "coro", "puente", "instrumental", "final"];
 export const ANGLES = ["normal", "picado", "contrapicado", "cenital", "nadir"];
 export const POSITIONS = ["frontal", "tres cuartos", "lateral", "de espaldas"];
 export const HEIGHTS = ["suelo", "cintura", "pecho", "ojos", "alta"];
@@ -223,11 +225,6 @@ export function placeInRange(data, range) {
   return { ...moved, range: { from: range.from, to: range.to } };
 }
 
-/** Beats que dura un corte con ese BPM, al medio beat (lo calcula la app; no lo dice la IA). */
-export function beatsOf(duration, bpm) {
-  if (!(bpm > 0) || !(duration > 0)) return 0;
-  return Math.max(0.5, Math.round(duration * bpm / 60 * 2) / 2);
-}
 
 /**
  * Estilo de dirección contado por la app sobre los cortes que vio Gemini: cuántos de cada plano, movimiento,
