@@ -103,6 +103,43 @@ function referencia(esquema) {
 const promptImagen = (i) => "Cinematic still for cut " + i + ", a young person in a black jacket and blue jeans on a neon-lit street at night, 16:9" + SIM + ".";
 const promptVideo = (i) => "The person walks toward the camera as it tracks slowly, cut " + i + SIM + ".";
 
+// Búsqueda por BPM: cinco canciones de ejemplo al tempo pedido, con género, tipo y porqué (todas marcadas como simuladas).
+const CANCIONES = [
+  ["Artista Simulado Uno", "Cancion Uno", 0.4, "Pop", "Interpretación"],
+  ["Artista Simulado Dos", "Cancion Dos", -1.2, "Rock", "Narrativo"],
+  ["Artista Simulado Tres", "Cancion Tres", 2.1, "Pop", "Mixto"],
+  ["Artista Simulado Cuatro", "Cancion Cuatro", -0.3, "Electrónica", "Conceptual"],
+  ["Artista Simulado Cinco", "Cancion Cinco", 1.5, "Balada", "Interpretación"],
+];
+
+export function cancionesDeEjemplo(texto) {
+  const bpm = Number(String(texto || "").match(/tempo sea (\d{2,3}(?:[.,]\d)?) BPM/)?.[1]?.replace(",", ".")) || 120;
+  return { songs: CANCIONES.map(([artist, title, delta, genre, videoType]) => ({
+    artist, title, bpm: Math.round((bpm + delta) * 10) / 10, genre, videoType,
+    source: "https://www.google.com/search?q=" + encodeURIComponent(artist + " " + title + " bpm"),
+    reason: "Ejemplo para probar la búsqueda sin gastar" + SIM + ".",
+  })) };
+}
+
+/** YouTube simulado: cada búsqueda devuelve un video público con más de 10 millones de vistas y el título buscado. */
+export function youtubeDeEjemplo(ruta, parametros) {
+  const idDe = (texto) => ("sim" + [...texto].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36) + "xxxxxxxx").slice(0, 11);
+  if (ruta.endsWith("/search")) {
+    const q = String(parametros.get("q") || "").replace(/ official video$/i, "");
+    return { items: q ? [{ id: { videoId: idDe(q) } }] : [] };
+  }
+  if (ruta.endsWith("/videos")) {
+    const ids = String(parametros.get("id") || "").split(",").filter(Boolean);
+    return { items: ids.map((id) => {
+      const cancion = CANCIONES.find(([artista, titulo]) => idDe(artista + " " + titulo) === id);
+      if (!cancion) return null;
+      return { id, status: { privacyStatus: "public" }, statistics: { viewCount: String(12000000 + cancion[1].length * 1000000) },
+        snippet: { title: cancion[0] + " - " + cancion[1] + " (Official Video)", channelTitle: cancion[0] } };
+    }).filter(Boolean) };
+  }
+  return { items: [] };
+}
+
 /** Datos simulados para el esquema y el texto que manda la app a la IA. */
 export function datosDeIA(esquema, texto) {
   const cortes = itemsDe(esquema, "cuts");
@@ -131,7 +168,7 @@ export function datosDeIA(esquema, texto) {
   if (tiene(esquema, "description", "wardrobe", "measures")) return { description: "Persona de ejemplo, pelo corto oscuro" + SIM, wardrobe: "Chaqueta negra y jeans azules", measures: "1,70 m" };
   if (tiene(esquema, "start", "reason")) return { start: 0, reason: "Empieza con el coro" + SIM };
   if (tiene(esquema, "ids")) return { ids: [] };
-  if (tiene(esquema, "songs")) return { songs: [] };
+  if (tiene(esquema, "songs")) return cancionesDeEjemplo(texto);
   return rellenar(esquema);
 }
 
@@ -152,9 +189,10 @@ export function leerPedidoIA(proveedor, cuerpo) {
 }
 
 /** Envuelve el JSON con la forma de respuesta de cada IA (con uso de tokens en cero: no cuesta nada). */
-export function respuestaDeIA(proveedor, datos) {
+export function respuestaDeIA(proveedor, datos, conBusqueda = false) {
   const text = JSON.stringify(datos);
-  if (proveedor === "gemini") return { candidates: [{ content: { role: "model", parts: [{ text }] }, finishReason: "STOP" }], usageMetadata: { promptTokenCount: 0, candidatesTokenCount: 0 } };
+  // Con búsqueda en Google la app exige que Gemini haya buscado: se simula la consulta.
+  if (proveedor === "gemini") return { candidates: [{ content: { role: "model", parts: [{ text }] }, finishReason: "STOP", ...(conBusqueda ? { groundingMetadata: { webSearchQueries: ["búsqueda simulada"] } } : {}) }], usageMetadata: { promptTokenCount: 0, candidatesTokenCount: 0 } };
   if (proveedor === "claude") return { type: "message", role: "assistant", content: [{ type: "text", text }], stop_reason: "end_turn", usage: { input_tokens: 0, output_tokens: 0 } };
   return { output: [{ type: "message", content: [{ type: "output_text", text }] }], usage: { input_tokens: 0, output_tokens: 0 } };
 }

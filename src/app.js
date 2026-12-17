@@ -36,6 +36,7 @@ import { looseSchema, modelEffort, modelProfile } from "./proveedores/ia-formato
 import { MODEL_ID, emptyProject, newId, readProject, validFolderName } from "./dominio/archivo.js";
 import { conEstado, estadoDe, juntarSinRepetir, repartirPorEstado, resumenPendientes } from "./dominio/estado-proyecto.js";
 import { ANALYSIS_FORMATS, ANALYSIS_GENRES, ANALYSIS_KINDS, ANALYSIS_KINDS_PLURAL, ANALYSIS_PARTS, ANALYSIS_SCHEMA, DEFAULT_PARTS, MARKS, analysisPrompt, availableParts, cleanRecord, filterRecords, genreHint, markUsed, newRecord, parsePastedAnalysis, recordFileName, recordMarkdown, recordTitle, referencePayload, rhythmOf, sourceKey, suggestRecords, validateAnalysis } from "./dominio/analisis.js";
+import { SONGS_TEMPLATE, VISIBLE_REFERENCES, deltaLabel, parsePastedSongs, rankReferences, referenceMatches, tempoDelta } from "./dominio/referencias.js";
 import { MAX_PARRAFOS, NARRACIONES, corteEn, idNuevo, leerParrafos, modoNarracion, palabrasQueCaben, parrafosDesdeCortes, partirTexto, repartirEnCortes, repasar, segundosDeTexto } from "./dominio/voz-en-off.js";
 
 // La generación de imagen, video y lipsync: va dentro de la pantalla del corte (ver embedMedia).
@@ -4281,32 +4282,89 @@ async function rankBySimilarity(songs) {
 // Búsqueda web (como haría una persona): Gemini busca en Google canciones famosas de ese tempo y la página de
 // BPM donde lo vio. Luego cada una se comprueba en YouTube (videoclip oficial y vistas). El tempo no se mide.
 // Se aceptan también canciones al doble o a la mitad (contables al mismo pulso).
-const webSongSchema = shape({ songs: listOf(shape({ ...strings("artist", "title", "source"), bpm: types.number }), 20) });
+const webSongSchema = shape({ songs: listOf(shape({ ...strings("artist", "title", "source", "genre", "videoType", "reason"), bpm: types.number }), 20) });
 
 
-async function webCatalog(bpm, onStep = () => {}) {
-  onStep("Buscando en la web canciones famosas de " + Math.round(bpm) + " BPM");
+// El pedido de la búsqueda web. external: para pegarlo en Gemini por fuera, con la forma exacta de la respuesta.
+function webSearchPrompt(bpm, { external = false } = {}) {
   const genre = plain(state.artist?.genre);
   const description = plain(state.music.analysis?.description);
-  const result = await requestAI("gemini", [{ text: [
+  return [
     "Busca en Google canciones famosas, con videoclip oficial en YouTube muy visto, cuyo tempo sea " + Math.round(bpm) + " BPM. También valen canciones de " + Math.round(bpm * 2) + " BPM (se cuentan al mismo pulso).",
     "Consulta páginas de BPM como tunebat.com, songbpm.com, getsongbpm.com o musicstax.com y usa solo canciones cuyo BPM aparezca en una de ellas. No inventes canciones ni tempos.",
     description || genre ? "Prefiere canciones parecidas a esta: " + [genre, description].filter(Boolean).join(". ") + "." : "",
     "Devuelve hasta 20 canciones con artista, título, el BPM que indica la fuente y la URL de la página de BPM donde lo viste (vacía si no la tienes).",
-  ].filter(Boolean).join("\n") }], webSongSchema, { googleSearch: true, purpose: "Búsqueda web de canciones por BPM", override: { effort: "low" } });
+    "Para cada una agrega también: genre, el género musical, uno de " + ARTIST_GENRES.join(", ") + "; videoType, el tipo de su videoclip oficial, uno de " + ARTIST_TYPES.join(", ") + " (Interpretación: el artista canta a cámara la mayor parte; Narrativo: cuenta una historia; Conceptual: imágenes simbólicas o de estilo; Mixto: combina interpretación e historia); y reason, una frase corta de por qué su ritmo, energía y estilo se parecen a la canción del proyecto. Si no lo sabes con seguridad, deja ese campo vacío.",
+    external ? "Responde solo con un objeto JSON con esta forma exacta (las mismas claves en inglés), sin texto antes ni después: " + JSON.stringify(SONGS_TEMPLATE) : "",
+  ].filter(Boolean).join("\n");
+}
+
+// Canciones de la respuesta (de la app o pegada): sin repetir y solo las de un tempo contable al tuyo.
+function webSongsFrom(result, bpm) {
   const seen = new Set();
   const songs = [];
-  for (const item of list(result.songs)) {
-    const artist = plain(item.artist);
-    const title = plain(item.title);
-    const tempo = asBpm(item.bpm);
+  for (const item of list(result?.songs)) {
+    const artist = plain(item?.artist);
+    const title = plain(item?.title);
+    const tempo = asBpm(item?.bpm);
     const key = nameKey(artist + " " + title);
     if (!artist || !title || !countableBpm(tempo, bpm) || seen.has(key)) continue;
     seen.add(key);
     songs.push({ id: "web:" + key, title, artist, genres: [], year: "", bpm: tempo, check: Math.round(bpm),
-      source: tempoSource(item.source) || tempoSearchLink(artist, title), web: true });
+      source: tempoSource(item.source) || tempoSearchLink(artist, title), web: true, genre: item.genre, videoType: item.videoType, reason: item.reason });
   }
   return songs;
+}
+
+async function webCatalog(bpm, onStep = () => {}) {
+  onStep("Buscando en la web canciones famosas de " + Math.round(bpm) + " BPM");
+  const result = await requestAI("gemini", [{ text: webSearchPrompt(bpm) }], webSongSchema,
+    { googleSearch: true, purpose: "Búsqueda web de canciones por BPM", override: { effort: "low" } });
+  return webSongsFrom(result, bpm);
+}
+
+// Por fuera: copiar el pedido, pegarlo en Gemini (con búsqueda) y traer la respuesta. YouTube la comprueba igual.
+async function copyWebSearchPrompt() {
+  const bpm = state.music.bpm;
+  if (!bpm) {
+    status("#music-reference-status", "Analiza la canción o introduce su BPM para copiar el pedido.", "error");
+    return;
+  }
+  try { await navigator.clipboard.writeText(webSearchPrompt(bpm, { external: true })); toast("Pedido copiado. Pégalo en Gemini y trae aquí su respuesta."); } catch { toast("No se pudo copiar."); }
+}
+
+async function usePastedSongs() {
+  if (busy) return;
+  const bpm = state.music.bpm;
+  const data = parsePastedSongs($("#music-reference-paste").value);
+  if (!bpm) {
+    status("#music-reference-status", "Analiza la canción o introduce su BPM primero.", "error");
+    return;
+  }
+  if (!data) {
+    status("#music-reference-status", "No encontré la lista de canciones en lo pegado. Pega la respuesta completa de Gemini (el JSON con «songs»).", "error");
+    return;
+  }
+  const songs = webSongsFrom(data, bpm);
+  if (!songs.length) {
+    status("#music-reference-status", "Ninguna canción pegada tiene un tempo cercano a " + Math.round(bpm) + " BPM (ni al doble o la mitad).", "error");
+    return;
+  }
+  const button = $("#use-pasted-songs");
+  setBusy(true, button, "Comprobando…");
+  try {
+    const { videos, checked } = await verifyYoutubeReferences(songs, text => status("#music-reference-status", text, "busy"));
+    state.music.recommendations = rankReferences(videos, bpm, state.artist);
+    keepDraft();
+    renderMusicReferences();
+    status("#music-reference-status", videos.length ? (videos.length === 1 ? "Una referencia cumple los criterios." : videos.length + " referencias cumplen los criterios.") + " Revisa el BPM en su fuente antes de usarla." :
+      "Revisé " + checked + " canciones pegadas y ninguna tiene un videoclip oficial con más de 10 millones de vistas.", videos.length ? "success" : "");
+    if (videos.length) $("#music-reference-outside").open = false;
+  } catch (error) {
+    status("#music-reference-status", error.message || "No se pudieron comprobar las referencias.", "error");
+  } finally {
+    setBusy(false, button);
+  }
 }
 
 // Para cada canción se busca su videoclip oficial en YouTube y se verifican título, artista y vistas.
@@ -4419,7 +4477,8 @@ async function findMusicReferences() {
     const { videos, checked } = await verifyYoutubeReferences(ranked, onStep);
     progress.finished = true;
     renderBpmSteps(videos.length ? null : progress);
-    state.music.recommendations = videos;
+    // Primero las que coinciden con tu proyecto (género y tipo de videoclip), luego la de tempo más cercano.
+    state.music.recommendations = rankReferences(videos, bpm, state.artist);
     keepDraft();
     renderMusicReferences();
     status("#music-reference-status", videos.length ?
@@ -4436,28 +4495,50 @@ async function findMusicReferences() {
 
 function renderMusicReferences() {
   const container = $("#music-suggestions");
-  const count = new Intl.NumberFormat("es-PE");
-  container.replaceChildren(...state.music.recommendations.map(item => {
-    const video = el("a", "button compact", "Ver en YouTube");
-    video.href = item.youtube;
-    video.target = "_blank";
-    video.rel = "noopener noreferrer";
-    const sourceHost = (() => { try { return new URL(item.source).hostname.replace(/^www\./, ""); } catch { return ""; } })();
-    const source = el("a", "link-button", sourceHost === "deezer.com" ? "Ver en Deezer" : sourceHost === "google.com" ? "Buscar el BPM" : "Fuente del BPM · " + sourceHost);
-    source.href = item.source;
-    source.target = "_blank";
-    source.rel = "noopener noreferrer";
-    const use = action("Usar enlace", "compact", "link", () => {
-      $("#reference-url").value = item.youtube;
-      $("#reference-url").dispatchEvent(new Event("input", { bubbles: true }));
-      $("#analyze").focus();
-    });
-    const row = el("article", "chapter", el("h3", "", item.title),
-      factList([["Tempo de la pista", item.bpm + " BPM" + (item.check ? " · contable a " + item.check : "")], ["Vistas verificadas", count.format(item.views)]]),
-      el("div", "inline-actions", video, use, source));
-    return row;
-  }));
+  const items = state.music.recommendations;
+  const cards = items.map(item => musicReferenceCard(item));
+  const visible = cards.slice(0, VISIBLE_REFERENCES);
+  const rest = cards.slice(VISIBLE_REFERENCES);
+  const parts = [...visible];
+  if (rest.length) {
+    const more = el("details", "more-references", el("summary", "", "Ver " + rest.length + " más"), el("div", "music-suggestions", ...rest));
+    parts.push(more);
+  }
+  if (items.length > 1) parts.unshift(el("p", "help reference-order", "Ordenadas por coincidencias con tu proyecto (género y tipo de videoclip) y luego por cercanía de tempo."));
+  container.replaceChildren(...parts);
   drawIcons(container);
+}
+
+// Tarjeta de una referencia: lo comprobado (tempo de la fuente, vistas de YouTube) y lo que dice la IA, marcado.
+function musicReferenceCard(item) {
+  const count = new Intl.NumberFormat("es-PE");
+  const bpmText = new Intl.NumberFormat("es-PE", { maximumFractionDigits: 1 });
+  const video = el("a", "button compact", "Ver en YouTube");
+  video.href = item.youtube;
+  video.target = "_blank";
+  video.rel = "noopener noreferrer";
+  const sourceHost = (() => { try { return new URL(item.source).hostname.replace(/^www\./, ""); } catch { return ""; } })();
+  const source = el("a", "link-button", sourceHost === "deezer.com" ? "Ver en Deezer" : sourceHost === "google.com" ? "Buscar el BPM" : "Fuente del BPM · " + sourceHost);
+  source.href = item.source;
+  source.target = "_blank";
+  source.rel = "noopener noreferrer";
+  const use = action("Usar como referencia", "compact", "link", () => {
+    $("#reference-url").value = item.youtube;
+    $("#reference-url").dispatchEvent(new Event("input", { bubbles: true }));
+    $("#analyze").focus();
+  });
+  const tempo = tempoDelta(item.bpm, state.music.bpm);
+  const matches = referenceMatches(item, state.artist);
+  const matchText = (value, mine, ok) => !value ? "" : value + (ok === true ? " · coincide" : ok === false ? " · tu proyecto: " + mine : "");
+  const row = el("article", "chapter reference-card", el("h3", "", item.title),
+    factList([
+      ["Tempo · respecto a tu canción", bpmText.format(item.bpm) + " BPM" + (tempo && tempo.counted !== item.bpm ? " (contable a " + bpmText.format(tempo.counted) + ")" : "") + (tempo ? " · " + deltaLabel(tempo.delta) : "")],
+      ["Vistas verificadas", count.format(item.views)],
+      ["Género · tipo de videoclip", [matchText(item.genre, state.artist.genre, matches.genre), matchText(item.videoType, state.artist.type, matches.type)].filter(Boolean).join(" · "), true],
+    ]));
+  if (item.reason) row.append(el("p", "reference-reason", el("span", "mark-tag", MARKS.inferido), " ", item.reason));
+  row.append(el("div", "inline-actions", video, use, source));
+  return row;
 }
 
 function vocalClipForCut(cut) {
@@ -17360,6 +17441,8 @@ for (const key of ["song", "vocal"]) {
   });
 }
 $("#analyze-song").addEventListener("click", () => analyzeSong());
+$("#copy-web-search").addEventListener("click", copyWebSearchPrompt);
+$("#use-pasted-songs").addEventListener("click", usePastedSongs);
 $("#reanalyze-song").addEventListener("click", () => {
   if (busy || !state.music.analysis) return;
   if (!reanalyzeArmed) {
