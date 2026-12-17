@@ -1,14 +1,14 @@
 // Precios de las IA de texto, compartidos por la app (Gastos de IA) y la nube (límite por usuario).
 // Un solo lugar: si cambia un precio o un modelo, se cambia aquí y ambas partes lo usan.
 
-// Precios estándar en US$ por millón de tokens (entrada, salida), revisados el 12-dic-2026.
+// Precios estándar en US$ por millón de tokens (entrada, salida), revisados el 12-dic-2026 (Gemini 4 Neon, Claude Fable 5.2, GPT-6.2 Sol y GPT-6.1 Terra, el 17-dic-2026).
 // Son estimaciones: la factura real está en el panel de cada proveedor.
 export const AI_PRICES = {
   "gemini-3.8-flash": [0.75, 3.75], "gemini-3.6-flash": [0.75, 3.75], "gemini-3.5-flash-lite": [0.30, 2.50],
-  "gemini-4-carbon": [4, 20], "gemini-4-hydrogen": [1.50, 7.50],
-  "claude-sonnet-5-5": [2, 10], "claude-opus-5-5": [4, 20], "claude-haiku-5-5": [0.10, 0.50],
+  "gemini-4-carbon": [4, 20], "gemini-4-hydrogen": [1.50, 7.50], "gemini-4-neon": [3, 15],
+  "claude-sonnet-5-5": [2, 10], "claude-opus-5-5": [4, 20], "claude-haiku-5-5": [0.10, 0.50], "claude-fable-5-2": [8, 40],
   "claude-sonnet-4-6": [3, 15], "claude-haiku-4-5": [1, 5],
-  "gpt-5.4-mini": [0.75, 4.50], "gpt-5.4": [2.50, 15], "gpt-6.3-astra": [8, 40], "gpt-6-luna": [0.10, 0.50], "gpt-4.1-mini": [0.40, 1.60],
+  "gpt-5.4-mini": [0.75, 4.50], "gpt-5.4": [2.50, 15], "gpt-6.3-astra": [8, 40], "gpt-6.2-sol": [2, 10], "gpt-6.1-terra": [1, 5], "gpt-6-luna": [0.10, 0.50], "gpt-4.1-mini": [0.40, 1.60],
 };
 // Gemini 3.6/3.8 Flash duplican su precio desde el 1-ene-2027.
 export const AI_PRICES_2027 = { "gemini-3.8-flash": [1.50, 7.50], "gemini-3.6-flash": [1.50, 7.50] };

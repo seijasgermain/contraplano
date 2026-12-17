@@ -280,7 +280,7 @@ export const FUENTES = [
     { clave: "sonido:musica", url: "https://elevenlabs.io/pricing/api", revisado: "2026-12-15" },
   ] },
   { grupo: "Textos · por millón de tokens", filas: Object.keys(AI_PRICES).filter((m) => /^(gemini|claude)/.test(m)).map((m) => ({
-    clave: "texto:" + m, url: m.startsWith("gemini") ? "https://ai.google.dev/gemini-api/docs/pricing" : "https://claude.com/pricing", revisado: "2026-12-12",
+    clave: "texto:" + m, url: m.startsWith("gemini") ? "https://ai.google.dev/gemini-api/docs/pricing" : "https://claude.com/pricing", revisado: ["gemini-4-neon", "claude-fable-5-2"].includes(m) ? "2026-12-17" : "2026-12-12",
     nota: AI_PRICES_2027[m] ? "Sube a " + AI_PRICES_2027[m].join(" / ") + " el 1-ene-2027." : "",
   })) },
 ];

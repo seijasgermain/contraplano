@@ -1,3 +1,11 @@
+# Modelos nuevos en Ajustes de IA (17-dic-2026)
+
+- **Pedido de Belkis:** en Ajustes de IA no aparecían completos los modelos. Propuesta aprobada: agregar los 4 modelos de texto que los proveedores ya ofrecen y la app no mostraba.
+- **Claude Fable 5.2** (`claude-fable-5-2`): US$ 8 / 40 por millón de tokens, esfuerzo de Bajo a Máximo. Fuente: platform.claude.com/docs/en/models/overview.
+- **Gemini 4 Neon** (`gemini-4-neon`): US$ 3 / 15, esfuerzo de Bajo a Muy alto, recibe video y audio (sirve también para el análisis). Fuentes: aistudio.google.com/docs/models/gemini-4-neon y /docs/pricing.
+- **GPT-6.2 Sol** (`gpt-6.2-sol`): US$ 2 / 10, esfuerzo de Bajo a Máximo (no acepta «Sin razonamiento»). **GPT-6.1 Terra** (`gpt-6.1-terra`): US$ 1 / 5, de Sin razonamiento a Máximo. Fuente: developers.openai.com/api/docs/pricing y /models.
+- Los precios están en `compartido/precios.js`, así que Gastos IA, el presupuesto y el límite de la nube los usan. Una prueba comprueba que cada modelo de Ajustes tenga precio.
+
 # Más tonos en «Tono (hasta 2)» (17-dic-2026)
 
 - **Pedido de Belkis:** más opciones de tono, como algo «potente, con energía». Propuesta aprobada: 8 tonos nuevos, cada tono con su guía corta, máximo de 2 y el tono también orienta la música.
