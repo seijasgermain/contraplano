@@ -1,3 +1,10 @@
+# Más tonos en «Tono (hasta 2)» (17-dic-2026)
+
+- **Pedido de Belkis:** más opciones de tono, como algo «potente, con energía». Propuesta aprobada: 8 tonos nuevos, cada tono con su guía corta, máximo de 2 y el tono también orienta la música.
+- **Tonos nuevos:** Enérgico, Intenso, Tenso, Nostálgico, Esperanzador, Sereno, Misterioso y Crudo (16 en total). Se siguen eligiendo hasta 2.
+- **Guía por tono:** el guion, el videoclip y los prompts reciben, además del nombre, una línea que dice cómo se lee cada tono elegido (`TONE_GUIDES` en `src/dominio/proyecto.js`). La huella del estilo no incluye la guía, así que los prompts ya generados no se marcan como «estilo cambiado» por esta actualización.
+- **Música:** el plan de sonido (narración, efectos y música por corte) recibe el tono, su guía y los sentimientos sugeridos (Enérgico → Enérgica, Tenso → Tensión y Suspenso…), y los prefiere salvo que una escena pida otro. Crudo no sugiere sentimiento.
+
 # Publicación en producción del 15-dic-2026 (PR 88)
 
 - Lleva a producción lo fusionado en staging desde el PR 76: los PR 78 a 87 (Serie, lipsync en narrativos, generar dentro del corte, Narración, Final y exportar, música por corte, archivar o desechar).

@@ -1,8 +1,9 @@
 // Modelo del proyecto (src/dominio/proyecto.js): lo guardado siempre vuelve a abrir, y lo inválido se descarta sin romper.
 import { describe, expect, it } from "vitest";
+import { SENTIMIENTOS } from "../../src/dominio/musica.js";
 import {
   normalizeFormat, parseVideoURL, planKeyOf, restoreArtist, restoreCutPins, restoreCutTimes, restorePromptLog, restoreRefs, restoreStyle,
-  validEdgeUnits, validatePlan, validateReference,
+  STYLE_TONES, TONE_GUIDES, toneGuides, toneMoods, validEdgeUnits, validatePlan, validateReference,
 } from "../../src/dominio/proyecto.js";
 
 const AT = "2026-12-13T10:00:00.000Z";
@@ -91,6 +92,22 @@ describe("restaurar lo guardado", () => {
   it("estilo y artista solo aceptan opciones conocidas", () => {
     expect(restoreStyle({ visual: "Anime", palette: "Inventada", tones: ["Épico", "x"] })).toMatchObject({ visual: "Anime", palette: "" });
     expect(restoreArtist(null).song).toBe("");
+  });
+
+  it("cada tono tiene guía y sus sentimientos de música existen", () => {
+    expect(STYLE_TONES).toHaveLength(16);
+    for (const tone of STYLE_TONES) {
+      expect(TONE_GUIDES[tone]?.[0]).toBeTruthy();
+      for (const mood of TONE_GUIDES[tone][1]) expect(Object.hasOwn(SENTIMIENTOS, mood)).toBe(true);
+    }
+    expect(Object.keys(TONE_GUIDES)).toEqual(STYLE_TONES);
+  });
+
+  it("los tonos nuevos se guardan, hasta 2, y dan guía y sentimientos sin repetir", () => {
+    expect(restoreStyle({ tones: ["Enérgico", "Intenso", "Crudo"] }).tones).toEqual(["Enérgico", "Intenso"]);
+    expect(toneGuides(["Enérgico", "x"])).toEqual(["Enérgico: cortes más cortos y seguidos, cámara en movimiento, acción física"]);
+    expect(toneMoods(["Intenso", "Épico"])).toEqual(["epica", "tension"]);
+    expect(toneMoods(["Crudo"])).toEqual([]);
   });
 
   it("formatos viejos 19:6 y 6:19 se corrigen", () => {
