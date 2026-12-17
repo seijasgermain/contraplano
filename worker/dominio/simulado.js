@@ -87,6 +87,15 @@ function referencia(esquema) {
     pattern: "Cortes cada 2 segundos, alternando plano general y primer plano" + SIM,
     cuts: Array.from({ length: 6 }, (_, i) => ({ start: i * 2, duration: 2, shot: i % 2 ? "Primer plano" : "Plano general", camera: "Fija", action: "Acción de referencia " + (i + 1), cast: "Persona", wardrobe: "", location: "Interior", speed: "Normal" })),
   };
+  // Desglose de cámara (y en videoclips, sección y si canta) cuando el esquema lo pide.
+  const corte = itemsDe(esquema, "cuts");
+  if (corte && tiene(corte, "angle")) {
+    const musical = tiene(corte, "sings");
+    base.cuts = base.cuts.map((cut, i) => ({ ...cut, angle: i === 4 ? "contrapicado" : "normal", position: i % 2 ? "frontal" : "tres cuartos", height: "ojos",
+      focus: i === 2 ? "Manos" : "Cantante", transition: "corte directo",
+      ...(musical ? { section: i < 2 ? "verso" : "coro", sings: i % 2 ? "sí" : "no", mouth: i % 2 ? "sí" : "no" } : {}) }));
+    if (musical) base.cuts[0].duration = 1.7;
+  }
   if (!tiene(esquema, "scenes", "arc")) return base;
   // Análisis completo para la biblioteca: escenas, arco, paleta, sonido y recursos.
   return {

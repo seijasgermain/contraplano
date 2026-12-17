@@ -38,6 +38,16 @@ export const ANALYSIS_PARTS = {
 export const DEFAULT_PARTS = ["ritmo", "escenas", "recursos"];
 
 export const UNSEEN = "No se distingue";
+
+// Desglose de cámara por corte (todos los análisis) y, en videoclips, la parte de la canción y si se canta.
+export const SONG_SECTIONS = ["intro", "verso", "precoro", "coro", "puente", "instrumental", "final"];
+export const ANGLES = ["normal", "picado", "contrapicado", "cenital", "nadir"];
+export const POSITIONS = ["frontal", "tres cuartos", "lateral", "de espaldas"];
+export const HEIGHTS = ["suelo", "cintura", "pecho", "ojos", "alta"];
+export const YES_NO = ["sí", "no", UNSEEN.toLowerCase()];
+export const TRANSITIONS = ["corte directo", "fundido", "encadenado", "barrido", "match cut", "otra"];
+const CAMERA_FIELDS = { angle: ANGLES, position: POSITIONS, height: HEIGHTS, transition: TRANSITIONS };
+const MUSIC_FIELDS = { section: SONG_SECTIONS, sings: YES_NO, mouth: YES_NO };
 export const MAX_ANALYSIS_CUTS = 220;
 const MAX_TEXT = 200000;
 
@@ -46,6 +56,16 @@ const str = { type: "string" };
 const num = { type: "number" };
 const shape = (properties) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 const listOf = (items, max, min = 0) => ({ type: "array", items, minItems: min, maxItems: max });
+
+const enumOf = (values) => ({ type: "string", enum: [...values, ""] });
+const cutShape = (music) => shape({
+  start: num, duration: num, shot: str, camera: str, action: str, cast: str, wardrobe: str, location: str, speed: str,
+  ...Object.fromEntries(Object.entries(CAMERA_FIELDS).map(([key, values]) => [key, enumOf(values)])), focus: str,
+  ...(music ? Object.fromEntries(Object.entries(MUSIC_FIELDS).map(([key, values]) => [key, enumOf(values)])) : {}),
+});
+
+/** El esquema que se pide a Gemini; music: videoclip, con sección de la canción y si se canta en cada corte. */
+export const analysisSchema = ({ music = false } = {}) => ({ ...ANALYSIS_SCHEMA, properties: { ...ANALYSIS_SCHEMA.properties, cuts: listOf(cutShape(music), MAX_ANALYSIS_CUTS, 1) } });
 
 export const ANALYSIS_SCHEMA = shape({
   pattern: str,
@@ -66,7 +86,7 @@ export const ANALYSIS_SCHEMA = shape({
 // Plantilla corta para pegar por fuera: la misma forma, con valores de ejemplo vacíos.
 const TEMPLATE = {
   pattern: "", suggestion: { title: "", kind: "narrative", genre: "", format: "16:9" },
-  cuts: [{ start: 0, duration: 0, shot: "", camera: "", action: "", cast: "", wardrobe: "", location: "", speed: "normal" }],
+  cuts: [{ start: 0, duration: 0, shot: "", camera: "", action: "", cast: "", wardrobe: "", location: "", speed: "normal", angle: "normal", position: "frontal", height: "ojos", focus: "", transition: "corte directo" }],
   scenes: [{ start: 0, end: 0, title: "", location: "" }],
   arc: [{ start: 0, beat: "", note: "" }],
   palette: [{ start: 0, end: 0, colors: ["#000000"], light: "" }],
@@ -74,10 +94,14 @@ const TEMPLATE = {
   devices: [{ name: "", how: "", start: 0 }],
 };
 
-/** El prompt del análisis. external: para pegarlo en Gemini por fuera, con la forma exacta de la respuesta. */
-export function analysisPrompt({ external = false } = {}) {
+/**
+ * El prompt del análisis. external: para pegarlo en Gemini por fuera, con la forma exacta de la respuesta.
+ * music: videoclip (sección de la canción, si canta y si se le ve la boca). range: { from, to } solo ese tramo.
+ */
+export function analysisPrompt({ external = false, music = false, range = null } = {}) {
   const lines = [
-    "Analiza el montaje de este video desde el inicio hasta el final. Responde en español.",
+    range ? "Analiza el montaje de este video solo del segundo " + range.from + " al " + range.to + ". Da los tiempos contados desde el inicio del video completo. Responde en español." :
+      "Analiza el montaje de este video desde el inicio hasta el final. Responde en español.",
     "cuts: registra hasta 220 cortes identificables, ordenados por tiempo, con segundo de inicio, duración, tipo de plano, movimiento de cámara, qué se ve, personajes, vestuario, escenario y velocidad aparente (normal, lenta, rápida o indeterminada). Distingue cambios de plano de movimientos dentro del plano.",
     "scenes: agrupa los cortes en escenas con inicio, fin, un título corto y el lugar.",
     "arc: el arco de la historia (presentación, giros, clímax, cierre) con su segundo de inicio y para qué sirve ese tramo. En un videoclip, cómo cambia la energía. Esto es interpretación: escríbelo como tal.",
@@ -86,12 +110,15 @@ export function analysisPrompt({ external = false } = {}) {
     "devices: hasta 10 recursos de montaje o puesta en escena que se puedan reutilizar (por ejemplo «plano fijo largo antes del susto»), con cómo se hacen y dónde aparecen.",
     "pattern: resume la cadencia, el contraste entre planos, la cámara, los cambios de lugar y cuánto dura el video. Indica si agrupaste cortes demasiado rápidos para distinguir.",
     "suggestion: un título descriptivo corto, si es narrativo (narrative) o un videoclip musical (music), el género (" + ANALYSIS_GENRES.narrative.slice(0, -1).join(", ") + " o, en videoclips, " + ANALYSIS_GENRES.music.slice(0, -1).join(", ") + ") y la relación de aspecto.",
+    "En cada corte agrega la cámara: angle (" + ANGLES.join(", ") + "), position respecto a quien se enfoca (" + POSITIONS.join(", ") + "), height de la cámara (" + HEIGHTS.join(", ") + "), focus (a quién o a qué enfoca) y transition hacia el corte siguiente (" + TRANSITIONS.join(", ") + "). Deja vacío lo que no se distinga.",
+    music ? "Es un videoclip. En cada corte agrega también section, la parte de la canción que suena (" + SONG_SECTIONS.join(", ") + "); sings, si la persona que canta está cantando en ese corte (sí, no o " + UNSEEN.toLowerCase() + "); y mouth, si se le ve la boca (sí, no o " + UNSEEN.toLowerCase() + "). Fíjate en el movimiento de los labios, no en si suena la voz." : "",
     "Usa tiempos aproximados sustentados por los fotogramas. No inventes: cuando un detalle no se vea o no se oiga con claridad escribe «" + UNSEEN + "» y deja vacías las listas que no apliquen.",
   ];
   if (external) {
-    lines.push("Responde solo con un objeto JSON con esta forma exacta (las mismas claves en inglés), sin texto antes ni después:", JSON.stringify(TEMPLATE));
+    const template = music ? { ...TEMPLATE, cuts: [{ ...TEMPLATE.cuts[0], section: "coro", sings: "sí", mouth: "sí" }] } : TEMPLATE;
+    lines.push("Responde solo con un objeto JSON con esta forma exacta (las mismas claves en inglés), sin texto antes ni después:", JSON.stringify(template));
   }
-  return lines.join("\n\n");
+  return lines.filter(Boolean).join("\n\n");
 }
 
 // ---------- Lectura segura ----------
@@ -110,7 +137,21 @@ function cleanCut(cut) {
   return {
     start, duration: round1(Math.max(0.1, duration)), shot: text(cut.shot, 200) || UNSEEN, camera: text(cut.camera, 200), action: text(cut.action) || UNSEEN,
     cast: text(cut.cast, 300), wardrobe: text(cut.wardrobe, 300), location: text(cut.location, 300), speed: text(cut.speed, 40),
+    ...pickedFields(cut),
   };
+}
+
+// Campos de lista (ángulo, posición, sección, canta…): solo valores de la lista; «a quién enfoca», texto corto.
+function pickedFields(cut) {
+  const out = {};
+  for (const [key, values] of Object.entries({ ...CAMERA_FIELDS, ...MUSIC_FIELDS })) {
+    const value = plain(cut[key]).toLowerCase().replace(/^si$/, "sí");
+    const found = values.find(option => nameKey(option) === nameKey(value));
+    if (found) out[key] = found;
+  }
+  const focus = text(cut.focus, 120);
+  if (focus) out.focus = focus;
+  return out;
 }
 
 function cleanSpan(item, extra) {
@@ -146,6 +187,77 @@ export function validateAnalysis(raw) {
     sound: arr(raw.sound, 300).map(item => cleanSpan(item, s => ({ kind: SOUND_KINDS.includes(s.kind) ? s.kind : "música", who: text(s.who, 60), text: text(s.text, 600) }))).filter(Boolean),
     devices: arr(raw.devices, 10).map(item => item && typeof item === "object" ? { name: text(item.name, 160), how: text(item.how, 400), start: Number.isFinite(time(item.start)) ? time(item.start) : null } : null)
       .filter(item => item && item.name),
+    ...appFields(raw),
+  };
+}
+
+// Datos que pone la app, no la IA: el BPM de la canción del video (para contar beats) y el tramo analizado.
+function appFields(raw) {
+  const out = {};
+  const bpm = Number(raw.songBpm);
+  if (bpm >= 30 && bpm <= 300) out.songBpm = Math.round(bpm * 10) / 10;
+  const from = time(raw.range?.from), to = time(raw.range?.to);
+  if (Number.isFinite(from) && Number.isFinite(to) && to > from) out.range = { from, to };
+  return out;
+}
+
+/**
+ * Tramo analizado: Gemini a veces cuenta desde el inicio del tramo en vez del video completo.
+ * Si todos los cortes caen antes del inicio del tramo y caben en él, se corren al tiempo del video.
+ */
+export function placeInRange(data, range) {
+  if (!data || !range) return data;
+  const length = range.to - range.from;
+  const end = Math.max(...data.cuts.map(cut => cut.start + cut.duration));
+  const relative = range.from > 1 && data.cuts.every(cut => cut.start < range.from - 0.5) && end <= length + 1.5;
+  const shift = (value) => round1(value + range.from);
+  const moved = !relative ? data : {
+    ...data,
+    cuts: data.cuts.map(cut => ({ ...cut, start: shift(cut.start) })),
+    scenes: data.scenes.map(item => ({ ...item, start: shift(item.start), end: shift(item.end) })),
+    arc: data.arc.map(item => ({ ...item, start: shift(item.start) })),
+    palette: data.palette.map(item => ({ ...item, start: shift(item.start), end: shift(item.end) })),
+    sound: data.sound.map(item => ({ ...item, start: shift(item.start), end: shift(item.end) })),
+    devices: data.devices.map(item => ({ ...item, start: item.start == null ? null : shift(item.start) })),
+  };
+  return { ...moved, range: { from: range.from, to: range.to } };
+}
+
+/** Beats que dura un corte con ese BPM, al medio beat (lo calcula la app; no lo dice la IA). */
+export function beatsOf(duration, bpm) {
+  if (!(bpm > 0) || !(duration > 0)) return 0;
+  return Math.max(0.5, Math.round(duration * bpm / 60 * 2) / 2);
+}
+
+/**
+ * Estilo de dirección contado por la app sobre los cortes que vio Gemini: cuántos de cada plano, movimiento,
+ * ángulo y posición, en cuántos canta, y el ritmo (también en beats si se sabe el BPM).
+ */
+export function styleOf(cuts, bpm = 0) {
+  const rhythm = rhythmOf(cuts);
+  if (!rhythm) return null;
+  const tally = (values) => {
+    const counts = new Map();
+    for (const value of values) {
+      const label = plain(value);
+      if (!label || nameKey(label) === nameKey(UNSEEN)) continue;
+      const key = nameKey(label);
+      const item = counts.get(key) || { label, count: 0 };
+      item.count++;
+      counts.set(key, item);
+    }
+    return [...counts.values()].sort((a, b) => b.count - a.count).slice(0, 6);
+  };
+  const beats = bpm > 0 ? cuts.map(cut => beatsOf(cut.duration, bpm)).sort((a, b) => a - b) : [];
+  const middle = Math.floor(beats.length / 2);
+  return {
+    total: cuts.length, rhythm,
+    shots: tally(cuts.map(cut => cut.shot)),
+    cameras: tally(cuts.map(cut => cut.camera)),
+    angles: tally(cuts.map(cut => cut.angle)),
+    positions: tally(cuts.map(cut => cut.position)),
+    sings: cuts.some(cut => cut.sings) ? { yes: cuts.filter(cut => cut.sings === "sí").length, no: cuts.filter(cut => cut.sings === "no").length } : null,
+    beats: beats.length ? { mean: round1(beats.reduce((sum, value) => sum + value, 0) / beats.length), median: beats.length % 2 ? beats[middle] : (beats[middle - 1] + beats[middle]) / 2 } : null,
   };
 }
 
@@ -452,8 +564,21 @@ export function recordMarkdown(record) {
     lines.push("", "## Sonido y texto (" + MARKS.oido.toLowerCase() + ")", "");
     for (const item of data.sound) lines.push("- " + clock(item.start) + "–" + clock(item.end) + " · " + item.kind + (item.who ? " · " + item.who : "") + (item.text ? ": " + item.text : ""));
   }
-  lines.push("", "## Cortes (" + MARKS.visto.toLowerCase() + ")", "", "| Inicio | Duración | Plano | Cámara | Acción | Personajes | Vestuario | Escenario | Velocidad |", "|---|---|---|---|---|---|---|---|---|");
-  for (const item of data.cuts) lines.push("| " + [clock(item.start), item.duration + " s", item.shot, item.camera, item.action, item.cast, item.wardrobe, item.location, item.speed].map(cell).join(" | ") + " |");
+  // Columnas: las de siempre y, si el análisis las trae, beats, sección, ángulo, enfoque, si canta y transición.
+  const bpm = data.songBpm || 0;
+  const has = (key) => data.cuts.some(item => item[key]);
+  const columns = [
+    ["Inicio", item => clock(item.start)], ["Duración", item => item.duration + " s"],
+    bpm && ["Beats", item => beatsOf(item.duration, bpm)], has("section") && ["Sección", item => item.section],
+    ["Plano", item => item.shot], ["Cámara", item => item.camera],
+    (has("angle") || has("position") || has("height")) && ["Ángulo · posición · altura", item => [item.angle, item.position, item.height].filter(Boolean).join(" · ")],
+    has("focus") && ["Enfoca", item => item.focus], has("sings") && ["Canta", item => [item.sings, item.mouth && "boca: " + item.mouth].filter(Boolean).join(" · ")],
+    ["Acción", item => item.action], ["Personajes", item => item.cast], ["Vestuario", item => item.wardrobe], ["Escenario", item => item.location], ["Velocidad", item => item.speed],
+    has("transition") && ["Transición", item => item.transition],
+  ].filter(Boolean);
+  lines.push("", "## Cortes (" + MARKS.visto.toLowerCase() + ")", "", "| " + columns.map(([name]) => name).join(" | ") + " |", "|" + columns.map(() => "---|").join(""));
+  for (const item of data.cuts) lines.push("| " + columns.map(([, value]) => cell(value(item))).join(" | ") + " |");
+  if (bpm) lines.push("", "Beats calculados por la app con " + bpm + " BPM (duración × BPM ÷ 60, al medio beat).");
   return lines.join("\n") + "\n";
 }
 
