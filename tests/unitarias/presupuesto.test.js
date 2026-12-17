@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  MARGEN_INICIAL, aprobar, calcularPresupuesto, cambiarPrecio, datosDelPlan, dolares, estadoGasto, firmaPresupuesto,
+  BOCA_MAGI, MARGEN_INICIAL, aprobar, calcularPresupuesto, cambiarPrecio, datosDelPlan, dolares, estadoGasto, firmaPresupuesto,
   gastoReal, leerValor, opcionesDeModelos, preciosDe, preciosPropios, restaurarPrecio, restaurarPresupuesto, tareaDelGasto,
 } from "../../src/dominio/presupuesto.js";
 
@@ -122,7 +122,9 @@ describe("aprobación", () => {
     expect(leido.aprobado).toMatchObject({ at: HOY, conMargen: c.conMargen, firma: "abc" });
     expect(leido.aprobado.proveedores).toHaveLength(3);
     expect(restaurarPresupuesto({ aprobado: { at: "no", base: 1, conMargen: 2 } }).aprobado).toBeNull();
-    expect(restaurarPresupuesto(null)).toEqual({ margen: { ...MARGEN_INICIAL }, aprobado: null, voces: "", propio: { tareas: { imagen: false, video: false, lipsync: false }, cortes: {} } });
+    expect(restaurarPresupuesto(null)).toEqual({ margen: { ...MARGEN_INICIAL }, aprobado: null, voces: "", propio: { tareas: { imagen: false, video: false, lipsync: false }, cortes: {} }, tomas: true, boca: true });
+    // Un proyecto con presupuesto anterior sigue con un video por corte hasta que se elija otra cosa.
+    expect(restaurarPresupuesto({ margen: {} })).toMatchObject({ tomas: false, boca: false });
   });
 });
 
@@ -201,5 +203,60 @@ describe("por mi cuenta en el presupuesto", () => {
   });
   it("cambiar a por mi cuenta cambia la firma (hay que aprobar de nuevo)", () => {
     expect(firmaPresupuesto(d, { ...eleccion, imagen: "mine" }, MARGEN_INICIAL)).not.toBe(firmaPresupuesto(d, eleccion, MARGEN_INICIAL));
+  });
+});
+
+// El videoclip de Belkis (17-dic): 27 cortes de 30/27 s, 14 con lipsync, un solo lugar y una persona.
+describe("tomas largas en el presupuesto", () => {
+  const clip = () => ({
+    kind: "music", audio: {},
+    plan: {
+      duration: 30, chapters: [{}], cast: [{ name: "Ana" }],
+      cuts: Array.from({ length: 27 }, (_, i) => ({ index: i + 1, duration: 30 / 27, lipsync: i < 14, dialogue: "", cast: "Ana", location: "Sala" })),
+    },
+  });
+  const el = { ...eleccion, imagen: "mine", lipsync: "normal:sync3@orig" };
+  const d = datosDelPlan(clip());
+
+  it("un video por corte paga el mínimo de 4 s en cada uno", () => {
+    const c = calcularPresupuesto(d, el, MARGEN_INICIAL, HOY);
+    expect(tarea(c, "video").base).toBe(8.64);
+    // Sync 3 redondea cada corte al segundo: 14 × 2 s.
+    expect(tarea(c, "lipsync").base).toBe(3.78);
+  });
+
+  it("con tomas de hasta 10 s junta los cortes y separa los que llevan lipsync", () => {
+    const c = calcularPresupuesto(d, { ...el, tomas: true }, MARGEN_INICIAL, HOY);
+    const v = tarea(c, "video");
+    expect(v.tomas.every((t) => t.seg <= 10 && t.cortes.length <= 6)).toBe(true);
+    expect(v.tomas.every((t) => t.cortes.every((n) => (n <= 14) === t.lip))).toBe(true);
+    expect(v.tomas.flatMap((t) => t.cortes).sort((a, b) => a - b)).toEqual(Array.from({ length: 27 }, (_, i) => i + 1));
+    expect(v.base).toBeLessThan(4);
+    expect(v.detalle).toContain("ahorras");
+    expect(v.detalle).toContain("27 cortes → ");
+    expect(v.separado).toBe(108);
+  });
+
+  it("si la boca la hace MAGI-2, el lipsync no se paga y el margen es rehacer las tomas con boca", () => {
+    const c = calcularPresupuesto(d, { ...el, tomas: true, lipsync: BOCA_MAGI }, MARGEN_INICIAL, HOY);
+    const l = tarea(c, "lipsync");
+    expect(l.base).toBe(0);
+    expect(l.conMargen).toBeGreaterThan(0);
+    expect(l.detalle).toContain("MAGI-2");
+    const sinMargen = calcularPresupuesto(d, { ...el, tomas: true, lipsync: BOCA_MAGI }, { ...MARGEN_INICIAL, lipsync: 0 }, HOY);
+    expect(tarea(sinMargen, "lipsync").conMargen).toBe(0);
+  });
+
+  it("las tomas solo se usan con MAGI-2 y cambian la huella", () => {
+    const k = calcularPresupuesto(d, { ...el, video: "kling@720p", tomas: true }, MARGEN_INICIAL, HOY);
+    expect(tarea(k, "video").tomas).toBeUndefined();
+    expect(firmaPresupuesto(d, { ...el, tomas: true }, MARGEN_INICIAL)).not.toBe(firmaPresupuesto(d, el, MARGEN_INICIAL));
+  });
+
+  it("cortes sin lugar ni personas no se juntan", () => {
+    const p = clip();
+    for (const c of p.plan.cuts) { c.cast = ""; c.location = ""; }
+    const c = calcularPresupuesto(datosDelPlan(p), { ...el, tomas: true }, MARGEN_INICIAL, HOY);
+    expect(tarea(c, "video").base).toBe(8.64);
   });
 });

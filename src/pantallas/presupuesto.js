@@ -30,6 +30,33 @@ function plegable(clave, titulo, dato, cuerpo, api) {
   return d;
 }
 
+// Tomas largas (diseño 17-dic-2026): elegir entre un video por corte y tomas de MAGI-2 de hasta 10 s, y ver cuáles.
+function tomasDelVideo(t, tomas) {
+  const grupo = nodo("div", "budget-takes");
+  grupo.setAttribute("role", "group");
+  grupo.setAttribute("aria-label", "Cómo animar los cortes");
+  const elegir = (on, texto, id) => {
+    const b = boton("button budget-take" + (tomas.activo === on ? " on" : ""), texto, () => tomas.alElegir(on));
+    b.id = id;
+    b.setAttribute("aria-pressed", String(tomas.activo === on));
+    return b;
+  };
+  grupo.append(elegir(false, "Un video por corte", "budget-takes-off"), elegir(true, "Tomas largas · recomendado", "budget-takes-on"));
+  const out = [grupo];
+  const juntas = (t.tomas || []).filter((x) => x.cortes.length > 1);
+  if (tomas.activo && juntas.length) {
+    const lista = nodo("ul", "budget-take-list");
+    for (const x of juntas) lista.append(nodo("li", "", "Cortes " + x.cortes.map((n) => String(n).padStart(2, "0")).join(", ") + (x.lip ? " · con lipsync" : "") + " → " + x.seg + " s"));
+    const solos = t.tomas.length - juntas.length;
+    if (solos) lista.append(nodo("li", "", solos + (solos === 1 ? " corte solo" : " cortes solos") + ", un video cada uno"));
+    const d = nodo("details", "budget-take-fold");
+    d.append(nodo("summary", "", t.tomas.length + (t.tomas.length === 1 ? " video" : " videos") + " · " + t.tomas.reduce((a, x) => a + x.seg, 0) + " s en vez de " + t.separado + " s"), lista,
+      nodo("p", "budget-sub", "Agrupados según la propuesta (lugar y personajes). Al escribir los prompts se arman con fichas y looks, y cada toma se puede separar."));
+    out.push(d);
+  }
+  return out;
+}
+
 /**
  * @param {{
  *   calculo: ReturnType<typeof import("../dominio/presupuesto.js").calcularPresupuesto>,
@@ -102,6 +129,7 @@ export function pintarPresupuesto(api) {
       label.htmlFor = id;
       fila.append(label, sel);
     } else fila.append(nodo("p", "budget-sub", t.detalle));
+    if (t.id === "video" && api.tomas?.puede) fila.append(...tomasDelVideo(t, api.tomas));
     filas.append(fila);
   }
   card.append(plegable("modelos", "Modelos por tarea", "los mismos al generar", nodo("div", "budget-fold-body", filas,

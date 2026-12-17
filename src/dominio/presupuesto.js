@@ -8,6 +8,12 @@ import { WAVE_IMAGE_MODELS, WAVE_LIPSYNC_MODELS, WAVE_TALK_MODELS, WAVE_VIDEO_MO
 import { AI_PRICES, AI_PRICES_2027, aiPrice } from "../../compartido/precios.js";
 import { ELEVEN_MODELS, SONIDO_PRECIOS } from "./modelos.js";
 import { MIO, restaurarPropio } from "./por-mi-cuenta.js";
+import { agruparEnTomas } from "./tomas-largas.js";
+
+/** Lipsync: la boca la hace MAGI-2 dentro de la toma (sin lipsync aparte). Solo con tomas largas de MAGI-2. */
+export const BOCA_MAGI = "magi-boca";
+/** Modelo de respaldo si la boca de MAGI-2 no coincide en una toma. */
+const RESPALDO_BOCA = "sync3";
 
 /** Fallos que se pagan de más por cada pieza (pedido de Belkis: 2 por imagen, 1 por video, 1 por lipsync). */
 export const MARGEN_INICIAL = Object.freeze({ imagen: 2, video: 1, lipsync: 1, voces: 1, sonido: 1 });
@@ -46,8 +52,11 @@ export function datosDelPlan(proyecto, modos = {}) {
   const cortes = plan.cuts.map((c) => {
     const reparto = String(c.cast || "").toLowerCase();
     const personas = nombres.filter((n) => reparto.includes(n)).length;
+    // Grupo para las tomas largas: mismo lugar y mismas personas (según la propuesta; al armarlas cuentan también los looks).
+    const lugar = String(c.location || "").trim().toLowerCase();
+    const grupo = lugar || reparto.trim() ? lugar + "|" + (nombres.length ? nombres.filter((n) => reparto.includes(n)).join(",") : reparto.trim()) : "";
     return {
-      n: c.index, d: Number(c.duration) || 0, lip: c.lipsync === true,
+      n: c.index, d: Number(c.duration) || 0, lip: c.lipsync === true, grupo,
       refs: nombres.length || c.location ? personas + (c.location ? 1 : 0) : REFS_POR_DEFECTO,
       chars: musical ? 0 : String(c.dialogue || "").trim().length,
     };
@@ -125,16 +134,41 @@ export function calcularPresupuesto(datos, eleccion, margen = MARGEN_INICIAL, ho
   // En un paso, el corte con lipsync no se anima aparte: lo anima el mismo modelo de lipsync.
   const animados = enUnPaso ? cortes.filter((c) => !c.lip) : cortes;
   const minV = vid.m.min || 0;
-  const vSeg = suma(animados.map((c) => Math.max(minV, c.d)));
+  // Los modelos de video cobran segundos enteros, con su mínimo por video.
+  const segVideo = (d) => Math.max(minV, Math.ceil(d - 1e-3));
+  const sepSeg = suma(animados.map((c) => segVideo(c.d)));
+  // Tomas largas: solo con MAGI-2 (la app las genera con ese modelo).
+  const conTomas = eleccion.tomas === true && vd.id === "magi" && vid.m === WAVE_VIDEO_MODELS.magi;
+  const tomas = conTomas ? agruparEnTomas(animados) : null;
+  const vSeg = tomas ? suma(tomas.map((t) => t.seg)) : sepSeg;
   const cortos = animados.filter((c) => c.d < minV).length;
+  const juntas = tomas ? tomas.filter((t) => t.cortes.length > 1).length : 0;
   tareas.video = eleccion.video === MIO ? { base: 0, detalle: animados.length + (animados.length === 1 ? " corte" : " cortes") + " · por tu cuenta, sin IA" } : {
     base: vSeg * vid.precio,
-    detalle: animados.length ? r2(vSeg) + " s × " + tarifa(vid.precio) + (cortos ? " · " + cortos + (cortos === 1 ? " corte corto se cobra " : " cortes cortos se cobran ") + minV + " s" : "") : "ningún corte",
+    detalle: !animados.length ? "ningún corte" : tomas
+      ? (juntas ? animados.length + " cortes → " + tomas.length + (tomas.length === 1 ? " video" : " videos") + " · " + vSeg + " s × " + tarifa(vid.precio) + " · ahorras " + dolares((sepSeg - vSeg) * vid.precio)
+        : vSeg + " s × " + tarifa(vid.precio) + " · ninguna toma ahorra: los cortes duran casi 4 s o más, o no comparten lugar y personas")
+      : r2(vSeg) + " s × " + tarifa(vid.precio) + (cortos ? " · " + cortos + (cortos === 1 ? " corte corto se cobra " : " cortes cortos se cobran ") + minV + " s" : ""),
+    ...(tomas ? { tomas: tomas.map((t) => ({ cortes: t.cortes, seg: t.seg, lip: t.lip })), separado: sepSeg } : {}),
   };
 
-  const minL = lip.m.minBill || 0;
-  const lSeg = suma(lipCortes.map((c) => Math.max(minL, c.d)));
-  tareas.lipsync = lipPropio ? { base: 0, detalle: lipCortes.length ? lipCortes.length + (lipCortes.length === 1 ? " corte" : " cortes") + " · por tu cuenta, sin IA" : "ningún corte con lipsync" } : { base: lSeg * lip.precio, detalle: lipCortes.length ? r2(lSeg) + " s × " + tarifa(lip.precio) + " · " + lipCortes.length + (lipCortes.length === 1 ? " corte" : " cortes") : "ningún corte con lipsync" };
+  // WaveSpeed redondea cada pedido de lipsync al segundo entero, con el mínimo del modelo.
+  const segLip = (d, m) => Math.max(m.minBill || 0, Math.ceil(d - 1e-3));
+  // Con tomas largas, el lipsync aparte va sobre cada toma con boca (o sobre el corte, si quedó solo).
+  const piezasLip = tomas && !enUnPaso ? tomas.filter((t) => t.lip).map((t) => ({ d: t.seg, cortes: t.cortes.length })) : lipCortes.map((c) => ({ d: c.d, cortes: 1 }));
+  const nTomasLip = piezasLip.filter((p) => p.cortes > 1).length;
+  const lSeg = suma(piezasLip.map((p) => segLip(p.d, lip.m)));
+  const boca = eleccion.lipsync === BOCA_MAGI && tomas;
+  const cortesTxt = lipCortes.length + (lipCortes.length === 1 ? " corte" : " cortes");
+  if (lipPropio) tareas.lipsync = { base: 0, detalle: lipCortes.length ? cortesTxt + " · por tu cuenta, sin IA" : "ningún corte con lipsync" };
+  else if (!lipCortes.length) tareas.lipsync = { base: 0, detalle: "ningún corte con lipsync" };
+  else if (boca) {
+    // La boca la hace MAGI-2: no se paga lipsync. La reserva es rehacer cada toma con boca con el modelo de respaldo.
+    const resp = WAVE_LIPSYNC_MODELS[RESPALDO_BOCA];
+    const rSeg = suma(piezasLip.map((p) => segLip(p.d, resp)));
+    const precio = Number(resp.prices[resp.resolution]) || 0;
+    tareas.lipsync = { base: 0, reserva: rSeg * precio, detalle: cortesTxt + " · la boca la hace MAGI-2 · si alguna toma no coincide, " + resp.name + " cuesta " + dolares(rSeg * precio / Math.max(1, piezasLip.length)) + " por toma" };
+  } else tareas.lipsync = { base: lSeg * lip.precio, detalle: lSeg + " s × " + tarifa(lip.precio) + " · " + cortesTxt + (nTomasLip ? " en " + nTomasLip + (nTomasLip === 1 ? " toma" : " tomas") : "") + " · cada pedido se cobra en segundos enteros" };
 
   const grabadas = eleccion.voces === "rec" || !ELEVEN_MODELS[eleccion.voces];
   const voz = ELEVEN_MODELS[eleccion.voces] || ELEVEN_MODELS.eleven_v4;
@@ -165,7 +199,9 @@ export function calcularPresupuesto(datos, eleccion, margen = MARGEN_INICIAL, ho
   const lista = TAREAS.map((id) => {
     const t = tareas[id];
     const fallos = id === "texto" ? 0 : mg[id];
-    return { id, nombre: NOMBRE_TAREA[id], detalle: t.detalle, base: r2(t.base), conMargen: r2(t.base * (1 + fallos)), fallos, caracteres: t.caracteres };
+    // La boca de MAGI-2 no se paga; su margen es la reserva de rehacer las tomas con boca con el lipsync de respaldo.
+    const conMargen = t.reserva !== undefined ? (fallos ? t.reserva : 0) : t.base * (1 + fallos);
+    return { id, nombre: NOMBRE_TAREA[id], detalle: t.detalle, base: r2(t.base), conMargen: r2(conMargen), fallos, caracteres: t.caracteres, ...(t.tomas ? { tomas: t.tomas, separado: t.separado } : {}) };
   });
   const de = (prov) => lista.filter((t) => PROVEEDOR_DE[t.id] === prov);
   const total = (ts, k) => r2(suma(ts.map((t) => t[k])));
@@ -184,7 +220,7 @@ export function calcularPresupuesto(datos, eleccion, margen = MARGEN_INICIAL, ho
 /** Huella de lo que se aprobó: si cambia la propuesta, un modelo o el margen, el presupuesto «cambió». */
 export function firmaPresupuesto(datos, eleccion, margen) {
   const texto = JSON.stringify([datos.cortes.map((c) => [c.d, c.lip ? 1 : 0, c.chars]), datos.narracion, datos.musica, datos.idiomasEleven,
-    eleccion.imagen, eleccion.video, eleccion.lipsync, eleccion.voces, eleccion.texto?.modelo || "", TAREAS.map((t) => margen?.[t] ?? "")]);
+    eleccion.imagen, eleccion.video, eleccion.lipsync, eleccion.voces, eleccion.tomas ? 1 : 0, datos.cortes.map((c) => c.grupo || ""), eleccion.texto?.modelo || "", TAREAS.map((t) => margen?.[t] ?? "")]);
   let h = 5381;
   for (let i = 0; i < texto.length; i++) h = (h * 33 + texto.charCodeAt(i)) >>> 0;
   return h.toString(36);
@@ -205,7 +241,12 @@ export function restaurarPresupuesto(raw) {
   } : null;
   // «rec»: las voces se graban (no cuestan). Si no, se usa el modelo de ElevenLabs del proyecto.
   // propio: tareas que se hacen por tu cuenta (sin IA) y los cortes que se cambiaron a mano (src/dominio/por-mi-cuenta.js).
-  return { margen, aprobado, voces: raw?.voces === "rec" ? "rec" : "", propio: restaurarPropio(raw?.propio) };
+  // tomas: animar con tomas largas de MAGI-2 (recomendado en un proyecto nuevo; uno anterior sigue como estaba).
+  // boca: con tomas, la boca la hace MAGI-2 y el lipsync aparte queda de respaldo.
+  const nuevo = !raw || typeof raw !== "object";
+  const tomas = typeof raw?.tomas === "boolean" ? raw.tomas : nuevo;
+  const boca = typeof raw?.boca === "boolean" ? raw.boca : nuevo;
+  return { margen, aprobado, voces: raw?.voces === "rec" ? "rec" : "", propio: restaurarPropio(raw?.propio), tomas, boca };
 }
 
 /** Qué aprueba el botón: el cálculo de ahora, con su fecha y su huella. */

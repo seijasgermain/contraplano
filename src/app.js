@@ -15,7 +15,7 @@ import { pintarCortes, vistaCortes } from "./pantallas/cortes.js";
 import { pintarFinal } from "./pantallas/final.js";
 import { AI_PRICES } from "../compartido/precios.js";
 import { pintarGastoContraPresupuesto, pintarPrecios, pintarPresupuesto } from "./pantallas/presupuesto.js";
-import { FUENTES, MARGEN_MAX, NOMBRE_TAREA, aplicarPreciosPropios, aprobar as aprobarPresupuesto, calcularPresupuesto, cambiarPrecio, datosDelPlan, dolares, estadoGasto, firmaPresupuesto, gastoReal, leerValor, opcionesDeModelos, preciosDe, preciosPropios, restaurarPrecio, restaurarPresupuesto } from "./dominio/presupuesto.js";
+import { BOCA_MAGI, FUENTES, MARGEN_MAX, NOMBRE_TAREA, aplicarPreciosPropios, aprobar as aprobarPresupuesto, calcularPresupuesto, cambiarPrecio, datosDelPlan, dolares, estadoGasto, firmaPresupuesto, gastoReal, leerValor, opcionesDeModelos, preciosDe, preciosPropios, restaurarPrecio, restaurarPresupuesto } from "./dominio/presupuesto.js";
 import { MODOS_MUSICA, MUSICA_CORTE, SENTIMIENTOS, modoMusica, musicaDelCorte, nombrePieza, piezasPorCorte, promptMusica, sentimiento, textoPieza, tramosSentimiento } from "./dominio/musica.js";
 import { cambiosDesde, nombreBase, restaurarFinal, textoCambios, textoFaltan } from "./dominio/exportar.js";
 import { abrirTeleprompter } from "./pantallas/teleprompter-lineas.js";
@@ -40,6 +40,7 @@ import { ANALYSIS_FORMATS, ANALYSIS_GENRES, ANALYSIS_KINDS, ANALYSIS_KINDS_PLURA
 import { adaptComposition, applyComposition, beatPhase, compositionKey, compositionPayload } from "./dominio/composicion.js";
 import { SONG_SECTIONS } from "./dominio/secciones.js";
 import { SONGS_TEMPLATE, VISIBLE_REFERENCES, deltaLabel, parsePastedSongs, rankReferences, referenceMatches, tempoDelta } from "./dominio/referencias.js";
+import { TOMA } from "./dominio/tomas-largas.js";
 import { MAX_PARRAFOS, NARRACIONES, corteEn, idNuevo, leerParrafos, modoNarracion, palabrasQueCaben, parrafosDesdeCortes, partirTexto, repartirEnCortes, repasar, segundosDeTexto } from "./dominio/voz-en-off.js";
 
 // La generación de imagen, video y lipsync: va dentro de la pantalla del corte (ver embedMedia).
@@ -1420,6 +1421,8 @@ async function generateAiPrompts(button, statusSelector, lang = state.promptLang
     });
     state.promptLang = lang;
     state.promptStyle = styleHash();
+    // Tomas largas elegidas en el presupuesto: se arman ya (si no había ninguna).
+    try { window.tomas?.autoArm(); } catch (error) { console.error(error); }
     state.promptModel = (override?.model || aiSettings[provider].model).slice(0, 80);
     logAction("Prompts escritos con " + state.promptModel + " en " + PROMPT_LANGS[lang] + " · " + total + " cortes", { save: false });
     // Si alguno salió sin la ropa del look de su foto, se agrega ahora (si falla, queda el botón en la lista).
@@ -2041,10 +2044,23 @@ function budgetChoice() {
   return {
     imagen: mine("imagen") ? MIO : media.imageModel + "@" + media.imageRes,
     video: mine("video") ? MIO : media.videoModel + "@" + media.videoRes,
-    lipsync: mine("lipsync") ? MIO : media.lipMode === "onestep" ? "onestep:" + media.talkModel + "@" + media.talkRes : "normal:" + media.lipModel + "@" + media.lipRes,
+    lipsync: mine("lipsync") ? MIO : budgetMagiMouth() ? BOCA_MAGI : media.lipMode === "onestep" ? "onestep:" + media.talkModel + "@" + media.talkRes : "normal:" + media.lipModel + "@" + media.lipRes,
+    // Tomas largas (diseño 17-dic): varios cortes en un video de MAGI-2 de hasta 10 s.
+    tomas: budgetTakes(),
     voces: b.voces === "rec" ? "rec" : state.audio?.model || "eleven_v4",
     texto: { proveedor: provider, modelo: promptModelName(), nombre: PROVIDERS[provider]?.name || "Textos" },
   };
+}
+
+/** ¿Se anima con tomas largas? Solo con MAGI-2 y si el video no se hace por tu cuenta. */
+function budgetTakes() {
+  const b = budgetState();
+  return b.tomas === true && media.videoModel === "magi" && b.propio?.tareas?.video !== true;
+}
+
+/** ¿La boca la hace MAGI-2 dentro de la toma? Solo con tomas largas y lipsync en dos pasos. */
+function budgetMagiMouth() {
+  return budgetTakes() && budgetState().boca === true && media.lipMode !== "onestep";
 }
 
 function budgetNow() {
@@ -2088,7 +2104,9 @@ function budgetOptions() {
   const current = promptModelName();
   const texts = (MODEL_CATALOG[provider] || []).filter((m) => AI_PRICES[m.id]).map((m) => ({ valor: m.id, texto: m.name }));
   if (!texts.some((t) => t.valor === current)) texts.unshift({ valor: current, texto: current });
-  return { ...o, texto: texts };
+  // Con tomas largas, la boca la puede hacer MAGI-2 (sin lipsync aparte).
+  const lipsync = budgetTakes() ? [o.lipsync[0], { valor: BOCA_MAGI, texto: "La boca la hace MAGI-2 · US$ 0 (respaldo: lipsync aparte)" }, ...o.lipsync.slice(1)] : o.lipsync;
+  return { ...o, lipsync, texto: texts };
 }
 
 function buildBudget() {
@@ -2099,6 +2117,7 @@ function buildBudget() {
     calculo: now.calculo, aprobado: b.aprobado, cambio: now.cambio, plegado: !budgetUi.open,
     puedeAprobar: Boolean(state.approved && isCurrentPlan() && (!b.aprobado || now.cambio || budgetUi.open)),
     fecha: (iso) => formatWhen(iso), chips: budgetChips(now.datos), opciones: budgetOptions(), eleccion, margen: b.margen, abiertas: budgetUi.folds,
+    tomas: { puede: media.videoModel === "magi" && b.propio?.tareas?.video !== true, activo: budgetTakes(), alElegir: chooseBudgetTakes },
     nota: "Imagen, video y lipsync usan aquí el mismo modelo que al generar. «Por mi cuenta» los deja en US$ 0: cada corte te da el prompt y las referencias para hacerlos fuera y el botón para subir el resultado. Los textos son los prompts (Ajustes › IA de los prompts).",
     alElegir: chooseBudgetModel,
     alMargen: (k, d) => {
@@ -2137,7 +2156,27 @@ function renderProposalControls() {
   drawIcons(fresh);
 }
 
+function chooseBudgetTakes(on) {
+  const b = budgetState();
+  if (b.tomas === on) return;
+  b.tomas = on;
+  logAction("Video: " + (on ? "tomas largas de hasta " + TOMA.max + " s" : "un video por corte"), { save: false });
+  keepDraft();
+  refreshBudget(on ? "#budget-takes-on" : "#budget-takes-off");
+}
+
 function chooseBudgetModel(task, value) {
+  if (task === "lipsync") {
+    const b = budgetState();
+    const mouth = value === BOCA_MAGI;
+    if (b.boca !== mouth) { b.boca = mouth; keepDraft(); }
+    if (mouth) {
+      // La boca de MAGI-2 necesita lipsync en dos pasos (el respaldo va sobre el video de la toma).
+      if (media.lipMode === "onestep") { media.lipMode = "normal"; remember("lip-mode", "normal"); }
+      if (b.propio?.tareas?.lipsync) b.propio = elegirEnProyecto(b.propio, "lipsync", false);
+      return refreshBudget("#budget-model-lipsync");
+    }
+  }
   if (TAREAS_PROPIAS.includes(task)) {
     const b = budgetState();
     const mine = value === MIO;
@@ -18327,6 +18366,10 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
   "use strict";
 
   const MAX = 30, MIN = 4, MARGIN = 0.3, MAX_SHOTS = 6;
+  // Las tomas que propone la app duran hasta 10 s (pedido de Belkis, 17-dic). A mano se puede llegar a 30 s.
+  const SUGGEST_MAX = TOMA.max;
+  // Ritmo con el que MAGI-2 sincroniza bien la boca en pruebas publicadas: unas 2,2 palabras por segundo (10–14 cada 5 s).
+  const WORDS_PER_SECOND = 2.8;
   const I2V = "/api/v3/sand-ai/magi-2/image-to-video";
   const R2V = "/api/v3/sand-ai/magi-2/reference-to-video";
   const REMOTE_HOURS = 20;
@@ -18436,7 +18479,8 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
     if (refs.chars.some(entry => entry.unknownLook)) return null;
     const place = refs.location?.id || "";
     const people = refs.chars.map(entry => entry.item.id + ":" + (entry.look?.id || "")).sort().join(",");
-    return place || people ? place + "|" + people : null;
+    // Los cortes con lipsync van en tomas aparte: así su boca (de MAGI-2 o aparte) solo cubre segundos con voz.
+    return place || people ? place + "|" + people + (cut.lipsync ? "|lip" : "") : null;
   }
 
   function groupText(cut) {
@@ -18444,6 +18488,9 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
     const people = refs.chars.map(entry => entry.item.name + (entry.item.looks.length > 1 && entry.look ? " (" + entry.look.name + ")" : "")).join(", ");
     return [people, refs.location?.name].filter(Boolean).join(" · ");
   }
+
+  // Mismo lugar, personas y look, sin mirar si lleva lipsync (para avisar al juntar cortes a mano).
+  const sceneOf = (cut) => (groupOf(cut) || "").replace(/\|lip$/, "") || null;
 
   const hasVideo = (index) => generatedFiles(index, "animation").length > 0;
 
@@ -18469,7 +18516,7 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
         pack = [];
       };
       for (const index of list) {
-        if (pack.length >= MAX_SHOTS || layout([...pack, index]).over) close();
+        if (pack.length >= MAX_SHOTS || layout([...pack, index]).total > SUGGEST_MAX || layout([...pack, index]).over) close();
         pack.push(index);
       }
       close();
@@ -18492,7 +18539,28 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
     return end > max * 0.4 ? part.slice(0, end + 1) : part.replace(/\s+\S*$/, "") + "…";
   }
 
-  function autoPrompt(mode, plan) {
+  // ---------- Boca de MAGI-2 ----------
+  // Con tomas largas y «La boca la hace MAGI-2» en el presupuesto, la toma con lipsync se pide con el audio de MAGI-2
+  // encendido y la letra exacta de cada plano entre comillas. El lipsync aparte queda de respaldo, toma por toma.
+  const magiMouth = (take) => budgetMagiMouth() && take.cuts.some(index => planCutOf(index)?.lipsync);
+  const lineOf = (cut) => String(cut.dialogue || "").replace(/\s+/g, " ").trim();
+  const wordsOf = (text) => text ? text.split(" ").filter(Boolean).length : 0;
+
+  /** Cortes con lipsync cuya letra falta o no cabe al ritmo en que MAGI-2 sincroniza bien. */
+  function mouthWarnings(take) {
+    const out = [];
+    for (const index of take.cuts) {
+      const cut = planCutOf(index);
+      if (!cut?.lipsync) continue;
+      const words = wordsOf(lineOf(cut));
+      const fit = Math.max(1, Math.floor(cutSpan(cut) * WORDS_PER_SECOND));
+      if (!words) out.push("Corte " + pad2(index) + ": sin la letra exacta MAGI-2 mueve la boca sin palabras claras. Escríbela en el corte (" + (state.plan.music ? "Canta" : "Dice") + ").");
+      else if (words > fit) out.push("Corte " + pad2(index) + ": " + words + " palabras en " + secondsText(cutSpan(cut)) + " (caben unas " + fit + "). Puede salir apurada: si no coincide, usa el lipsync aparte en esta toma.");
+    }
+    return out;
+  }
+
+  function autoPrompt(mode, plan, mouth = false) {
     const en = state.promptLang !== "es";
     const num = (value) => { const text = String(Math.round(value * 10) / 10); return en ? text : text.replace(".", ","); };
     const join = (list) => list.length < 2 ? list.join("") : list.slice(0, -1).join(", ") + (en ? " and " : " y ") + list.at(-1);
@@ -18514,15 +18582,24 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
       const parts = [];
       if (i || refs) parts.push(shortText(texts.image, 500));
       parts.push(shortText(texts.video, 500));
-      if (cut.lipsync) parts.push(en ? "Face and mouth clearly visible, performing to camera (lip sync is added later)." : "Rostro y boca bien visibles, interpretando a cámara (el lipsync se agrega después).");
+      if (cut.lipsync && mouth) {
+        const line = lineOf(cut);
+        const sing = Boolean(state.plan.music);
+        parts.push(line ? (en ? "Face and mouth clearly visible, only this person " + (sing ? "sings" : "says") + " to camera: \"" + line + "\", lips in sync with every word." :
+          "Rostro y boca bien visibles, solo esta persona " + (sing ? "canta" : "dice") + " a cámara: \"" + line + "\", con los labios sincronizados en cada palabra.") :
+          (en ? "Face and mouth clearly visible, " + (sing ? "singing" : "speaking") + " to camera, lips in sync with the voice." : "Rostro y boca bien visibles, " + (sing ? "cantando" : "hablando") + " a cámara, con los labios sincronizados con la voz."));
+      } else if (cut.lipsync) parts.push(en ? "Face and mouth clearly visible, performing to camera (lip sync is added later)." : "Rostro y boca bien visibles, interpretando a cámara (el lipsync se agrega después).");
+      else if (mouth) parts.push(en ? "Lips completely closed, no speaking." : "Labios cerrados, sin hablar.");
       lines.push((en ? "Shot " : "Plano ") + (i + 1) + ", " + num(shot.a) + "–" + num(shot.b) + " s" + (refs ? " (Image " + (i + 1) + ")" : "") + ": " + parts.filter(Boolean).join(" "));
     });
+    // Sin música ni texto: la voz de MAGI-2 queda limpia para la boca (después se pone tu audio).
+    if (mouth) lines.push("", en ? "Only the voice in quotes, no music, no other voices, no on-screen text." : "Solo la voz entre comillas, sin música, sin otras voces, sin texto en pantalla.");
     return lines.join("\n");
   }
 
   function promptOf(take) {
     const plan = layout(take.cuts);
-    const auto = autoPrompt(take.mode, plan);
+    const auto = autoPrompt(take.mode, plan, magiMouth(take));
     const sig = hashText(auto);
     if (take.prompt) return { text: take.prompt, edited: true, stale: take.promptFor !== sig, sig, plan };
     return { text: auto, edited: false, stale: false, sig, plan };
@@ -18690,10 +18767,14 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
     const stale = staleVideoCuts().filter(cut => take.cuts.includes(cut.index));
     if (stale.length) block.push("Antes de animar, actualiza el prompt de video de " + (stale.length === 1 ? "el corte " : "los cortes ") + cutsWord(stale.map(cut => cut.index)) + " para sus tiempos nuevos (el aviso «Cambió» de la lista).");
     if (prompt.stale) block.push("Los cortes o sus tiempos cambiaron desde que editaste el prompt de la toma: rehazlo o revísalo (al editarlo, se da por revisado).");
-    const groups = new Set(take.cuts.map(index => groupOf(planCutOf(index))));
+    const groups = new Set(take.cuts.map(index => sceneOf(planCutOf(index))));
     if (groups.size > 1) warn.push("No todos los cortes tienen el mismo lugar, las mismas personas y el mismo look. " + (take.mode === "image" ? "MAGI-2 parte de una sola imagen: los planos con otro lugar o ropa pueden salir mal." : "Revisa que cada imagen muestre lo que pide su plano."));
     const unknown = take.cuts.filter(index => cutRefs(planCutOf(index)).chars.some(entry => entry.unknownLook));
     if (unknown.length) warn.push("Falta elegir el look de un personaje en " + (unknown.length === 1 ? "el corte " : "los cortes ") + cutsWord(unknown) + ".");
+    if (magiMouth(take)) {
+      warn.push(...mouthWarnings(take));
+      if (take.cuts.some(index => !planCutOf(index)?.lipsync)) warn.push("Esta toma junta cortes con y sin lipsync: MAGI-2 genera voz y en los planos sin lipsync se le pide labios cerrados.");
+    }
     if (take.video?.sig && take.video.sig !== layoutSig(plan)) warn.push("Los cortes o sus tiempos cambiaron desde que se animó esta toma: vuelve a animarla para que coincida.");
     return { block, warn };
   }
@@ -18736,14 +18817,14 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
     const taken = new Set(takesNow().filter(item => item !== take).flatMap(item => item.cuts));
     const candidates = state.plan.cuts.filter(cut => !take.cuts.includes(cut.index) && !taken.has(cut.index));
     if (candidates.length && !busy && take.cuts.length < MAX_SHOTS) {
-      const group = groupOf(planCutOf(take.cuts[0]));
+      const group = sceneOf(planCutOf(take.cuts[0]));
       const select = el("select", "", el("option", "", "Agregar un corte…"));
       select.id = "take-add-" + take.id;
       select.options[0].value = "";
       for (const cut of candidates) {
         const fits = !layout([...take.cuts, cut.index]).over;
         const option = el("option", "", pad2(cut.index) + " · " + secondsText(cutSpan(cut)) + " · " + shortText(cut.shot || cut.action, 50) +
-          (groupOf(cut) !== group ? " (otro lugar, personas o look)" : "") + (hasVideo(cut.index) ? " (ya tiene video)" : "") + (fits ? "" : " (no cabe en 30 s)"));
+          (sceneOf(cut) !== group ? " (otro lugar, personas o look)" : "") + (hasVideo(cut.index) ? " (ya tiene video)" : "") + (fits ? "" : " (no cabe en 30 s)"));
         option.value = String(cut.index);
         option.disabled = !fits;
         select.append(option);
@@ -18967,13 +19048,14 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
           images.push(await uploadToWave(blob, "toma-plano-" + (i + 1) + "-corte-" + pad2(take.cuts[i])));
         }
         path = R2V;
-        body = { prompt: text, images, aspect_ratio: state.plan.format, duration: plan.total, generate_audio: false };
+        body = { prompt: text, images, aspect_ratio: state.plan.format, duration: plan.total, generate_audio: magiMouth(take) };
       } else {
         const key = await cutImage(first);
         if (!key?.blob) throw new Error("Falta la imagen clave (la del corte " + pad2(first) + ").");
         show("Subiendo la imagen clave…");
         path = I2V;
-        body = { image: await uploadToWave(key.blob, "inicio-toma-corte-" + pad2(first)), prompt: text, duration: plan.total, aspect_ratio: state.plan.format, generate_audio: false };
+        // Con la boca de MAGI-2, el audio va encendido: MAGI-2 solo mueve la boca con la voz que genera (sin costo extra).
+        body = { image: await uploadToWave(key.blob, "inicio-toma-corte-" + pad2(first)), prompt: text, duration: plan.total, aspect_ratio: state.plan.format, generate_audio: magiMouth(take) };
       }
       take.runs = (take.runs || 0) + 1;
       saveTakes(takesNow());
@@ -19364,7 +19446,8 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
   function lipBlock(take) {
     const info = lipInfo(take);
     if (!info) return null;
-    const step = el("section", "media-step", el("h3", "", el("span", "media-num", "4"), "Lipsync de la toma"));
+    const step = el("section", "media-step", el("h3", "", el("span", "media-num", "4"), magiMouth(take) ? "Lipsync aparte, si hace falta" : "Lipsync de la toma"));
+    if (magiMouth(take)) step.append(el("p", "help", "La boca la hizo MAGI-2. Mira cada corte con tu audio encima: si coincide, no hace falta nada más. Si en esta toma no coincide, aquí se hace el lipsync aparte solo de esta toma."));
     step.append(el("p", "help", "Cortes con lipsync en esta toma: " + cutsWord(info.lipCuts) + ". Se envía toda la toma con la voz de cada corte en el segundo exacto donde quedó su plano (en los márgenes va la voz de alrededor). Se guarda cada corte con lipsync exacto (corte-NN-lipsync.mp4) y la toma entera."));
     if (!info.ready) {
       step.append(el("p", "audio-warn", info.missing));
@@ -19573,7 +19656,20 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
     document.head.append(style);
   }
 
-  window.tomas = { restore, entry, cutLine, open: openTakes, finish, suggestions, layout, place, promptOf, detect, cutPieces, test: { takeAudio, lipInfo } };
+  // Al escribir los prompts con «Tomas largas» en el presupuesto, se arman solas las que ahorran segundos.
+  // Solo si todavía no hay tomas: lo que ya armaste no se toca. Cada una se puede separar en la ventana de las tomas.
+  function autoArm() {
+    if (!state?.plan || takesNow().length || !budgetTakes()) return 0;
+    const offer = suggestions().filter(item => item.save > 0);
+    if (!offer.length) return 0;
+    const list = offer.map((item, i) => ({ id: "t" + (i + 1), cuts: item.cuts.slice(), mode: "image", runs: 0 }));
+    saveTakes(list);
+    const saved = offer.reduce((sum, item) => sum + item.save, 0);
+    logAction("Tomas largas armadas solas: " + list.length + (list.length === 1 ? " toma" : " tomas") + ", ahorran " + saved + " s de video", { save: false });
+    return list.length;
+  }
+
+  window.tomas = { restore, entry, cutLine, open: openTakes, finish, suggestions, layout, place, promptOf, detect, cutPieces, autoArm, test: { takeAudio, lipInfo, mouthWarnings } };
   // El proyecto abierto al iniciar se leyó sin este lector: sus tomas llegaron tal cual y aquí se revisan.
   if (state?.takes) state.takes = restore(state.takes, state.plan);
 })();
