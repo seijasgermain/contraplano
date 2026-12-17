@@ -1,3 +1,13 @@
+# Por mi cuenta: hacer imágenes y videos fuera y subirlos (17-dic-2026)
+
+- **En cada pestaña del corte** (Imagen, Video, Lipsync) se elige «Con la app» o «Por mi cuenta». Por mi cuenta no gasta IA ni pide la huella, y funciona sin clave de WaveSpeed.
+- **1 · Llevar:** el prompt (en Imagen, con «La imagen 1 es…» de cada referencia) y «Guardar las N fotos» numeradas en el mismo orden; en Video, los segundos que pedir y la imagen de inicio; en Lipsync, el audio exacto del corte y el video del corte.
+- **2 · Subir el resultado:** queda como corte-NN.png / corte-NN.mp4 / corte-NN-lipsync.mp4 en tu carpeta y en Drive, marcado «subido por ti» (y la herramienta, si la escribes). Cuenta como hecho: la imagen se anima, el video sirve para el lipsync y el reproductor lo usa.
+- **Duración y proporción:** un video más largo se guarda exacto al corte (eliges desde qué segundo entra) y el entero como «-completo»; uno más corto avisa y no se estira. Si la proporción no es la del proyecto, avisa y pide confirmar.
+- **Presupuesto:** en «Modelos por tarea», Imágenes, Video y Lipsync tienen «Por mi cuenta · US$ 0». Elegido ahí, esa tarea suma 0 y cada corte abre ya en Por mi cuenta (se puede cambiar en un corte suelto).
+- **Toma larga:** «Por mi cuenta» en el paso 3: subes la toma en MP4 y la app la corta en sus cortes exactos, igual que la de MAGI-2.
+- **Reproductor:** lo que subes ahí (y queda en Drive) también cuenta como hecho en el corte.
+
 # Arreglo: «Claude cortó la respuesta» al proponer el videoclip (17-dic-2026)
 
 - Con «Seguir esta composición» la propuesta trae muchos cortes y no entraba en el tope de respuesta de Claude (32 768 tokens, contando lo que piensa). El tope de Claude sube a 64 000. Solo se paga lo que escribe; Gemini y OpenAI no cambian.

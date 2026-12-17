@@ -1924,6 +1924,15 @@ $("#file-in").addEventListener("change", async (e) => {
   } else if (!DEMO) where = " Google Drive no está conectado: solo se ve en esta pestaña.";
   const v = remember(cut.index, info);
   choiceOf(cut).version = v.id; saveData();
+  // «Por mi cuenta»: lo que quedó en Drive cuenta como hecho en la app (la app lee esta lista al abrir el proyecto).
+  if (info.driveId) {
+    try {
+      const key = "contraplano:subidos:" + P.id;
+      const list = JSON.parse(store(key) || "[]");
+      list.push({ cut: cut.index, name, kind: isVideo ? "video" : "image", at: info.at, drive: info.driveId, dur });
+      store(key, JSON.stringify(list.slice(-200)));
+    } catch { /* La subida sigue en Drive y en el reproductor. */ }
+  }
   refreshCut(cut);
   toast((isVideo ? "Video" : "Imagen") + " puesto en el corte " + nn(cut.index) + "." + where);
 });

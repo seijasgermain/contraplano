@@ -368,3 +368,18 @@ button.final-item:hover { background: #24242b; }
 .music-piece-head b { color: var(--ink); }
 .music-moods .mood-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .music-moods .mood-row select { width: 100%; min-width: 0; }
+
+/* Por mi cuenta (diseño del 17-dic-2026): Con la app / Por mi cuenta, Llevar y Subir el resultado. */
+.choices.media-own-switch { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 10px 0 4px; }
+.media-own-switch .choice > span { min-height: 44px; text-align: center; justify-content: center; }
+.media-own-free { margin: 0; }
+.media-own-step .inline-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+.media-own-data { margin: 0; padding: 8px 10px; border-radius: 9px; background: var(--input); color: var(--text); font-size: 13px; }
+.media-own-done { margin: 0; padding: 9px 11px; border-radius: 9px; border: 1px solid #3f554c; background: #1f2a25; color: var(--green); font-size: 13px; }
+.media-own-refs { margin: 0; padding-left: 20px; font-size: 13px; display: grid; gap: 3px; }
+.media-own-review { display: grid; grid-template-columns: 96px 1fr; gap: 10px; align-items: center; }
+.media-own-review .help { margin: 0; }
+.media-own-thumb { width: 96px; max-height: 150px; object-fit: contain; border-radius: 8px; background: #000; }
+.media-own-step input[type="range"] { width: 100%; }
+.media-own-pick .button { min-height: 44px; }
+.media-own-hint { margin: 0; align-self: center; flex: 1; }
