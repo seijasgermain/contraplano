@@ -1,3 +1,9 @@
+# Publicación en producción del 17-dic-2026
+
+- Lleva a producción lo fusionado en staging desde el PR 92: presupuesto de IA (PR 90), los 4 modelos de texto en Ajustes de IA (PR 93) y las referencias de videoclip por ritmo, partes 1 a 3 (PR 94, 95 y 96). Los tonos (PR 91) ya estaban en producción por el PR 92.
+- No cambia la base de datos ni las variables de Cloudflare. No hay dependencias nuevas.
+- Queda fuera el arreglo de las tomas largas (PR 89), que sigue abierto.
+
 # Referencias de videoclip por ritmo, parte 3: adaptar a tu canción (17-dic-2026)
 
 - **Tipo de sección:** cada sección de tu canción tiene un tipo fijo (intro, verso, precoro, coro, puente, instrumental o final). Lo sugiere Gemini o se deduce del nombre, y se cambia en «Ver estructura musical».
