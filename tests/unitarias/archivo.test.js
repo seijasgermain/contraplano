@@ -59,10 +59,17 @@ describe("proyecto con propuesta guardada", () => {
     expect(p.takes).toEqual({ list: [] });
   });
 
-  it("sin aprobar no hay prompts y sin tomas.js no hay tomas", () => {
+  it("sin aprobar no hay prompts y sin proyecto de tomas no hay tomas", () => {
     const p = readProject({ ...emptyProject(), plan, prompts: [{}] }, { prompts: () => { throw new Error("no"); } });
     expect(p.prompts).toBeNull();
     expect(p.takes).toBeNull();
+  });
+
+  it("sin el lector de tomas, las tomas guardadas se conservan tal cual (no se borran al recargar)", () => {
+    const takes = { key: "k", list: [{ id: "t1", cuts: [1, 2], mode: "image", runs: 1 }] };
+    const p = readProject({ ...emptyProject(), plan, takes }, { prompts: () => [] });
+    expect(p.takes).toEqual(takes);
+    expect(p.takes).not.toBe(takes);
   });
 
   it("un plan con duración imposible no abre", () => {

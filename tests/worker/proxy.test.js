@@ -181,6 +181,54 @@ describe("otros servicios", () => {
   });
 });
 
+describe("Sand AI por lote", () => {
+  it("solo deja pasar sus rutas, con su clave como Bearer", async () => {
+    const { calls } = mockUpstream(() => jsonResponse({ id: "lote1", status: "running" }));
+    expect((await call(await appRequest("/api/ai/sand/v2/generations", { method: "POST", body: {} }))).status).toBe(404);
+    expect((await call(await appRequest("/api/ai/sand/v1/assets", { method: "POST", body: {} }))).status).toBe(404);
+    const response = await call(await appRequest("/api/ai/sand/v2/batches/lote1"));
+    expect(response.status).toBe(200);
+    expect(calls.at(-1).url).toBe("https://api.sand.ai/v2/batches/lote1");
+    expect(calls.at(-1).headers.get("Authorization")).toBe("Bearer " + SECRETS.SAND_API_KEY);
+  });
+
+  it("sin clave de Sand AI da 412", async () => {
+    mockUpstream();
+    expect((await call(await appRequest("/api/ai/sand/v1/balance"), makeEnv({ SAND_API_KEY: "" }))).status).toBe(412);
+  });
+
+  it("el video se baja desde la URL de la propia generación", async () => {
+    mockUpstream((request) => request.url.includes("/v2/generations/")
+      ? jsonResponse({ id: "99", status: "succeeded", output: { videoUrl: "https://cdn.sand.ai/v.mp4" } })
+      : new Response("mp4"));
+    const response = await call(await appRequest("/api/ai/sand/media/99"));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toBe("video/mp4");
+    expect(await response.text()).toBe("mp4");
+  });
+
+  it("en staging (simulado) el lote termina al instante sin salir a internet", async () => {
+    const { calls } = mockUpstream();
+    const env = makeEnv({ SIMULADO: "si" });
+    const form = new FormData();
+    form.append("file", new Blob([JSON.stringify({ custom_id: "t1-1", body: { duration: 8, aspectRatio: "9:16" } }) + "\n"]), "t.jsonl");
+    form.append("completionWindow", "24h");
+    const crear = new Request(ORIGIN + "/api/ai/sand/v2/batches", { method: "POST", body: form, headers: (await appRequest("/x")).headers });
+    const lote = await (await call(crear, env)).json();
+    expect(lote.id).toBe("simlote-v-t1-1");
+    expect((await (await call(await appRequest("/api/ai/sand/v2/batches/" + lote.id), env)).json()).status).toBe("finished");
+    const linea = JSON.parse(await (await call(await appRequest("/api/ai/sand/v2/batches/" + lote.id + "/result"), env)).text());
+    expect(linea).toMatchObject({ custom_id: "t1-1", status: "succeeded" });
+    expect(linea.task_id).toMatch(/^sim-vid-v-/);
+    expect(calls.filter((c) => c.url.includes("sand.ai"))).toEqual([]);
+  });
+
+  it("sin video listo da 404", async () => {
+    mockUpstream(() => jsonResponse({ id: "99", status: "processing", output: null }));
+    expect((await call(await appRequest("/api/ai/sand/media/99"))).status).toBe(404);
+  });
+});
+
 describe("staging se instala con otro nombre e ícono", () => {
   const assets = { fetch: async (request) => {
     const ruta = new URL(request.url).pathname;

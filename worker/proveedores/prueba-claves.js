@@ -6,6 +6,7 @@ const PRUEBAS = {
   claude: (clave) => ["https://api.anthropic.com/v1/models?limit=1", { "x-api-key": clave, "anthropic-version": "2023-06-01" }],
   openai: (clave) => ["https://api.openai.com/v1/models", { Authorization: "Bearer " + clave }],
   wavespeed: (clave) => ["https://api.wavespeed.ai/api/v3/balance", { Authorization: "Bearer " + clave }],
+  sand: (clave) => ["https://api.sand.ai/v1/balance", { Authorization: "Bearer " + clave }],
   elevenlabs: (clave) => ["https://api.elevenlabs.io/v1/user/subscription", { "xi-api-key": clave }],
   youtube: (clave) => ["https://www.googleapis.com/youtube/v3/videos?part=id&id=dQw4w9WgXcQ", { "x-goog-api-key": clave }],
   getsongbpm: (clave) => ["https://api.getsongbpm.com/search/?type=song&lookup=hello", { "X-API-KEY": clave }],

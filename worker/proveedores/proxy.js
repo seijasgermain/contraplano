@@ -32,6 +32,20 @@ async function wavespeedMedia(path, key) {
   return new Response(file.body, { status: 200, headers: { "Content-Type": mime, "Cache-Control": "no-store" } });
 }
 
+// Descarga el video de una generación de Sand AI: pide la generación (la URL vence en 60 min) y baja su videoUrl.
+// La URL sale de la propia respuesta de Sand AI, así que esto no sirve como proxy abierto.
+async function sandMedia(path, key) {
+  const id = path.split("/")[2];
+  const result = await fetch("https://api.sand.ai/v2/generations/" + id, { headers: { Authorization: "Bearer " + key } });
+  if (!result.ok) return new Response(result.body, { status: result.status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+  const data = await result.json().catch(() => null);
+  const target = data?.status === "succeeded" ? data.output?.videoUrl : "";
+  if (typeof target !== "string" || !/^https:\/\/[^/?#\s]+\//.test(target)) return json({ error: { message: "Esa toma todavía no tiene un video." } }, 404);
+  const file = await fetch(target);
+  if (!file.ok) return json({ error: { message: "No se pudo descargar el video de Sand AI." } }, 502);
+  return new Response(file.body, { status: 200, headers: { "Content-Type": "video/mp4", "Cache-Control": "no-store" } });
+}
+
 // Reenvía la llamada de la app al servicio externo con la clave guardada en la nube.
 // La ruta y el método ya fueron comprobados contra la lista de servicios permitidos.
 // Con cuentas, el gasto de texto (Gemini, Claude, OpenAI) se calcula con los tokens de la respuesta y se entrega a
@@ -40,6 +54,7 @@ export async function forward(request, env, ctx, url, match, upstream, method, a
   const key = upstream.secret(env);
   if (!key) return json({ error: { message: "No hay una clave guardada en la nube para " + match[1] + "." } }, 412);
   if (match[1] === "wavespeed" && match[2].startsWith("/media/")) return wavespeedMedia(match[2], key);
+  if (match[1] === "sand" && match[2].startsWith("/media/")) return sandMedia(match[2], key);
   if (match[1] === "deezer" && match[2].startsWith("/preview/")) return deezerPreview(match[2]);
 
   const target = new URL(upstream.origin + match[2]);
