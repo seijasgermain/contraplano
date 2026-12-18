@@ -49,6 +49,15 @@ test("con MAGI-2 el presupuesto ofrece tomas largas y la boca de MAGI-2, y las t
   await page.locator("#budget-model-lipsync").selectOption("magi-boca");
   await expect(page.locator(".budget-row[data-task='lipsync'] .budget-row-base")).toHaveText("US$ 0,00");
   await expect(page.locator(".budget-row[data-task='lipsync']")).toContainText("la boca la hace MAGI-2");
+  // Sand AI por lote: las tomas bajan de precio y aparece Sand AI para recargar.
+  const antes = await page.locator(".budget-row[data-task='video'] .budget-row-base").textContent();
+  await page.locator("#budget-batch-on").click();
+  await expect(page.locator("#budget-batch-on")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".budget-row[data-task='video']")).toContainText("por lote");
+  const despues = await page.locator(".budget-row[data-task='video'] .budget-row-base").textContent();
+  expect(num(despues)).toBeLessThanOrEqual(num(antes));
+  await expect(page.locator("#budget-card")).toContainText("Sand AI");
+  expect(await page.evaluate(() => window.contraplano.state.budget.lote)).toBe(true);
   if (await page.locator(".budget-take-fold summary").count()) await page.locator(".budget-take-fold summary").click();
   await captura(page, "presupuesto-tomas", testInfo);
   const b = await page.evaluate(() => window.contraplano.state.budget);

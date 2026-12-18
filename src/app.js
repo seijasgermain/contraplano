@@ -2051,6 +2051,8 @@ function budgetChoice() {
     lipsync: mine("lipsync") ? MIO : budgetMagiMouth() ? BOCA_MAGI : media.lipMode === "onestep" ? "onestep:" + media.talkModel + "@" + media.talkRes : "normal:" + media.lipModel + "@" + media.lipRes,
     // Tomas largas (diseño 17-dic): varios cortes en un video de MAGI-2 de hasta 10 s.
     tomas: budgetTakes(),
+    // Las tomas por lote con Sand AI (US$ 0,05/s), si se eligió.
+    lote: budgetTakes() && b.lote === true,
     voces: b.voces === "rec" ? "rec" : state.audio?.model || "eleven_v4",
     texto: { proveedor: provider, modelo: promptModelName(), nombre: PROVIDERS[provider]?.name || "Textos" },
   };
@@ -2121,7 +2123,8 @@ function buildBudget() {
     calculo: now.calculo, aprobado: b.aprobado, cambio: now.cambio, plegado: !budgetUi.open,
     puedeAprobar: Boolean(state.approved && isCurrentPlan() && (!b.aprobado || now.cambio || budgetUi.open)),
     fecha: (iso) => formatWhen(iso), chips: budgetChips(now.datos), opciones: budgetOptions(), eleccion, margen: b.margen, abiertas: budgetUi.folds,
-    tomas: { puede: media.videoModel === "magi" && b.propio?.tareas?.video !== true, activo: budgetTakes(), alElegir: chooseBudgetTakes },
+    tomas: { puede: media.videoModel === "magi" && b.propio?.tareas?.video !== true, activo: budgetTakes(), alElegir: chooseBudgetTakes,
+      lote: { activo: b.lote === true, clave: Boolean(cloudKeys.sand), alElegir: chooseBudgetBatch } },
     nota: "Imagen, video y lipsync usan aquí el mismo modelo que al generar. «Por mi cuenta» los deja en US$ 0: cada corte te da el prompt y las referencias para hacerlos fuera y el botón para subir el resultado. Los textos son los prompts (Ajustes › IA de los prompts).",
     alElegir: chooseBudgetModel,
     alMargen: (k, d) => {
@@ -2167,6 +2170,16 @@ function chooseBudgetTakes(on) {
   logAction("Video: " + (on ? "tomas largas de hasta " + TOMA.max + " s" : "un video por corte"), { save: false });
   keepDraft();
   refreshBudget(on ? "#budget-takes-on" : "#budget-takes-off");
+}
+
+// Tomas por lote con Sand AI: cambia el precio del presupuesto y las tomas nuevas abren en «Sand AI por lote».
+function chooseBudgetBatch(on) {
+  const b = budgetState();
+  if (b.lote === on) return;
+  b.lote = on;
+  logAction("Tomas: " + (on ? "por lote con Sand AI" : "con WaveSpeed al momento"), { save: false });
+  keepDraft();
+  refreshBudget(on ? "#budget-batch-on" : "#budget-batch-off");
 }
 
 function chooseBudgetModel(task, value) {
@@ -2269,6 +2282,10 @@ function renderBudgetVsReal() {
     const missing = waveNeed - media.balance;
     saldos.push({ id: "wavespeed", texto: "WaveSpeed · saldo " + dolares(media.balance), accion: missing > 0.005 ? "recargar " + dolares(missing) : "alcanza", tono: missing > 0.005 ? "warn" : "ok" });
   } else saldos.push({ id: "wavespeed", texto: "WaveSpeed · saldo sin leer", accion: "faltan " + dolares(waveNeed), tono: "" });
+  if (a.proveedores.some((p) => p.id === "sand")) {
+    const sandNeed = Math.max(0, prov("sand").conMargen - (real.proveedores.sand || 0));
+    saldos.push({ id: "sand", texto: "Sand AI · saldo en platform.sand.ai", accion: "faltan " + dolares(sandNeed), tono: "" });
+  }
   const elevenNeed = Math.max(0, prov("elevenlabs").conMargen - real.proveedores.elevenlabs);
   const sub = eleven.subscription;
   if (sub?.limit) {
@@ -2277,7 +2294,7 @@ function renderBudgetVsReal() {
     const credits = Math.ceil(elevenNeed / info.price * 1000 * info.credits);
     saldos.push({ id: "elevenlabs", texto: "ElevenLabs · " + left.toLocaleString("es-PE") + " créditos", accion: left >= credits ? "alcanza" : "faltan ≈ " + (credits - left).toLocaleString("es-PE") + " créditos", tono: left >= credits ? "ok" : "warn" });
   } else saldos.push({ id: "elevenlabs", texto: "ElevenLabs · créditos sin leer", accion: "faltan " + dolares(elevenNeed), tono: "" });
-  const texto = a.proveedores.find((p) => p.id !== "wavespeed" && p.id !== "elevenlabs");
+  const texto = a.proveedores.find((p) => p.id !== "wavespeed" && p.id !== "elevenlabs" && p.id !== "sand");
   if (texto) saldos.push({ id: texto.id, texto: (texto.nombre || "Textos") + " · sin saldo que leer", accion: "quedan " + dolares(Math.max(0, texto.conMargen - real.proveedores.texto)), tono: "" });
   let changed = false;
   try { changed = budgetNow().cambio; } catch { /* Sin cálculo: no se marca. */ }
@@ -18404,7 +18421,7 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
         take.promptFor = typeof item.promptFor === "string" ? item.promptFor.slice(0, 40) : "";
       }
       // Dónde se anima: WaveSpeed (al momento) o Sand AI por lote. Y el lote que espera, si lo hay.
-      if (item.via === "sand") take.via = "sand";
+      if (item.via === "sand" || item.via === "wave") take.via = item.via;
       const batch = restoreBatch(item.sand);
       if (batch) take.sand = batch;
       const video = restoreVideo(item.video);
@@ -19031,7 +19048,7 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
       const sound = magiMouth(take) ? "con la voz de MAGI-2 para la boca" : "sin sonido";
       const viaSand = takeVia(take) === "sand";
       const step3 = el("section", "media-step", el("h3", "", el("span", "media-num", "3"), "Animar la toma"), who);
-      if (cloudKeys.sand || take.via === "sand" || take.sand) step3.append(viaChoice(take, plan, busy));
+      if (cloudKeys.sand || viaSand || take.sand) step3.append(viaChoice(take, plan, busy));
       if (viaSand) step3.append(...batchBlock(take, plan, problems, busy, sound, name));
       else {
         const go = action("Animar la toma · " + plan.total + " s · " + usd(plan.total * price()), "", "video", () => animate(take));
@@ -19178,7 +19195,8 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
   // ---------- Sand AI por lote ----------
   // MAGI-2 directo en Sand AI a US$ 0,05/s (aprobado por Belkis el 17-dic como opción por toma). El lote no fija el primer
   // cuadro: las imágenes van como referencia. Llega en horas; la app revisa el lote al abrir la toma y lo descarga con un clic.
-  const takeVia = (take) => take.via === "sand" ? "sand" : "wave";
+  // Sin elegir en la toma: lo del presupuesto (Sand AI por lote si se eligió ahí y hay clave).
+  const takeVia = (take) => take.via === "sand" || take.via === "wave" ? take.via : budgetState().lote === true && budgetTakes() && cloudKeys.sand ? "sand" : "wave";
   const sandHours = () => {
     const saved = Number(fromStorage(SAND_HOURS));
     return SAND_BATCH.windows.includes(saved) ? saved : SAND_BATCH.window;
@@ -19197,7 +19215,7 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
       radio.checked = takeVia(take) === value;
       radio.disabled = Boolean(busy) || (value === "sand" && !cloudKeys.sand);
       radio.addEventListener("change", () => {
-        if (value === "sand") take.via = "sand"; else delete take.via;
+        take.via = value;
         saveTakes(takesNow());
         render();
         $("#take-via-" + value + "-" + take.id)?.focus();

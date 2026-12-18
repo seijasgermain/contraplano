@@ -4,7 +4,7 @@
 // con margen de error (cada fallo paga otra generación entera), por tarea y por proveedor.
 // Informa y avisa, nunca bloquea. Funciones puras: se prueban en tests/unitarias/presupuesto.test.js.
 
-import { WAVE_IMAGE_MODELS, WAVE_LIPSYNC_MODELS, WAVE_TALK_MODELS, WAVE_VIDEO_MODELS } from "../../compartido/modelos-wavespeed.js";
+import { SAND_BATCH, WAVE_IMAGE_MODELS, WAVE_LIPSYNC_MODELS, WAVE_TALK_MODELS, WAVE_VIDEO_MODELS } from "../../compartido/modelos-wavespeed.js";
 import { AI_PRICES, AI_PRICES_2027, aiPrice } from "../../compartido/precios.js";
 import { ELEVEN_MODELS, SONIDO_PRECIOS } from "./modelos.js";
 import { MIO, restaurarPropio } from "./por-mi-cuenta.js";
@@ -143,13 +143,21 @@ export function calcularPresupuesto(datos, eleccion, margen = MARGEN_INICIAL, ho
   const vSeg = tomas ? suma(tomas.map((t) => t.seg)) : sepSeg;
   const cortos = animados.filter((c) => c.d < minV).length;
   const juntas = tomas ? tomas.filter((t) => t.cortes.length > 1).length : 0;
+  // Sand AI por lote: las tomas de varios cortes van a US$ 0,05/s; los cortes que quedan solos siguen en WaveSpeed.
+  const lote = Boolean(tomas && eleccion.lote === true);
+  const segLote = lote ? suma(tomas.filter((t) => t.cortes.length > 1).map((t) => t.seg)) : 0;
+  const segWave = vSeg - segLote;
+  const costoV = segWave * vid.precio + segLote * SAND_BATCH.price;
   tareas.video = eleccion.video === MIO ? { base: 0, detalle: animados.length + (animados.length === 1 ? " corte" : " cortes") + " · por tu cuenta, sin IA" } : {
-    base: vSeg * vid.precio,
+    base: costoV,
     detalle: !animados.length ? "ningún corte" : tomas
-      ? (juntas ? animados.length + " cortes → " + tomas.length + (tomas.length === 1 ? " video" : " videos") + " · " + vSeg + " s × " + tarifa(vid.precio) + " · ahorras " + dolares((sepSeg - vSeg) * vid.precio)
+      ? (juntas ? animados.length + " cortes → " + tomas.length + (tomas.length === 1 ? " video" : " videos") + " · " +
+        (lote ? segLote + " s × " + tarifa(SAND_BATCH.price) + " por lote" + (segWave ? " + " + segWave + " s × " + tarifa(vid.precio) : "") : vSeg + " s × " + tarifa(vid.precio)) +
+        " · ahorras " + dolares(sepSeg * vid.precio - costoV)
         : vSeg + " s × " + tarifa(vid.precio) + " · ninguna toma ahorra: los cortes duran casi 4 s o más, o no comparten lugar y personas")
       : r2(vSeg) + " s × " + tarifa(vid.precio) + (cortos ? " · " + cortos + (cortos === 1 ? " corte corto se cobra " : " cortes cortos se cobran ") + minV + " s" : ""),
     ...(tomas ? { tomas: tomas.map((t) => ({ cortes: t.cortes, seg: t.seg, lip: t.lip })), separado: sepSeg } : {}),
+    ...(lote && eleccion.video !== MIO ? { sand: segLote * SAND_BATCH.price } : {}),
   };
 
   // WaveSpeed redondea cada pedido de lipsync al segundo entero, con el mínimo del modelo.
@@ -201,16 +209,21 @@ export function calcularPresupuesto(datos, eleccion, margen = MARGEN_INICIAL, ho
     const fallos = id === "texto" ? 0 : mg[id];
     // La boca de MAGI-2 no se paga; su margen es la reserva de rehacer las tomas con boca con el lipsync de respaldo.
     const conMargen = t.reserva !== undefined ? (fallos ? t.reserva : 0) : t.base * (1 + fallos);
-    return { id, nombre: NOMBRE_TAREA[id], detalle: t.detalle, base: r2(t.base), conMargen: r2(conMargen), fallos, caracteres: t.caracteres, ...(t.tomas ? { tomas: t.tomas, separado: t.separado } : {}) };
+    return { id, nombre: NOMBRE_TAREA[id], detalle: t.detalle, base: r2(t.base), conMargen: r2(conMargen), fallos, caracteres: t.caracteres,
+      ...(t.tomas ? { tomas: t.tomas, separado: t.separado } : {}), ...(t.sand ? { sand: r2(t.sand), sandConMargen: r2(t.sand * (1 + fallos)) } : {}) };
   });
   const de = (prov) => lista.filter((t) => PROVEEDOR_DE[t.id] === prov);
   const total = (ts, k) => r2(suma(ts.map((t) => t[k])));
+  // Lo que va por lote a Sand AI se recarga en Sand AI, no en WaveSpeed.
+  const sand = lista.find((t) => t.sand);
+  const enSand = { base: sand?.sand || 0, conMargen: sand?.sandConMargen || 0 };
   return {
     tareas: lista,
     base: total(lista, "base"),
     conMargen: total(lista, "conMargen"),
     proveedores: [
-      { id: "wavespeed", nombre: "WaveSpeed", que: "imagen, video, lipsync", base: total(de("wavespeed"), "base"), conMargen: total(de("wavespeed"), "conMargen") },
+      { id: "wavespeed", nombre: "WaveSpeed", que: "imagen, video, lipsync", base: r2(total(de("wavespeed"), "base") - enSand.base), conMargen: r2(total(de("wavespeed"), "conMargen") - enSand.conMargen) },
+      ...(sand ? [{ id: "sand", nombre: "Sand AI", que: "tomas por lote", base: enSand.base, conMargen: enSand.conMargen }] : []),
       { id: "elevenlabs", nombre: "ElevenLabs", que: "voces, efectos, música", base: total(de("elevenlabs"), "base"), conMargen: total(de("elevenlabs"), "conMargen") },
       { id: tx.proveedor || "texto", nombre: tx.nombre || "Textos", que: "textos", base: tareas.texto.base ? r2(tareas.texto.base) : 0, conMargen: r2(tareas.texto.base) },
     ],
@@ -220,7 +233,7 @@ export function calcularPresupuesto(datos, eleccion, margen = MARGEN_INICIAL, ho
 /** Huella de lo que se aprobó: si cambia la propuesta, un modelo o el margen, el presupuesto «cambió». */
 export function firmaPresupuesto(datos, eleccion, margen) {
   const texto = JSON.stringify([datos.cortes.map((c) => [c.d, c.lip ? 1 : 0, c.chars]), datos.narracion, datos.musica, datos.idiomasEleven,
-    eleccion.imagen, eleccion.video, eleccion.lipsync, eleccion.voces, eleccion.tomas ? 1 : 0, datos.cortes.map((c) => c.grupo || ""), eleccion.texto?.modelo || "", TAREAS.map((t) => margen?.[t] ?? "")]);
+    eleccion.imagen, eleccion.video, eleccion.lipsync, eleccion.voces, eleccion.tomas ? 1 : 0, eleccion.lote ? 1 : 0, datos.cortes.map((c) => c.grupo || ""), eleccion.texto?.modelo || "", TAREAS.map((t) => margen?.[t] ?? "")]);
   let h = 5381;
   for (let i = 0; i < texto.length; i++) h = (h * 33 + texto.charCodeAt(i)) >>> 0;
   return h.toString(36);
@@ -234,7 +247,7 @@ export function restaurarPresupuesto(raw) {
   const num = (v) => (Number.isFinite(v) && v >= 0 && v < 1e6 ? r2(v) : null);
   const aprobado = a && typeof a === "object" && typeof a.at === "string" && !Number.isNaN(Date.parse(a.at)) && num(a.base) !== null && num(a.conMargen) !== null ? {
     at: a.at.slice(0, 40), base: num(a.base), conMargen: num(a.conMargen), firma: String(a.firma || "").slice(0, 20),
-    proveedores: Array.isArray(a.proveedores) ? a.proveedores.slice(0, 4).flatMap((p) => p && typeof p.id === "string" && num(p.conMargen) !== null && num(p.base) !== null
+    proveedores: Array.isArray(a.proveedores) ? a.proveedores.slice(0, 5).flatMap((p) => p && typeof p.id === "string" && num(p.conMargen) !== null && num(p.base) !== null
       ? [{ id: p.id.slice(0, 20), nombre: String(p.nombre || "").slice(0, 40), base: num(p.base), conMargen: num(p.conMargen) }] : []) : [],
     tareas: Array.isArray(a.tareas) ? a.tareas.slice(0, 6).flatMap((t) => t && TAREAS.includes(t.id) && num(t.base) !== null && num(t.conMargen) !== null
       ? [{ id: t.id, base: num(t.base), conMargen: num(t.conMargen), fallos: entero(t.fallos, 0, MARGEN_MAX, 0), caracteres: num(t.caracteres) ?? undefined }] : []) : [],
@@ -246,7 +259,8 @@ export function restaurarPresupuesto(raw) {
   const nuevo = !raw || typeof raw !== "object";
   const tomas = typeof raw?.tomas === "boolean" ? raw.tomas : nuevo;
   const boca = typeof raw?.boca === "boolean" ? raw.boca : nuevo;
-  return { margen, aprobado, voces: raw?.voces === "rec" ? "rec" : "", propio: restaurarPropio(raw?.propio), tomas, boca };
+  // lote: las tomas largas se hacen por lote con Sand AI (US$ 0,05/s). Solo si se elige.
+  return { margen, aprobado, voces: raw?.voces === "rec" ? "rec" : "", propio: restaurarPropio(raw?.propio), tomas, boca, lote: raw?.lote === true };
 }
 
 /** Qué aprueba el botón: el cálculo de ahora, con su fecha y su huella. */
