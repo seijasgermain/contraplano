@@ -24,7 +24,7 @@ const SIN_SESION = { error: { message: "Tu sesión terminó. Vuelve a entrar.", 
 // La llave del dispositivo se exige para gastar salvo que LLAVE_GASTO valga "no".
 const llaveExigida = (env) => String(env.LLAVE_GASTO || "").toLowerCase() !== "no";
 // Llamadas que cuestan dinero: se frenan cuando el usuario llegó a su límite del mes.
-const PAGADAS = new Set(["gemini", "claude", "openai", "elevenlabs", "wavespeed"]);
+const PAGADAS = new Set(["gemini", "claude", "openai", "elevenlabs", "wavespeed", "sand"]);
 
 function renovarSesion(response, sesion) {
   if (sesion?.renovar) {
@@ -99,6 +99,11 @@ export async function handleApi(request, env, ctx, url) {
 async function costoDelPedido(request, servicio, ruta) {
   let cuerpo = null;
   if (servicio === "wavespeed") cuerpo = await request.clone().json().catch(() => null);
+  // Lote de Sand AI: el archivo JSONL del formulario (la nube suma los segundos de cada toma).
+  if (servicio === "sand" && ruta === "/v2/batches") {
+    const archivo = await request.clone().formData().then((datos) => datos.get("file")).catch(() => null);
+    cuerpo = archivo && typeof archivo.text === "function" ? await archivo.text().catch(() => "") : "";
+  }
   return costoEstimado(servicio, ruta, cuerpo, Number(request.headers.get("X-Contraplano-Costo")) || 0);
 }
 
@@ -110,7 +115,7 @@ async function proxyApi(request, env, ctx, url, sesion) {
     return json(Object.fromEntries(Object.entries(UPSTREAMS).map(([name, upstream]) => [name, Boolean(upstream.secret(env))])));
   }
 
-  const match = url.pathname.match(/^\/api\/ai\/(gemini|claude|openai|youtube|getsongbpm|deezer|elevenlabs|wavespeed)(\/.*)$/);
+  const match = url.pathname.match(/^\/api\/ai\/(gemini|claude|openai|youtube|getsongbpm|deezer|elevenlabs|wavespeed|sand)(\/.*)$/);
   const upstream = match && UPSTREAMS[match[1]];
   const method = upstream && routeMethod(upstream, match[2]);
   if (!method) return json({ error: { message: "Ruta no permitida." } }, 404);

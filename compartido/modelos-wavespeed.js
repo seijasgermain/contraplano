@@ -44,6 +44,14 @@ export const WAVE_VIDEO_MODELS = {
   },
 };
 
+// MAGI-2 directo con Sand AI, por lote (Batch API). Revisado el 17-dic-2026 en platform.sand.ai/docs:
+// US$ 0,05/s (tiempo real 0,08), solo 1080p, 4–30 s, plazo de 1 a 168 h (72 h si no se dice, sin hora garantizada).
+// El lote NO acepta primer cuadro exacto: las imágenes van como referencia (guían, no se copian).
+export const SAND_BATCH = {
+  name: "MAGI-2 · Sand AI por lote", model: "magi-2", price: 0.05, resolution: "1080p", min: 4, max: 30, refs: 10,
+  windows: [24, 72, 168], window: 72,
+};
+
 // Lipsync sobre un video ya hecho: video + audio del corte. Precios de WaveSpeed revisados el 12-dic-2026.
 export const WAVE_LIPSYNC_MODELS = {
   sync3: {

@@ -182,13 +182,13 @@ export const MAX_AI_USAGE = 500;
 
 export function restoreAiUsage(raw) {
   if (!Array.isArray(raw)) return [];
-  return raw.filter(item => item && isDateText(item.at) && (PROVIDERS[item.provider] || item.provider === "elevenlabs" || item.provider === "wavespeed") && typeof item.model === "string")
+  return raw.filter(item => item && isDateText(item.at) && (PROVIDERS[item.provider] || item.provider === "elevenlabs" || item.provider === "wavespeed" || item.provider === "sand") && typeof item.model === "string")
     .slice(-MAX_AI_USAGE).map(item => ({
       at: item.at, provider: item.provider, model: item.model.slice(0, 60), purpose: String(item.purpose || "Consulta de IA").slice(0, 120),
       input: Math.max(0, Math.round(Number(item.input) || 0)), output: Math.max(0, Math.round(Number(item.output) || 0)),
       cost: Number.isFinite(item.cost) && item.cost >= 0 ? item.cost : null, search: item.search === true,
       ...(item.provider === "elevenlabs" ? { unit: item.unit === "segundos" ? "segundos" : "caracteres", credits: Math.max(0, Math.round(Number(item.credits) || 0)) } :
-        item.provider === "wavespeed" ? { unit: item.unit === "segundos" ? "segundos" : "imágenes" } : {}),
+        item.provider === "wavespeed" ? { unit: item.unit === "segundos" ? "segundos" : "imágenes" } : item.provider === "sand" ? { unit: "segundos" } : {}),
     }));
 }
 

@@ -9,7 +9,7 @@ describe("claves de la nube", () => {
     expect(error).toBe("");
     expect(claves.gemini).toBe(true);
     expect(claves.claude).toBe(false);
-    expect(Object.keys(claves)).toHaveLength(8);
+    expect(Object.keys(claves)).toHaveLength(9);
   });
 
   it("explica el error del servidor", async () => {
