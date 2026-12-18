@@ -9,6 +9,7 @@ import { leerClavesNube } from "./proveedores/nube-claves.js";
 import { crearDeezer, crearGetSongBpm, crearYouTube } from "./proveedores/musica.js";
 import { DRIVE_API, DRIVE_FOLDER_MIME, DriveAuthError, crearDrive, crearDriveNube, driveQuote } from "./proveedores/drive.js";
 import { WAVE_ID, WAVE_PHASES, crearWaveSpeed, waveProgress } from "./proveedores/wavespeed.js";
+import { SAND_BATCH } from "../compartido/modelos-wavespeed.js";
 import { insigniasDePasos, lineaDelPaso, PASO_DE_ETAPA } from "./pantallas/pasos.js";
 import { pintarReparto } from "./pantallas/reparto.js";
 import { pintarCortes, vistaCortes } from "./pantallas/cortes.js";
@@ -29,7 +30,9 @@ import { AUDIO_LANGS, AUDIO_MODES, DEEZER_SPAN, VOICE_EDGE, asBpm, clipAnalysis,
 import { REF_ROLES, SHEET_ROLES, SHEET_STYLES, bodyPhoto, facePhoto, refHasPhoto, refPhotoKey, sheetPrompt, sheetRealistic, sheetRoleFor, sheetTargets, sheetTextPrompt, viewPhoto } from "./dominio/fichas.js";
 import { addLookWardrobe, garmentName, lookSpans, lookSwaps, lookTerms, nextLookId, sameGarment, scriptWardrobe, suggestedLookName, suggestedLookWardrobe, wardrobeCheck, wardrobeFixReport, wardrobeFixRules, wardrobeIssue } from "./dominio/vestuario.js";
 import { ARTIST_GENRES, ARTIST_TYPES, ARTIST_WHO, BPM_TOLERANCE, DRIVE_FILE_ID, LIB_ID, LOOK_ID, MAX_CUT_VERSIONS, MAX_LOOKS, MAX_REF_ITEMS, MAX_REF_PHOTOS, PHOTO_ID, REF_TYPES, STYLE_PALETTES, STYLE_TONES, STYLE_VISUALS, isDateText, toneGuides, toneMoods, isoDate, parseVideoURL, planKeyOf, safeMusicReference, songSignature, tempoSource, validEdgeUnits, validRange, validatePlan, voiceTrimValue } from "./dominio/proyecto.js";
-import { anotarAccion, anotarGasto, gastoDeElevenLabs, gastoDeIA, gastoDeWaveSpeed } from "./dominio/registro.js";
+import { anotarAccion, anotarGasto, gastoDeElevenLabs, gastoDeIA, gastoDeSand, gastoDeWaveSpeed } from "./dominio/registro.js";
+import { costoDeToma, idDeLinea, leerEstado, leerLinea, lineaDeLote, lineaDelResultado, segundosDeLote } from "./dominio/sand-lote.js";
+import { crearSand } from "./proveedores/sand.js";
 import { alternarUsado, estadoDelPrompt, limpiarEntrada, marcarCopiado } from "./dominio/prompts-usados.js";
 import { cambioEnOtroLado, esConflicto } from "./dominio/sincronia.js";
 import { cutRange, gapWarning, savedVideoText, secondsText, sectionColor } from "./dominio/cortes.js";
@@ -332,6 +335,7 @@ function renderAiUsage() {
     detail.append(el("strong", "", entry.purpose),
       el("span", "help", entry.provider === "wavespeed" ?
         "WaveSpeed · " + entry.model + " · " + (entry.unit === "segundos" ? tokensText(entry.input) + " segundos de video" : entry.input === 1 ? "1 imagen" : tokensText(entry.input) + " imágenes") :
+        entry.provider === "sand" ? "Sand AI por lote · " + entry.model + " · " + tokensText(entry.input) + " segundos de video" :
         entry.provider === "elevenlabs" ?
         "ElevenLabs · " + entry.model + " · " + tokensText(entry.input) + " " + entry.unit + (entry.credits ? " · " + tokensText(entry.credits) + " créditos" : "") :
         PROVIDERS[entry.provider].name + " · " + entry.model + " · " + tokensText(entry.input) + " tokens de entrada · " + tokensText(entry.output) + " de salida" +
@@ -10615,6 +10619,7 @@ const remember = (key, value) => { try { almacen.setItem("contraplano:wave:" + k
 
 // WaveSpeed por la nube (src/proveedores/wavespeed.js). Estos nombres quedan como atajos para el código existente.
 const wave = crearWaveSpeed({ enNube: () => Boolean(cloudKeys.wavespeed) });
+const sand = crearSand({ enNube: () => Boolean(cloudKeys.sand) });
 const waveJson = wave.json;
 const waveRun = wave.ejecutar;
 const waveWait = wave.esperar;
@@ -18374,7 +18379,8 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
   const I2V = "/api/v3/sand-ai/magi-2/image-to-video";
   const R2V = "/api/v3/sand-ai/magi-2/reference-to-video";
   const REMOTE_HOURS = 20;
-  const ui = { view: null, status: {}, busy: {}, blobs: new Map(), audio: new Map(), lipModel: "sync3", lipRes: "orig", lipLang: "", hooked: false };
+  const ui = { view: null, status: {}, busy: {}, blobs: new Map(), audio: new Map(), lipModel: "sync3", lipRes: "orig", lipLang: "", hooked: false, checked: {} };
+  const SAND_HOURS = "contraplano:sand:plazo";
   const round3 = (value) => Math.round(value * 1000) / 1000;
   const price = () => WAVE_VIDEO_MODELS.magi.prices["1080p"];
   const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
@@ -18397,6 +18403,10 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
         take.prompt = item.prompt.slice(0, 15000);
         take.promptFor = typeof item.promptFor === "string" ? item.promptFor.slice(0, 40) : "";
       }
+      // Dónde se anima: WaveSpeed (al momento) o Sand AI por lote. Y el lote que espera, si lo hay.
+      if (item.via === "sand") take.via = "sand";
+      const batch = restoreBatch(item.sand);
+      if (batch) take.sand = batch;
       const video = restoreVideo(item.video);
       if (video) take.video = video;
       const lip = restoreVideo(item.lip);
@@ -18404,6 +18414,28 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
       list.push(take);
     }
     return list.length ? { key: raw.key, list } : null;
+  }
+
+  // Lote de Sand AI enviado y todavía no descargado. info guarda los planos con los que se envió, para cortarla igual.
+  function restoreBatch(raw) {
+    const id = /^[A-Za-z0-9_-]{1,100}$/;
+    if (!raw || typeof raw !== "object" || !id.test(raw.batch || "") || !id.test(raw.custom || "") || !isDateText(raw.at)) return null;
+    const info = raw.info;
+    const time = (value) => Number.isFinite(value) && value >= 0 && value <= 60;
+    if (!info || typeof info !== "object" || !Array.isArray(info.shots) || !info.shots.length || info.shots.length > MAX_SHOTS ||
+      !info.shots.every(shot => shot && Number.isInteger(shot.cut) && ["d", "pre", "post", "a", "b"].every(k => time(shot[k]))) ||
+      !Array.isArray(info.cuts) || !time(info.total) || typeof info.base !== "string" || !/^[\w.-]{1,120}$/.test(info.base)) return null;
+    const out = {
+      batch: raw.batch, custom: raw.custom, at: raw.at, hours: SAND_BATCH.windows.includes(raw.hours) ? raw.hours : SAND_BATCH.window,
+      secs: Number.isInteger(raw.secs) && raw.secs >= SAND_BATCH.min && raw.secs <= SAND_BATCH.max ? raw.secs : segundosDeLote(info.total),
+      info: { id: plain(info.id).slice(0, 10), kind: "video", cuts: info.cuts.filter(Number.isInteger).slice(0, MAX_SHOTS), total: info.total, sig: plain(info.sig).slice(0, 40),
+        mode: info.mode === "refs" ? "refs" : "image", base: info.base, shots: info.shots.map(({ cut, d, pre, post, a, b }) => ({ cut, d, pre, post, a, b })) },
+    };
+    out.cost = Math.round(out.secs * SAND_BATCH.price * 10000) / 10000;
+    if (isDateText(raw.expires)) out.expires = raw.expires;
+    if (id.test(raw.task || "")) out.task = raw.task;
+    if (raw.billed === true) out.billed = true;
+    return out;
   }
 
   function restoreVideo(raw) {
@@ -18825,6 +18857,11 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
   }
 
   function renderTake(body, take) {
+    // Un lote que espera se revisa solo al abrir la toma (como mucho una vez por minuto).
+    if (take.sand && !take.sand.task && cloudKeys.sand && !ui.busy[take.id] && Date.now() - (ui.checked[take.id] || 0) > 60000) {
+      ui.checked[take.id] = Date.now();
+      setTimeout(() => checkBatch(take, true), 0);
+    }
     const prompt = promptOf(take);
     const plan = prompt.plan;
     const busy = ui.busy[take.id];
@@ -18988,16 +19025,24 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
       parts.push(step3);
     }
     if (!mine) {
-      const go = action("Animar la toma · " + plan.total + " s · " + usd(plan.total * price()), "", "video", () => animate(take));
-      go.id = "take-go-" + take.id;
-      go.disabled = Boolean(busy) || problems.block.length > 0;
       const status = el("p", "status");
       status.id = "takes-status-" + take.id;
       status.setAttribute("role", "status");
-      const step3 = el("section", "media-step", el("h3", "", el("span", "media-num", "3"), "Animar la toma"), who,
-        el("p", "help", "MAGI-2 · 1080p a 25 fps · sin sonido · cobra los " + plan.total + " s de la toma. Se guarda entera como " + name + ".mp4 y cada corte exacto como corte-NN.mp4" +
+      const sound = magiMouth(take) ? "con la voz de MAGI-2 para la boca" : "sin sonido";
+      const viaSand = takeVia(take) === "sand";
+      const step3 = el("section", "media-step", el("h3", "", el("span", "media-num", "3"), "Animar la toma"), who);
+      if (cloudKeys.sand || take.via === "sand" || take.sand) step3.append(viaChoice(take, plan, busy));
+      if (viaSand) step3.append(...batchBlock(take, plan, problems, busy, sound, name));
+      else {
+        const go = action("Animar la toma · " + plan.total + " s · " + usd(plan.total * price()), "", "video", () => animate(take));
+        go.id = "take-go-" + take.id;
+        go.disabled = Boolean(busy) || problems.block.length > 0;
+        step3.append(el("p", "help", "MAGI-2 en WaveSpeed · empieza exacto en la imagen clave · 1080p a 25 fps · " + sound + " · cobra los " + plan.total + " s de la toma. Se guarda entera como " + name + ".mp4 y cada corte exacto como corte-NN.mp4" +
           (driveConfigured() ? ", también en Google Drive" : "") + ". Si recargas mientras anima, la app la recupera al volver."),
-        el("div", "button-row", go), status);
+          el("div", "button-row", go));
+        if (!cloudKeys.sand) step3.append(el("p", "help", "¿Más barato? Con una clave de Sand AI en Administración › Claves de servicios puedes mandar las tomas por lote a " + usdRate(SAND_BATCH.price) + "/s (llegan en horas)."));
+      }
+      step3.append(status);
       if (ui.status[take.id]) paintStatus(status, ui.status[take.id].message, ui.status[take.id].tone);
       if (take.video) step3.append(resultBlock(take, "video"));
       parts.push(step3);
@@ -19125,6 +19170,206 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
       show(waveSettle(task, error), "error");
     } finally {
       if (task.id) waveRelease(task.id);
+      delete ui.busy[take.id];
+      render();
+    }
+  }
+
+  // ---------- Sand AI por lote ----------
+  // MAGI-2 directo en Sand AI a US$ 0,05/s (aprobado por Belkis el 17-dic como opción por toma). El lote no fija el primer
+  // cuadro: las imágenes van como referencia. Llega en horas; la app revisa el lote al abrir la toma y lo descarga con un clic.
+  const takeVia = (take) => take.via === "sand" ? "sand" : "wave";
+  const sandHours = () => {
+    const saved = Number(fromStorage(SAND_HOURS));
+    return SAND_BATCH.windows.includes(saved) ? saved : SAND_BATCH.window;
+  };
+
+  function viaChoice(take, plan, busy) {
+    const group = el("div", "media-grid take-modes take-via");
+    group.setAttribute("role", "radiogroup");
+    group.setAttribute("aria-label", "Dónde se anima la toma");
+    const secs = segundosDeLote(plan.total);
+    for (const [value, text] of [["wave", "WaveSpeed al momento · " + usd(plan.total * price())], ["sand", "Sand AI por lote · " + usd(secs * SAND_BATCH.price)]]) {
+      const radio = el("input", "");
+      radio.type = "radio";
+      radio.name = "take-via-" + take.id;
+      radio.id = "take-via-" + value + "-" + take.id;
+      radio.checked = takeVia(take) === value;
+      radio.disabled = Boolean(busy) || (value === "sand" && !cloudKeys.sand);
+      radio.addEventListener("change", () => {
+        if (value === "sand") take.via = "sand"; else delete take.via;
+        saveTakes(takesNow());
+        render();
+        $("#take-via-" + value + "-" + take.id)?.focus();
+      });
+      group.append(el("label", "choice", radio, el("span", "", text)));
+    }
+    return group;
+  }
+
+  function batchBlock(take, plan, problems, busy, sound, name) {
+    const out = [];
+    const pending = take.sand;
+    const secs = pending ? pending.secs : segundosDeLote(plan.total);
+    out.push(el("p", "help", "MAGI-2 directo en Sand AI · 1080p · " + sound + " · cobra " + secs + " s a " + usdRate(SAND_BATCH.price) + "/s. " +
+      (take.mode === "refs" ? "Las imágenes de cada plano van como guía." : "La imagen del corte " + pad2(take.cuts[0]) + " va como guía.") +
+      " El lote no deja fijar el primer cuadro: la toma no empieza exacta en la imagen y la cara puede variar. Si falla o vence, no se cobra."));
+    if (!cloudKeys.sand) out.push(el("p", "audio-warn", "Falta la clave de Sand AI: regístrala en Administración › Claves de servicios."));
+    if (!pending) {
+      const hours = el("select", "");
+      hours.id = "take-batch-hours-" + take.id;
+      for (const value of SAND_BATCH.windows) {
+        const option = el("option", "", value < 48 ? value + " horas" : value / 24 + " días");
+        option.value = String(value);
+        option.selected = value === sandHours();
+        hours.append(option);
+      }
+      hours.addEventListener("change", () => toStorage(SAND_HOURS, hours.value));
+      const go = action("Enviar al lote · " + secs + " s · " + usd(secs * SAND_BATCH.price), "", "video", () => sendBatch(take));
+      go.id = "take-batch-" + take.id;
+      go.disabled = Boolean(busy) || problems.block.length > 0 || !cloudKeys.sand;
+      out.push(labeled(hours.id, "Plazo máximo (Sand AI no garantiza la hora)", hours), el("div", "button-row", go));
+      return out;
+    }
+    const when = el("p", "media-own-data", "Enviada el " + formatWhen(pending.at) + (pending.expires ? " · vence el " + formatWhen(pending.expires) : " · plazo " + pending.hours + " h") + " · lote " + pending.batch);
+    out.push(when);
+    if (pending.info.sig !== layoutSig(plan)) out.push(el("p", "audio-warn", "Los cortes cambiaron desde que la enviaste: se cortará con los planos del envío."));
+    const buttons = [];
+    if (pending.task) {
+      const get = action("Descargar y cortar la toma", "", "download", () => fetchBatch(take));
+      get.id = "take-batch-get-" + take.id;
+      get.disabled = Boolean(busy);
+      buttons.push(get);
+    } else {
+      const check = action("Revisar ahora", "compact", "refresh", () => checkBatch(take));
+      check.id = "take-batch-check-" + take.id;
+      check.disabled = Boolean(busy) || !cloudKeys.sand;
+      buttons.push(check);
+    }
+    const forget = action("Olvidar este envío", "compact ghost", "close", () => {
+      delete take.sand;
+      saveTakes(takesNow());
+      setStatus(take.id, "Envío olvidado. Si Sand AI la termina, se cobra igual; puedes bajarla desde platform.sand.ai.", "warn");
+      render();
+    });
+    forget.id = "take-batch-forget-" + take.id;
+    forget.disabled = Boolean(busy);
+    buttons.push(forget);
+    out.push(el("div", "button-row", ...buttons), el("p", "help", "La toma se guardará entera como " + name + ".mp4 y cada corte exacto como corte-NN.mp4" + (driveConfigured() ? ", también en Google Drive" : "") + "."));
+    return out;
+  }
+
+  const blobDataUrl = (blob) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error("No se pudo preparar la imagen."));
+    reader.readAsDataURL(blob);
+  });
+
+  async function sendBatch(take) {
+    if (ui.busy[take.id] || take.sand) return;
+    const prompt = promptOf(take);
+    const plan = prompt.plan;
+    if (takeProblems(take, prompt).block.length) return render();
+    const text = prompt.text.trim();
+    if (!text) return setStatus(take.id, "Escribe el prompt de la toma.", "error");
+    const wanted = take.mode === "refs" ? take.cuts : [take.cuts[0]];
+    ui.busy[take.id] = "video";
+    render();
+    try {
+      const blobs = await Promise.all(wanted.map(index => cutImage(index).then(record => record?.blob || null)));
+      const missing = wanted.filter((index, i) => !blobs[i]);
+      if (missing.length) throw new Error("Falta la imagen " + (missing.length === 1 ? "del corte " : "de los cortes ") + cutsWord(missing) + ".");
+      setStatus(take.id, "Preparando " + (blobs.length === 1 ? "la imagen" : "las " + blobs.length + " imágenes") + "…", "busy");
+      const images = await Promise.all(blobs.map(blobDataUrl));
+      const run = (take.runs || 0) + 1;
+      const custom = idDeLinea(take.id, run);
+      const line = lineaDeLote({ customId: custom, prompt: text, imagenes: images, total: plan.total, formato: state.plan.format, audio: magiMouth(take) });
+      const hours = Number($("#take-batch-hours-" + take.id)?.value) || sandHours();
+      const secs = segundosDeLote(plan.total);
+      setStatus(take.id, "Enviando la toma al lote de Sand AI…", "busy");
+      const sent = await sand.enviar([line], { horas: hours, costo: costoDeToma(plan.total), nombre: takeBase(take) + ".jsonl" });
+      take.runs = run;
+      take.sand = { batch: sent.id, custom, at: isoDate(), hours, secs, cost: costoDeToma(plan.total), info: takeInfo(take, plan) };
+      if (sent.expiresAt && isDateText(sent.expiresAt)) take.sand.expires = sent.expiresAt;
+      saveTakes(takesNow());
+      ui.checked[take.id] = Date.now();
+      setStatus(take.id, "Enviada al lote de Sand AI (" + secs + " s · " + usd(take.sand.cost) + "). Llega en horas: abre esta toma más tarde y la app revisa el lote.", "success");
+    } catch (error) {
+      setStatus(take.id, "No se pudo enviar al lote: " + error.message, "error");
+    } finally {
+      delete ui.busy[take.id];
+      render();
+    }
+  }
+
+  async function checkBatch(take, quiet = false) {
+    const pending = take.sand;
+    if (!pending || pending.task || ui.busy[take.id] || !cloudKeys.sand) return;
+    ui.checked[take.id] = Date.now();
+    ui.busy[take.id] = "check";
+    if (!quiet) render();
+    try {
+      const data = await sand.estado(pending.batch);
+      const state_ = leerEstado(data);
+      const progress = data?.progress || {};
+      if (state_.terminado || progress.completed > 0) {
+        const line = lineaDelResultado(await sand.resultado(pending.batch), pending.custom);
+        if (line || state_.terminado) {
+          const result = leerLinea(line);
+          if (result.ok) {
+            pending.task = result.tarea;
+            saveTakes(takesNow());
+            setStatus(take.id, "La toma está lista en Sand AI. Descárgala para cortarla en sus cortes.", "success");
+          } else {
+            delete take.sand;
+            saveTakes(takesNow());
+            setStatus(take.id, result.texto, "error");
+          }
+          return;
+        }
+      }
+      if (state_.vencido) {
+        delete take.sand;
+        saveTakes(takesNow());
+        return setStatus(take.id, state_.texto, "error");
+      }
+      setStatus(take.id, state_.texto + " Revisado a las " + new Date().toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" }) + ".", state_.pausa ? "warn" : "busy");
+    } catch (error) {
+      if (!quiet) setStatus(take.id, "No se pudo revisar el lote: " + error.message, "error");
+    } finally {
+      delete ui.busy[take.id];
+      render();
+    }
+  }
+
+  async function fetchBatch(take) {
+    const pending = take.sand;
+    if (!pending?.task || ui.busy[take.id]) return;
+    const job = await newJob("video", "", pending.info.cuts[0] || take.cuts[0]);
+    ui.busy[take.id] = "video";
+    render();
+    try {
+      setStatus(take.id, "Descargando la toma de Sand AI…", "busy");
+      const blob = await sand.descargar(pending.task);
+      const model = SAND_BATCH.name;
+      if (!pending.billed) {
+        const purpose = "Toma de los cortes " + cutsWord(pending.info.cuts);
+        sesion.reportarGasto({ proveedor: "sand", modelo: model, costo: pending.cost, detalle: purpose });
+        if (state.id === job.projectId) {
+          anotarGasto(state.aiUsage, gastoDeSand({ model, purpose, units: pending.secs, cost: pending.cost }, isoDate()));
+          renderAiUsage();
+        }
+        pending.billed = true;
+        saveTakes(takesNow());
+      }
+      const saved = await finish({ take: pending.info, model }, job, blob);
+      if (take.sand === pending) delete take.sand;
+      saveTakes(takesNow());
+      setStatus(take.id, saved.takeText, saved.warn ? "warn" : "success");
+    } catch (error) {
+      setStatus(take.id, "No se pudo bajar la toma: " + error.message + " Puedes volver a intentarlo.", "error");
+    } finally {
       delete ui.busy[take.id];
       render();
     }
@@ -19714,7 +19959,12 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
     return list.length;
   }
 
-  window.tomas = { restore, entry, cutLine, open: openTakes, finish, suggestions, layout, place, promptOf, detect, cutPieces, autoArm, test: { takeAudio, lipInfo, mouthWarnings } };
+  window.tomas = { restore, entry, cutLine, open: openTakes, finish, suggestions, layout, place, promptOf, detect, cutPieces, autoArm, test: { takeAudio, lipInfo, mouthWarnings, keepImage: async (index, blob) => {
+    // Solo para pruebas: la imagen del corte registrada como si se hubiera generado.
+    const record = { file: "corte-" + pad2(index) + ".png", at: isoDate() };
+    rememberGenerated({ projectId: state.id, cutIndex: index, kind: "image" }, { ...record, where: "prueba" }, "prueba", record.at);
+    await keepCutImage(state.id, index, record, blob);
+  } } };
   // El proyecto abierto al iniciar se leyó sin este lector: sus tomas llegaron tal cual y aquí se revisan.
   if (state?.takes) state.takes = restore(state.takes, state.plan);
 })();

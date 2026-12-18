@@ -133,7 +133,7 @@ export async function handleCuentas(request, env, url, contexto) {
   // Gastos que la app calcula al terminar (imágenes, videos, audio). Los de texto los mide la nube.
   if (ruta === "/api/auth/gasto" && metodo === "POST") {
     const datos = await cuerpo(request);
-    if (!["wavespeed", "elevenlabs"].includes(datos.proveedor) || !Number.isFinite(datos.costo) || datos.costo < 0 || datos.costo > 100) {
+    if (!["wavespeed", "elevenlabs", "sand"].includes(datos.proveedor) || !Number.isFinite(datos.costo) || datos.costo < 0 || datos.costo > 100) {
       return json({ error: { message: "Gasto no válido." } }, 400);
     }
     await registrarGasto(env, usuario.id, { proveedor: datos.proveedor, modelo: datos.modelo, costo: datos.costo, detalle: datos.detalle });

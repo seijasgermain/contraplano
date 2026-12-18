@@ -1,6 +1,6 @@
 // Qué claves guarda la nube (sin verlas nunca: el intermediario solo dice sí o no por servicio).
 import { plain as plano } from "../dominio/texto.js";
-const SERVICIOS = ["gemini", "claude", "openai", "youtube", "getsongbpm", "deezer", "elevenlabs", "wavespeed"];
+const SERVICIOS = ["gemini", "claude", "openai", "youtube", "getsongbpm", "deezer", "elevenlabs", "wavespeed", "sand"];
 
 /**
  * @returns {Promise<{ claves: Record<string, boolean> | null, error: string, simulado?: boolean }>}

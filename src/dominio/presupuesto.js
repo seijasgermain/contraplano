@@ -261,6 +261,7 @@ export function aprobar(calculo, firma, at) {
 /** A qué tarea pertenece un gasto anotado en Gastos IA. */
 export function tareaDelGasto(g) {
   const p = String(g.purpose || "");
+  if (g.provider === "sand") return "video";
   if (g.provider === "wavespeed") {
     if (/lipsync/i.test(p)) return "lipsync";
     if (/^(Video del corte|Toma de los cortes)/.test(p)) return "video";
@@ -287,7 +288,9 @@ export function gastoReal(gastos, desde) {
   }
   const tareas = TAREAS.map((id) => ({ id, gastado: r2(por[id].gastado), veces: por[id].veces, cortes: por[id].cortes.size, reintentos: Math.max(0, por[id].veces - por[id].cortes.size) }));
   const de = (prov) => r2(suma(tareas.filter((t) => (prov === "texto" ? !PROVEEDOR_DE[t.id] : PROVEEDOR_DE[t.id] === prov)).map((t) => t.gastado)));
-  return { tareas, total: r2(suma(tareas.map((t) => t.gastado))), proveedores: { wavespeed: de("wavespeed"), elevenlabs: de("elevenlabs"), texto: de("texto") } };
+  // Las tomas por lote de Sand AI cuentan como video, pero no salen del saldo de WaveSpeed.
+  const sand = r2(suma((gastos || []).filter((g) => g.provider === "sand" && Date.parse(g.at) >= t0 && Number.isFinite(g.cost)).map((g) => g.cost)));
+  return { tareas, total: r2(suma(tareas.map((t) => t.gastado))), proveedores: { wavespeed: r2(de("wavespeed") - sand), sand, elevenlabs: de("elevenlabs"), texto: de("texto") } };
 }
 
 /** Estado frente al presupuesto: bajo la base, pasó la base o pasó también el margen. Solo para avisar. */

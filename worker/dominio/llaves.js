@@ -1,7 +1,7 @@
 // Reglas de la llave del dispositivo para gastar (sin base de datos ni red: se prueban solas).
 // Aprobado por Belkis el 14-dic-2026: permiso de 30 días, huella al momento sobre US$ 2, la administración
 // aprueba los dispositivos nuevos, y una llave renovada por la administración queda activa sin otra huella.
-import { WAVE_IMAGE_MODELS, WAVE_LIPSYNC_MODELS, WAVE_TALK_MODELS, WAVE_VIDEO_MODELS } from "../../compartido/modelos-wavespeed.js";
+import { SAND_BATCH, WAVE_IMAGE_MODELS, WAVE_LIPSYNC_MODELS, WAVE_TALK_MODELS, WAVE_VIDEO_MODELS } from "../../compartido/modelos-wavespeed.js";
 
 const DIA = 86400;
 export const PERMISO_DIAS = 30;
@@ -59,8 +59,21 @@ export function costoEstimado(servicio, ruta, cuerpo, declarado = 0) {
       else propio = precio;
     }
   }
+  if (servicio === "sand" && ruta === "/v2/batches") propio = costoDeLote(cuerpo);
   const declaradoValido = Number.isFinite(Number(declarado)) && Number(declarado) > 0 ? Number(declarado) : 0;
   return Math.round(Math.max(propio, declaradoValido) * 10000) / 10000;
+}
+
+/** Costo de un lote de Sand AI: la suma de los segundos de cada línea del JSONL × US$ 0,05 (duración -1 o rara: 30 s). */
+export function costoDeLote(texto) {
+  let segundos = 0;
+  for (const linea of String(texto || "").split("\n")) {
+    if (!linea.trim()) continue;
+    let duracion;
+    try { duracion = Number(JSON.parse(linea)?.body?.duration); } catch { duracion = NaN; }
+    segundos += Number.isFinite(duracion) && duracion >= SAND_BATCH.min ? Math.min(SAND_BATCH.max, Math.ceil(duracion)) : SAND_BATCH.max;
+  }
+  return Math.round(segundos * SAND_BATCH.price * 10000) / 10000;
 }
 
 export const esGastoGrande = (costo, umbral = UMBRAL_GASTO_GRANDE) => Number(costo) > umbral;
@@ -69,6 +82,7 @@ export const esGastoGrande = (costo, umbral = UMBRAL_GASTO_GRANDE) => Number(cos
 export function gasta(servicio, ruta, metodo) {
   if (metodo !== "POST") return false;
   if (servicio === "wavespeed") return ruta !== "/api/v3/media/upload/binary";
+  if (servicio === "sand") return ruta === "/v2/batches";
   return ["gemini", "claude", "openai", "elevenlabs"].includes(servicio);
 }
 

@@ -78,6 +78,20 @@ export const UPSTREAMS = {
     secret: env => env.WAVESPEED_API_KEY,
     auth: (headers, key) => headers.set("Authorization", "Bearer " + key),
   },
+  // Sand AI (MAGI-2 directo): tomas por lote, estado y resultado del lote, la generación, su video y el saldo.
+  sand: {
+    origin: "https://api.sand.ai",
+    routes: [
+      ["GET", /^\/v1\/balance$/],
+      ["POST", /^\/v2\/batches$/],
+      ["GET", /^\/v2\/batches\/[A-Za-z0-9_-]{1,100}$/],
+      ["GET", /^\/v2\/batches\/[A-Za-z0-9_-]{1,100}\/result$/],
+      ["GET", /^\/v2\/generations\/[A-Za-z0-9_-]{1,100}$/],
+      ["GET", /^\/media\/[A-Za-z0-9_-]{1,100}$/],
+    ],
+    secret: env => env.SAND_API_KEY,
+    auth: (headers, key) => headers.set("Authorization", "Bearer " + key),
+  },
 };
 
 // Método permitido para una ruta del servicio, o "" si la ruta no está permitida.

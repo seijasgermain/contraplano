@@ -11,6 +11,7 @@ export const SECRETS = {
   YOUTUBE_API_KEY: "secreto-youtube-123",
   ELEVENLABS_API_KEY: "secreto-eleven-123",
   WAVESPEED_API_KEY: "secreto-wave-123",
+  SAND_API_KEY: "secreto-sand-123",
   GOOGLE_CLIENT_SECRET: "secreto-google-123",
 };
 
