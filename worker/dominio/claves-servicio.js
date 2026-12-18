@@ -6,6 +6,7 @@ export const SERVICIOS = {
   claude: { nombre: "Claude", variable: "ANTHROPIC_API_KEY" },
   openai: { nombre: "OpenAI", variable: "OPENAI_API_KEY" },
   wavespeed: { nombre: "WaveSpeed", variable: "WAVESPEED_API_KEY" },
+  sand: { nombre: "Sand AI (MAGI-2)", variable: "SAND_API_KEY" },
   elevenlabs: { nombre: "ElevenLabs", variable: "ELEVENLABS_API_KEY" },
   youtube: { nombre: "YouTube", variable: "YOUTUBE_API_KEY" },
   getsongbpm: { nombre: "GetSongBPM", variable: "GETSONGBPM_API_KEY" },
@@ -35,6 +36,10 @@ export function leerPrueba(servicio, status, cuerpo) {
   if (status < 200 || status >= 300) return "";
   if (servicio === "wavespeed") {
     const saldo = Number(cuerpo?.data?.balance);
+    return Number.isFinite(saldo) && saldo <= 0 ? "sin-saldo" : "funciona";
+  }
+  if (servicio === "sand") {
+    const saldo = Number(cuerpo?.availableBalance);
     return Number.isFinite(saldo) && saldo <= 0 ? "sin-saldo" : "funciona";
   }
   if (servicio === "elevenlabs") {

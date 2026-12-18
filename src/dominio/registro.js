@@ -24,6 +24,10 @@ export function gastoDeIA({ provider, model, payload, purpose, search = false },
 export const gastoDeWaveSpeed = ({ model, purpose, units, unit, cost }, at) =>
   ({ at, provider: "wavespeed", model, purpose, input: units, output: 0, cost: redondeo(cost), unit });
 
+/** Gasto de una toma de MAGI-2 hecha por lote directo con Sand AI. */
+export const gastoDeSand = ({ model, purpose, units, cost }, at) =>
+  ({ at, provider: "sand", model, purpose, input: units, output: 0, cost: redondeo(cost), unit: "segundos" });
+
 /** Gasto de ElevenLabs (voz, efectos o música), con sus créditos. */
 export const gastoDeElevenLabs = ({ model, purpose, units, unit, credits, cost }, at) => ({
   at, provider: "elevenlabs", model, purpose, input: Math.max(0, Math.round(units)), output: 0,

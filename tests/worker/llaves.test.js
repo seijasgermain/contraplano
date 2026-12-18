@@ -29,6 +29,8 @@ describe("reglas de la llave", () => {
     expect(gasta("wavespeed", "/api/v3/balance", "GET")).toBe(false);
     expect(gasta("wavespeed", "/api/v3/sand-ai/magi-2/image-to-video", "POST")).toBe(true);
     expect(gasta("youtube", "/youtube/v3/videos", "GET")).toBe(false);
+    expect(gasta("sand", "/v2/batches", "POST")).toBe(true);
+    expect(gasta("sand", "/v1/balance", "GET")).toBe(false);
   });
 
   it("estima el costo con el modelo, la resolución y los segundos, o con lo que declara la app", () => {
@@ -37,6 +39,9 @@ describe("reglas de la llave", () => {
     expect(costoEstimado("wavespeed", "/api/v3/google/nano-banana-2.1/edit", { resolution: "2k" })).toBeCloseTo(0.054);
     expect(costoEstimado("wavespeed", "/api/v3/sync/lipsync-3", {}, 2.4)).toBeCloseTo(2.4);
     expect(costoEstimado("gemini", "/v1beta/models/x:generateContent", null, "abc")).toBe(0);
+    // Lote de Sand AI: suma los segundos de cada línea a US$ 0,05 (una duración rara cuenta 30 s).
+    const lote = [{ custom_id: "a", body: { duration: 8 } }, { custom_id: "b", body: { duration: 10 } }, { custom_id: "c", body: { duration: -1 } }].map((l) => JSON.stringify(l)).join("\n");
+    expect(costoEstimado("sand", "/v2/batches", lote)).toBeCloseTo(2.4);
   });
 });
 

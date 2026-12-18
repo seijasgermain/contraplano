@@ -9,13 +9,14 @@ import { leerClavesNube } from "./proveedores/nube-claves.js";
 import { crearDeezer, crearGetSongBpm, crearYouTube } from "./proveedores/musica.js";
 import { DRIVE_API, DRIVE_FOLDER_MIME, DriveAuthError, crearDrive, crearDriveNube, driveQuote } from "./proveedores/drive.js";
 import { WAVE_ID, WAVE_PHASES, crearWaveSpeed, waveProgress } from "./proveedores/wavespeed.js";
+import { SAND_BATCH } from "../compartido/modelos-wavespeed.js";
 import { insigniasDePasos, lineaDelPaso, PASO_DE_ETAPA } from "./pantallas/pasos.js";
 import { pintarReparto } from "./pantallas/reparto.js";
 import { pintarCortes, vistaCortes } from "./pantallas/cortes.js";
 import { pintarFinal } from "./pantallas/final.js";
 import { AI_PRICES } from "../compartido/precios.js";
 import { pintarGastoContraPresupuesto, pintarPrecios, pintarPresupuesto } from "./pantallas/presupuesto.js";
-import { FUENTES, MARGEN_MAX, NOMBRE_TAREA, aplicarPreciosPropios, aprobar as aprobarPresupuesto, calcularPresupuesto, cambiarPrecio, datosDelPlan, dolares, estadoGasto, firmaPresupuesto, gastoReal, leerValor, opcionesDeModelos, preciosDe, preciosPropios, restaurarPrecio, restaurarPresupuesto } from "./dominio/presupuesto.js";
+import { BOCA_MAGI, FUENTES, MARGEN_MAX, NOMBRE_TAREA, aplicarPreciosPropios, aprobar as aprobarPresupuesto, calcularPresupuesto, cambiarPrecio, datosDelPlan, dolares, estadoGasto, firmaPresupuesto, gastoReal, leerValor, opcionesDeModelos, preciosDe, preciosPropios, restaurarPrecio, restaurarPresupuesto } from "./dominio/presupuesto.js";
 import { MODOS_MUSICA, MUSICA_CORTE, SENTIMIENTOS, modoMusica, musicaDelCorte, nombrePieza, piezasPorCorte, promptMusica, sentimiento, textoPieza, tramosSentimiento } from "./dominio/musica.js";
 import { cambiosDesde, nombreBase, restaurarFinal, textoCambios, textoFaltan } from "./dominio/exportar.js";
 import { abrirTeleprompter } from "./pantallas/teleprompter-lineas.js";
@@ -29,7 +30,9 @@ import { AUDIO_LANGS, AUDIO_MODES, DEEZER_SPAN, VOICE_EDGE, asBpm, clipAnalysis,
 import { REF_ROLES, SHEET_ROLES, SHEET_STYLES, bodyPhoto, facePhoto, refHasPhoto, refPhotoKey, sheetPrompt, sheetRealistic, sheetRoleFor, sheetTargets, sheetTextPrompt, viewPhoto } from "./dominio/fichas.js";
 import { addLookWardrobe, garmentName, lookSpans, lookSwaps, lookTerms, nextLookId, sameGarment, scriptWardrobe, suggestedLookName, suggestedLookWardrobe, wardrobeCheck, wardrobeFixReport, wardrobeFixRules, wardrobeIssue } from "./dominio/vestuario.js";
 import { ARTIST_GENRES, ARTIST_TYPES, ARTIST_WHO, BPM_TOLERANCE, DRIVE_FILE_ID, LIB_ID, LOOK_ID, MAX_CUT_VERSIONS, MAX_LOOKS, MAX_REF_ITEMS, MAX_REF_PHOTOS, PHOTO_ID, REF_TYPES, STYLE_PALETTES, STYLE_TONES, STYLE_VISUALS, isDateText, toneGuides, toneMoods, isoDate, parseVideoURL, planKeyOf, safeMusicReference, songSignature, tempoSource, validEdgeUnits, validRange, validatePlan, voiceTrimValue } from "./dominio/proyecto.js";
-import { anotarAccion, anotarGasto, gastoDeElevenLabs, gastoDeIA, gastoDeWaveSpeed } from "./dominio/registro.js";
+import { anotarAccion, anotarGasto, gastoDeElevenLabs, gastoDeIA, gastoDeSand, gastoDeWaveSpeed } from "./dominio/registro.js";
+import { costoDeToma, idDeLinea, leerEstado, leerLinea, lineaDeLote, lineaDelResultado, segundosDeLote } from "./dominio/sand-lote.js";
+import { crearSand } from "./proveedores/sand.js";
 import { alternarUsado, estadoDelPrompt, limpiarEntrada, marcarCopiado } from "./dominio/prompts-usados.js";
 import { cambioEnOtroLado, esConflicto } from "./dominio/sincronia.js";
 import { cutRange, gapWarning, savedVideoText, secondsText, sectionColor } from "./dominio/cortes.js";
@@ -40,6 +43,7 @@ import { ANALYSIS_FORMATS, ANALYSIS_GENRES, ANALYSIS_KINDS, ANALYSIS_KINDS_PLURA
 import { adaptComposition, applyComposition, beatPhase, compositionKey, compositionPayload } from "./dominio/composicion.js";
 import { SONG_SECTIONS } from "./dominio/secciones.js";
 import { SONGS_TEMPLATE, VISIBLE_REFERENCES, deltaLabel, parsePastedSongs, rankReferences, referenceMatches, tempoDelta } from "./dominio/referencias.js";
+import { TOMA } from "./dominio/tomas-largas.js";
 import { MAX_PARRAFOS, NARRACIONES, corteEn, idNuevo, leerParrafos, modoNarracion, palabrasQueCaben, parrafosDesdeCortes, partirTexto, repartirEnCortes, repasar, segundosDeTexto } from "./dominio/voz-en-off.js";
 
 // La generación de imagen, video y lipsync: va dentro de la pantalla del corte (ver embedMedia).
@@ -278,6 +282,8 @@ function hideToast() {
 }
 
 // Tomas largas (tomas.js): varios cortes animados en un solo video.
+// Las tomas se leen con tomas.restore, que se define al final de este archivo. Al abrir la app el proyecto se carga
+// antes: entonces no hay lector y las tomas pasan tal cual (readProject no las descarta); se revisan cuando carga.
 const projectFrom = (file) => readProject(file, { prompts: restorePrompts, tomas: window.tomas ? tomas.restore : null });
 const titleOf = (project) => project.name.trim() || "Proyecto sin título";
 
@@ -329,6 +335,7 @@ function renderAiUsage() {
     detail.append(el("strong", "", entry.purpose),
       el("span", "help", entry.provider === "wavespeed" ?
         "WaveSpeed · " + entry.model + " · " + (entry.unit === "segundos" ? tokensText(entry.input) + " segundos de video" : entry.input === 1 ? "1 imagen" : tokensText(entry.input) + " imágenes") :
+        entry.provider === "sand" ? "Sand AI por lote · " + entry.model + " · " + tokensText(entry.input) + " segundos de video" :
         entry.provider === "elevenlabs" ?
         "ElevenLabs · " + entry.model + " · " + tokensText(entry.input) + " " + entry.unit + (entry.credits ? " · " + tokensText(entry.credits) + " créditos" : "") :
         PROVIDERS[entry.provider].name + " · " + entry.model + " · " + tokensText(entry.input) + " tokens de entrada · " + tokensText(entry.output) + " de salida" +
@@ -1418,6 +1425,8 @@ async function generateAiPrompts(button, statusSelector, lang = state.promptLang
     });
     state.promptLang = lang;
     state.promptStyle = styleHash();
+    // Tomas largas elegidas en el presupuesto: se arman ya (si no había ninguna).
+    try { window.tomas?.autoArm(); } catch (error) { console.error(error); }
     state.promptModel = (override?.model || aiSettings[provider].model).slice(0, 80);
     logAction("Prompts escritos con " + state.promptModel + " en " + PROMPT_LANGS[lang] + " · " + total + " cortes", { save: false });
     // Si alguno salió sin la ropa del look de su foto, se agrega ahora (si falla, queda el botón en la lista).
@@ -2039,10 +2048,23 @@ function budgetChoice() {
   return {
     imagen: mine("imagen") ? MIO : media.imageModel + "@" + media.imageRes,
     video: mine("video") ? MIO : media.videoModel + "@" + media.videoRes,
-    lipsync: mine("lipsync") ? MIO : media.lipMode === "onestep" ? "onestep:" + media.talkModel + "@" + media.talkRes : "normal:" + media.lipModel + "@" + media.lipRes,
+    lipsync: mine("lipsync") ? MIO : budgetMagiMouth() ? BOCA_MAGI : media.lipMode === "onestep" ? "onestep:" + media.talkModel + "@" + media.talkRes : "normal:" + media.lipModel + "@" + media.lipRes,
+    // Tomas largas (diseño 17-dic): varios cortes en un video de MAGI-2 de hasta 10 s.
+    tomas: budgetTakes(),
     voces: b.voces === "rec" ? "rec" : state.audio?.model || "eleven_v4",
     texto: { proveedor: provider, modelo: promptModelName(), nombre: PROVIDERS[provider]?.name || "Textos" },
   };
+}
+
+/** ¿Se anima con tomas largas? Solo con MAGI-2 y si el video no se hace por tu cuenta. */
+function budgetTakes() {
+  const b = budgetState();
+  return b.tomas === true && media.videoModel === "magi" && b.propio?.tareas?.video !== true;
+}
+
+/** ¿La boca la hace MAGI-2 dentro de la toma? Solo con tomas largas y lipsync en dos pasos. */
+function budgetMagiMouth() {
+  return budgetTakes() && budgetState().boca === true && media.lipMode !== "onestep";
 }
 
 function budgetNow() {
@@ -2086,7 +2108,9 @@ function budgetOptions() {
   const current = promptModelName();
   const texts = (MODEL_CATALOG[provider] || []).filter((m) => AI_PRICES[m.id]).map((m) => ({ valor: m.id, texto: m.name }));
   if (!texts.some((t) => t.valor === current)) texts.unshift({ valor: current, texto: current });
-  return { ...o, texto: texts };
+  // Con tomas largas, la boca la puede hacer MAGI-2 (sin lipsync aparte).
+  const lipsync = budgetTakes() ? [o.lipsync[0], { valor: BOCA_MAGI, texto: "Boca de MAGI-2 · US$ 0" }, ...o.lipsync.slice(1)] : o.lipsync;
+  return { ...o, lipsync, texto: texts };
 }
 
 function buildBudget() {
@@ -2097,6 +2121,7 @@ function buildBudget() {
     calculo: now.calculo, aprobado: b.aprobado, cambio: now.cambio, plegado: !budgetUi.open,
     puedeAprobar: Boolean(state.approved && isCurrentPlan() && (!b.aprobado || now.cambio || budgetUi.open)),
     fecha: (iso) => formatWhen(iso), chips: budgetChips(now.datos), opciones: budgetOptions(), eleccion, margen: b.margen, abiertas: budgetUi.folds,
+    tomas: { puede: media.videoModel === "magi" && b.propio?.tareas?.video !== true, activo: budgetTakes(), alElegir: chooseBudgetTakes },
     nota: "Imagen, video y lipsync usan aquí el mismo modelo que al generar. «Por mi cuenta» los deja en US$ 0: cada corte te da el prompt y las referencias para hacerlos fuera y el botón para subir el resultado. Los textos son los prompts (Ajustes › IA de los prompts).",
     alElegir: chooseBudgetModel,
     alMargen: (k, d) => {
@@ -2135,7 +2160,27 @@ function renderProposalControls() {
   drawIcons(fresh);
 }
 
+function chooseBudgetTakes(on) {
+  const b = budgetState();
+  if (b.tomas === on) return;
+  b.tomas = on;
+  logAction("Video: " + (on ? "tomas largas de hasta " + TOMA.max + " s" : "un video por corte"), { save: false });
+  keepDraft();
+  refreshBudget(on ? "#budget-takes-on" : "#budget-takes-off");
+}
+
 function chooseBudgetModel(task, value) {
+  if (task === "lipsync") {
+    const b = budgetState();
+    const mouth = value === BOCA_MAGI;
+    if (b.boca !== mouth) { b.boca = mouth; keepDraft(); }
+    if (mouth) {
+      // La boca de MAGI-2 necesita lipsync en dos pasos (el respaldo va sobre el video de la toma).
+      if (media.lipMode === "onestep") { media.lipMode = "normal"; remember("lip-mode", "normal"); }
+      if (b.propio?.tareas?.lipsync) b.propio = elegirEnProyecto(b.propio, "lipsync", false);
+      return refreshBudget("#budget-model-lipsync");
+    }
+  }
   if (TAREAS_PROPIAS.includes(task)) {
     const b = budgetState();
     const mine = value === MIO;
@@ -10574,6 +10619,7 @@ const remember = (key, value) => { try { almacen.setItem("contraplano:wave:" + k
 
 // WaveSpeed por la nube (src/proveedores/wavespeed.js). Estos nombres quedan como atajos para el código existente.
 const wave = crearWaveSpeed({ enNube: () => Boolean(cloudKeys.wavespeed) });
+const sand = crearSand({ enNube: () => Boolean(cloudKeys.sand) });
 const waveJson = wave.json;
 const waveRun = wave.ejecutar;
 const waveWait = wave.esperar;
@@ -18325,10 +18371,16 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
   "use strict";
 
   const MAX = 30, MIN = 4, MARGIN = 0.3, MAX_SHOTS = 6;
+  // Las tomas que propone la app duran hasta 10 s (pedido de Belkis, 17-dic). A mano se puede llegar a 30 s.
+  const SUGGEST_MAX = TOMA.max;
+  // Ritmo con el que MAGI-2 sincroniza bien la boca según pruebas publicadas (no es dato oficial): entre 2 y 2,8 palabras
+  // por segundo (10–14 cada 5 s; un validador público avisa pasado ~12 cada 5 s). Se avisa pasado 2,4.
+  const WORDS_PER_SECOND = 2.4;
   const I2V = "/api/v3/sand-ai/magi-2/image-to-video";
   const R2V = "/api/v3/sand-ai/magi-2/reference-to-video";
   const REMOTE_HOURS = 20;
-  const ui = { view: null, status: {}, busy: {}, blobs: new Map(), audio: new Map(), lipModel: "sync3", lipRes: "orig", lipLang: "", hooked: false };
+  const ui = { view: null, status: {}, busy: {}, blobs: new Map(), audio: new Map(), lipModel: "sync3", lipRes: "orig", lipLang: "", hooked: false, checked: {} };
+  const SAND_HOURS = "contraplano:sand:plazo";
   const round3 = (value) => Math.round(value * 1000) / 1000;
   const price = () => WAVE_VIDEO_MODELS.magi.prices["1080p"];
   const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
@@ -18351,6 +18403,10 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
         take.prompt = item.prompt.slice(0, 15000);
         take.promptFor = typeof item.promptFor === "string" ? item.promptFor.slice(0, 40) : "";
       }
+      // Dónde se anima: WaveSpeed (al momento) o Sand AI por lote. Y el lote que espera, si lo hay.
+      if (item.via === "sand") take.via = "sand";
+      const batch = restoreBatch(item.sand);
+      if (batch) take.sand = batch;
       const video = restoreVideo(item.video);
       if (video) take.video = video;
       const lip = restoreVideo(item.lip);
@@ -18358,6 +18414,28 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
       list.push(take);
     }
     return list.length ? { key: raw.key, list } : null;
+  }
+
+  // Lote de Sand AI enviado y todavía no descargado. info guarda los planos con los que se envió, para cortarla igual.
+  function restoreBatch(raw) {
+    const id = /^[A-Za-z0-9_-]{1,100}$/;
+    if (!raw || typeof raw !== "object" || !id.test(raw.batch || "") || !id.test(raw.custom || "") || !isDateText(raw.at)) return null;
+    const info = raw.info;
+    const time = (value) => Number.isFinite(value) && value >= 0 && value <= 60;
+    if (!info || typeof info !== "object" || !Array.isArray(info.shots) || !info.shots.length || info.shots.length > MAX_SHOTS ||
+      !info.shots.every(shot => shot && Number.isInteger(shot.cut) && ["d", "pre", "post", "a", "b"].every(k => time(shot[k]))) ||
+      !Array.isArray(info.cuts) || !time(info.total) || typeof info.base !== "string" || !/^[\w.-]{1,120}$/.test(info.base)) return null;
+    const out = {
+      batch: raw.batch, custom: raw.custom, at: raw.at, hours: SAND_BATCH.windows.includes(raw.hours) ? raw.hours : SAND_BATCH.window,
+      secs: Number.isInteger(raw.secs) && raw.secs >= SAND_BATCH.min && raw.secs <= SAND_BATCH.max ? raw.secs : segundosDeLote(info.total),
+      info: { id: plain(info.id).slice(0, 10), kind: "video", cuts: info.cuts.filter(Number.isInteger).slice(0, MAX_SHOTS), total: info.total, sig: plain(info.sig).slice(0, 40),
+        mode: info.mode === "refs" ? "refs" : "image", base: info.base, shots: info.shots.map(({ cut, d, pre, post, a, b }) => ({ cut, d, pre, post, a, b })) },
+    };
+    out.cost = Math.round(out.secs * SAND_BATCH.price * 10000) / 10000;
+    if (isDateText(raw.expires)) out.expires = raw.expires;
+    if (id.test(raw.task || "")) out.task = raw.task;
+    if (raw.billed === true) out.billed = true;
+    return out;
   }
 
   function restoreVideo(raw) {
@@ -18434,7 +18512,8 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
     if (refs.chars.some(entry => entry.unknownLook)) return null;
     const place = refs.location?.id || "";
     const people = refs.chars.map(entry => entry.item.id + ":" + (entry.look?.id || "")).sort().join(",");
-    return place || people ? place + "|" + people : null;
+    // Los cortes con lipsync van en tomas aparte: así su boca (de MAGI-2 o aparte) solo cubre segundos con voz.
+    return place || people ? place + "|" + people + (cut.lipsync ? "|lip" : "") : null;
   }
 
   function groupText(cut) {
@@ -18442,6 +18521,9 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
     const people = refs.chars.map(entry => entry.item.name + (entry.item.looks.length > 1 && entry.look ? " (" + entry.look.name + ")" : "")).join(", ");
     return [people, refs.location?.name].filter(Boolean).join(" · ");
   }
+
+  // Mismo lugar, personas y look, sin mirar si lleva lipsync (para avisar al juntar cortes a mano).
+  const sceneOf = (cut) => (groupOf(cut) || "").replace(/\|lip$/, "") || null;
 
   const hasVideo = (index) => generatedFiles(index, "animation").length > 0;
 
@@ -18467,7 +18549,7 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
         pack = [];
       };
       for (const index of list) {
-        if (pack.length >= MAX_SHOTS || layout([...pack, index]).over) close();
+        if (pack.length >= MAX_SHOTS || layout([...pack, index]).total > SUGGEST_MAX || layout([...pack, index]).over) close();
         pack.push(index);
       }
       close();
@@ -18490,7 +18572,81 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
     return end > max * 0.4 ? part.slice(0, end + 1) : part.replace(/\s+\S*$/, "") + "…";
   }
 
-  function autoPrompt(mode, plan) {
+  // ---------- Boca de MAGI-2 ----------
+  // Con tomas largas y «La boca la hace MAGI-2» en el presupuesto, la toma con lipsync se pide con el audio de MAGI-2
+  // encendido y la letra exacta de cada plano entre comillas. El lipsync aparte queda de respaldo, toma por toma.
+  const magiMouth = (take) => budgetMagiMouth() && take.cuts.some(index => planCutOf(index)?.lipsync);
+  // La línea del corte sin el «Nombre:» del guion ni comillas: solo las palabras que se dicen o cantan.
+  const speakerOf = (cut) => /^\s*([^:«"]{1,40}):\s*\S/.exec(String(cut.dialogue || ""))?.[1].trim() || "";
+  const lineOf = (cut) => String(cut.dialogue || "").replace(/\s+/g, " ").trim()
+    .replace(/^[^:«"]{1,40}:\s*/, "").replace(/^[«"“]+|[»"”]+[.!?…]*$/g, "").trim();
+  const wordsOf = (text) => text ? text.split(" ").filter(Boolean).length : 0;
+
+  /** Cortes con lipsync cuya letra falta o no cabe al ritmo en que MAGI-2 sincroniza bien. */
+  function mouthWarnings(take) {
+    const out = [];
+    for (const index of take.cuts) {
+      const cut = planCutOf(index);
+      if (!cut?.lipsync) continue;
+      const words = wordsOf(lineOf(cut));
+      const fit = Math.max(1, Math.floor(cutSpan(cut) * WORDS_PER_SECOND));
+      if (!words) out.push("Corte " + pad2(index) + ": sin la letra exacta MAGI-2 mueve la boca sin palabras claras. Escríbela en el corte (" + (state.plan.music ? "Canta" : "Dice") + ").");
+      else if (words > fit) out.push("Corte " + pad2(index) + ": " + words + " palabras en " + secondsText(cutSpan(cut)) + " (caben unas " + fit + "). Puede salir apurada: si no coincide, usa el lipsync aparte en esta toma.");
+    }
+    return out;
+  }
+
+  // Prompt de una toma con boca de MAGI-2. Estructura de la guía oficial de Sand AI (SandAI-org/magi-skills,
+  // magi2-prompt-guide-skill, revisada el 17-dic-2026): visión general, una línea de tiempo con cada tramo «inicio–fin»
+  // en su propia línea y la acción debajo, sonido aparte con quién canta o habla, las palabras exactas en su idioma
+  // (sin traducir), cómo se dicen y en qué segundos, y al final las restricciones clave (duración, cortes, timecodes
+  // que no salen en la imagen). Los planos sin voz piden labios cerrados; sin música ni subtítulos (después va tu audio).
+  function mouthPrompt(mode, plan) {
+    const en = state.promptLang !== "es";
+    const num = (value) => { const text = (Math.round(value * 10) / 10).toFixed(1); return en ? text : text.replace(".", ","); };
+    const span = (a, b) => num(a) + "–" + num(b) + (en ? " seconds" : " segundos");
+    const join = (list) => list.length < 2 ? list.join("") : list.slice(0, -1).join(", ") + (en ? " and " : " y ") + list.at(-1);
+    const n = plan.shots.length;
+    const refs = mode === "refs";
+    const sing = Boolean(state.plan.music);
+    const cuts = join(plan.shots.slice(0, -1).map(shot => num(shot.b)));
+    const who = (cut) => speakerOf(cut) || cutRefs(cut).chars[0]?.item.name || (en ? (sing ? "the singer" : "the speaker") : (sing ? "la persona que canta" : "la persona que habla"));
+    const format = state.plan.format === "9:16" ? (en ? "vertical" : "vertical") : (en ? "horizontal" : "horizontal");
+    const out = [en ? "[Overview]" : "[Visión general]", en ?
+      "One " + plan.total + "-second " + format + " video made of " + n + " shots joined by hard cuts. " + (refs ? "Image 1 to Image " + n + " show how each shot begins, in order; keep the same faces, hair, earrings, wardrobe and place as in those images." : "Shot 1 starts exactly on the first frame; the same people, place and wardrobe in every shot, with faces, hair, earrings and clothes exactly as in the first frame, also in wide shots.") :
+      "Un video " + format + " de " + plan.total + " segundos con " + n + " planos unidos por cortes secos. " + (refs ? "De Image 1 a Image " + n + " se ve cómo empieza cada plano, en orden; mantén las mismas caras, cabello, aretes, vestuario y lugar de esas imágenes." : "El plano 1 empieza exactamente en el primer fotograma; las mismas personas, lugar y vestuario en todos los planos, con caras, cabello, aretes y ropa exactamente como en el primer fotograma, también en los planos abiertos."),
+    "", en ? "[Shot progression]" : "[Planos]"];
+    const voices = [];
+    plan.shots.forEach((shot, i) => {
+      const cut = planCutOf(shot.cut);
+      const texts = cutTexts(cut);
+      const parts = [];
+      if (i) parts.push(en ? "Hard cut to a new framing." : "Corte seco a un encuadre nuevo.");
+      if (refs) parts.push("(Image " + (i + 1) + ")");
+      if (i || refs) parts.push(shortText(texts.image, 400));
+      parts.push(shortText(texts.video, 400));
+      if (cut.lipsync) {
+        parts.push(en ? who(cut) + "'s face and mouth are clearly visible; only " + who(cut) + " " + (sing ? "sings" : "speaks") + ", to camera." :
+          "La cara y la boca de " + who(cut) + " se ven claras; solo " + who(cut) + " " + (sing ? "canta" : "habla") + ", a cámara.");
+        const line = lineOf(cut);
+        voices.push(span(shot.from, shot.to) + ": " + (line ? (en ? who(cut) + (sing ? " sings" : " says") + " exactly \"" + line + "\" (keep these words and this language; do not translate), " + (sing ? "on the beat, " : "") + "lips matching every syllable." :
+          who(cut) + (sing ? " canta" : " dice") + " exactamente \"" + line + "\" (estas palabras y en este idioma, sin traducir), " + (sing ? "a tiempo, " : "") + "con los labios en cada sílaba.") :
+          (en ? who(cut) + (sing ? " sings" : " speaks") + ", lips matching the voice." : who(cut) + (sing ? " canta" : " habla") + ", con los labios siguiendo la voz.")));
+      } else {
+        parts.push(en ? "Lips closed, nobody speaks or sings." : "Labios cerrados, nadie habla ni canta.");
+        voices.push(span(shot.a, shot.b) + (en ? ": silence, lips closed." : ": silencio, labios cerrados."));
+      }
+      out.push(span(shot.a, shot.b), parts.filter(Boolean).join(" "), "");
+    });
+    out.push(en ? "[Sound]" : "[Sonido]", en ? "Only the voice, close and dry. No music, no other voices, no subtitles." : "Solo la voz, cercana y seca. Sin música, sin otras voces, sin subtítulos.", ...voices, "");
+    out.push(en ? "[Key constraints]" : "[Restricciones clave]", en ?
+      "Total duration " + plan.total + " seconds, " + n + " shots, hard cuts at " + cuts + " seconds; no fades or transitions. Timecodes are instructions only and must not appear in the image. Lips move only during the quoted words." :
+      "Duración total " + plan.total + " segundos, " + n + " planos, cortes secos en los segundos " + cuts + "; sin fundidos ni transiciones. Los tiempos son instrucciones y no deben verse en la imagen. Los labios solo se mueven con las palabras entre comillas.");
+    return out.join("\n");
+  }
+
+  function autoPrompt(mode, plan, mouth = false) {
+    if (mouth) return mouthPrompt(mode, plan);
     const en = state.promptLang !== "es";
     const num = (value) => { const text = String(Math.round(value * 10) / 10); return en ? text : text.replace(".", ","); };
     const join = (list) => list.length < 2 ? list.join("") : list.slice(0, -1).join(", ") + (en ? " and " : " y ") + list.at(-1);
@@ -18520,7 +18676,7 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
 
   function promptOf(take) {
     const plan = layout(take.cuts);
-    const auto = autoPrompt(take.mode, plan);
+    const auto = autoPrompt(take.mode, plan, magiMouth(take));
     const sig = hashText(auto);
     if (take.prompt) return { text: take.prompt, edited: true, stale: take.promptFor !== sig, sig, plan };
     return { text: auto, edited: false, stale: false, sig, plan };
@@ -18688,15 +18844,24 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
     const stale = staleVideoCuts().filter(cut => take.cuts.includes(cut.index));
     if (stale.length) block.push("Antes de animar, actualiza el prompt de video de " + (stale.length === 1 ? "el corte " : "los cortes ") + cutsWord(stale.map(cut => cut.index)) + " para sus tiempos nuevos (el aviso «Cambió» de la lista).");
     if (prompt.stale) block.push("Los cortes o sus tiempos cambiaron desde que editaste el prompt de la toma: rehazlo o revísalo (al editarlo, se da por revisado).");
-    const groups = new Set(take.cuts.map(index => groupOf(planCutOf(index))));
+    const groups = new Set(take.cuts.map(index => sceneOf(planCutOf(index))));
     if (groups.size > 1) warn.push("No todos los cortes tienen el mismo lugar, las mismas personas y el mismo look. " + (take.mode === "image" ? "MAGI-2 parte de una sola imagen: los planos con otro lugar o ropa pueden salir mal." : "Revisa que cada imagen muestre lo que pide su plano."));
     const unknown = take.cuts.filter(index => cutRefs(planCutOf(index)).chars.some(entry => entry.unknownLook));
     if (unknown.length) warn.push("Falta elegir el look de un personaje en " + (unknown.length === 1 ? "el corte " : "los cortes ") + cutsWord(unknown) + ".");
+    if (magiMouth(take)) {
+      warn.push(...mouthWarnings(take));
+      if (take.cuts.some(index => !planCutOf(index)?.lipsync)) warn.push("Esta toma junta cortes con y sin lipsync: MAGI-2 genera voz y en los planos sin lipsync se le pide labios cerrados.");
+    }
     if (take.video?.sig && take.video.sig !== layoutSig(plan)) warn.push("Los cortes o sus tiempos cambiaron desde que se animó esta toma: vuelve a animarla para que coincida.");
     return { block, warn };
   }
 
   function renderTake(body, take) {
+    // Un lote que espera se revisa solo al abrir la toma (como mucho una vez por minuto).
+    if (take.sand && !take.sand.task && cloudKeys.sand && !ui.busy[take.id] && Date.now() - (ui.checked[take.id] || 0) > 60000) {
+      ui.checked[take.id] = Date.now();
+      setTimeout(() => checkBatch(take, true), 0);
+    }
     const prompt = promptOf(take);
     const plan = prompt.plan;
     const busy = ui.busy[take.id];
@@ -18734,14 +18899,14 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
     const taken = new Set(takesNow().filter(item => item !== take).flatMap(item => item.cuts));
     const candidates = state.plan.cuts.filter(cut => !take.cuts.includes(cut.index) && !taken.has(cut.index));
     if (candidates.length && !busy && take.cuts.length < MAX_SHOTS) {
-      const group = groupOf(planCutOf(take.cuts[0]));
+      const group = sceneOf(planCutOf(take.cuts[0]));
       const select = el("select", "", el("option", "", "Agregar un corte…"));
       select.id = "take-add-" + take.id;
       select.options[0].value = "";
       for (const cut of candidates) {
         const fits = !layout([...take.cuts, cut.index]).over;
         const option = el("option", "", pad2(cut.index) + " · " + secondsText(cutSpan(cut)) + " · " + shortText(cut.shot || cut.action, 50) +
-          (groupOf(cut) !== group ? " (otro lugar, personas o look)" : "") + (hasVideo(cut.index) ? " (ya tiene video)" : "") + (fits ? "" : " (no cabe en 30 s)"));
+          (sceneOf(cut) !== group ? " (otro lugar, personas o look)" : "") + (hasVideo(cut.index) ? " (ya tiene video)" : "") + (fits ? "" : " (no cabe en 30 s)"));
         option.value = String(cut.index);
         option.disabled = !fits;
         select.append(option);
@@ -18860,16 +19025,24 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
       parts.push(step3);
     }
     if (!mine) {
-      const go = action("Animar la toma · " + plan.total + " s · " + usd(plan.total * price()), "", "video", () => animate(take));
-      go.id = "take-go-" + take.id;
-      go.disabled = Boolean(busy) || problems.block.length > 0;
       const status = el("p", "status");
       status.id = "takes-status-" + take.id;
       status.setAttribute("role", "status");
-      const step3 = el("section", "media-step", el("h3", "", el("span", "media-num", "3"), "Animar la toma"), who,
-        el("p", "help", "MAGI-2 · 1080p a 25 fps · sin sonido · cobra los " + plan.total + " s de la toma. Se guarda entera como " + name + ".mp4 y cada corte exacto como corte-NN.mp4" +
+      const sound = magiMouth(take) ? "con la voz de MAGI-2 para la boca" : "sin sonido";
+      const viaSand = takeVia(take) === "sand";
+      const step3 = el("section", "media-step", el("h3", "", el("span", "media-num", "3"), "Animar la toma"), who);
+      if (cloudKeys.sand || take.via === "sand" || take.sand) step3.append(viaChoice(take, plan, busy));
+      if (viaSand) step3.append(...batchBlock(take, plan, problems, busy, sound, name));
+      else {
+        const go = action("Animar la toma · " + plan.total + " s · " + usd(plan.total * price()), "", "video", () => animate(take));
+        go.id = "take-go-" + take.id;
+        go.disabled = Boolean(busy) || problems.block.length > 0;
+        step3.append(el("p", "help", "MAGI-2 en WaveSpeed · empieza exacto en la imagen clave · 1080p a 25 fps · " + sound + " · cobra los " + plan.total + " s de la toma. Se guarda entera como " + name + ".mp4 y cada corte exacto como corte-NN.mp4" +
           (driveConfigured() ? ", también en Google Drive" : "") + ". Si recargas mientras anima, la app la recupera al volver."),
-        el("div", "button-row", go), status);
+          el("div", "button-row", go));
+        if (!cloudKeys.sand) step3.append(el("p", "help", "¿Más barato? Con una clave de Sand AI en Administración › Claves de servicios puedes mandar las tomas por lote a " + usdRate(SAND_BATCH.price) + "/s (llegan en horas)."));
+      }
+      step3.append(status);
       if (ui.status[take.id]) paintStatus(status, ui.status[take.id].message, ui.status[take.id].tone);
       if (take.video) step3.append(resultBlock(take, "video"));
       parts.push(step3);
@@ -18965,13 +19138,14 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
           images.push(await uploadToWave(blob, "toma-plano-" + (i + 1) + "-corte-" + pad2(take.cuts[i])));
         }
         path = R2V;
-        body = { prompt: text, images, aspect_ratio: state.plan.format, duration: plan.total, generate_audio: false };
+        body = { prompt: text, images, aspect_ratio: state.plan.format, duration: plan.total, generate_audio: magiMouth(take) };
       } else {
         const key = await cutImage(first);
         if (!key?.blob) throw new Error("Falta la imagen clave (la del corte " + pad2(first) + ").");
         show("Subiendo la imagen clave…");
         path = I2V;
-        body = { image: await uploadToWave(key.blob, "inicio-toma-corte-" + pad2(first)), prompt: text, duration: plan.total, aspect_ratio: state.plan.format, generate_audio: false };
+        // Con la boca de MAGI-2, el audio va encendido: MAGI-2 solo mueve la boca con la voz que genera (sin costo extra).
+        body = { image: await uploadToWave(key.blob, "inicio-toma-corte-" + pad2(first)), prompt: text, duration: plan.total, aspect_ratio: state.plan.format, generate_audio: magiMouth(take) };
       }
       take.runs = (take.runs || 0) + 1;
       saveTakes(takesNow());
@@ -18996,6 +19170,206 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
       show(waveSettle(task, error), "error");
     } finally {
       if (task.id) waveRelease(task.id);
+      delete ui.busy[take.id];
+      render();
+    }
+  }
+
+  // ---------- Sand AI por lote ----------
+  // MAGI-2 directo en Sand AI a US$ 0,05/s (aprobado por Belkis el 17-dic como opción por toma). El lote no fija el primer
+  // cuadro: las imágenes van como referencia. Llega en horas; la app revisa el lote al abrir la toma y lo descarga con un clic.
+  const takeVia = (take) => take.via === "sand" ? "sand" : "wave";
+  const sandHours = () => {
+    const saved = Number(fromStorage(SAND_HOURS));
+    return SAND_BATCH.windows.includes(saved) ? saved : SAND_BATCH.window;
+  };
+
+  function viaChoice(take, plan, busy) {
+    const group = el("div", "media-grid take-modes take-via");
+    group.setAttribute("role", "radiogroup");
+    group.setAttribute("aria-label", "Dónde se anima la toma");
+    const secs = segundosDeLote(plan.total);
+    for (const [value, text] of [["wave", "WaveSpeed al momento · " + usd(plan.total * price())], ["sand", "Sand AI por lote · " + usd(secs * SAND_BATCH.price)]]) {
+      const radio = el("input", "");
+      radio.type = "radio";
+      radio.name = "take-via-" + take.id;
+      radio.id = "take-via-" + value + "-" + take.id;
+      radio.checked = takeVia(take) === value;
+      radio.disabled = Boolean(busy) || (value === "sand" && !cloudKeys.sand);
+      radio.addEventListener("change", () => {
+        if (value === "sand") take.via = "sand"; else delete take.via;
+        saveTakes(takesNow());
+        render();
+        $("#take-via-" + value + "-" + take.id)?.focus();
+      });
+      group.append(el("label", "choice", radio, el("span", "", text)));
+    }
+    return group;
+  }
+
+  function batchBlock(take, plan, problems, busy, sound, name) {
+    const out = [];
+    const pending = take.sand;
+    const secs = pending ? pending.secs : segundosDeLote(plan.total);
+    out.push(el("p", "help", "MAGI-2 directo en Sand AI · 1080p · " + sound + " · cobra " + secs + " s a " + usdRate(SAND_BATCH.price) + "/s. " +
+      (take.mode === "refs" ? "Las imágenes de cada plano van como guía." : "La imagen del corte " + pad2(take.cuts[0]) + " va como guía.") +
+      " El lote no deja fijar el primer cuadro: la toma no empieza exacta en la imagen y la cara puede variar. Si falla o vence, no se cobra."));
+    if (!cloudKeys.sand) out.push(el("p", "audio-warn", "Falta la clave de Sand AI: regístrala en Administración › Claves de servicios."));
+    if (!pending) {
+      const hours = el("select", "");
+      hours.id = "take-batch-hours-" + take.id;
+      for (const value of SAND_BATCH.windows) {
+        const option = el("option", "", value < 48 ? value + " horas" : value / 24 + " días");
+        option.value = String(value);
+        option.selected = value === sandHours();
+        hours.append(option);
+      }
+      hours.addEventListener("change", () => toStorage(SAND_HOURS, hours.value));
+      const go = action("Enviar al lote · " + secs + " s · " + usd(secs * SAND_BATCH.price), "", "video", () => sendBatch(take));
+      go.id = "take-batch-" + take.id;
+      go.disabled = Boolean(busy) || problems.block.length > 0 || !cloudKeys.sand;
+      out.push(labeled(hours.id, "Plazo máximo (Sand AI no garantiza la hora)", hours), el("div", "button-row", go));
+      return out;
+    }
+    const when = el("p", "media-own-data", "Enviada el " + formatWhen(pending.at) + (pending.expires ? " · vence el " + formatWhen(pending.expires) : " · plazo " + pending.hours + " h") + " · lote " + pending.batch);
+    out.push(when);
+    if (pending.info.sig !== layoutSig(plan)) out.push(el("p", "audio-warn", "Los cortes cambiaron desde que la enviaste: se cortará con los planos del envío."));
+    const buttons = [];
+    if (pending.task) {
+      const get = action("Descargar y cortar la toma", "", "download", () => fetchBatch(take));
+      get.id = "take-batch-get-" + take.id;
+      get.disabled = Boolean(busy);
+      buttons.push(get);
+    } else {
+      const check = action("Revisar ahora", "compact", "refresh", () => checkBatch(take));
+      check.id = "take-batch-check-" + take.id;
+      check.disabled = Boolean(busy) || !cloudKeys.sand;
+      buttons.push(check);
+    }
+    const forget = action("Olvidar este envío", "compact ghost", "close", () => {
+      delete take.sand;
+      saveTakes(takesNow());
+      setStatus(take.id, "Envío olvidado. Si Sand AI la termina, se cobra igual; puedes bajarla desde platform.sand.ai.", "warn");
+      render();
+    });
+    forget.id = "take-batch-forget-" + take.id;
+    forget.disabled = Boolean(busy);
+    buttons.push(forget);
+    out.push(el("div", "button-row", ...buttons), el("p", "help", "La toma se guardará entera como " + name + ".mp4 y cada corte exacto como corte-NN.mp4" + (driveConfigured() ? ", también en Google Drive" : "") + "."));
+    return out;
+  }
+
+  const blobDataUrl = (blob) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error("No se pudo preparar la imagen."));
+    reader.readAsDataURL(blob);
+  });
+
+  async function sendBatch(take) {
+    if (ui.busy[take.id] || take.sand) return;
+    const prompt = promptOf(take);
+    const plan = prompt.plan;
+    if (takeProblems(take, prompt).block.length) return render();
+    const text = prompt.text.trim();
+    if (!text) return setStatus(take.id, "Escribe el prompt de la toma.", "error");
+    const wanted = take.mode === "refs" ? take.cuts : [take.cuts[0]];
+    ui.busy[take.id] = "video";
+    render();
+    try {
+      const blobs = await Promise.all(wanted.map(index => cutImage(index).then(record => record?.blob || null)));
+      const missing = wanted.filter((index, i) => !blobs[i]);
+      if (missing.length) throw new Error("Falta la imagen " + (missing.length === 1 ? "del corte " : "de los cortes ") + cutsWord(missing) + ".");
+      setStatus(take.id, "Preparando " + (blobs.length === 1 ? "la imagen" : "las " + blobs.length + " imágenes") + "…", "busy");
+      const images = await Promise.all(blobs.map(blobDataUrl));
+      const run = (take.runs || 0) + 1;
+      const custom = idDeLinea(take.id, run);
+      const line = lineaDeLote({ customId: custom, prompt: text, imagenes: images, total: plan.total, formato: state.plan.format, audio: magiMouth(take) });
+      const hours = Number($("#take-batch-hours-" + take.id)?.value) || sandHours();
+      const secs = segundosDeLote(plan.total);
+      setStatus(take.id, "Enviando la toma al lote de Sand AI…", "busy");
+      const sent = await sand.enviar([line], { horas: hours, costo: costoDeToma(plan.total), nombre: takeBase(take) + ".jsonl" });
+      take.runs = run;
+      take.sand = { batch: sent.id, custom, at: isoDate(), hours, secs, cost: costoDeToma(plan.total), info: takeInfo(take, plan) };
+      if (sent.expiresAt && isDateText(sent.expiresAt)) take.sand.expires = sent.expiresAt;
+      saveTakes(takesNow());
+      ui.checked[take.id] = Date.now();
+      setStatus(take.id, "Enviada al lote de Sand AI (" + secs + " s · " + usd(take.sand.cost) + "). Llega en horas: abre esta toma más tarde y la app revisa el lote.", "success");
+    } catch (error) {
+      setStatus(take.id, "No se pudo enviar al lote: " + error.message, "error");
+    } finally {
+      delete ui.busy[take.id];
+      render();
+    }
+  }
+
+  async function checkBatch(take, quiet = false) {
+    const pending = take.sand;
+    if (!pending || pending.task || ui.busy[take.id] || !cloudKeys.sand) return;
+    ui.checked[take.id] = Date.now();
+    ui.busy[take.id] = "check";
+    if (!quiet) render();
+    try {
+      const data = await sand.estado(pending.batch);
+      const state_ = leerEstado(data);
+      const progress = data?.progress || {};
+      if (state_.terminado || progress.completed > 0) {
+        const line = lineaDelResultado(await sand.resultado(pending.batch), pending.custom);
+        if (line || state_.terminado) {
+          const result = leerLinea(line);
+          if (result.ok) {
+            pending.task = result.tarea;
+            saveTakes(takesNow());
+            setStatus(take.id, "La toma está lista en Sand AI. Descárgala para cortarla en sus cortes.", "success");
+          } else {
+            delete take.sand;
+            saveTakes(takesNow());
+            setStatus(take.id, result.texto, "error");
+          }
+          return;
+        }
+      }
+      if (state_.vencido) {
+        delete take.sand;
+        saveTakes(takesNow());
+        return setStatus(take.id, state_.texto, "error");
+      }
+      setStatus(take.id, state_.texto + " Revisado a las " + new Date().toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" }) + ".", state_.pausa ? "warn" : "busy");
+    } catch (error) {
+      if (!quiet) setStatus(take.id, "No se pudo revisar el lote: " + error.message, "error");
+    } finally {
+      delete ui.busy[take.id];
+      render();
+    }
+  }
+
+  async function fetchBatch(take) {
+    const pending = take.sand;
+    if (!pending?.task || ui.busy[take.id]) return;
+    const job = await newJob("video", "", pending.info.cuts[0] || take.cuts[0]);
+    ui.busy[take.id] = "video";
+    render();
+    try {
+      setStatus(take.id, "Descargando la toma de Sand AI…", "busy");
+      const blob = await sand.descargar(pending.task);
+      const model = SAND_BATCH.name;
+      if (!pending.billed) {
+        const purpose = "Toma de los cortes " + cutsWord(pending.info.cuts);
+        sesion.reportarGasto({ proveedor: "sand", modelo: model, costo: pending.cost, detalle: purpose });
+        if (state.id === job.projectId) {
+          anotarGasto(state.aiUsage, gastoDeSand({ model, purpose, units: pending.secs, cost: pending.cost }, isoDate()));
+          renderAiUsage();
+        }
+        pending.billed = true;
+        saveTakes(takesNow());
+      }
+      const saved = await finish({ take: pending.info, model }, job, blob);
+      if (take.sand === pending) delete take.sand;
+      saveTakes(takesNow());
+      setStatus(take.id, saved.takeText, saved.warn ? "warn" : "success");
+    } catch (error) {
+      setStatus(take.id, "No se pudo bajar la toma: " + error.message + " Puedes volver a intentarlo.", "error");
+    } finally {
       delete ui.busy[take.id];
       render();
     }
@@ -19362,7 +19736,8 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
   function lipBlock(take) {
     const info = lipInfo(take);
     if (!info) return null;
-    const step = el("section", "media-step", el("h3", "", el("span", "media-num", "4"), "Lipsync de la toma"));
+    const step = el("section", "media-step", el("h3", "", el("span", "media-num", "4"), magiMouth(take) ? "Lipsync aparte, si hace falta" : "Lipsync de la toma"));
+    if (magiMouth(take)) step.append(el("p", "help", "La boca la hizo MAGI-2. Mira cada corte con tu audio encima: si coincide, no hace falta nada más. Si en esta toma no coincide, aquí se hace el lipsync aparte solo de esta toma."));
     step.append(el("p", "help", "Cortes con lipsync en esta toma: " + cutsWord(info.lipCuts) + ". Se envía toda la toma con la voz de cada corte en el segundo exacto donde quedó su plano (en los márgenes va la voz de alrededor). Se guarda cada corte con lipsync exacto (corte-NN-lipsync.mp4) y la toma entera."));
     if (!info.ready) {
       step.append(el("p", "audio-warn", info.missing));
@@ -19571,7 +19946,27 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
     document.head.append(style);
   }
 
-  window.tomas = { restore, entry, cutLine, open: openTakes, finish, suggestions, layout, place, promptOf, detect, cutPieces, test: { takeAudio, lipInfo } };
+  // Al escribir los prompts con «Tomas largas» en el presupuesto, se arman solas las que ahorran segundos.
+  // Solo si todavía no hay tomas: lo que ya armaste no se toca. Cada una se puede separar en la ventana de las tomas.
+  function autoArm() {
+    if (!state?.plan || takesNow().length || !budgetTakes()) return 0;
+    const offer = suggestions().filter(item => item.save > 0);
+    if (!offer.length) return 0;
+    const list = offer.map((item, i) => ({ id: "t" + (i + 1), cuts: item.cuts.slice(), mode: "image", runs: 0 }));
+    saveTakes(list);
+    const saved = offer.reduce((sum, item) => sum + item.save, 0);
+    logAction("Tomas largas armadas solas: " + list.length + (list.length === 1 ? " toma" : " tomas") + ", ahorran " + saved + " s de video", { save: false });
+    return list.length;
+  }
+
+  window.tomas = { restore, entry, cutLine, open: openTakes, finish, suggestions, layout, place, promptOf, detect, cutPieces, autoArm, test: { takeAudio, lipInfo, mouthWarnings, keepImage: async (index, blob) => {
+    // Solo para pruebas: la imagen del corte registrada como si se hubiera generado.
+    const record = { file: "corte-" + pad2(index) + ".png", at: isoDate() };
+    rememberGenerated({ projectId: state.id, cutIndex: index, kind: "image" }, { ...record, where: "prueba" }, "prueba", record.at);
+    await keepCutImage(state.id, index, record, blob);
+  } } };
+  // El proyecto abierto al iniciar se leyó sin este lector: sus tomas llegaron tal cual y aquí se revisan.
+  if (state?.takes) state.takes = restore(state.takes, state.plan);
 })();
 
 

@@ -31,7 +31,7 @@ describe("Cloudflare Access", () => {
     const response = await call(await appRequest("/api/keys"), makeEnv({ GETSONGBPM_API_KEY: "" }));
     expect(response.status).toBe(200);
     const body = await response.json();
-    expect(body).toEqual({ gemini: true, claude: true, openai: true, youtube: true, getsongbpm: false, deezer: true, elevenlabs: true, wavespeed: true });
+    expect(body).toEqual({ gemini: true, claude: true, openai: true, youtube: true, getsongbpm: false, deezer: true, elevenlabs: true, wavespeed: true, sand: true });
   });
 
   it("acepta la sesión desde la cookie CF_Authorization", async () => {

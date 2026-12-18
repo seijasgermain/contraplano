@@ -78,3 +78,11 @@
 .dot-old { color: var(--amber); }
 .price-form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-top: 4px; }
 .price-form input { width: 110px; }
+
+/* Tomas largas en Video: un video por corte o tomas de MAGI-2 de hasta 10 s. */
+.budget-takes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+.budget-take { min-height: 44px; font-size: 13px; }
+.budget-take.on { border-color: var(--green, #a6d8ba); background: var(--green-soft, #1d3326); }
+.budget-take-fold { margin-top: 6px; font-size: 13px; }
+.budget-take-fold summary { cursor: pointer; }
+.budget-take-list { margin: 6px 0; padding-left: 18px; }
