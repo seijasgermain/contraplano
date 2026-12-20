@@ -1,3 +1,11 @@
+# Descargar el guion (20-dic-2026)
+
+- **Paso Guion › «Descargar guion»:** plegado en una línea, también con la propuesta aprobada. Baja el guion en .md o lo copia como texto para pegarlo en otra herramienta. Sin IA y sin gasto.
+- **Qué lleva:** proyecto, duración, formato, tempo y estado; estilo y tono; sinopsis y dirección visual; personajes y escenarios con su código (P1, E1); cada escena con su tramo y cada corte con desde–hasta, duración, plano, cámara, velocidad, acción, vestuario, escenario, diálogo y lipsync.
+- **Looks por corte:** el look de cada personaje tal como lo usa la app (lo elegido a mano o lo de la propuesta); si falta elegirlo, dice «sin elegir».
+- **Opcional:** música, narración, líneas de diálogo y efectos por corte (si hay audio preparado), y los prompts de imagen y video con su estado (Usado, Copiado, Pendiente).
+- El guion.md que se guarda solo en la carpeta y en Drive también suma los looks, los códigos y el estilo.
+
 # Ahorro en video: tomas largas, boca de MAGI-2 y Sand AI por lote (17-dic-2026)
 
 - **Presupuesto:** con MAGI-2, «Tomas largas · recomendado» junta cortes del mismo lugar y personas en videos de hasta 10 s, solo cuando ahorran segundos. El video se cobra en segundos enteros. El plegable muestra cada toma.

@@ -19,6 +19,7 @@ import { pintarGastoContraPresupuesto, pintarPrecios, pintarPresupuesto } from "
 import { BOCA_MAGI, FUENTES, MARGEN_MAX, NOMBRE_TAREA, aplicarPreciosPropios, aprobar as aprobarPresupuesto, calcularPresupuesto, cambiarPrecio, datosDelPlan, dolares, estadoGasto, firmaPresupuesto, gastoReal, leerValor, opcionesDeModelos, preciosDe, preciosPropios, restaurarPrecio, restaurarPresupuesto } from "./dominio/presupuesto.js";
 import { MODOS_MUSICA, MUSICA_CORTE, SENTIMIENTOS, modoMusica, musicaDelCorte, nombrePieza, piezasPorCorte, promptMusica, sentimiento, textoPieza, tramosSentimiento } from "./dominio/musica.js";
 import { cambiosDesde, nombreBase, restaurarFinal, textoCambios, textoFaltan } from "./dominio/exportar.js";
+import { guionMarkdown } from "./dominio/guion.js";
 import { abrirTeleprompter } from "./pantallas/teleprompter-lineas.js";
 import { archivoLinea, claveLinea, huecos as huecosDeLineas, lineasDesdeTexto, sinEtiquetas, textoEleven, velocidad as velocidadLinea } from "./dominio/dialogo.js";
 import { estadoPieza } from "./pantallas/cortes-datos.js";
@@ -1939,10 +1940,49 @@ function renderProposal() {
     const folded = el("details", "card approved-proposal",
       el("summary", "", icon("check"), el("span", "approved-text", title, el("span", "approved-facts", facts)), el("span", "badge green", "Aprobada"), icon("chevron", "chevron")),
       el("div", "approved-body", story, cuts));
-    view.replaceChildren(folded, ...budgetNodes(), controls);
-  } else view.replaceChildren(story, cuts, ...budgetNodes(), controls);
+    view.replaceChildren(folded, scriptDownload(), ...budgetNodes(), controls);
+  } else view.replaceChildren(story, cuts, scriptDownload(), ...budgetNodes(), controls);
   renderProjectSummary(plan);
   drawIcons(view);
+}
+
+// «Descargar guion» (pedido de Belkis, 20-dic): el guion en .md para leerlo o analizarlo fuera de la app, o copiado como texto.
+// Sin IA: los tiempos y looks son los mismos que usa la app.
+const scriptOptions = { open: false, audio: true, prompts: false };
+
+function scriptDownload() {
+  const hasAudio = Boolean(state.audio?.plan);
+  const hasPrompts = Boolean(state.prompts && state.approved);
+  const box = el("details", "card script-download");
+  box.open = scriptOptions.open;
+  box.addEventListener("toggle", () => { scriptOptions.open = box.open; });
+  // Se recuerda al hacer clic (no solo en «toggle», que llega después): si la pantalla se vuelve a dibujar justo entonces, sigue abierta.
+  const summary = el("summary", "", icon("download"), el("span", "", "Descargar guion"), icon("chevron", "chevron"));
+  summary.addEventListener("click", () => { scriptOptions.open = !box.open; });
+  const check = (key, label, enabled, help) => {
+    const input = el("input", "");
+    input.type = "checkbox";
+    input.checked = enabled && scriptOptions[key];
+    input.disabled = !enabled;
+    input.addEventListener("change", () => { scriptOptions[key] = input.checked; });
+    return el("label", "check-row", input, el("span", "", label + (enabled ? "" : " (" + help + ")")));
+  };
+  const text = () => formattedScript(snapshot(), { audio: hasAudio && scriptOptions.audio, prompts: hasPrompts && scriptOptions.prompts });
+  box.append(
+    summary,
+    el("div", "script-download-body",
+      el("p", "help", "Sinopsis, estilo, escenas y cada corte con sus tiempos, plano, acción y el look de cada personaje. Sin IA y sin gasto."),
+      check("audio", "Música, narración, diálogo y efectos por corte", hasAudio, "aún no hay audio"),
+      check("prompts", "Prompts de imagen y video, con «usado»", hasPrompts, "aún no hay prompts"),
+      el("div", "inline-actions",
+        action("Descargar .md", "compact accent-outline", "download", () => {
+          downloadBlob(new Blob([text()], { type: "text/markdown" }), nombreBase(state.plan.title) + "-guion.md");
+          toast("Guion descargado.");
+        }),
+        action("Copiar como texto", "compact ghost", "copy", async () => {
+          try { await navigator.clipboard.writeText(text()); toast("Guion copiado como texto."); } catch { toast("No se pudo copiar."); }
+        }))));
+  return box;
 }
 
 function proposalControls() {
@@ -2679,41 +2719,25 @@ function folderName(project) {
   return (name || "proyecto") + "-" + project.id.slice(0, 8);
 }
 
-function formattedScript(project) {
-  const plan = project.plan;
-  const sections = [
-    "# " + plan.title,
-    "Proyecto · " + titleOf(project) + "\nDuración · " + timecode(plan.duration) + "\nFormato · " + plan.format +
-      (plan.music?.bpm ? "\nTempo · " + plan.music.bpm + " BPM" : "") +
-      (plan.music?.clip ? "\nFragmento · " + timecode(plan.music.clip.start) + "–" + timecode(plan.music.clip.end) + " de la canción" : ""),
-    plan.revision !== project.revision ? "Estado · Propuesta anterior. Hay cambios pendientes en el proyecto." :
-      "Estado · " + (project.approved ? "Aprobada" : "En revisión"),
-    "## Sinopsis\n" + plan.summary,
-    "## Dirección visual\n" + plan.visual,
-  ];
-  if (plan.cast.length) sections.push("## Personajes y vestuario\n" +
-    plan.cast.map(person => "- " + [person.name, person.look, person.measures && "Estatura " + person.measures, person.wardrobe].filter(Boolean).join(" · ")).join("\n"));
-  if (plan.locations.length) sections.push("## Escenarios\n" +
-    plan.locations.map(location => "- " + [location.name, location.description, location.measures && "Medidas " + location.measures].filter(Boolean).join(" · ")).join("\n"));
-  for (const [index, chapter] of plan.chapters.entries()) {
-    const cuts = plan.cuts.filter(cut => cut.chapter === index);
-    sections.push("## Escena " + (index + 1) + " · " + chapter.title + "\n" + chapter.story + (chapter.audio ? "\nAudio · " + chapter.audio : ""));
-    for (const cut of cuts) {
-      sections.push([
-        "### Corte " + cut.index + " · " + rangeOf(cut) + " · " + cut.shot + (cut.lipsync ? " · LIPSYNC" : ""),
-        "**Duración** · " + sec(cut.duration),
-        "**Acción** · " + cut.action,
-        "**Movimiento de cámara** · " + cut.camera,
-        "**Velocidad** · " + cut.speed,
-        cut.cast && "**Personajes** · " + cut.cast,
-        cut.wardrobe && "**Vestuario** · " + cut.wardrobe,
-        cut.location && "**Escenario** · " + cut.location,
-        cut.dialogue && "**Diálogo** · " + cut.dialogue,
-        plan.music && cut.lipsync && "**Voz para lipsync** · " + songRange(cut) + " en la canción",
-      ].filter(Boolean).join("\n"));
-    }
+// guion.md (carpeta y Drive) y «Descargar guion»: el texto lo arma src/dominio/guion.js con los looks que la app ya resolvió.
+function formattedScript(project, options = {}) {
+  return guionMarkdown(project, { ...options, fichas: scriptRefs(project), prompt: (cut, kind) => project.prompts && project.approved ?
+    { texto: promptText(project, cut, kind), estado: promptState(cut, kind, project) } : null });
+}
+
+// Qué ficha y qué look lleva cada corte, tal como lo usa la app al generar (lo elegido a mano o lo de la propuesta).
+// Solo para el proyecto abierto: para otro, el guion usa lo que dice la propuesta.
+function scriptRefs(project) {
+  if (!state?.plan || project.id !== state.id || project.plan?.revision !== state.plan.revision) return null;
+  const out = {};
+  for (const cut of state.plan.cuts) {
+    const refs = cutRefs(cut);
+    out[cut.index] = {
+      personajes: refs.chars.map(entry => ({ nombre: entry.item.name, codigo: entry.item.id, look: entry.unknownLook ? "" : entry.look?.name || "" })),
+      escenario: refs.location?.name || "",
+    };
   }
-  return sections.join("\n\n") + "\n";
+  return out;
 }
 
 function formattedPrompts(project) {

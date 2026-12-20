@@ -383,3 +383,11 @@ button.final-item:hover { background: #24242b; }
 .media-own-step input[type="range"] { width: 100%; }
 .media-own-pick .button { min-height: 44px; }
 .media-own-hint { margin: 0; align-self: center; flex: 1; }
+
+/* «Descargar guion» en el paso Guion: plegado en una línea, se abre para elegir qué incluir. */
+.script-download > summary { display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; font-weight: 600; color: var(--ink); }
+.script-download > summary::-webkit-details-marker { display: none; }
+.script-download > summary > span { flex: 1 1 auto; }
+.script-download > summary .chevron { transition: transform .15s; }
+.script-download[open] > summary .chevron { transform: rotate(180deg); }
+.script-download-body { display: grid; gap: 6px; margin-top: 10px; }
