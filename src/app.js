@@ -1529,8 +1529,8 @@ async function pollPromptJob() {
       toast("Prompts listos: se escribieron en la nube.");
       renderProposalControls();
       refreshNavigation();
-      // Si seguía en el guion esperándolos, se abren los prompts (como al escribirlos aquí).
-      if (stage === "proposal") setStage("prompts", true);
+      // Si seguía en el guion esperándolos, se abre el Reparto (paso obligatorio antes de los cortes), como al escribirlos aquí.
+      if (stage === "proposal") setStage("cast", true);
       return;
     }
     if (data.estado !== "en-curso") {
@@ -2209,7 +2209,11 @@ function proposalControls() {
       if (busy || !state.approved || !isCurrentPlan()) return;
       // Aprobación explícita del presupuesto antes de los prompts (pedido de Belkis, 15-dic-2026).
       if (!state.prompts && budgetPending()) { $("#approve-budget")?.focus(); return; }
-      if (!state.prompts && !(await generateAiPrompts(generate, "#prompts-gen-status"))) return;
+      // Recién escritos, se va al Reparto: es el paso obligatorio antes de generar los cortes (pedido de Belkis, 20-dic-2026).
+      if (!state.prompts) {
+        if (await generateAiPrompts(generate, "#prompts-gen-status")) setStage("cast", true);
+        return;
+      }
       setStage("prompts", true);
     });
     generate.id = "generate-prompts";

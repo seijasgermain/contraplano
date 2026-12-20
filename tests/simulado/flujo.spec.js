@@ -73,6 +73,9 @@ test("del ejemplo a los prompts con la IA simulada, sin gasto", async ({ page })
   await expect(page.locator("#llave-dialog")).toContainText("Activa este dispositivo para gastar");
   await page.locator("#llave-confirmar").click();
   // Los prompts se escriben en la nube (Workflow) y la app los trae al revisar el avance (cada 8 s).
+  // Recién escritos los prompts se abre el Reparto (paso obligatorio antes de los cortes); de ahí, a Cortes.
+  await expect(page.locator("#cast-view")).toBeVisible({ timeout: 40000 });
+  await page.evaluate(() => window.contraplano.setStage("prompts", true));
   await expect(page.locator(".filter-chip", { hasText: "Todos" })).toBeVisible({ timeout: 40000 });
   const prompts = await page.evaluate(() => window.contraplano.state.prompts.map((p) => p.image));
   expect(prompts.length).toBeGreaterThan(0);

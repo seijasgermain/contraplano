@@ -11,6 +11,9 @@ async function hastaPrompts(page) {
   await page.getByRole("button", { name: "Aprobar propuesta" }).click();
   await page.locator("#approve-budget").click();
   await page.locator("#generate-prompts").click();
+  // Recién escritos los prompts se abre el Reparto (paso obligatorio antes de los cortes); de ahí, a Cortes.
+  await expect(page.locator("#cast-view")).toBeVisible();
+  await page.evaluate(() => window.contraplano.setStage("prompts", true));
   await expect(page.locator(".filter-chip", { hasText: "Todos" })).toBeVisible();
 }
 
