@@ -892,6 +892,28 @@ body[data-project-kind="narrative"] .steps { grid-template-columns: repeat(5, mi
 .sheet-gen-group { border: 1px solid var(--line-soft, var(--line)); border-radius: 8px; padding: 6px 10px 8px; margin: 0; display: grid; gap: 6px; }
 .sheet-gen-group legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
 .sheet-gen-total { margin: 0; font-size: 14px; color: var(--text); }
+/* Ficha: una fila por foto (casilla + motivo + «Por mi cuenta»), grupos necesarias / las pide el guion / a pedido. */
+.sheet-want-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.sheet-want-row .check-row { flex: 1 1 auto; min-width: 0; min-height: 0; }
+.sheet-want-row .button { flex: none; }
+.sheet-want-reason { display: block; font-size: 12px; color: var(--muted); }
+.sheet-gen-group[data-tier="need"] { border-color: var(--accent-line); background: var(--accent-tint); }
+.sheet-gen-more { border: 1px solid var(--line-soft); border-radius: 8px; background: var(--input); }
+.sheet-gen-more > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; font-size: 13px; color: var(--text); list-style: none; }
+.sheet-gen-more > summary::-webkit-details-marker { display: none; }
+.sheet-gen-more[open] > summary .chevron { transform: rotate(180deg); }
+.sheet-gen-more-body { display: grid; gap: 6px; padding: 0 10px 10px; }
+.sheet-gen-more-body .help { margin: 0; }
+.sheet-own { display: grid; gap: 8px; border: 1px dashed var(--accent-line-strong); border-radius: 8px; padding: 10px; background: #1f171c; }
+.sheet-own-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sheet-own .help { margin: 0; }
+.sheet-own-refs { display: flex; flex-wrap: wrap; gap: 8px; }
+.sheet-own-refs figure { margin: 0; width: 76px; display: grid; gap: 3px; font-size: 11px; color: var(--muted); text-align: center; }
+.sheet-own-refs figcaption span { display: block; overflow-wrap: anywhere; }
+.sheet-own-refs img { width: 76px; height: 96px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); }
+.sheet-own-prompt { margin: 0; max-height: 180px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.45 var(--mono); color: var(--text); background: var(--input); border: 1px solid var(--line-soft); border-radius: 6px; padding: 8px; }
+.sheet-own-data { margin: 0; font-size: 12px; color: var(--muted); }
+.sheet-own .inline-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .sheet-gen-results { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(136px, 100%), 1fr)); gap: 8px; }
 .sheet-gen-card { margin: 0; min-width: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); overflow: hidden; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
 .sheet-gen-card .inline-actions { display: flex; flex-wrap: wrap; gap: 6px; }
