@@ -71,7 +71,7 @@ export function decodeAiResponse(provider, payload) {
   }
   if (provider === "claude") return {
     refused: payload?.stop_reason === "refusal",
-    truncated: payload?.stop_reason === "max_tokens",
+    truncated: ["max_tokens", "model_context_window_exceeded"].includes(payload?.stop_reason),
     text: (payload?.content || []).filter(part => part.type === "text").map(part => part.text).join(""),
   };
   return {
