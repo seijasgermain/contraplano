@@ -1,3 +1,13 @@
+# Ficha de personaje con menos fotos y «Por mi cuenta» en cada vista (20-dic-2026)
+
+- **«Crear la ficha con IA» ya no marca las 11 fotos.** Ahora las muestra en tres grupos, cada foto con su motivo:
+  - **Necesarias para este video:** la cara (base) y el cuerpo entero de los looks que salen en algún corte. Son las fotos que se mandan siempre, así que la precisión no cambia.
+  - **Las pide el guion (opcionales):** solo los ángulos o expresiones que algún corte usaría («Cortes 4 y 11 · de perfil», hablando si el corte lleva lipsync). En escenarios, el detalle como segunda foto y la vista aérea solo si un corte es aéreo. Vienen marcadas; si desmarcas una, no se crea.
+  - **Más vistas a pedido:** el resto queda plegado y sin marcar.
+  - En la Biblioteca, sin guion, solo se marcan la cara y los looks (o la vista general).
+- **«Por mi cuenta» en cada foto de la ficha** (y en una foto que falló): muestra el mismo prompt que mandaría la app, con el orden en que hay que adjuntar las fotos («Image 1: the face of…», y la ropa del look si va adjunta). Tiene botones para copiar el prompt y guardar las fotos de referencia, e indica la proporción (3:4, 9:16, 16:9 o 1:1), la calidad y el estilo. «Subir el resultado» deja la foto para revisar como las creadas en la app: «Usar» la pone en la ficha. Si la proporción no coincide, avisa sin bloquear. No llama a WaveSpeed ni gasta.
+- Sin foto de la cara (o de la vista general), «Por mi cuenta» da el prompt para crearla desde la descripción.
+
 # Ver el proyecto desde cualquier dispositivo (20-dic-2026)
 
 - **Al abrir la app y al volver a la pestaña** se mira Google Drive. Si el proyecto abierto se guardó después en otro dispositivo y aquí no hay cambios sin subir, se carga lo de Drive y lo avisa. Si hubo cambios en los dos lados, sigue el aviso de conflicto de siempre. Nada cambia mientras algo se genera o hay una ventana abierta.

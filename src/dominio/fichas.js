@@ -163,6 +163,96 @@ export function sheetPrompt(adapter, gen, target, era = "") {
   ].filter(Boolean).join("\n");
 }
 
+// ---------- Qué fotos de la ficha usa el guion ----------
+// Foto extra de la hoja completa para un personaje en un corte: el ángulo o la expresión que pide el corte.
+// En primeros planos manda la expresión; en planos abiertos, el ángulo. Si el corte no pide nada, no se agrega.
+export const SHEET_WORDS = [
+  ["angle-back", /\b(espalda|espaldas|de atras|desde atras|back view|from behind)\b/],
+  ["angle-profile", /\b(perfil|de lado|lateral|profile|side view)\b/],
+  ["angle-34", /\b(tres cuartos|3 4|three quarter|tres cuartas)\b/],
+  ["angle-front", /\b(de frente|frontal|mira a camara|mirando a camara|a camara|facing camera)\b/],
+  ["expr-sad", /\b(triste|llora|llorando|lagrimas|melancolic\w*|nostalgic\w*|dolor|sad|crying)\b/],
+  ["expr-happy", /\b(alegre|feliz|sonrie\w*|sonrisa|rie|riendo|carcajada|happy|smil\w*|laugh\w*)\b/],
+  ["expr-angry", /\b(enojad\w*|enfadad\w*|furios\w*|rabia|ira|grita\w*|angry|furious)\b/],
+  ["expr-surprise", /\b(sorprendid\w*|sorpresa|asombr\w*|impactad\w*|surpris\w*|shock\w*)\b/],
+  ["expr-talking", /\b(canta|cantando|habla|hablando|dice|interpreta|sings?|singing|talk\w*)\b/],
+];
+export const CLOSE_SHOT = /\b(primer\w* plano|primerisimo|close|closeup|detalle|plano medio corto|retrato)\b/;
+// Planos donde la segunda foto del escenario es la aérea (en los demás, el detalle).
+export const AERIAL_SHOT = /\b(aere\w*|drone|dron|cenital|vista de pajaro|aerial|bird s eye|plano general extremo|gran plano general)\b/;
+
+const shotText = (cut) => nameKey([cut.shot, cut.camera, cut.action].join(" "));
+
+/** Fotos de la hoja que pide un corte, de la que más sirve a la que menos (el corte usa la primera que exista). */
+export function sheetWanted(cut) {
+  const text = shotText(cut);
+  const wanted = SHEET_WORDS.filter(([, pattern]) => pattern.test(text)).map(([role]) => role);
+  if (cut.lipsync && !wanted.includes("expr-talking")) wanted.push("expr-talking");
+  const close = CLOSE_SHOT.test(text);
+  const kind = (role) => REF_ROLES[role].sheet;
+  return wanted.sort((a, b) => (kind(a) === kind(b) ? 0 : (kind(a) === "expression") === close ? -1 : 1));
+}
+
+export const aerialShot = (cut) => AERIAL_SHOT.test(shotText(cut));
+
+/** «Corte 4», «Cortes 4 y 11», «Cortes 4, 7 y 11» o «Cortes 4, 7, 11 y 3 más». */
+export function cutsLabel(indexes) {
+  const list = [...new Set(indexes)].sort((a, b) => a - b);
+  if (list.length === 1) return "Corte " + list[0];
+  if (list.length <= 4) return "Cortes " + list.slice(0, -1).join(", ") + " y " + list[list.length - 1];
+  return "Cortes " + list.slice(0, 3).join(", ") + " y " + (list.length - 3) + " más";
+}
+
+/**
+ * En qué grupo va cada foto de la ficha y por qué:
+ * - need: sin ella el corte no sale fiel (cara o vista general, y el cuerpo de cada look que se usa).
+ * - script: opcional, pero algún corte la usaría (ángulo o expresión que pide su texto, detalle o vista aérea).
+ * - more: a pedido; ningún corte la usa hoy.
+ * uses: los cortes donde sale la ficha, [{ index, look ("" si falta elegirlo), wanted: sheetWanted(cut), aerial }],
+ * o null sin guion (biblioteca o proyecto sin cortes con ella): entonces solo la base y los looks son necesarios.
+ */
+export function sheetTiers(type, targets, uses) {
+  const out = new Map();
+  const has = Array.isArray(uses) && uses.length > 0;
+  for (const target of targets) {
+    let tier = "more";
+    let reason = has ? "Ningún corte la pide" : "";
+    const pick = (cuts) => cuts.map(use => use.index);
+    if (target.role === "face" || target.role === "view") {
+      tier = "need";
+      reason = has ? "Va en " + uses.length + (uses.length === 1 ? " corte" : " cortes") : "Base de la ficha";
+    } else if (target.role === "body") {
+      const cuts = has ? uses.filter(use => !use.look || use.look === target.look) : [];
+      if (!has || cuts.length) {
+        tier = "need";
+        reason = !has ? "Cuerpo y ropa del look" : cutsLabel(pick(cuts)) + (cuts.some(use => !use.look) ? " (falta elegir el look en algún corte)" : "");
+      } else {
+        reason = "Ningún corte usa este look";
+      }
+    } else if (has && (target.role === "detail" || target.role === "aerial")) {
+      const cuts = uses.filter(use => (target.role === "aerial") === Boolean(use.aerial));
+      if (cuts.length) {
+        tier = "script";
+        reason = target.role === "aerial" ? cutsLabel(pick(cuts)) + (cuts.length === 1 ? " es plano aéreo" : " son planos aéreos") : "Segunda foto en " + cutsLabel(pick(cuts)).toLowerCase();
+      }
+    } else if (has && REF_ROLES[target.role]?.sheet) {
+      const cuts = uses.filter(use => use.wanted[0] === target.role);
+      if (cuts.length) {
+        tier = "script";
+        reason = cutsLabel(pick(cuts)) + " · " + REF_ROLES[target.role].short;
+      }
+    }
+    out.set(target.key, { tier, reason });
+  }
+  return out;
+}
+
+/** Prompt para hacer la foto por fuera: primero en qué orden adjuntar las referencias, después el prompt de la app. */
+export function sheetOwnText(prompt, refs = []) {
+  if (!refs.length) return prompt;
+  return ["Attach the reference images in this order:", ...refs.map((label, index) => "Image " + (index + 1) + ": " + label + "."), "", prompt].join("\n");
+}
+
 export const facePhoto = (item) => item.photos.find(photo => photo.role === "face") || null;
 
 export const bodyPhoto = (item, look) => item.photos.find(photo => photo.role === "body" && (photo.look || "a") === (look?.id || "a")) || null;
