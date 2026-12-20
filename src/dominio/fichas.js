@@ -92,17 +92,24 @@ export const sheetRealistic = (gen) => gen.style === "photo" || gen.style === "c
 export function sheetScale(adapter, target = null) {
   const measures = plain(adapter.measures?.() || "");
   if (!measures) return "";
-  if (adapter.type === "location") return "Real-world size: " + measures + ". Keep these exact proportions: doors about 2 m high, furniture, windows and objects at true scale.";
+  // Sin puertas ni muebles de ejemplo: el modelo los agregaba a lugares sin construcciones (20-dic, «El Cosmos Radiante»).
+  if (adapter.type === "location") return "Real-world size: " + measures + ". Keep these real proportions for everything described.";
   if (adapter.type === "object") return "Real size: " + measures + ". Keep its true proportions.";
   return target && ["face", "expr-neutral", "expr-happy", "expr-sad", "expr-angry", "expr-surprise", "expr-talking"].includes(target.role) ? "" :
     "Height: " + measures + ". Realistic body proportions for this height.";
 }
 
-export function sheetTextPrompt(adapter, gen) {
+// Lugares: solo lo que dice la descripción, sin construcciones, objetos, personas ni animales agregados.
+export const LOCATION_ONLY_DESCRIBED = "Show only what the location description names. Do not add buildings, huts, structures, fences, roads, vehicles, instruments, equipment, signs, furniture or animals that are not in the description.";
+
+// Época y lugar del estilo del video (si está puesta), para que el lugar no salga de otro tiempo o mundo.
+export const locationEra = (era) => plain(era || "") ? "Period and world: " + plain(era).replace(/[.\s]+$/, "") + ". Nothing from another period or world." : "";
+
+export function sheetTextPrompt(adapter, gen, era = "") {
   const style = "Style: " + (sheetStyleText(gen) || SHEET_STYLES.photo.prompt);
   if (adapter.type === "location") {
-    return ["Establishing shot of one original location, to be reused as the reference for every shot set there.", "Location: " + plain(adapter.description()) + ".", sheetScale(adapter), style,
-      LOCATION_PROMPTS.view, "Clear, well-lit view with readable architecture and details. No people, no text, no watermark."].filter(Boolean).join("\n");
+    return ["Establishing shot of one original location, to be reused as the reference for every shot set there.", "Location: " + plain(adapter.description()) + ".", sheetScale(adapter),
+      locationEra(era), style, LOCATION_PROMPTS.view, "Clear, well-lit view with readable details of what is described.", LOCATION_ONLY_DESCRIBED, "No people, no text, no watermark."].filter(Boolean).join("\n");
   }
   if (adapter.type === "object") {
     return ["Reference photo of one original object, to be reused in every shot where it appears.", "Object: " + plain(adapter.description()) + ".", sheetScale(adapter), style,
@@ -121,14 +128,14 @@ export function sheetTextPrompt(adapter, gen) {
 
 export const sheetStyleText = (gen) => gen.style === "custom" ? plain(gen.custom) : SHEET_STYLES[gen.style].prompt;
 
-export function sheetPrompt(adapter, gen, target) {
+export function sheetPrompt(adapter, gen, target, era = "") {
   const realistic = sheetRealistic(gen);
   const style = "Style: " + (sheetStyleText(gen) || SHEET_STYLES.photo.prompt);
   if (adapter.type === "location") {
     return ["The reference image shows a location. Create a new image of exactly the same place.",
       "Keep the same architecture, layout, materials, colors, furniture, landmarks, vegetation and time of day.",
-      plain(adapter.description()) ? "Location: " + plain(adapter.description()) + "." : "", sheetScale(adapter), style, LOCATION_PROMPTS[target.role],
-      "No people, no text, no watermark."].filter(Boolean).join("\n");
+      plain(adapter.description()) ? "Location: " + plain(adapter.description()) + "." : "", sheetScale(adapter), locationEra(era), style, LOCATION_PROMPTS[target.role],
+      "Do not add buildings, structures, fences, vehicles, instruments, signs or animals that are neither in the reference image nor in the description. No people, no text, no watermark."].filter(Boolean).join("\n");
   }
   if (adapter.type === "object") {
     return ["The reference image shows an object. Create a new image of exactly the same object.",

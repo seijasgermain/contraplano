@@ -9226,7 +9226,7 @@ const preResult = (entry) => sheetGenOf(refGenAdapter(entry.item).key).results.g
 async function createMissingPhoto(entry, onChange = () => {}, onTick = () => {}) {
   const adapter = refGenAdapter(entry.item);
   const gen = sheetGenOf(adapter.key);
-  const opts = { style: projectSheetStyle(gen), onChange, onTick };
+  const opts = { style: projectSheetStyle(gen), era: state.style?.era || "", onChange, onTick };
   try {
     let baseUrl = "";
     if (!entry.fromText) {
@@ -11887,7 +11887,7 @@ async function sheetCreateOne(adapter, gen, target, baseUrl, opts = {}) {
   opts.onChange?.();
   try {
     const outfit = !fromText && target.role === "body" && Boolean(opts.outfitUrl);
-    const body = { prompt: fromText ? sheetTextPrompt(adapter, look) : sheetPrompt(adapter, look, outfit ? { ...target, outfit: true } : target), aspect_ratio: sheetAspect(adapter, target), resolution: gen.res, output_format: "png" };
+    const body = { prompt: fromText ? sheetTextPrompt(adapter, look, opts.era) : sheetPrompt(adapter, look, outfit ? { ...target, outfit: true } : target, opts.era), aspect_ratio: sheetAspect(adapter, target), resolution: gen.res, output_format: "png" };
     if (!fromText) body.images = outfit ? [baseUrl, opts.outfitUrl] : [baseUrl];
     const run = await waveRun(fromText ? model.path : model.refPath, body, { onTick: (elapsed, phase) => {
       result.phase = (WAVE_PHASES[phase] || "esperando a WaveSpeed") + " · " + Math.floor(elapsed / 60) + ":" + pad2(elapsed % 60);

@@ -40,6 +40,18 @@ describe("fotos de la ficha", () => {
     expect(sheetTextPrompt(persona(), foto)).toContain("Outfit: vestido rojo largo.");
   });
 
+  it("lugar sin construcciones inventadas y con la época del estilo", () => {
+    const cielo = { type: "location", description: () => "cielo abierto sobre un llano", measures: () => "horizonte a 20 km" };
+    const texto = sheetTextPrompt(cielo, foto, "la creación, antes de los humanos");
+    expect(texto).not.toMatch(/doors|windows|architecture/);
+    expect(texto).toMatch(/Show only what the location description names/);
+    expect(texto).toContain("Period and world: la creación, antes de los humanos.");
+    expect(sheetTextPrompt(cielo, foto)).not.toMatch(/Period and world/);
+    const vista = sheetPrompt(cielo, foto, { role: "aerial" }, "la creación");
+    expect(vista).toMatch(/Do not add buildings/);
+    expect(vista).toContain("Period and world: la creación.");
+  });
+
   it("qué foto corresponde a cada referencia", () => {
     const item = { id: "P1", photos: [{ role: "face" }, { role: "body", look: "b" }] };
     expect(refPhotoKey({ kind: "body", item })).toBe("P1:look");
