@@ -40,7 +40,8 @@ import { crearSand } from "./proveedores/sand.js";
 import { alternarUsado, estadoDelPrompt, limpiarEntrada, marcarCopiado } from "./dominio/prompts-usados.js";
 import { cambioEnOtroLado, esConflicto } from "./dominio/sincronia.js";
 import { cutRange, gapWarning, savedVideoText, secondsText, sectionColor } from "./dominio/cortes.js";
-import { looseSchema, modelEffort, modelProfile } from "./proveedores/ia-formatos.js";
+import { decodeAiResponse, looseSchema, modelEffort, modelProfile } from "./proveedores/ia-formatos.js";
+import { crearNubeTrabajos } from "./proveedores/nube-trabajos.js";
 import { MODEL_ID, emptyProject, newId, readProject, validFolderName } from "./dominio/archivo.js";
 import { conEstado, estadoDe, juntarSinRepetir, repartirPorEstado, resumenPendientes } from "./dominio/estado-proyecto.js";
 import { ANALYSIS_FORMATS, ANALYSIS_GENRES, ANALYSIS_KINDS, ANALYSIS_KINDS_PLURAL, ANALYSIS_PARTS, DEFAULT_PARTS, MARKS, analysisPrompt, analysisSchema, availableParts, beatsOf, placeInRange, styleOf, cleanRecord, filterRecords, genreHint, markUsed, newRecord, parsePastedAnalysis, recordFileName, recordMarkdown, recordTitle, referencePayload, rhythmOf, sourceKey, suggestRecords, validateAnalysis } from "./dominio/analisis.js";
@@ -1397,8 +1398,185 @@ function cleanSummary(raw) {
   return out.start && out.action ? out : null;
 }
 
+// Un lote de prompts que llegó (de la IA directa o de la nube) entra a `written` (índice → prompt limpio).
+function takePromptBatch(raw, written) {
+  for (const item of Array.isArray(raw?.cuts) ? raw.cuts : []) {
+    if (Number.isInteger(item?.index) && plain(item.image) && plain(item.video)) {
+      const image = plain(item.image).slice(0, 3000);
+      written.set(item.index, { image, video: plain(item.video), summary: cleanSummary(item), marks: cleanMarks(item.marcas, image) });
+    }
+  }
+}
+
+// Lo ya escrito en una escritura anterior que no terminó (misma propuesta, idioma y estilo): no se vuelve a pedir ni pagar.
+function writtenSoFar(key) {
+  const previo = avanceVigente(state.promptProgress, key);
+  return new Map((previo?.items || []).map(({ index, ...item }) => [index, { ...item, summary: item.summary ? cleanSummary(item.summary) : null, marks: cleanMarks(item.marks, item.image) }]));
+}
+
+// Cada lote que llega queda guardado en el proyecto (y en Drive), aunque falle uno de los siguientes.
+function saveWritten(plan, written, key) {
+  if (state.plan !== plan || state.revision !== key.revision) return;
+  state.promptProgress = armarAvance([...written].filter(([index]) => plan.cuts.some(cut => cut.index === index)), key);
+  keepDraft();
+}
+
+// Con todos los cortes escritos: quedan como los prompts del proyecto.
+async function finishPrompts(plan, written, { provider, model, lang, statusSelector }) {
+  const total = plan.cuts.length;
+  state.prompts = plan.cuts.map(cut => {
+    const item = written.get(cut.index);
+    return { index: cut.index, image: item.image, animation: item.video.slice(0, 3000), ai: true, timing: unitsRange(cut), lipsync: cut.lipsync === true, ...(item.summary ? { summary: item.summary } : {}), ...(item.marks.length ? { marks: item.marks } : {}) };
+  });
+  state.promptProgress = null;
+  state.promptJob = null;
+  state.promptLang = lang;
+  state.promptStyle = styleHash();
+  // Tomas largas elegidas en el presupuesto: se arman ya (si no había ninguna).
+  try { window.tomas?.autoArm(); } catch (error) { console.error(error); }
+  state.promptModel = String(model || "").slice(0, 80);
+  logAction("Prompts escritos con " + state.promptModel + " en " + PROMPT_LANGS[lang] + " · " + total + " cortes", { save: false });
+  // Si alguno salió sin la ropa del look de su foto, se agrega ahora (si falla, queda el botón en la lista).
+  const bare = plan.cuts.filter(cut => wardrobeMissing(cut).length);
+  if (bare.length) {
+    status(statusSelector, PROVIDERS[provider].name + " está agregando la ropa del look en " + (bare.length === 1 ? "1 prompt" : bare.length + " prompts") + " que no la decían.", "busy");
+    try {
+      const result = await fixWardrobePrompts(bare, "Ropa del look en los prompts");
+      if (result?.fixed) logAction("Ropa del look agregada al escribir los prompts · " + (result.fixed === 1 ? "1 corte" : result.fixed + " cortes") +
+        (result.added.length ? " (en " + result.added.map(item => pad2(item.cut.index)).join(", ") + " con el texto de la ficha)" : ""), { save: false });
+      // Si la app tuvo que poner la ropa con el texto de la ficha (o falta en alguno), queda dicho bajo la lista.
+      if (result && (result.added.length || result.left.length)) {
+        const report = wardrobeFixReport(result, provider);
+        Object.assign(wardrobeBulk, { status: report.text, tone: report.tone, project: state.id });
+      }
+    } catch { /* Los prompts quedan escritos; la lista muestra cuáles no dicen la ropa. */ }
+  }
+  keepDraft();
+  autoExport();
+  status(statusSelector);
+}
+
+const promptSchemaFor = (provider) => provider === "gemini" ? promptWriterSchema : looseSchema(promptWriterSchema);
+
+// ---------- Prompts escritos en la nube ----------
+// Con cuenta y la clave de la IA guardada en la nube, los lotes los manda un Workflow de Cloudflare: siguen aunque el
+// teléfono se apague, cada lote queda guardado al llegar y la app los trae al abrir el proyecto (aprobado el 20-dic-2026).
+const nubeTrabajos = crearNubeTrabajos();
+const canUseCloudJobs = (provider) => Boolean(sesion.usuario?.()) && !aiSettings[provider].key && Boolean(cloudKeys[provider]);
+
+// Lo que se estima gastar en los cortes que faltan (la parte de prompts del presupuesto), para la llave de gasto.
+function promptJobCost(pending) {
+  try {
+    const texto = budgetNow().calculo.lista.find(item => item.id === "texto");
+    return texto && state.plan.cuts.length ? texto.base * pending / state.plan.cuts.length : 0;
+  } catch { return 0; }
+}
+
+async function startPromptJob(plan, written, key, provider, override) {
+  const lotes = [];
+  for (let start = 0; start < plan.cuts.length; start += PROMPT_BATCH) {
+    const cuts = plan.cuts.slice(start, start + PROMPT_BATCH);
+    if (cuts.every(cut => written.has(cut.index))) continue;
+    lotes.push({ ...ia.pedidoParaLaNube(provider, [{ text: promptWriterRequest(cuts, key.lang) }], promptSchemaFor(provider), { override }), indices: cuts.map(cut => cut.index) });
+  }
+  const pending = plan.cuts.filter(cut => !written.has(cut.index)).length;
+  const result = await nubeTrabajos.crear({ proyecto: state.id, proveedor: provider, lotes, costo: promptJobCost(pending) });
+  if (state.plan !== plan || state.revision !== key.revision) return false;
+  const model = (override?.model || aiSettings[provider].model).slice(0, 80);
+  state.promptJob = { id: result.id, ...key, provider, model, vistos: [], hechos: plan.cuts.length - pending, at: isoDate() };
+  logAction("Prompts enviados a la nube con " + model + " · faltan " + pending + " de " + plan.cuts.length + " cortes", { save: false });
+  keepDraft();
+  return true;
+}
+
+function promptJobText(job) {
+  const total = state.plan?.cuts.length || 0;
+  return "Escribiendo los prompts en la nube · " + (job.hechos || 0) + " de " + total + " cortes. Puedes cerrar la app o apagar el teléfono: lo que llega se guarda solo.";
+}
+
+let promptJobPolling = false;
+async function pollPromptJob() {
+  const job = state?.promptJob;
+  if (!job || promptJobPolling || document.visibilityState === "hidden") return;
+  promptJobPolling = true;
+  const project = state;
+  try {
+    const data = await nubeTrabajos.leer(job.id, job.vistos);
+    if (state !== project || state.promptJob !== job) return;
+    const plan = state.plan;
+    const key = { revision: job.revision, lang: job.lang, style: job.style };
+    // La propuesta cambió mientras tanto: esos prompts ya no sirven.
+    if (!plan || state.revision !== job.revision) {
+      nubeTrabajos.detener(job.id).catch(() => {});
+      state.promptJob = null;
+      keepDraft();
+      return;
+    }
+    const written = writtenSoFar(key);
+    let arrived = false;
+    for (const lote of data.lotes || []) {
+      if (!lote.respuesta || job.vistos.includes(lote.n)) continue;
+      recordAiUsage(job.provider, job.model, lote.respuesta, "Prompts de imagen y video");
+      try { takePromptBatch(JSON.parse(decodeAiResponse(job.provider, lote.respuesta).text), written); } catch { /* La nube ya lo revisó. */ }
+      job.vistos.push(lote.n);
+      arrived = true;
+    }
+    if (arrived) saveWritten(plan, written, key);
+    job.hechos = plan.cuts.filter(cut => written.has(cut.index)).length;
+    if (data.estado === "listo" && job.hechos === plan.cuts.length) {
+      state.promptJob = null;
+      await finishPrompts(plan, written, { provider: job.provider, model: job.model, lang: job.lang, statusSelector: "#prompts-gen-status" });
+      toast("Prompts listos: se escribieron en la nube.");
+      renderProposalControls();
+      refreshNavigation();
+      // Si seguía en el guion esperándolos, se abren los prompts (como al escribirlos aquí).
+      if (stage === "proposal") setStage("prompts", true);
+      return;
+    }
+    if (data.estado !== "en-curso") {
+      state.promptJob = null;
+      keepDraft();
+      renderProposalControls();
+      const left = plan.cuts.length - job.hechos;
+      const why = data.estado === "detenido" ? "Se detuvo la escritura en la nube." : data.estado === "listo" ? "La nube terminó, pero faltan cortes." : (data.error || "No se pudo escribir un lote en la nube.");
+      status("#prompts-gen-status", why + (job.hechos ? " Quedaron guardados " + job.hechos + " de " + plan.cuts.length + " cortes: con «Seguir con los prompts» se piden solo los " + left + " que faltan." : ""), data.estado === "detenido" ? "" : "error");
+      return;
+    }
+    status("#prompts-gen-status", promptJobText(job), "busy");
+  } catch (error) {
+    // Ese trabajo ya no existe en la nube (o es de otra cuenta): se suelta. Si fue la conexión, se reintenta en el próximo turno.
+    if (error.status === 404 || error.status === 403) {
+      state.promptJob = null;
+      keepDraft();
+      renderProposalControls();
+    }
+  } finally {
+    promptJobPolling = false;
+  }
+}
+setInterval(() => { pollPromptJob(); }, 8000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") pollPromptJob(); });
+
+async function stopPromptJob() {
+  const job = state.promptJob;
+  if (!job) return;
+  try {
+    await nubeTrabajos.detener(job.id);
+  } catch (error) {
+    status("#prompts-gen-status", "No se pudo detener: " + error.message, "error");
+    return;
+  }
+  await pollPromptJob();
+}
+
 async function generateAiPrompts(button, statusSelector, lang = state.promptLang || "en") {
   if (busy) return false;
+  // Ya se están escribiendo en la nube: solo se muestra el avance.
+  if (state.promptJob) {
+    status(statusSelector, promptJobText(state.promptJob), "busy");
+    pollPromptJob();
+    return false;
+  }
   if (wardrobeBulk.project === state.id) Object.assign(wardrobeBulk, { status: "", tone: "" });
   const provider = promptProvider();
   const override = promptConfig();
@@ -1406,11 +1584,30 @@ async function generateAiPrompts(button, statusSelector, lang = state.promptLang
   const plan = state.plan;
   const revision = state.revision;
   const total = plan.cuts.length;
-  // Lo ya escrito en una escritura anterior que no terminó (misma propuesta, idioma y estilo) no se vuelve a pedir ni pagar.
-  const llave = { revision, lang, style: styleHash() };
-  const previo = avanceVigente(state.promptProgress, llave);
-  const written = new Map((previo?.items || []).map(({ index, ...item }) => [index, { ...item, summary: item.summary ? cleanSummary(item.summary) : null, marks: cleanMarks(item.marks, item.image) }]));
+  const key = { revision, lang, style: styleHash() };
+  const written = writtenSoFar(key);
   const yaHabia = plan.cuts.filter(cut => written.has(cut.index)).length;
+  if (canUseCloudJobs(provider)) {
+    setBusy(true, button, "Enviando a la nube…");
+    let sent = false;
+    try {
+      sent = await startPromptJob(plan, written, key, provider, override);
+    } catch (error) {
+      // Sin trabajos en la nube (Worker sin Workflow), se escribe aquí como antes.
+      if (error.code !== "sin-trabajos") {
+        status(statusSelector, error.message, "error");
+        return false;
+      }
+    } finally {
+      setBusy(false, button);
+    }
+    if (sent) {
+      renderProposalControls();
+      status("#prompts-gen-status", promptJobText(state.promptJob), "busy");
+      pollPromptJob();
+      return false;
+    }
+  }
   setBusy(true, button, "Escribiendo prompts…");
   // Pantalla encendida mientras escribe: si el teléfono se apaga o la app queda atrás, la respuesta se pierde en el camino.
   let lock = null;
@@ -1421,51 +1618,14 @@ async function generateAiPrompts(button, statusSelector, lang = state.promptLang
       if (cuts.every(cut => written.has(cut.index))) continue;
       status(statusSelector, PROVIDERS[provider].name + " está escribiendo los prompts" + (total > PROMPT_BATCH ? " de los cortes " + (start + 1) + " a " + (start + cuts.length) + " de " + total : "") + "." +
         (yaHabia ? " " + (yaHabia === 1 ? "1 corte ya estaba escrito" : yaHabia + " cortes ya estaban escritos") + " y no se vuelven a pedir." : "") + " Deja la app abierta.", "busy");
-      const raw = await requestAI(provider, [{ text: promptWriterRequest(cuts, lang) }], provider === "gemini" ? promptWriterSchema : looseSchema(promptWriterSchema), { purpose: "Prompts de imagen y video", override });
-      for (const item of Array.isArray(raw.cuts) ? raw.cuts : []) {
-        if (Number.isInteger(item?.index) && plain(item.image) && plain(item.video)) {
-          const image = plain(item.image).slice(0, 3000);
-          written.set(item.index, { image, video: plain(item.video), summary: cleanSummary(item), marks: cleanMarks(item.marcas, image) });
-        }
-      }
-      // Cada lote que llega queda guardado en el proyecto (y en Drive), aunque falle uno de los siguientes.
-      if (state.plan === plan && state.revision === revision) {
-        state.promptProgress = armarAvance([...written].filter(([index]) => plan.cuts.some(cut => cut.index === index)), llave);
-        keepDraft();
-      }
+      const raw = await requestAI(provider, [{ text: promptWriterRequest(cuts, lang) }], promptSchemaFor(provider), { purpose: "Prompts de imagen y video", override });
+      takePromptBatch(raw, written);
+      saveWritten(plan, written, key);
       const missing = cuts.filter(cut => !written.has(cut.index));
       if (missing.length) throw new Error(PROVIDERS[provider].name + " no devolvió los prompts de " + (missing.length === 1 ? "un corte" : missing.length + " cortes") + ". Intenta otra vez.");
     }
     if (state.plan !== plan || state.revision !== revision) return false;
-    state.promptProgress = null;
-    state.prompts = plan.cuts.map(cut => {
-      const item = written.get(cut.index);
-      return { index: cut.index, image: item.image, animation: item.video.slice(0, 3000), ai: true, timing: unitsRange(cut), lipsync: cut.lipsync === true, ...(item.summary ? { summary: item.summary } : {}), ...(item.marks.length ? { marks: item.marks } : {}) };
-    });
-    state.promptLang = lang;
-    state.promptStyle = styleHash();
-    // Tomas largas elegidas en el presupuesto: se arman ya (si no había ninguna).
-    try { window.tomas?.autoArm(); } catch (error) { console.error(error); }
-    state.promptModel = (override?.model || aiSettings[provider].model).slice(0, 80);
-    logAction("Prompts escritos con " + state.promptModel + " en " + PROMPT_LANGS[lang] + " · " + total + " cortes", { save: false });
-    // Si alguno salió sin la ropa del look de su foto, se agrega ahora (si falla, queda el botón en la lista).
-    const bare = plan.cuts.filter(cut => wardrobeMissing(cut).length);
-    if (bare.length) {
-      status(statusSelector, PROVIDERS[provider].name + " está agregando la ropa del look en " + (bare.length === 1 ? "1 prompt" : bare.length + " prompts") + " que no la decían.", "busy");
-      try {
-        const result = await fixWardrobePrompts(bare, "Ropa del look en los prompts");
-        if (result?.fixed) logAction("Ropa del look agregada al escribir los prompts · " + (result.fixed === 1 ? "1 corte" : result.fixed + " cortes") +
-          (result.added.length ? " (en " + result.added.map(item => pad2(item.cut.index)).join(", ") + " con el texto de la ficha)" : ""), { save: false });
-        // Si la app tuvo que poner la ropa con el texto de la ficha (o falta en alguno), queda dicho bajo la lista.
-        if (result && (result.added.length || result.left.length)) {
-          const report = wardrobeFixReport(result, provider);
-          Object.assign(wardrobeBulk, { status: report.text, tone: report.tone, project: state.id });
-        }
-      } catch { /* Los prompts quedan escritos; la lista muestra cuáles no dicen la ropa. */ }
-    }
-    keepDraft();
-    autoExport();
-    status(statusSelector);
+    await finishPrompts(plan, written, { provider, model: override?.model || aiSettings[provider].model, lang, statusSelector });
     return true;
   } catch (error) {
     const hechos = plan.cuts.filter(cut => written.has(cut.index)).length;
@@ -1490,7 +1650,7 @@ function promptsPending(lang = state.promptLang || "en") {
 // «Generar prompts» dice que sigue donde quedó cuando hay lotes guardados.
 function refreshPromptButtons() {
   const button = $("#generate-prompts");
-  if (!button || state.prompts || button.getAttribute("aria-busy")) return;
+  if (!button || state.prompts || state.promptJob || button.getAttribute("aria-busy")) return;
   const hechos = promptsPending();
   const label = button.querySelector("span");
   if (label) label.textContent = hechos ? "Seguir con los prompts · faltan " + (state.plan.cuts.length - hechos) : "Generar prompts";
@@ -2055,8 +2215,11 @@ function proposalControls() {
     generate.id = "generate-prompts";
     generate.hidden = waitBudget;
     const pendientes = state.prompts ? 0 : promptsPending();
-    if (pendientes) generate.querySelector("span").textContent = "Seguir con los prompts · faltan " + (state.plan.cuts.length - pendientes);
-    controls.append(generate, action("Quitar aprobación", "ghost", "back", () => {
+    if (state.promptJob) generate.querySelector("span").textContent = "Escribiendo en la nube…";
+    else if (pendientes) generate.querySelector("span").textContent = "Seguir con los prompts · faltan " + (state.plan.cuts.length - pendientes);
+    controls.append(generate);
+    if (state.promptJob) controls.append(action("Detener", "ghost", "close", () => stopPromptJob()));
+    controls.append(action("Quitar aprobación", "ghost", "back", () => {
       if (busy) return;
       state.approved = false;
       state.prompts = null;
@@ -2102,6 +2265,7 @@ function proposalControls() {
   const promptStatus = el("p", "status");
   promptStatus.id = "prompts-gen-status";
   promptStatus.setAttribute("role", "status");
+  if (state.promptJob) paintStatus(promptStatus, promptJobText(state.promptJob), "busy");
   card.append(controls, promptStatus, form);
   return card;
 }

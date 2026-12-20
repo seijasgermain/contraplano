@@ -25,3 +25,13 @@ describe("avance de prompts", () => {
     expect(restaurarAvance({ ...llave, items: [{ index: 1, image: "i", video: "v" }, { index: 1, image: "j", video: "w" }] }).items).toHaveLength(1);
   });
 });
+
+describe("trabajo en la nube guardado en el proyecto", async () => {
+  const { restaurarTrabajo } = await import("../../src/dominio/prompts-avance.js");
+  it("se lee solo si está completo y bien formado", () => {
+    const bueno = { id: "tp" + "a".repeat(24), revision: 2, lang: "es", style: "x", provider: "claude", model: "claude-sonnet-5-5", vistos: [0, 1, 1, -3], hechos: 48 };
+    expect(restaurarTrabajo(bueno)).toMatchObject({ id: bueno.id, vistos: [0, 1], hechos: 48 });
+    expect(restaurarTrabajo({ ...bueno, id: "otro" })).toBeNull();
+    expect(restaurarTrabajo({ ...bueno, provider: "x" })).toBeNull();
+  });
+});

@@ -20,6 +20,8 @@
   // Base de datos de cuentas (usuarios, sesiones, invitaciones, gastos). Cloudflare la crea sola al publicar.
   // Con ella se encienden las cuentas propias; las tablas se crean solas la primera vez.
   "d1_databases": [{ "binding": "DB", "database_name": "contraplano-db" }],
+  // Prompts escritos en la nube por lotes, aunque el teléfono se apague (worker/flujos/prompts.js). Cloudflare lo crea al publicar.
+  "workflows": [{ "name": "contraplano-prompts", "binding": "PROMPTS", "class_name": "EscribirPrompts" }],
   "observability": { "enabled": true },
   // Worker de ensayo (contraplano-staging): misma app, con su propia base y su propio almacenamiento, sin Access.
   // Se publica con «npx wrangler deploy --env staging --name contraplano-staging»; nunca toca el Worker de producción.
@@ -37,7 +39,8 @@
         "SIMULADO": "si"
       },
       "kv_namespaces": [{ "binding": "CONTRAPLANO" }],
-      "d1_databases": [{ "binding": "DB", "database_name": "contraplano-staging-db" }]
+      "d1_databases": [{ "binding": "DB", "database_name": "contraplano-staging-db" }],
+      "workflows": [{ "name": "contraplano-staging-prompts", "binding": "PROMPTS", "class_name": "EscribirPrompts" }]
     }
   }
 }
