@@ -1138,7 +1138,9 @@ const MEASURES_LABEL = {
   location: "Medidas aproximadas (ej. 4 × 3 m, techo de 2,5 m). Se copian en cada prompt para que las proporciones no cambien",
   object: "Tamaño aproximado (ej. 1 m de largo). Se copia en cada prompt para que las proporciones no cambien",
 };
-const MEASURES_RULE = "Medidas: en cast, measures es la estatura aproximada de cada personaje (por ejemplo «1,62 m»; en niños, animales o criaturas, su altura o largo). En locations, measures son las medidas aproximadas del lugar: en interiores, largo × ancho y alto del techo (por ejemplo «4 × 3 m, techo de 2,5 m»); en exteriores, el tamaño del espacio y de algo que dé escala (por ejemplo «azotea de 12 × 8 m, baranda de 1 m»). Escríbelas siempre, coherentes con la historia.";
+const MEASURES_RULE = "Medidas: en cast, measures es la estatura aproximada de cada personaje (por ejemplo «1,62 m»; en niños, animales o criaturas, su altura o largo). En locations, measures son las medidas aproximadas del lugar: en interiores, largo × ancho y alto del techo (por ejemplo «4 × 3 m, techo de 2,5 m»); en exteriores, el tamaño del espacio y, si existe en el lugar, algo que dé escala (por ejemplo «azotea de 12 × 8 m, baranda de 1 m»). Usa solo elementos que de verdad están en ese lugar y en esa época: nunca agregues construcciones, personas u objetos para dar escala, y no uses términos técnicos o astronómicos (por ejemplo «grados aparentes»); en un paisaje natural basta algo como «llanura abierta, horizonte lejano, colinas de unos 200 m». Escríbelas siempre, coherentes con la historia.";
+// Escenarios: la descripción dice con claridad si el lugar no tiene construcciones, para que la foto no las invente.
+const LOCATION_RULE = "Escenarios: en locations, description dice solo lo que hay en el lugar, con la época y el mundo de la historia. Si es un paisaje natural, el cielo, el mar o un lugar sin personas ni construcciones (por ejemplo antes de que existan los humanos), dilo de forma explícita: «paisaje natural virgen, sin construcciones ni rastro humano».";
 const LOOKS_RULE = "Vestuario: wardrobe de cada personaje en cast es su vestuario principal. Si la historia necesita otro vestuario para un personaje (también para uno de fichasFijas), agrégalo en newLooks con un nombre corto y único (por ejemplo «Gala roja») y las prendas en detalle; deja newLooks vacío si no hace falta. Cuando un personaje tenga más de un look (guardados o nuevos), empieza el wardrobe de cada corte donde aparece con el nombre exacto del look que usa. En cada corte, castLooks va en el mismo orden que castIds y dice qué look lleva cada personaje: «Principal» para su vestuario de wardrobe en cast, o el nombre exacto de uno de sus newLooks o de sus looks guardados en fichasFijas. No lo dejes vacío.";
 function fixedRefs() {
   const items = (state.refs?.items || []).filter(item => ["character", "location"].includes(item.type));
@@ -1529,8 +1531,8 @@ async function pollPromptJob() {
       toast("Prompts listos: se escribieron en la nube.");
       renderProposalControls();
       refreshNavigation();
-      // Si seguía en el guion esperándolos, se abren los prompts (como al escribirlos aquí).
-      if (stage === "proposal") setStage("prompts", true);
+      // Si seguía en el guion esperándolos, se abre el Reparto (paso obligatorio antes de los cortes), como al escribirlos aquí.
+      if (stage === "proposal") setStage("cast", true);
       return;
     }
     if (data.estado !== "en-curso") {
@@ -1901,6 +1903,7 @@ function planRequest(notes) {
     fixedRefs() ? FIXED_RULE : "",
     LOOKS_RULE,
     MEASURES_RULE,
+    LOCATION_RULE,
     "Si artista trae lugarNuevo, crea un escenario con esa descripción y úsalo como lugar principal del videoclip. Si trae lugaresElegidos, esos escenarios de fichasFijas son los lugares principales. Si no trae ninguno, propón tú los escenarios.",
     clipRange() ? "Este videoclip usa solo un fragmento de la canción (campo fragmento), para un video corto" + (state.format === "9:16" ? " vertical (TikTok, Shorts, Reels)" : "") + ". Las secciones de analisisMusical ya están recortadas a ese tramo y sus tiempos empiezan en cero. Engancha desde el primer segundo y no cuentes una historia que necesite más tiempo." : "",
     "Marca lipsync=true solo cuando una persona interpreta la canción en cuadro con la boca visible, y solo en una sección vocal. Deja dialogue vacío. Usa audio para indicar la función musical de cada escena. En secciones instrumentales usa planos que no requieran sincronización vocal.",
@@ -1925,6 +1928,7 @@ function planRequest(notes) {
     fixedRefs() ? FIXED_RULE : "",
     LOOKS_RULE,
     MEASURES_RULE,
+    LOCATION_RULE,
     STYLE_RULE,
     JSON.stringify({
       relato: state.story, estilo: styleBrief(), fichasFijas: fixedRefs(), segundos: state.duration, formato: state.format, analisisDeReferencia: reference,
@@ -2209,7 +2213,11 @@ function proposalControls() {
       if (busy || !state.approved || !isCurrentPlan()) return;
       // Aprobación explícita del presupuesto antes de los prompts (pedido de Belkis, 15-dic-2026).
       if (!state.prompts && budgetPending()) { $("#approve-budget")?.focus(); return; }
-      if (!state.prompts && !(await generateAiPrompts(generate, "#prompts-gen-status"))) return;
+      // Recién escritos, se va al Reparto: es el paso obligatorio antes de generar los cortes (pedido de Belkis, 20-dic-2026).
+      if (!state.prompts) {
+        if (await generateAiPrompts(generate, "#prompts-gen-status")) setStage("cast", true);
+        return;
+      }
       setStage("prompts", true);
     });
     generate.id = "generate-prompts";
@@ -9222,7 +9230,7 @@ const preResult = (entry) => sheetGenOf(refGenAdapter(entry.item).key).results.g
 async function createMissingPhoto(entry, onChange = () => {}, onTick = () => {}) {
   const adapter = refGenAdapter(entry.item);
   const gen = sheetGenOf(adapter.key);
-  const opts = { style: projectSheetStyle(gen), onChange, onTick };
+  const opts = { style: projectSheetStyle(gen), era: state.style?.era || "", onChange, onTick };
   try {
     let baseUrl = "";
     if (!entry.fromText) {
@@ -11883,7 +11891,7 @@ async function sheetCreateOne(adapter, gen, target, baseUrl, opts = {}) {
   opts.onChange?.();
   try {
     const outfit = !fromText && target.role === "body" && Boolean(opts.outfitUrl);
-    const body = { prompt: fromText ? sheetTextPrompt(adapter, look) : sheetPrompt(adapter, look, outfit ? { ...target, outfit: true } : target), aspect_ratio: sheetAspect(adapter, target), resolution: gen.res, output_format: "png" };
+    const body = { prompt: fromText ? sheetTextPrompt(adapter, look, opts.era) : sheetPrompt(adapter, look, outfit ? { ...target, outfit: true } : target, opts.era), aspect_ratio: sheetAspect(adapter, target), resolution: gen.res, output_format: "png" };
     if (!fromText) body.images = outfit ? [baseUrl, opts.outfitUrl] : [baseUrl];
     const run = await waveRun(fromText ? model.path : model.refPath, body, { onTick: (elapsed, phase) => {
       result.phase = (WAVE_PHASES[phase] || "esperando a WaveSpeed") + " · " + Math.floor(elapsed / 60) + ":" + pad2(elapsed % 60);
