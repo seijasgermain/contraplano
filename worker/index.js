@@ -7,6 +7,9 @@ import { json } from "./comun/respuestas.js";
 import { handleApi } from "./entrada/rutas.js";
 import { appDeEnsayo } from "./entrada/app-ensayo.js";
 
+// Workflow que escribe los prompts en la nube (enlace PROMPTS en wrangler.jsonc).
+export { EscribirPrompts } from "./flujos/prompts.js";
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);

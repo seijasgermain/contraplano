@@ -6,7 +6,7 @@ import { restoreReferenceExtras } from "./analisis.js";
 import { restaurarFinal } from "./exportar.js";
 import { restaurarEstado } from "./estado-proyecto.js";
 import { restaurarPresupuesto } from "./presupuesto.js";
-import { restaurarAvance } from "./prompts-avance.js";
+import { restaurarAvance, restaurarTrabajo } from "./prompts-avance.js";
 
 export const MODEL_ID = /^[A-Za-z0-9._-]{1,80}$/;
 
@@ -22,7 +22,7 @@ export const newId = () => [...crypto.getRandomValues(new Uint8Array(8))].map(by
 export const emptyProject = () => ({
   version: 1, id: newId(), name: "", url: "", story: "", referenceDraft: "", duration: 60, format: "16:9",
   reference: null, plan: null, approved: false, prompts: null, demo: false, revision: 0, revisionNotes: "",
-  folder: "", updated: isoDate(), kind: "narrative", music: emptyMusic(), promptLog: {}, history: [], aiUsage: [], audio: emptyAudio(), promptLang: "en", style: emptyStyle(), artist: emptyArtist(), promptStyle: "", promptModel: "", promptProgress: null, refs: emptyRefs(), cutTimes: null, cutPins: null, takes: null, final: restaurarFinal(null), estado: "activo",
+  folder: "", updated: isoDate(), kind: "narrative", music: emptyMusic(), promptLog: {}, history: [], aiUsage: [], audio: emptyAudio(), promptLang: "en", style: emptyStyle(), artist: emptyArtist(), promptStyle: "", promptModel: "", promptProgress: null, promptJob: null, refs: emptyRefs(), cutTimes: null, cutPins: null, takes: null, final: restaurarFinal(null), estado: "activo",
   // Presupuesto de IA: margen elegido y la aprobación explícita (monto, fecha y huella).
   budget: restaurarPresupuesto(null),
 });
@@ -84,6 +84,8 @@ export function readProject(file, { prompts: leerPrompts, tomas: leerTomas = nul
   project.promptModel = typeof file.promptModel === "string" && MODEL_ID.test(file.promptModel) ? file.promptModel : "";
   // Lotes de prompts ya escritos de una escritura que no terminó (dominio/prompts-avance.js).
   project.promptProgress = project.plan ? restaurarAvance(file.promptProgress) : null;
+  // Prompts que se están escribiendo en la nube: la app sigue su avance al abrir el proyecto.
+  project.promptJob = project.plan ? restaurarTrabajo(file.promptJob) : null;
   project.demo = file.demo === true;
   project.promptLog = restorePromptLog(file.promptLog);
   project.history = restoreHistory(file.history);

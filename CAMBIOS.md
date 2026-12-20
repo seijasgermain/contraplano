@@ -1,3 +1,12 @@
+# Prompts escritos en la nube, aunque el teléfono se apague (20-dic-2026)
+
+- **Lo nuevo:** con tu cuenta y la clave de la IA guardada en la nube, «Generar prompts» manda el trabajo a la nube (un Workflow de Cloudflare). La nube pide los lotes de 24 cortes uno tras otro y guarda cada uno apenas llega. Puedes cerrar la app o apagar el teléfono.
+- **En la app:** «Escribiendo los prompts en la nube · 48 de 147 cortes», con un botón Detener. Al abrir el proyecto (en este u otro dispositivo), lo que ya llegó entra solo y se guarda en tu carpeta y en Drive. Cuando terminan todos, se abren los prompts.
+- **Si un lote falla,** la nube lo reintenta sola hasta 2 veces más. Si sigue fallando, se detiene, dice por qué y quedan guardados los lotes hechos: «Seguir con los prompts» pide solo los que faltan.
+- **Llave de gasto:** se pide al empezar, por lo que el presupuesto calcula para los cortes que faltan (con la huella si pasa de US$ 2). Cada lote se anota en Gastos como siempre.
+- **Sin cambios para quien usa su propia clave en el navegador:** ahí los prompts se siguen escribiendo en la app, lote por lote.
+- La base de datos suma dos tablas (trabajos y sus lotes), que se crean solas. Cloudflare crea el Workflow al publicar. Plan gratuito: 3.000 pasos al día (unos 9 por video).
+
 # Prompts: cada lote se guarda al llegar (20-dic-2026)
 
 - **Lo que pasaba:** los prompts se piden en lotes de 24 cortes. Si fallaba un lote (por ejemplo, al apagarse la pantalla del teléfono o al cambiar de app), se perdían todos los lotes ya escritos y pagados, y reintentar volvía a pedirlos desde el primero.
