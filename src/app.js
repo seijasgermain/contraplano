@@ -21,6 +21,7 @@ import { BOCA_MAGI, FUENTES, MARGEN_MAX, NOMBRE_TAREA, aplicarPreciosPropios, ap
 import { MODOS_MUSICA, MUSICA_CORTE, SENTIMIENTOS, modoMusica, musicaDelCorte, nombrePieza, piezasPorCorte, promptMusica, sentimiento, textoPieza, tramosSentimiento } from "./dominio/musica.js";
 import { cambiosDesde, nombreBase, restaurarFinal, textoCambios, textoFaltan } from "./dominio/exportar.js";
 import { guionMarkdown } from "./dominio/guion.js";
+import { faltanEnDrive, porSubir, textoFalta } from "./dominio/falta-en-drive.js";
 import { SUBCARPETAS, marcaSubcarpeta, nombreCarpetaProyecto, planOrden, subcarpetaDeMedio, textoCantidad } from "./dominio/drive-orden.js";
 import { abrirTeleprompter } from "./pantallas/teleprompter-lineas.js";
 import { archivoLinea, claveLinea, huecos as huecosDeLineas, lineasDesdeTexto, sinEtiquetas, textoEleven, velocidad as velocidadLinea } from "./dominio/dialogo.js";
@@ -38,7 +39,7 @@ import { anotarAccion, anotarGasto, gastoDeElevenLabs, gastoDeIA, gastoDeSand, g
 import { costoDeToma, idDeLinea, leerEstado, leerLinea, lineaDeLote, lineaDelResultado, segundosDeLote } from "./dominio/sand-lote.js";
 import { crearSand } from "./proveedores/sand.js";
 import { alternarUsado, estadoDelPrompt, limpiarEntrada, marcarCopiado } from "./dominio/prompts-usados.js";
-import { cambioEnOtroLado, esConflicto } from "./dominio/sincronia.js";
+import { cambioEnOtroLado, esConflicto, traerDeDrive } from "./dominio/sincronia.js";
 import { cutRange, gapWarning, savedVideoText, secondsText, sectionColor } from "./dominio/cortes.js";
 import { decodeAiResponse, looseSchema, modelEffort, modelProfile } from "./proveedores/ia-formatos.js";
 import { crearNubeTrabajos } from "./proveedores/nube-trabajos.js";
@@ -5329,7 +5330,12 @@ async function loadDriveServer() {
     }
     refreshDriveUi();
     refreshNavigation();
-    if (driveConnected()) { queueDriveSave(snapshot(), { exports: true, now: true }); syncAudio(); }
+    if (driveConnected()) {
+      // Primero lo último de Drive (otro dispositivo); si no hubo nada que traer, se sube lo de aquí.
+      const pulled = await followDrive({ start: true });
+      if (!pulled) queueDriveSave(snapshot(), { exports: true, now: true });
+      syncAudio();
+    }
     let reopen = null;
     try { reopen = sessionStorage.getItem(DRIVE_REOPEN_LIBRARY); } catch { /* No saved request. */ }
     if (reopen) {
@@ -5339,6 +5345,65 @@ async function loadDriveServer() {
     }
   } catch { /* Without the cloud helper, Drive uses the browser sign-in. */ }
 }
+
+// ---------- Seguir en otro dispositivo: traer lo último de Drive ----------
+// Pedido de Belkis, 20-dic-2026 (aprobado): ver el proyecto desde el Mac o el teléfono. Al abrir la app y al volver a
+// la pestaña se mira si el proyecto abierto cambió en Drive. Si allí es más nuevo y aquí no hay cambios sin subir, se
+// carga lo de Drive (si hay cambios en los dos lados sigue el aviso de conflicto). Si este dispositivo no tiene ningún
+// proyecto abierto, se abre el último proyecto activo de Drive. Reglas en dominio/sincronia.js (traerDeDrive).
+const driveFollow = { busy: false, at: 0 };
+const DRIVE_FOLLOW_GAP = 30000;
+
+// No se cambia el proyecto bajo los pies: ni mientras algo se genera ni con una ventana abierta.
+const driveFollowBlocked = () => busy || mediaBusy.size > 0 || Boolean(document.querySelector("dialog[open]:modal"));
+
+function openFromDrive(project, file, message) {
+  setDriveSyncInfo(project.id, { folderId: file.parents?.[0] || "", version: String(file.version), modified: file.modifiedTime, updated: project.updated });
+  const next = state?.id === project.id ? stage : project.plan ? (project.prompts && project.plan.revision === project.revision ? "prompts" : "proposal") : "reference";
+  initializeProject(project, next);
+  toast(message);
+}
+
+async function followDrive({ start = false } = {}) {
+  if (driveFollow.busy || !driveConfigured() || !driveLinked() || !navigator.onLine || driveFollowBlocked()) return false;
+  driveFollow.busy = true;
+  driveFollow.at = Date.now();
+  try {
+    const local = state;
+    if (blankProject(local)) {
+      // Solo al abrir la app: un proyecto vacío no tiene nada que perder (uno nuevo se vuelve a crear con «Nuevo»).
+      if (!start) return false;
+      const file = (await driveProjects()).find(item => estadoDe(item) === "activo");
+      if (!file) return false;
+      const project = await driveReadProject(file.id);
+      if (state !== local || driveFollowBlocked() || !traerDeDrive({ local: null, remoto: project, pendiente: false })) return false;
+      openFromDrive(project, file, "Se abrió «" + titleOf(project) + "», el último proyecto de tu Google Drive.");
+      return true;
+    }
+    const known = driveSyncInfo()[local.id];
+    const found = await driveList("name='proyecto.json' and appProperties has { key='contraplanoId' and value=" + driveQuote(local.id) + " }", "files(id,version,modifiedTime,parents)", "modifiedTime desc");
+    const file = found[0];
+    if (!file || (known?.version && String(file.version) === String(known.version))) return false;
+    const project = await driveReadProject(file.id);
+    if (state !== local || driveFollowBlocked()) return false;
+    if (!traerDeDrive({ local, remoto: project, conocido: known, pendiente: colaDrive.tiene(local.id) })) {
+      // Drive cambió solo su número de versión: se anota para no volver a leerlo.
+      if (known?.updated && project.updated === known.updated) setDriveSyncInfo(local.id, { version: String(file.version), modified: file.modifiedTime });
+      return false;
+    }
+    openFromDrive(project, file, "Se cargó lo último de Google Drive (guardado " + formatWhen(project.updated) + ").");
+    return true;
+  } catch (error) {
+    if (error instanceof DriveAuthError) noteDriveFailure(error);
+    return false;
+  } finally {
+    driveFollow.busy = false;
+  }
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && Date.now() - driveFollow.at > DRIVE_FOLLOW_GAP) followDrive();
+});
 
 function driveSyncInfo() {
   try { return JSON.parse(fromStorage(DRIVE_SYNC) || "{}") || {}; } catch { return {}; }
@@ -6998,7 +7063,8 @@ async function listDriveProjects() {
   if (!driveConfigured()) return [];
   $("#drive-connect").hidden = driveLinked();
   $("#drive-connect span").textContent = driveUsedBefore() ? "Reconectar Google Drive" : "Conectar Google Drive";
-  $("#upload-drafts").hidden = !driveLinked();
+  $("#upload-drafts").hidden = true;
+  $("#drive-missing-note").hidden = true;
   list.replaceChildren();
   projectLists.drive = [];
   renderArchivedProjects();
@@ -7011,6 +7077,7 @@ async function listDriveProjects() {
     const files = await driveProjects();
     if (!$("#projects-dialog").open) return files;
     const shown = showProjectEntries(list, files.map(entryFromDrive), "drive");
+    refreshMissingOnDrive();
     note.textContent = shown ? "Carpeta Contraplano de tu Google Drive." : files.length ? "No hay proyectos activos en tu Drive." : "Todavía no hay proyectos en tu Drive. Se guardarán allí automáticamente.";
     return files;
   } catch (error) {
@@ -7438,31 +7505,135 @@ async function runDriveOrder() {
   renderDriveOrder(driveOrder.failed.length ? "drive-order-retry" : "drive-order-close");
 }
 
-async function uploadDraftsToDrive() {
-  const button = $("#upload-drafts");
-  button.disabled = true;
-  const drafts = browserProjects();
-  status("#project-file-status", "Subiendo " + drafts.length + (drafts.length === 1 ? " borrador…" : " borradores…"));
-  let done = 0;
-  let conflicts = 0;
+// ---------- Subir lo que falta a Drive ----------
+// Pedido de Belkis, 20-dic-2026 (aprobado): lo que se hizo en este dispositivo y nunca llegó a Drive (antes de conectar
+// Drive, o porque falló la copia) se sube desde aquí para verlo en cualquier otro. Se toma de este navegador (copias
+// pendientes y las guardadas para ver) o de la carpeta local. No se borra nada de aquí. Reglas en dominio/falta-en-drive.js.
+const driveMissing = { run: 0, busy: false, list: [] };
+
+function localProjects() {
+  return [snapshot(), ...browserProjects()].filter(project => !blankProject(project) && project.estado !== "desechado");
+}
+
+async function scanMissingOnDrive() {
+  const run = ++driveMissing.run;
+  const found = [];
+  for (const project of localProjects()) {
+    const enDrive = await driveList("appProperties has { key='contraplanoId' and value=" + driveQuote(project.id) + " }", "files(id,name,appProperties)");
+    found.push({ project, falta: faltanEnDrive(project, enDrive) });
+  }
+  if (run !== driveMissing.run) return null;
+  driveMissing.list = found;
+  return found;
+}
+
+// Cada proyecto de este dispositivo dice si ya está todo en Drive; arriba, cuánto falta y el botón.
+function paintMissingOnDrive() {
+  const byId = new Map(driveMissing.list.map(item => [item.project.id, item.falta]));
+  for (const row of $$(".project-row", $("#projects-dialog"))) {
+    const old = row.querySelector(".project-drive-mark");
+    if (old) old.replaceWith();
+    const falta = byId.get(row._entry?.id);
+    if (!falta) continue;
+    const text = textoFalta(falta);
+    const mark = el("small", "project-drive-mark", text ? text + " sin subir a Drive" : "En Drive ✓");
+    mark.dataset.tone = text ? "warn" : "ok";
+    row.querySelector(".project-entry")?.append(mark);
+  }
+  const files = driveMissing.list.reduce((sum, item) => sum + item.falta.archivos.filter(file => !file.id).length, 0);
+  const projects = driveMissing.list.filter(item => item.falta.proyecto).length;
+  const total = driveMissing.list.reduce((sum, item) => sum + porSubir(item.falta), 0);
+  const parts = [files ? files + (files === 1 ? " archivo" : " archivos") : "", projects ? projects + (projects === 1 ? " proyecto" : " proyectos") : ""].filter(Boolean);
+  const note = $("#drive-missing-note");
+  note.hidden = !total;
+  note.textContent = total ? "Falta subir a Drive desde este dispositivo: " + parts.join(" y ") + "." : "";
+  $("#upload-drafts").hidden = !total || !driveLinked();
+}
+
+async function refreshMissingOnDrive() {
+  if (driveMissing.busy || !driveLinked() || !navigator.onLine) return;
   try {
-    for (const project of drafts) {
-      try {
-        await driveSaveProject(project, { exports: true });
-        done += 1;
-      } catch (error) {
-        if (error.conflict) conflicts += 1;
-        else throw error;
+    if (await scanMissingOnDrive() && $("#projects-dialog").open) paintMissingOnDrive();
+  } catch (error) {
+    if (error instanceof DriveAuthError) noteDriveFailure(error);
+  }
+}
+
+// El archivo en este dispositivo: copia pendiente, copia guardada para verlo, o la carpeta local (con permiso).
+async function localCopyOf(project, item, folderOk) {
+  const mark = item.tipo + ":" + item.indice;
+  for (const key of await idbKeys(PENDING_MEDIA + project.id + ":")) {
+    const kept = await idbClip("get", key);
+    if (kept?.blob && kept.media === mark && kept.logFile === item.nombre) return kept.blob;
+  }
+  if (item.at) {
+    const key = item.tipo === "image" ? genKey(project.id, item.indice) : vidKey(project.id, item.indice, item.lipsync);
+    const cached = await idbClip("get", key);
+    if (cached?.blob && sameImage(cached, { file: item.nombre, at: item.at })) return cached.blob;
+  }
+  if (folderOk && rootFolder && !item.nombre.includes("/")) {
+    try {
+      const directory = await findEntry(rootFolder.getDirectoryHandle(project.folder || folderName(project)));
+      const handle = directory && await findEntry(directory.getFileHandle(item.nombre));
+      if (handle) return await handle.getFile();
+    } catch { /* No está en la carpeta. */ }
+  }
+  return null;
+}
+
+const countText = (n, one, many) => n ? n + " " + (n === 1 ? one : many) : "";
+
+async function uploadMissingToDrive() {
+  if (driveMissing.busy) return;
+  const button = $("#upload-drafts");
+  // El permiso de la carpeta se pide antes que nada, mientras el clic todavía cuenta.
+  const folderOk = rootFolder ? await authorizeRoot() : false;
+  driveMissing.busy = true;
+  button.disabled = true;
+  let uploaded = 0;
+  let projects = 0;
+  let conflicts = 0;
+  const missing = [];
+  try {
+    status("#project-file-status", "Revisando qué falta en Drive…", "busy");
+    await syncPendingMedia();
+    const list = await scanMissingOnDrive() || [];
+    for (const { project, falta } of list) {
+      if (falta.proyecto) {
+        try {
+          await driveSaveProject(project, { exports: true });
+          projects += 1;
+        } catch (error) {
+          if (error.conflict) { conflicts += 1; continue; }
+          throw error;
+        }
+      }
+      for (const item of falta.archivos) {
+        const job = { projectId: project.id, cutIndex: item.indice, logKind: item.tipo, logFile: item.nombre, media: item.tipo + ":" + item.indice };
+        // Ya estaba en Drive: solo se anota.
+        if (item.id) { rememberDriveCopy(job, item.id); continue; }
+        status("#project-file-status", "Subiendo a Drive · " + titleOf(project) + " · " + item.nombre + "…", "busy");
+        const blob = await localCopyOf(project, item, folderOk);
+        if (!blob) { missing.push(item.nombre); continue; }
+        const kind = item.tipo === "image" ? "image" : item.lipsync ? "lipsync" : "video";
+        const id = await uploadGeneratedToDrive({ ...job, kind, name: item.nombre, blob });
+        rememberDriveCopy(job, id);
+        uploaded += 1;
       }
     }
-    status("#project-file-status", done + (done === 1 ? " borrador subido" : " borradores subidos") + " a Google Drive." +
-      (conflicts ? " " + conflicts + " ya tenían una versión distinta en Drive y no se tocaron." : ""), "success");
-    logAction("Borradores subidos a Google Drive (" + done + ")");
-    listDriveProjects();
+    const done = [countText(uploaded, "archivo subido", "archivos subidos"), countText(projects, "proyecto subido", "proyectos subidos")].filter(Boolean).join(" y ");
+    const lost = missing.length === 1 ? missing[0] : missing.length + " archivos (" + missing.slice(0, 3).join(", ") + (missing.length > 3 ? "…" : "") + ")";
+    const text = (done ? done + " a Google Drive." : "No había nada nuevo que subir.") +
+      (conflicts ? " " + (conflicts === 1 ? "1 proyecto ya tenía" : conflicts + " proyectos ya tenían") + " otra versión en Drive y no se tocó." : "") +
+      (missing.length ? " No encontré en este dispositivo " + lost + (rootFolder ? "." : ". Si están en tu carpeta local, elígela en el menú y vuelve a intentarlo.") : "");
+    status("#project-file-status", text, missing.length || conflicts ? "warn" : "success");
+    if (done) logAction("Subido a Google Drive lo que faltaba (" + done + ")");
   } catch (error) {
     status("#project-file-status", error instanceof DriveAuthError ? "Reconecta Google Drive e inténtalo de nuevo." : error.message === "offline" ? "Sin conexión con Google Drive." : error.message, "error");
   } finally {
+    driveMissing.busy = false;
     button.disabled = false;
+    listDriveProjects();
   }
 }
 
@@ -7703,7 +7874,7 @@ $("#drive-button").addEventListener("click", () => {
   else connectDrive();
 });
 $("#drive-connect").addEventListener("click", connectDrive);
-$("#upload-drafts").addEventListener("click", uploadDraftsToDrive);
+$("#upload-drafts").addEventListener("click", uploadMissingToDrive);
 $("#drive-use-remote").addEventListener("click", () => resolveDriveConflict("remote"));
 $("#drive-keep-copy").addEventListener("click", () => resolveDriveConflict("copy"));
 $("#drive-conflict-dialog").addEventListener("cancel", () => { drive.conflict = null; });
@@ -8555,23 +8726,24 @@ async function keepCutImage(projectId, index, record, blob, from = "browser") {
   return item;
 }
 
-async function pruneCutImages(projectId) {
-  const keys = await idbKeys(GEN_PREFIX);
-  if (keys.length <= GEN_KEEP) return;
+async function pruneCutImages(projectId, prefix = GEN_PREFIX, keep = GEN_KEEP) {
+  const keys = await idbKeys(prefix);
+  if (keys.length <= keep) return;
   const others = [];
   for (const key of keys) {
-    if (key.startsWith(GEN_PREFIX + projectId + ":")) continue;
+    if (key.startsWith(prefix + projectId + ":")) continue;
     others.push({ key, seen: (await idbClip("get", key))?.seen || 0 });
   }
   others.sort((a, b) => a.seen - b.seen);
-  for (const { key } of others.slice(0, keys.length - GEN_KEEP)) await idbClip("delete", key);
+  for (const { key } of others.slice(0, keys.length - keep)) await idbClip("delete", key);
 }
 
 // Busca el archivo registrado fuera de este navegador. Con "ask" pide permiso a la carpeta (necesita un clic).
-async function fetchCutImage(projectId, index, record, ask = false) {
+// `kind` es la marca del archivo en Drive: "image" para la imagen, "animation" para el video y el lipsync.
+async function fetchCutImage(projectId, index, record, ask = false, kind = "image") {
   for (const key of await idbKeys(PENDING_MEDIA + projectId + ":")) {
     const item = await idbClip("get", key);
-    if (item?.blob && item.media === "image:" + index && item.logFile === record.file) return { blob: item.blob, from: "browser" };
+    if (item?.blob && item.media === kind + ":" + index && item.logFile === record.file) return { blob: item.blob, from: "browser" };
   }
   if (rootFolder && !record.file.includes("/")) {
     try {
@@ -8588,7 +8760,7 @@ async function fetchCutImage(projectId, index, record, ask = false) {
       let id = record.drive;
       if (!id) {
         // La copia en Drive se llama corte-07.png aunque en Descargas quedara como carpeta-corte-07.png.
-        const found = await driveList("appProperties has { key='contraplanoId' and value=" + driveQuote(projectId) + " } and appProperties has { key='contraplanoMedia' and value=" + driveQuote("image:" + index) + " }", "files(id,name,createdTime)", "createdTime desc");
+        const found = await driveList("appProperties has { key='contraplanoId' and value=" + driveQuote(projectId) + " } and appProperties has { key='contraplanoMedia' and value=" + driveQuote(kind + ":" + index) + " }", "files(id,name,createdTime)", "createdTime desc");
         id = found.find(file => file.name === record.file || record.file.endsWith("-" + file.name))?.id;
       }
       if (id) return { blob: await driveApi.leer(id, "blob"), from: "drive" };
@@ -8770,6 +8942,68 @@ function showRestoredImage(item, record) {
     url: URL.createObjectURL(item.blob), blob: item.blob, file: item.blob, remote: "",
     saved: { file: record.file, where: shortWhere(record.where), ok: true }, restored: { at: record.at, model: record.model || "" },
   };
+}
+
+// ---------- Último video y lipsync del corte ----------
+// Igual que la imagen: al abrir el corte se muestra el último video (y el último lipsync) registrado, aunque se haya
+// hecho en otro dispositivo. Se busca en este navegador, en las copias pendientes, en la carpeta (si ya hay permiso)
+// y en Google Drive, y queda guardado en este dispositivo para que la próxima vez abra al momento.
+const VID_PREFIX = "genv:";
+const VID_KEEP = 16;
+const vidKey = (projectId, index, lip) => VID_PREFIX + projectId + ":" + index + (lip ? ":lip" : "");
+const isLipFile = (record) => record.file.includes("-lipsync");
+const lastVideoFile = (index, lip) => generatedFiles(index, "animation").filter(record => isLipFile(record) === lip && !/(^|-)toma-\d/i.test(record.file)).at(-1) || null;
+const videoSlot = (lip) => !lip ? "video" : media.lipMode === "onestep" ? "talk" : "lip";
+
+async function cutVideoBlob(projectId, index, record, lip) {
+  const key = vidKey(projectId, index, lip);
+  const cached = await idbClip("get", key);
+  if (cached?.blob && sameImage(cached, record)) return cached.blob;
+  const found = await fetchCutImage(projectId, index, record, false, "animation");
+  if (!found) return null;
+  await idbClip("put", key, { blob: found.blob, file: record.file, at: record.at, seen: Date.now() });
+  pruneCutImages(projectId, VID_PREFIX, VID_KEEP);
+  return found.blob;
+}
+
+async function restoreCutVideos(index) {
+  const session = media.session;
+  const projectId = state.id;
+  for (const lip of [false, true]) {
+    const record = lastVideoFile(index, lip);
+    const slot = videoSlot(lip);
+    if (!record || media[slot]) continue;
+    media.videoRestore[lip ? "lip" : "video"] = "loading";
+    renderMedia();
+    const blob = await cutVideoBlob(projectId, index, record, lip).catch(() => null);
+    if (session !== media.session) return;
+    media.videoRestore[lip ? "lip" : "video"] = blob ? "" : "missing";
+    if (blob && !media[slot]) {
+      const item = {
+        url: URL.createObjectURL(blob), blob, remote: "", duration: record.dur || 0, res: "",
+        saved: { file: record.file, where: shortWhere(record.where), ok: true }, restored: { at: record.at, model: record.model || "" },
+      };
+      media[slot] = item;
+      mediaMeta(blob, "video").then(meta => {
+        if (!item.duration && meta.duration) item.duration = meta.duration;
+        if (meta.width && meta.height) item.res = Math.min(meta.width, meta.height) + "p";
+        if (session === media.session && media[slot] === item) renderMedia();
+      });
+    }
+    renderMedia();
+  }
+}
+
+// Aviso corto en Video o Lipsync mientras se trae el último archivo, o si no aparece en ningún lado.
+function videoRestoreNote(index, lip) {
+  const phase = media.videoRestore[lip ? "lip" : "video"];
+  const record = lastVideoFile(index, lip);
+  if (!phase || !record || media[videoSlot(lip)]) return null;
+  const note = el("p", phase === "loading" ? "help" : "audio-warn", phase === "loading" ? "Cargando " + (lip ? "el lipsync" : "el video") + " ya generado (" + record.file + ")…" :
+    "No encontré " + record.file + " en este dispositivo ni en Google Drive. Si está solo en otro equipo, ábrelo allí y usa «Subir lo que falta» en Abrir proyecto.");
+  note.id = lip ? "media-lip-restore" : "media-video-restore";
+  if (phase === "loading") note.setAttribute("role", "status");
+  return note;
 }
 
 // Bloque de la ventana mientras se busca o si no aparece.
@@ -11090,7 +11324,7 @@ const savedChoice = (key, options, fallback) => {
 const media = {
   session: 0, cut: 0, projectId: "", balance: null,
   imageModel: "nano-banana", imageRes: "2k", videoModel: "kling", videoRes: "720p", videoAudio: false, duration: 5,
-  imagePrompt: "", videoPrompt: "", refs: [], refSkip: new Set(), prev: null, prevStatus: "", image: null, source: null, video: null, imageRestore: "",
+  imagePrompt: "", videoPrompt: "", refs: [], refSkip: new Set(), prev: null, prevStatus: "", image: null, source: null, video: null, imageRestore: "", videoRestore: { video: "", lip: "" },
   jobs: { image: 0, video: 0, lip: 0, talk: 0, audio: 0 }, status: { image: ["", ""], video: ["", ""], lip: ["", ""], talk: ["", ""], audio: ["", ""] },
   lipMode: "normal", lipModel: "sync3", lipRes: "orig", talkModel: "infinitetalk", talkRes: "720p", lipLang: "",
   audio: null, audioFile: null, lipVideo: null, lipSearch: "", lip: null, talk: null,
@@ -14693,6 +14927,8 @@ function startMediaSession(cut, focus = "image") {
   loadWaveBalance();
   // La imagen ya generada se muestra y es la que se anima, sin volver a generarla.
   restoreCutImage(cut.index);
+  // El último video y lipsync, también si se hicieron en otro dispositivo (se traen de Drive).
+  restoreCutVideos(cut.index);
   // Para el lipsync se busca solo el último video del corte en la carpeta del proyecto (si ya hay permiso de lectura).
   if (cut.lipsync && rootFolder) {
     const session = media.session;
@@ -14726,6 +14962,7 @@ function closeMediaSession() {
   media.checks = {};
   media.editImagePrompt = false;
   media.imageRestore = "";
+  media.videoRestore = { video: "", lip: "" };
   media.wardrobeJob = "";
   media.lookForm = null;
   media.jobs = { image: 0, video: 0, lip: 0, talk: 0, audio: 0 };
@@ -15021,13 +15258,15 @@ function lipsyncSection(cut) {
   if (!model.prices[media.lipRes]) media.lipRes = model.resolution;
   const section = el("section", "media-step");
   section.id = "media-lipsync";
+  const lipWait = !media.lip && videoRestoreNote(cut.index, true);
+  if (lipWait) section.append(lipWait);
   if (media.lip) section.append(resultVideo(media.lip, "Video con lipsync del corte " + pad2(cut.index)));
   else if (media.video) section.append(mediaPreview(Object.assign(el("video", "media-result"), { src: media.video.url, muted: true, playsInline: true, controls: true }), el("span", "media-chip", "Video que se sincroniza")));
   const pendingLip = cutDraftBlock(cut, "media-cutdraft-lip");
   if (pendingLip) section.append(pendingLip);
   const source = media.video || media.lipVideo;
   const from = el("div", "media-source");
-  from.append(icon("video"), el("p", "", media.video ? "Se sincroniza el video que acabas de animar (" + media.video.saved.file + ")." :
+  from.append(icon("video"), el("p", "", media.video ? (media.video.restored ? "Se sincroniza el último video del corte (" : "Se sincroniza el video que acabas de animar (") + media.video.saved.file + ")." :
     media.lipVideo ? (media.lipVideo.from === "folder" ? "Se sincroniza el último video del corte en tu carpeta: " : "Se sincroniza tu video: ") + media.lipVideo.name +
       (media.lipVideo.duration ? " · " + secondsText(media.lipVideo.duration) : "") + "." :
     "Anima el corte en la pestaña Video o usa un video que ya tengas."));
@@ -16310,6 +16549,8 @@ function videoPart(cut) {
     media.source = { file, url: URL.createObjectURL(file), remote: "" };
     renderMedia();
   }));
+  const videoWait = !result && videoRestoreNote(cut.index, oneStep);
+  if (videoWait) section.append(videoWait);
   if (result) {
     section.append(resultVideo(result, (oneStep ? "Video con lipsync generado" : "Video generado") + " para el corte " + pad2(cut.index)));
   } else if (startImage) {
