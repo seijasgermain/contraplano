@@ -374,6 +374,11 @@ dialog form { display: grid; gap: 12px; }
 .project-entry { justify-content: space-between; white-space: normal; text-align: left; }
 .project-entry small { color: var(--muted); }
 .project-entry span { overflow-wrap: anywhere; }
+.project-entry { flex-wrap: wrap; }
+.project-entry .project-drive-mark { flex: 1 0 100%; font-size: .78rem; font-weight: 650; }
+.project-entry .project-drive-mark[data-tone="warn"] { color: var(--amber); }
+.project-entry .project-drive-mark[data-tone="ok"] { color: var(--green); }
+.drive-missing-note { margin: 0 0 8px; color: var(--amber); font-size: .88rem; }
 #project-source { overflow-wrap: anywhere; }
 @media (min-width: 860px) {
   .sidebar { position: sticky; top: calc(var(--topbar-h, 72px) + var(--steps-h, 56px) + 12px); }
