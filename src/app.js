@@ -1,3 +1,4 @@
+import { direccionNarrativa, pautaAudio } from "./dominio/propuesta.js";
 import { borradores, proyectoActual, sesion } from "./equipo.js";
 import { crearColaDrive } from "./casos/cola-drive.js";
 import { almacen, nombreBD, cuentaEnDireccion } from "./proveedores/almacen.js";
@@ -1715,11 +1716,12 @@ function planRequest(notes) {
   ].filter(Boolean).join("\n\n");
   return [
     "Propón un guion audiovisual y distribuye los cortes para el nuevo relato. Toma como guía la cadencia y la variedad de la referencia. Adapta planos, movimientos, ritmo, vestuario y escenarios a lo que necesita la historia.",
+    direccionNarrativa(state.duration, narrationMode(), Boolean(currentDraft)),
     "Divide la historia en escenas ordenadas, de 2 a 10 si el relato lo permite. Incluye título, sinopsis, dirección visual compacta, personajes con rasgos físicos consistentes y vestuarios, y escenarios. Usa listas vacías cuando no aplique.",
     "Para cada escena, escribe qué ocurre y su audio (diálogo, voz en off, ambiente o silencio). Usa el campo chapter como índice de escena empezando por cero. Cada escena requiere uno o más cortes. Ordena los cortes de inicio a fin.",
     "La columna action debe especificar la acción visible, su composición y una acción principal que físicamente cabe en el corte. Los campos cast, wardrobe y location deben identificar rasgos, prendas y lugares con suficiente detalle para que cada corte funcione como insumo para un prompt independiente. Evita repetir el tipo de plano por inercia o cambiar de vestuario sin motivo. Deja los campos opcionales vacíos cuando no apliquen.",
     "Propón duraciones positivas en segundos y haz que en total sumen la duración pedida. Equilibra la velocidad de referencia y el tiempo que necesita la acción. Evita cortar un diálogo a mitad de frase salvo decisión deliberada. Distingue cámara lenta de cámara normal.",
-    "Marca lipsync=true únicamente cuando alguien hable en cuadro y su boca sea visible para sincronizarla después. Copia el parlamento en dialogue con una intervención por renglón y el formato «Nombre: texto», usando el nombre exacto del personaje; para voz en off o habla fuera de cuadro, usa lipsync=false. Respeta el relato y los diálogos proporcionados.",
+    "Marca lipsync=true únicamente cuando alguien hable en cuadro y su boca sea visible para sincronizarla después. Copia el parlamento en dialogue con una intervención por renglón y el formato «Nombre: texto», usando el nombre exacto del personaje; para personajes fuera de cuadro, usa lipsync=false. Respeta el relato y los diálogos proporcionados.",
     "Usa descripciones concisas. El número de cortes debe corresponder al ritmo de la referencia y a la nueva duración; límite 180.",
     CODES_RULE,
     fixedRefs() ? FIXED_RULE : "",
@@ -16574,8 +16576,9 @@ function audioPlanRequest() {
     "Prepara el audio de este video narrativo a partir del guion aprobado. Devuelve:",
     "1. soundtrack: un prompt en inglés para Eleven Music que genere la música de fondo instrumental de todo el video (" + plan.duration + " s). Describe género, instrumentación, tempo aproximado en BPM, emoción y cómo evoluciona en cada escena indicando sus tiempos (mm:ss). Sin voces, sin letra y sin nombres de artistas ni canciones reales. Debe quedar por debajo de la narración. Si el relato pide silencio total, deja el campo vacío.",
     "2. Para cada corte (index = número de corte): sfx, un prompt en inglés para ElevenLabs Sound Effects con lo que se oye en ese corte (ambiente, acciones, foley), concreto, en una o dos frases y sin música ni voces; vacío si no hace falta. loop=true solo si es un ambiente continuo que puede repetirse sin cortes.",
-    "3. es: la narración en off en español que se lee durante ese corte. Cuenta la historia con continuidad de un corte al siguiente, sin repetir lo que dicen los personajes en cuadro. Respeta la voz en off que ya traiga el relato. Escribe para leer en voz alta: frases naturales, números y siglas escritos con palabras, sin acotaciones, comillas tipográficas ni emojis. No superes maxPalabrasEs de cada corte; puedes dejar cortes sin narración para dar respiro.",
-    "4. en: la misma narración en inglés, natural y no literal, con una longitud parecida y sin superar maxPalabrasEn. Si es vacía en español, también en inglés.",
+    narrationMode() === "cut" && "3. es: la narración en off en español que se lee durante ese corte. Cuenta la historia con continuidad de un corte al siguiente, sin repetir lo que dicen los personajes en cuadro. Respeta la voz en off que ya traiga el relato. Escribe para leer en voz alta: frases naturales, números y siglas escritos con palabras, sin acotaciones, comillas tipográficas ni emojis. No superes maxPalabrasEs de cada corte; puedes dejar cortes sin narración para dar respiro.",
+    narrationMode() === "cut" && "4. en: la misma narración en inglés, natural y no literal, con una longitud parecida y sin superar maxPalabrasEn. Si es vacía en español, también en inglés.",
+    pautaAudio(narrationMode()),
     "5. Música por corte: mood, el sentimiento de la música en ese corte, uno de: " + Object.keys(SENTIMIENTOS).join(", ") + " (vacío si ese corte va sin música). music: \"new\" si ahí empieza una música distinta, \"follow\" si sigue la del corte anterior y \"none\" si el corte va sin música (silencio dramático, diálogo íntimo). musicPrompt: solo en los cortes con \"new\", un prompt en inglés para Eleven Music de esa pieza (género, instrumentos, tempo, sin voces ni nombres reales); vacío en los demás.",
     state.style.tones.length ? "Tono del video (campo tono): la emoción de soundtrack y los mood de cada corte lo acompañan; prefiere los sentimientos de tono.sentimientos, salvo que una escena pida claramente otro." : "",
     "Devuelve un elemento por cada corte, en orden.",
@@ -16585,7 +16588,7 @@ function audioPlanRequest() {
       escenas: plan.chapters.map((chapter, index) => ({ indice: index, titulo: chapter.title, historia: chapter.story, audio: chapter.audio })),
       cortes: plan.cuts.map(cut => ({
         index: cut.index, escena: cut.chapter, inicio: cut.start, segundos: cut.duration, accion: cut.action,
-        dialogoEnCuadro: cut.dialogue || undefined, maxPalabrasEs: maxWords(cut, "es"), maxPalabrasEn: maxWords(cut, "en"),
+        dialogoPersonajes: cut.dialogue || undefined, maxPalabrasEs: maxWords(cut, "es"), maxPalabrasEn: maxWords(cut, "en"),
       })),
     }),
   ].filter(Boolean).join("\n\n");
@@ -17663,11 +17666,12 @@ function voiceoverRequest() {
   return [
     "Escribe la voz en off continua de este video narrativo: un texto que corre sobre todo el video, como la voz de un documental, sin cortarse en cada cambio de plano. Devuelve párrafos en orden.",
     "Cada párrafo: cut = número del corte en el que empieza a sonar; es = el texto en español; en = el mismo texto en inglés, natural y no literal, de largo parecido.",
-    "No hables mientras alguien habla en cuadro: termina el párrafo antes de los cortes de hablaEnCuadro y empieza el siguiente después. Deja respiros.",
+    "Conserva las frases del narrador y las pausas aprobadas en escenas.audio. No leas indicaciones técnicas ni intervenciones de personajes.",
+    "No hables mientras intervenga un personaje, incluso fuera de cuadro: termina el párrafo antes de los cortes de hablaEnCuadro y empieza el siguiente después. Deja respiros.",
     "En total no superes " + palabrasQueCaben(free, "es") + " palabras en español ni " + palabrasQueCaben(free, "en") + " en inglés. Escribe para leer en voz alta: frases naturales, números con palabras, sin acotaciones, comillas tipográficas ni emojis. No repitas lo que dicen los personajes.",
     JSON.stringify({
       relato: state.story, titulo: plan.title, sinopsis: plan.summary,
-      escenas: plan.chapters.map((chapter, index) => ({ indice: index, titulo: chapter.title, historia: chapter.story })),
+      escenas: plan.chapters.map((chapter, index) => ({ indice: index, titulo: chapter.title, historia: chapter.story, audio: chapter.audio })),
       cortes: plan.cuts.map(cut => ({ index: cut.index, inicio: cut.start, segundos: cut.duration, accion: cut.action, hablaEnCuadro: cutSpeaks(cut) || undefined })),
     }),
   ].join("\n\n");
