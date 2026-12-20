@@ -21,6 +21,9 @@ async function hastaPrompts(page) {
   await page.getByRole("button", { name: "Aprobar propuesta" }).click();
   await page.locator("#approve-budget").click();
   await page.locator("#generate-prompts").click();
+  // Recién escritos los prompts se abre el Reparto (paso obligatorio antes de los cortes); de ahí, a Cortes.
+  await expect(page.locator("#cast-view")).toBeVisible();
+  await page.evaluate(() => window.contraplano.setStage("prompts", true));
   await expect(page.locator(".filter-chip", { hasText: "Todos" })).toBeVisible();
 }
 
@@ -110,6 +113,9 @@ test("el presupuesto deja imágenes y video por mi cuenta en US$ 0 y los cortes 
   await expect(page.locator('.budget-row[data-task="video"] .budget-row-base')).toHaveText(/US\$\s?0[,.]00/);
   await page.locator("#approve-budget").click();
   await page.locator("#generate-prompts").click();
+  // Recién escritos los prompts se abre el Reparto (paso obligatorio antes de los cortes); de ahí, a Cortes.
+  await expect(page.locator("#cast-view")).toBeVisible();
+  await page.evaluate(() => window.contraplano.setStage("prompts", true));
   await expect(page.locator(".filter-chip", { hasText: "Todos" })).toBeVisible();
   await page.locator('.cut-row[data-cut-index="2"]').click();
   await expect(page.locator("#cut-screen #media-own")).toBeVisible();

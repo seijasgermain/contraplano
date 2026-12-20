@@ -1,3 +1,7 @@
+# Al terminar los prompts se abre el Reparto (20-dic-2026)
+
+- Recién escritos los prompts (en el teléfono o en la nube), la app abre **Reparto**, el paso obligatorio antes de generar los cortes, en lugar de Cortes. «Ver prompts» sigue abriendo Cortes.
+
 # Prompts escritos en la nube, aunque el teléfono se apague (20-dic-2026)
 
 - **Lo nuevo:** con tu cuenta y la clave de la IA guardada en la nube, «Generar prompts» manda el trabajo a la nube (un Workflow de Cloudflare). La nube pide los lotes de 24 cortes uno tras otro y guarda cada uno apenas llega. Puedes cerrar la app o apagar el teléfono.

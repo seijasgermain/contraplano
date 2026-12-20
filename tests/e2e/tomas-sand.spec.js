@@ -51,6 +51,9 @@ test("una toma por lote de Sand AI: imagen como guía, se revisa y se baja corta
   await page.getByRole("button", { name: "Aprobar propuesta" }).click();
   await page.locator("#approve-budget").click();
   await page.locator("#generate-prompts").click();
+  // Recién escritos los prompts se abre el Reparto (paso obligatorio antes de los cortes); de ahí, a Cortes.
+  await expect(page.locator("#cast-view")).toBeVisible();
+  await page.evaluate(() => window.contraplano.setStage("prompts", true));
   await expect(page.locator(".filter-chip", { hasText: "Todos" })).toBeVisible();
 
   await page.getByRole("button", { name: "Tomas largas: animar varios cortes en un solo video" }).click();
