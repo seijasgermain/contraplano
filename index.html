@@ -284,6 +284,7 @@
     <button type="button" class="menu-item" id="project-action-open"><i class="icon" data-icon="play"></i><span>Abrir</span><small>Seguir trabajando</small></button>
     <button type="button" class="menu-item" id="project-action-archive"><i class="icon" data-icon="archive"></i><span>Archivar</span><small>Sale de la lista. Se recupera cuando quieras</small></button>
     <button type="button" class="menu-item" id="project-action-restore" hidden><i class="icon" data-icon="undo"></i><span>Recuperar</span><small>Vuelve a la lista de proyectos</small></button>
+    <button type="button" class="menu-item" id="project-action-order" hidden><i class="icon" data-icon="folder"></i><span>Ordenar en Drive</span><small>Imágenes, videos y audio en su carpeta</small></button>
     <button type="button" class="menu-item" id="project-action-free" hidden><i class="icon" data-icon="cloud"></i><span>Liberar espacio en Drive</span><small>Quita imágenes y videos de los cortes</small></button>
     <button type="button" class="menu-item danger" id="project-action-discard"><i class="icon" data-icon="trash"></i><span>Desechar…</span><small>Sale de la app. Drive queda, salvo que elijas</small></button>
   </div>
@@ -465,6 +466,11 @@
   <div class="dialog-head"><h2 id="drive-free-heading">Liberar espacio en Drive</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
   <p class="help" id="drive-free-project"></p>
   <div id="drive-free-body"></div>
+</dialog>
+<dialog id="drive-order-dialog" aria-labelledby="drive-order-heading">
+  <div class="dialog-head"><h2 id="drive-order-heading">Ordenar en Drive</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>
+  <p class="help" id="drive-order-project"></p>
+  <div id="drive-order-body"></div>
 </dialog>
 <dialog id="prompter-dialog" class="prompter" aria-labelledby="prompter-heading">
   <div class="dialog-head"><h2 id="prompter-heading">Teleprompter</h2><button type="button" class="button ghost icon-button" data-close aria-label="Cerrar"><i class="icon" data-icon="close"></i></button></div>

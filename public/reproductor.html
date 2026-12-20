@@ -468,15 +468,24 @@ async function driveFolder(projectId) {
   if (drive.folder) return drive.folder;
   let known = "";
   try { known = JSON.parse(store(DRIVE_SYNC) || "{}")?.[projectId]?.folderId || ""; } catch { /* Se busca. */ }
-  if (!known) {
-    const roots = await dlist("mimeType=" + quote(FOLDER_MIME) + " and appProperties has { key='contraplanoRoot' and value='1' }", "files(id)");
-    for (const root of roots) {
-      const found = await dlist("mimeType=" + quote(FOLDER_MIME) + " and " + quote(root.id) + " in parents and appProperties has { key='contraplanoId' and value=" + quote(projectId) + " }", "files(id)");
-      if (found[0]) { known = found[0].id; break; }
-    }
-  }
+  // Está en Contraplano (las de antes) o en Contraplano › Proyectos (desde el 19-dic-2026): se busca por su marca.
+  if (!known) known = (await dlist("mimeType=" + quote(FOLDER_MIME) + " and appProperties has { key='contraplanoId' and value=" + quote(projectId) + " }", "files(id)"))[0]?.id || "";
   drive.folder = known;
   return known;
+}
+// Imágenes, Videos y Audio dentro de la carpeta del proyecto, con las mismas marcas que la app (dominio/drive-orden.js).
+const SUBFOLDERS = { imagenes: "Imágenes", videos: "Videos", audio: "Audio" };
+const subMark = (key, projectId) => key === "audio" ? ["contraplanoAudioFolder", projectId] : ["contraplanoSub", projectId + ":" + key];
+async function driveSubFolder(projectId, key) {
+  drive.sub ||= {};
+  if (drive.sub[key]) return drive.sub[key];
+  const parent = await driveFolder(projectId);
+  if (!parent) return "";
+  const [prop, value] = subMark(key, projectId);
+  const found = await dlist("mimeType=" + quote(FOLDER_MIME) + " and " + quote(parent) + " in parents and appProperties has { key='" + prop + "' and value=" + quote(value) + " }", "files(id)");
+  drive.sub[key] = found[0]?.id || (await dfetch(DRIVE_API + "/files?fields=id", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: SUBFOLDERS[key], mimeType: FOLDER_MIME, parents: [parent], appProperties: { [prop]: value } }) })).id;
+  return drive.sub[key];
 }
 // Descarga con avance visible (la canción o un video pueden pesar decenas de MB).
 async function driveBlob(id, what, size = 0) {
@@ -778,7 +787,11 @@ async function scanDrive() {
   try {
     const folder = await driveFolder(P.id);
     if (!folder) { renderNotice(); return; }
-    const files = await dlist(quote(folder) + " in parents", "files(id,name,size,createdTime,modifiedTime,appProperties,videoMediaMetadata(durationMillis))");
+    const fields = "files(id,name,size,mimeType,createdTime,modifiedTime,appProperties,videoMediaMetadata(durationMillis))";
+    const top = await dlist(quote(folder) + " in parents", fields);
+    // Lo generado también puede estar en Imágenes y Videos (carpetas ordenadas).
+    const subs = top.filter(f => f.mimeType === FOLDER_MIME && String(f.appProperties?.contraplanoSub || "").startsWith(P.id + ":"));
+    const files = [...top, ...(await Promise.all(subs.map(f => dlist(quote(f.id) + " in parents", fields).catch(() => [])))).flat()];
     for (const f of files) {
       if (f.name === "reproductor.json") { drive.playerFile = f; continue; }
       const m = MEDIA_RE.exec(f.name);
@@ -1501,7 +1514,7 @@ $("#music-in").addEventListener("change", async (e) => {
   // A la carpeta del proyecto en Drive, para tenerla en tus otros equipos.
   if (!DEMO && await driveToken()) {
     try {
-      const folder = await driveFolder(P.id);
+      const folder = await driveSubFolder(P.id, "audio");
       if (!folder) return;
       const ext = ((file.name.match(/\.([a-z0-9]{2,5})$/i) || [])[1] || "mp3").toLowerCase();
       const saved = await driveUploadFile({ name: "musica-" + src + "." + ext, parents: [folder], mimeType: file.type || "audio/mpeg", appProperties: { contraplanoId: P.id, contraplanoPlayerAudio: src } }, file);
@@ -1911,7 +1924,7 @@ $("#file-in").addEventListener("change", async (e) => {
   let where = "";
   if (!DEMO && await driveToken()) {
     try {
-      const folder = await driveFolder(P.id);
+      const folder = await driveSubFolder(P.id, isVideo ? "videos" : "imagenes");
       if (!folder) throw new Error("No encuentro la carpeta del proyecto en Google Drive.");
       loads.set("subida", "Subiendo " + file.name + " a Google Drive…"); renderNotice();
       const saved = await driveUploadFile({ name, parents: [folder], mimeType: file.type || (isVideo ? "video/mp4" : "image/png"), appProperties: { contraplanoId: P.id, contraplanoMedia: "upload:" + cut.index } }, file, "", (got, total) => {

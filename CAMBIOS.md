@@ -1,3 +1,26 @@
+# Drive ordenado: una carpeta por proyecto con su título (20-dic-2026)
+
+- **Lo nuevo:** cada proyecto se guarda en el Drive de cada persona, en Contraplano › Proyectos › «Título». Arriba quedan el guion, los prompts y el proyecto. Las imágenes van a Imágenes, los videos, lipsync y tomas a Videos, y la canción, la voz y el audio de cada corte a Audio. Referencias y Final siguen igual.
+- **El nombre sigue al título:** la carpeta lleva el título real (con tildes y espacios). Si cambias el título, se renombra sola.
+- **Lo que ya existe:** en el menú de cada proyecto (⋯ en Abrir proyecto, o ≡ con el proyecto abierto) está «Ordenar en Drive». Te muestra qué se mueve y adónde, y solo mueve cuando tocas Ordenar. Los archivos solo cambian de carpeta: no se borra ni se copia nada, sus enlaces siguen iguales y la app y el reproductor los siguen encontrando.
+- **Liberar espacio** y el **reproductor** buscan también dentro de Imágenes y Videos. La carpeta de proyectos de tu compu no cambia.
+- No cambia la base de datos ni el permiso de Google (sigue siendo drive.file). No hay dependencias nuevas.
+
+# Narración: dirección narrativa en la propuesta (20-dic-2026)
+
+- **Propuesta del guion:** la IA decide antes qué quiere descubrir o sentir el público y cuál es el momento decisivo. Abre con una pregunta concreta (una primera revelación en el 5 % del video, como máximo 30 s), encadena las escenas, escribe diálogos con subtexto, varía los planos con intención y cierra cumpliendo lo que prometió al inicio.
+- **Según el modo de narración:** hay pautas distintas para Sin narración, Por corte y Continua. El narrador va solo en el audio de la escena y el diálogo queda para los personajes, aunque estén fuera de cuadro.
+- **Audio y voz en off:** se respetan los silencios y las frases del narrador aprobadas en cada escena. En modo continuo o sin narración, la narración por corte queda vacía. La voz en off continua lee también el audio de cada escena.
+- Son solo textos que se le mandan a la IA (cambios hechos con otra IA, PR 106).
+
+# Descargar el guion (20-dic-2026)
+
+- **Paso Guion › «Descargar guion»:** plegado en una línea, también con la propuesta aprobada. Baja el guion en .md o lo copia como texto para pegarlo en otra herramienta. Sin IA y sin gasto.
+- **Qué lleva:** proyecto, duración, formato, tempo y estado; estilo y tono; sinopsis y dirección visual; personajes y escenarios con su código (P1, E1); cada escena con su tramo y cada corte con desde–hasta, duración, plano, cámara, velocidad, acción, vestuario, escenario, diálogo y lipsync.
+- **Looks por corte:** el look de cada personaje tal como lo usa la app (lo elegido a mano o lo de la propuesta); si falta elegirlo, dice «sin elegir».
+- **Opcional:** música, narración, líneas de diálogo y efectos por corte (si hay audio preparado), y los prompts de imagen y video con su estado (Usado, Copiado, Pendiente).
+- El guion.md que se guarda solo en la carpeta y en Drive también suma los looks, los códigos y el estilo.
+
 # Ahorro en video: tomas largas, boca de MAGI-2 y Sand AI por lote (17-dic-2026)
 
 - **Presupuesto:** con MAGI-2, «Tomas largas · recomendado» junta cortes del mismo lugar y personas en videos de hasta 10 s, solo cuando ahorran segundos. El video se cobra en segundos enteros. El plegable muestra cada toma.

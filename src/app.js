@@ -1,3 +1,4 @@
+import { direccionNarrativa, pautaAudio } from "./dominio/propuesta.js";
 import { borradores, proyectoActual, sesion } from "./equipo.js";
 import { crearColaDrive } from "./casos/cola-drive.js";
 import { almacen, nombreBD, cuentaEnDireccion } from "./proveedores/almacen.js";
@@ -19,6 +20,8 @@ import { pintarGastoContraPresupuesto, pintarPrecios, pintarPresupuesto } from "
 import { BOCA_MAGI, FUENTES, MARGEN_MAX, NOMBRE_TAREA, aplicarPreciosPropios, aprobar as aprobarPresupuesto, calcularPresupuesto, cambiarPrecio, datosDelPlan, dolares, estadoGasto, firmaPresupuesto, gastoReal, leerValor, opcionesDeModelos, preciosDe, preciosPropios, restaurarPrecio, restaurarPresupuesto } from "./dominio/presupuesto.js";
 import { MODOS_MUSICA, MUSICA_CORTE, SENTIMIENTOS, modoMusica, musicaDelCorte, nombrePieza, piezasPorCorte, promptMusica, sentimiento, textoPieza, tramosSentimiento } from "./dominio/musica.js";
 import { cambiosDesde, nombreBase, restaurarFinal, textoCambios, textoFaltan } from "./dominio/exportar.js";
+import { guionMarkdown } from "./dominio/guion.js";
+import { SUBCARPETAS, marcaSubcarpeta, nombreCarpetaProyecto, planOrden, subcarpetaDeMedio, textoCantidad } from "./dominio/drive-orden.js";
 import { abrirTeleprompter } from "./pantallas/teleprompter-lineas.js";
 import { archivoLinea, claveLinea, huecos as huecosDeLineas, lineasDesdeTexto, sinEtiquetas, textoEleven, velocidad as velocidadLinea } from "./dominio/dialogo.js";
 import { estadoPieza } from "./pantallas/cortes-datos.js";
@@ -1714,11 +1717,12 @@ function planRequest(notes) {
   ].filter(Boolean).join("\n\n");
   return [
     "Propón un guion audiovisual y distribuye los cortes para el nuevo relato. Toma como guía la cadencia y la variedad de la referencia. Adapta planos, movimientos, ritmo, vestuario y escenarios a lo que necesita la historia.",
+    direccionNarrativa(state.duration, narrationMode(), Boolean(currentDraft)),
     "Divide la historia en escenas ordenadas, de 2 a 10 si el relato lo permite. Incluye título, sinopsis, dirección visual compacta, personajes con rasgos físicos consistentes y vestuarios, y escenarios. Usa listas vacías cuando no aplique.",
     "Para cada escena, escribe qué ocurre y su audio (diálogo, voz en off, ambiente o silencio). Usa el campo chapter como índice de escena empezando por cero. Cada escena requiere uno o más cortes. Ordena los cortes de inicio a fin.",
     "La columna action debe especificar la acción visible, su composición y una acción principal que físicamente cabe en el corte. Los campos cast, wardrobe y location deben identificar rasgos, prendas y lugares con suficiente detalle para que cada corte funcione como insumo para un prompt independiente. Evita repetir el tipo de plano por inercia o cambiar de vestuario sin motivo. Deja los campos opcionales vacíos cuando no apliquen.",
     "Propón duraciones positivas en segundos y haz que en total sumen la duración pedida. Equilibra la velocidad de referencia y el tiempo que necesita la acción. Evita cortar un diálogo a mitad de frase salvo decisión deliberada. Distingue cámara lenta de cámara normal.",
-    "Marca lipsync=true únicamente cuando alguien hable en cuadro y su boca sea visible para sincronizarla después. Copia el parlamento en dialogue con una intervención por renglón y el formato «Nombre: texto», usando el nombre exacto del personaje; para voz en off o habla fuera de cuadro, usa lipsync=false. Respeta el relato y los diálogos proporcionados.",
+    "Marca lipsync=true únicamente cuando alguien hable en cuadro y su boca sea visible para sincronizarla después. Copia el parlamento en dialogue con una intervención por renglón y el formato «Nombre: texto», usando el nombre exacto del personaje; para personajes fuera de cuadro, usa lipsync=false. Respeta el relato y los diálogos proporcionados.",
     "Usa descripciones concisas. El número de cortes debe corresponder al ritmo de la referencia y a la nueva duración; límite 180.",
     CODES_RULE,
     fixedRefs() ? FIXED_RULE : "",
@@ -1939,10 +1943,49 @@ function renderProposal() {
     const folded = el("details", "card approved-proposal",
       el("summary", "", icon("check"), el("span", "approved-text", title, el("span", "approved-facts", facts)), el("span", "badge green", "Aprobada"), icon("chevron", "chevron")),
       el("div", "approved-body", story, cuts));
-    view.replaceChildren(folded, ...budgetNodes(), controls);
-  } else view.replaceChildren(story, cuts, ...budgetNodes(), controls);
+    view.replaceChildren(folded, scriptDownload(), ...budgetNodes(), controls);
+  } else view.replaceChildren(story, cuts, scriptDownload(), ...budgetNodes(), controls);
   renderProjectSummary(plan);
   drawIcons(view);
+}
+
+// «Descargar guion» (pedido de Belkis, 20-dic): el guion en .md para leerlo o analizarlo fuera de la app, o copiado como texto.
+// Sin IA: los tiempos y looks son los mismos que usa la app.
+const scriptOptions = { open: false, audio: true, prompts: false };
+
+function scriptDownload() {
+  const hasAudio = Boolean(state.audio?.plan);
+  const hasPrompts = Boolean(state.prompts && state.approved);
+  const box = el("details", "card script-download");
+  box.open = scriptOptions.open;
+  box.addEventListener("toggle", () => { scriptOptions.open = box.open; });
+  // Se recuerda al hacer clic (no solo en «toggle», que llega después): si la pantalla se vuelve a dibujar justo entonces, sigue abierta.
+  const summary = el("summary", "", icon("download"), el("span", "", "Descargar guion"), icon("chevron", "chevron"));
+  summary.addEventListener("click", () => { scriptOptions.open = !box.open; });
+  const check = (key, label, enabled, help) => {
+    const input = el("input", "");
+    input.type = "checkbox";
+    input.checked = enabled && scriptOptions[key];
+    input.disabled = !enabled;
+    input.addEventListener("change", () => { scriptOptions[key] = input.checked; });
+    return el("label", "check-row", input, el("span", "", label + (enabled ? "" : " (" + help + ")")));
+  };
+  const text = () => formattedScript(snapshot(), { audio: hasAudio && scriptOptions.audio, prompts: hasPrompts && scriptOptions.prompts });
+  box.append(
+    summary,
+    el("div", "script-download-body",
+      el("p", "help", "Sinopsis, estilo, escenas y cada corte con sus tiempos, plano, acción y el look de cada personaje. Sin IA y sin gasto."),
+      check("audio", "Música, narración, diálogo y efectos por corte", hasAudio, "aún no hay audio"),
+      check("prompts", "Prompts de imagen y video, con «usado»", hasPrompts, "aún no hay prompts"),
+      el("div", "inline-actions",
+        action("Descargar .md", "compact accent-outline", "download", () => {
+          downloadBlob(new Blob([text()], { type: "text/markdown" }), nombreBase(state.plan.title) + "-guion.md");
+          toast("Guion descargado.");
+        }),
+        action("Copiar como texto", "compact ghost", "copy", async () => {
+          try { await navigator.clipboard.writeText(text()); toast("Guion copiado como texto."); } catch { toast("No se pudo copiar."); }
+        }))));
+  return box;
 }
 
 function proposalControls() {
@@ -2051,6 +2094,8 @@ function budgetChoice() {
     lipsync: mine("lipsync") ? MIO : budgetMagiMouth() ? BOCA_MAGI : media.lipMode === "onestep" ? "onestep:" + media.talkModel + "@" + media.talkRes : "normal:" + media.lipModel + "@" + media.lipRes,
     // Tomas largas (diseño 17-dic): varios cortes en un video de MAGI-2 de hasta 10 s.
     tomas: budgetTakes(),
+    // Las tomas por lote con Sand AI (US$ 0,05/s), si se eligió.
+    lote: budgetTakes() && b.lote === true,
     voces: b.voces === "rec" ? "rec" : state.audio?.model || "eleven_v4",
     texto: { proveedor: provider, modelo: promptModelName(), nombre: PROVIDERS[provider]?.name || "Textos" },
   };
@@ -2121,7 +2166,8 @@ function buildBudget() {
     calculo: now.calculo, aprobado: b.aprobado, cambio: now.cambio, plegado: !budgetUi.open,
     puedeAprobar: Boolean(state.approved && isCurrentPlan() && (!b.aprobado || now.cambio || budgetUi.open)),
     fecha: (iso) => formatWhen(iso), chips: budgetChips(now.datos), opciones: budgetOptions(), eleccion, margen: b.margen, abiertas: budgetUi.folds,
-    tomas: { puede: media.videoModel === "magi" && b.propio?.tareas?.video !== true, activo: budgetTakes(), alElegir: chooseBudgetTakes },
+    tomas: { puede: media.videoModel === "magi" && b.propio?.tareas?.video !== true, activo: budgetTakes(), alElegir: chooseBudgetTakes,
+      lote: { activo: b.lote === true, clave: Boolean(cloudKeys.sand), alElegir: chooseBudgetBatch } },
     nota: "Imagen, video y lipsync usan aquí el mismo modelo que al generar. «Por mi cuenta» los deja en US$ 0: cada corte te da el prompt y las referencias para hacerlos fuera y el botón para subir el resultado. Los textos son los prompts (Ajustes › IA de los prompts).",
     alElegir: chooseBudgetModel,
     alMargen: (k, d) => {
@@ -2167,6 +2213,16 @@ function chooseBudgetTakes(on) {
   logAction("Video: " + (on ? "tomas largas de hasta " + TOMA.max + " s" : "un video por corte"), { save: false });
   keepDraft();
   refreshBudget(on ? "#budget-takes-on" : "#budget-takes-off");
+}
+
+// Tomas por lote con Sand AI: cambia el precio del presupuesto y las tomas nuevas abren en «Sand AI por lote».
+function chooseBudgetBatch(on) {
+  const b = budgetState();
+  if (b.lote === on) return;
+  b.lote = on;
+  logAction("Tomas: " + (on ? "por lote con Sand AI" : "con WaveSpeed al momento"), { save: false });
+  keepDraft();
+  refreshBudget(on ? "#budget-batch-on" : "#budget-batch-off");
 }
 
 function chooseBudgetModel(task, value) {
@@ -2269,6 +2325,10 @@ function renderBudgetVsReal() {
     const missing = waveNeed - media.balance;
     saldos.push({ id: "wavespeed", texto: "WaveSpeed · saldo " + dolares(media.balance), accion: missing > 0.005 ? "recargar " + dolares(missing) : "alcanza", tono: missing > 0.005 ? "warn" : "ok" });
   } else saldos.push({ id: "wavespeed", texto: "WaveSpeed · saldo sin leer", accion: "faltan " + dolares(waveNeed), tono: "" });
+  if (a.proveedores.some((p) => p.id === "sand")) {
+    const sandNeed = Math.max(0, prov("sand").conMargen - (real.proveedores.sand || 0));
+    saldos.push({ id: "sand", texto: "Sand AI · saldo en platform.sand.ai", accion: "faltan " + dolares(sandNeed), tono: "" });
+  }
   const elevenNeed = Math.max(0, prov("elevenlabs").conMargen - real.proveedores.elevenlabs);
   const sub = eleven.subscription;
   if (sub?.limit) {
@@ -2277,7 +2337,7 @@ function renderBudgetVsReal() {
     const credits = Math.ceil(elevenNeed / info.price * 1000 * info.credits);
     saldos.push({ id: "elevenlabs", texto: "ElevenLabs · " + left.toLocaleString("es-PE") + " créditos", accion: left >= credits ? "alcanza" : "faltan ≈ " + (credits - left).toLocaleString("es-PE") + " créditos", tono: left >= credits ? "ok" : "warn" });
   } else saldos.push({ id: "elevenlabs", texto: "ElevenLabs · créditos sin leer", accion: "faltan " + dolares(elevenNeed), tono: "" });
-  const texto = a.proveedores.find((p) => p.id !== "wavespeed" && p.id !== "elevenlabs");
+  const texto = a.proveedores.find((p) => p.id !== "wavespeed" && p.id !== "elevenlabs" && p.id !== "sand");
   if (texto) saldos.push({ id: texto.id, texto: (texto.nombre || "Textos") + " · sin saldo que leer", accion: "quedan " + dolares(Math.max(0, texto.conMargen - real.proveedores.texto)), tono: "" });
   let changed = false;
   try { changed = budgetNow().cambio; } catch { /* Sin cálculo: no se marca. */ }
@@ -2662,41 +2722,25 @@ function folderName(project) {
   return (name || "proyecto") + "-" + project.id.slice(0, 8);
 }
 
-function formattedScript(project) {
-  const plan = project.plan;
-  const sections = [
-    "# " + plan.title,
-    "Proyecto · " + titleOf(project) + "\nDuración · " + timecode(plan.duration) + "\nFormato · " + plan.format +
-      (plan.music?.bpm ? "\nTempo · " + plan.music.bpm + " BPM" : "") +
-      (plan.music?.clip ? "\nFragmento · " + timecode(plan.music.clip.start) + "–" + timecode(plan.music.clip.end) + " de la canción" : ""),
-    plan.revision !== project.revision ? "Estado · Propuesta anterior. Hay cambios pendientes en el proyecto." :
-      "Estado · " + (project.approved ? "Aprobada" : "En revisión"),
-    "## Sinopsis\n" + plan.summary,
-    "## Dirección visual\n" + plan.visual,
-  ];
-  if (plan.cast.length) sections.push("## Personajes y vestuario\n" +
-    plan.cast.map(person => "- " + [person.name, person.look, person.measures && "Estatura " + person.measures, person.wardrobe].filter(Boolean).join(" · ")).join("\n"));
-  if (plan.locations.length) sections.push("## Escenarios\n" +
-    plan.locations.map(location => "- " + [location.name, location.description, location.measures && "Medidas " + location.measures].filter(Boolean).join(" · ")).join("\n"));
-  for (const [index, chapter] of plan.chapters.entries()) {
-    const cuts = plan.cuts.filter(cut => cut.chapter === index);
-    sections.push("## Escena " + (index + 1) + " · " + chapter.title + "\n" + chapter.story + (chapter.audio ? "\nAudio · " + chapter.audio : ""));
-    for (const cut of cuts) {
-      sections.push([
-        "### Corte " + cut.index + " · " + rangeOf(cut) + " · " + cut.shot + (cut.lipsync ? " · LIPSYNC" : ""),
-        "**Duración** · " + sec(cut.duration),
-        "**Acción** · " + cut.action,
-        "**Movimiento de cámara** · " + cut.camera,
-        "**Velocidad** · " + cut.speed,
-        cut.cast && "**Personajes** · " + cut.cast,
-        cut.wardrobe && "**Vestuario** · " + cut.wardrobe,
-        cut.location && "**Escenario** · " + cut.location,
-        cut.dialogue && "**Diálogo** · " + cut.dialogue,
-        plan.music && cut.lipsync && "**Voz para lipsync** · " + songRange(cut) + " en la canción",
-      ].filter(Boolean).join("\n"));
-    }
+// guion.md (carpeta y Drive) y «Descargar guion»: el texto lo arma src/dominio/guion.js con los looks que la app ya resolvió.
+function formattedScript(project, options = {}) {
+  return guionMarkdown(project, { ...options, fichas: scriptRefs(project), prompt: (cut, kind) => project.prompts && project.approved ?
+    { texto: promptText(project, cut, kind), estado: promptState(cut, kind, project) } : null });
+}
+
+// Qué ficha y qué look lleva cada corte, tal como lo usa la app al generar (lo elegido a mano o lo de la propuesta).
+// Solo para el proyecto abierto: para otro, el guion usa lo que dice la propuesta.
+function scriptRefs(project) {
+  if (!state?.plan || project.id !== state.id || project.plan?.revision !== state.plan.revision) return null;
+  const out = {};
+  for (const cut of state.plan.cuts) {
+    const refs = cutRefs(cut);
+    out[cut.index] = {
+      personajes: refs.chars.map(entry => ({ nombre: entry.item.name, codigo: entry.item.id, look: entry.unknownLook ? "" : entry.look?.name || "" })),
+      escenario: refs.location?.name || "",
+    };
   }
-  return sections.join("\n\n") + "\n";
+  return out;
 }
 
 function formattedPrompts(project) {
@@ -3263,6 +3307,7 @@ function openProjectActions(entry) {
   $("#project-action-archive").hidden = archived;
   $("#project-action-restore").hidden = !archived;
   $("#project-action-free").hidden = !(driveConfigured() && driveLinked() && driveFileFor(entry));
+  $("#project-action-order").hidden = $("#project-action-free").hidden;
   status("#project-actions-status");
   const dialog = $("#project-actions-dialog");
   if (!dialog.open) dialog.showModal();
@@ -3407,7 +3452,7 @@ async function openDiscard(entries) {
         const file = entry.file || await findDriveProjectFile(entry.id);
         if (file?.parents?.[0]) {
           const [files, folder] = await Promise.all([
-            driveList(driveQuote(file.parents[0]) + " in parents", "files(id,size,mimeType)"),
+            driveListProject(file.parents[0], "files(id,size,mimeType)"),
             driveFetch(DRIVE_API + "/files/" + encodeURIComponent(file.parents[0]) + "?fields=name").catch(() => null),
           ]);
           info.drive.push({ id: entry.id, file, folderId: file.parents[0], name: folder?.name || entry.title, count: files.filter(item => item.mimeType !== DRIVE_FOLDER_MIME).length, bytes: driveFreeBytes(files) });
@@ -3555,6 +3600,12 @@ $("#project-action-free").addEventListener("click", (event) => {
   const file = projectAction.entry && driveFileFor(projectAction.entry);
   $("#project-actions-dialog").close();
   if (file) openDriveFree(file, event.currentTarget);
+});
+$("#project-action-order").addEventListener("click", () => {
+  const entry = projectAction.entry;
+  const file = entry && driveFileFor(entry);
+  $("#project-actions-dialog").close();
+  if (file) openDriveOrder(entry, file);
 });
 $("#project-action-discard").addEventListener("click", () => {
   const entry = projectAction.entry;
@@ -5013,7 +5064,7 @@ const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 const DRIVE_FLAG = "contraplano:drive";
 const DRIVE_SYNC = "contraplano:drive:sync";
 const drive = {
-  token: "", expires: 0, client: null, gis: null, rootId: "",
+  token: "", expires: 0, client: null, gis: null, rootId: "", projectsId: "",
   state: "idle", savedAt: "", lastError: "", conflict: null,
   audioPending: new Map(), audioUploading: new Set(), audioLoading: new Set(), audioBusy: false, connectError: "",
 };
@@ -5181,6 +5232,7 @@ function disconnectDrive() {
   drive.token = "";
   drive.expires = 0;
   drive.rootId = "";
+  drive.projectsId = "";
   try { almacen.removeItem(DRIVE_FLAG); } catch { /* Nothing to forget. */ }
   drive.state = "idle";
   refreshDriveUi();
@@ -5207,14 +5259,75 @@ async function driveRoot() {
   return drive.rootId;
 }
 
+// Orden en Drive (19-dic-2026, reglas en dominio/drive-orden.js): Contraplano › Proyectos › «Título», con Imágenes,
+// Videos y Audio adentro. Las carpetas de antes (Contraplano › titulo-en-codigo-1a2b3c4d) se siguen encontrando donde
+// estén y se ordenan a mano con «Ordenar en Drive». Las nuevas llevan contraplanoOrden=1 y se renombran con el título.
+async function driveProjectsFolder() {
+  if (drive.projectsId) return drive.projectsId;
+  const root = await driveRoot();
+  const found = await driveList("mimeType=" + driveQuote(DRIVE_FOLDER_MIME) + " and " + driveQuote(root) + " in parents and appProperties has { key='contraplanoProjects' and value='1' }", "files(id)");
+  drive.projectsId = found[0]?.id || (await driveCreateFolder("Proyectos", root, { contraplanoProjects: "1" })).id;
+  return drive.projectsId;
+}
+
+const DRIVE_FOLDER_FIELDS = "files(id,name,parents,appProperties)";
+/** La carpeta del proyecto, esté en Contraplano (las de antes) o en Contraplano › Proyectos. */
+async function findDriveProjectFolder(projectId) {
+  const found = await driveList("mimeType=" + driveQuote(DRIVE_FOLDER_MIME) + " and appProperties has { key='contraplanoId' and value=" + driveQuote(projectId) + " }", DRIVE_FOLDER_FIELDS);
+  return found[0] || null;
+}
+const folderSyncFields = (folder) => ({ folderId: folder.id, ordered: folder.appProperties?.contraplanoOrden === "1", folderTitle: folder.name || "" });
+
 async function driveProjectFolder(project) {
   const known = driveSyncInfo()[project.id]?.folderId;
   if (known) return known;
-  const root = await driveRoot();
-  const found = await driveList("mimeType=" + driveQuote(DRIVE_FOLDER_MIME) + " and " + driveQuote(root) + " in parents and appProperties has { key='contraplanoId' and value=" + driveQuote(project.id) + " }", "files(id)");
-  const folderId = found[0]?.id || (await driveCreateFolder(folderName(project), root, { contraplanoId: project.id })).id;
-  setDriveSyncInfo(project.id, { folderId });
+  let folder = await findDriveProjectFolder(project.id);
+  if (!folder) {
+    const name = nombreCarpetaProyecto(titleOf(project));
+    const appProperties = { contraplanoId: project.id, contraplanoOrden: "1" };
+    folder = { id: (await driveCreateFolder(name, await driveProjectsFolder(), appProperties)).id, name, appProperties };
+  }
+  setDriveSyncInfo(project.id, folderSyncFields(folder));
+  return folder.id;
+}
+
+/** Imágenes, Videos o Audio dentro de la carpeta del proyecto (se crea la primera vez). */
+async function driveSubFolder(project, clave) {
+  if (clave === "audio") return driveAudioFolder(project);
+  const known = driveSyncInfo()[project.id]?.sub?.[clave];
+  if (known) return known;
+  const parent = await driveProjectFolder(project);
+  const mark = marcaSubcarpeta(clave, project.id);
+  const [key, value] = Object.entries(mark)[0];
+  const found = await driveList("mimeType=" + driveQuote(DRIVE_FOLDER_MIME) + " and " + driveQuote(parent) + " in parents and appProperties has { key='" + key + "' and value=" + driveQuote(value) + " }", "files(id)");
+  const folderId = found[0]?.id || (await driveCreateFolder(SUBCARPETAS[clave].nombre, parent, mark)).id;
+  setDriveSyncInfo(project.id, { sub: { ...driveSyncInfo()[project.id]?.sub, [clave]: folderId } });
   return folderId;
+}
+
+/** Si la carpeta ya está ordenada y el título cambió, se renombra (solo el nombre: nada se mueve ni se borra). */
+async function keepDriveFolderTitle(project, folderId) {
+  let info = driveSyncInfo()[project.id] || {};
+  if (info.ordered === undefined) {
+    const folder = await driveFetch(DRIVE_API + "/files/" + encodeURIComponent(folderId) + "?fields=id,name,appProperties").catch(() => null);
+    if (!folder) return;
+    setDriveSyncInfo(project.id, folderSyncFields(folder));
+    info = driveSyncInfo()[project.id];
+  }
+  const name = nombreCarpetaProyecto(titleOf(project));
+  if (!info.ordered || info.folderTitle === name) return;
+  try {
+    await driveApi.renombrar(folderId, name);
+    setDriveSyncInfo(project.id, { folderTitle: name });
+  } catch { /* Se intenta en el próximo guardado. */ }
+}
+
+/** Lo que hay en la carpeta del proyecto y en sus subcarpetas de un nivel (Imágenes, Videos, Audio, Final…). */
+async function driveListProject(folderId, fields) {
+  const top = await driveList(driveQuote(folderId) + " in parents", fields);
+  const folders = top.filter(item => item.mimeType === DRIVE_FOLDER_MIME);
+  const inside = await Promise.all(folders.map(folder => driveList(driveQuote(folder.id) + " in parents", fields).catch(() => [])));
+  return [...top, ...inside.flat()];
 }
 
 const driveUpload = driveApi.subirTexto;
@@ -5226,6 +5339,7 @@ async function driveReadProject(fileId) {
 
 async function driveSaveProject(project, { exports = false, force = false } = {}) {
   const folderId = await driveProjectFolder(project);
+  await keepDriveFolderTitle(project, folderId);
   const existing = await driveList(driveQuote(folderId) + " in parents", "files(id,name,version,modifiedTime)");
   const byName = new Map(existing.map(file => [file.name, file]));
   const remote = byName.get("proyecto.json");
@@ -5295,7 +5409,7 @@ const driveUploadFile = driveApi.subirArchivo;
 async function driveUploadAudio(job) {
   const project = storedProject(job.projectId);
   if (!project) return;
-  const folderId = await driveProjectFolder(project);
+  const folderId = await driveSubFolder(project, "audio");
   const extension = (job.file.name.match(/\.([a-z0-9]{2,5})$/i) || [])[1] || "audio";
   const metadata = {
     name: AUDIO_NAMES[job.key] + "." + extension.toLowerCase(),
@@ -6722,7 +6836,7 @@ async function openDriveFree(file, opener) {
   try {
     if (!driveFree.projectId || !driveFree.folderId) throw new Error("No encuentro la carpeta de este proyecto en Google Drive.");
     const [files, folder] = await Promise.all([
-      driveList(driveQuote(driveFree.folderId) + " in parents", "files(id,name,size,mimeType,appProperties)"),
+      driveListProject(driveFree.folderId, "files(id,name,size,mimeType,appProperties)"),
       driveFetch(DRIVE_API + "/files/" + encodeURIComponent(driveFree.folderId) + "?fields=name").catch(() => null),
     ]);
     const pending = await idbKeys(PENDING_MEDIA + driveFree.projectId + ":");
@@ -6939,6 +7053,178 @@ async function trashDriveFree(list) {
   if (driveFree.done && state?.id === driveFree.projectId) logAction("Espacio liberado en Google Drive: " + driveFree.done + " archivos de los cortes a la papelera (" + sizeText(driveFree.freed) + ")");
   driveFree.phase = "done";
   renderDriveFree(driveFree.failed.length ? "drive-free-retry" : "drive-free-close");
+}
+
+// ---------- Ordenar en Drive (a mano, por proyecto) ----------
+// Pedido de Belkis, 19-dic-2026 (maqueta aprobada). Lleva la carpeta del proyecto a Contraplano › Proyectos, le pone el
+// título y mete las imágenes, los videos y los audios sueltos en su subcarpeta. Solo cambia de carpeta y de nombre:
+// no borra ni copia nada, los ids no cambian y la app y el reproductor los siguen encontrando. Reglas en dominio/drive-orden.js.
+const driveOrder = { run: 0, entry: null, file: null, projectId: "", title: "", folder: null, projectsId: "", plan: null, phase: "", error: "", done: 0, failed: [], failedReason: "", folderDone: false };
+
+async function openDriveOrder(entry, file) {
+  const run = ++driveOrder.run;
+  Object.assign(driveOrder, { entry, file, projectId: file.appProperties?.contraplanoId || entry.id, title: entry.title, folder: null, projectsId: "", plan: null,
+    phase: "loading", error: "", done: 0, failed: [], failedReason: "", folderDone: false });
+  $("#drive-order-project").textContent = "Proyecto «" + driveOrder.title + "»";
+  const dialog = $("#drive-order-dialog");
+  if (!dialog.open) dialog.showModal();
+  renderDriveOrder();
+  try {
+    const folderId = file.parents?.[0];
+    if (!driveOrder.projectId || !folderId) throw new Error("No encuentro la carpeta de este proyecto en Google Drive.");
+    const [folder, files, projectsId] = await Promise.all([
+      driveFetch(DRIVE_API + "/files/" + encodeURIComponent(folderId) + "?fields=id,name,parents,appProperties"),
+      driveList(driveQuote(folderId) + " in parents", "files(id,name,size,mimeType,appProperties)"),
+      driveProjectsFolder(),
+    ]);
+    if (run !== driveOrder.run) return;
+    Object.assign(driveOrder, { folder, projectsId, phase: "ready" });
+    driveOrder.plan = planOrden({ proyectoId: driveOrder.projectId, titulo: driveOrder.title, carpeta: folder, archivos: files, proyectosId: projectsId });
+  } catch (error) {
+    if (run !== driveOrder.run) return;
+    if (error instanceof DriveAuthError) { drive.state = "auth"; refreshDriveUi(); }
+    driveOrder.phase = "error";
+    driveOrder.error = driveFreeError(error);
+  }
+  renderDriveOrder();
+}
+
+function driveOrderRow(label, value) {
+  return el("div", "drive-order-row", el("span", "", label), el("span", "drive-order-to", value));
+}
+
+function renderDriveOrder(focusId = "") {
+  const body = $("#drive-order-body");
+  if (!body) return;
+  const nodes = [];
+  const actions = el("div", "drive-free-actions");
+  const plan = driveOrder.plan;
+  const closeButton = (primary = true) => {
+    const close = action("Cerrar", primary ? "compact primary" : "compact", "check", () => $("#drive-order-dialog").close());
+    close.id = "drive-order-close";
+    return close;
+  };
+  const folderLink = () => {
+    const link = el("a", "button compact", icon("folder"), el("span", "", "Abrir la carpeta en Drive"));
+    link.href = "https://drive.google.com/drive/folders/" + encodeURIComponent(driveOrder.folder?.id || driveOrder.file?.parents?.[0] || "");
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.id = "drive-order-folder";
+    return link;
+  };
+  const where = "Contraplano › Proyectos › «" + nombreCarpetaProyecto(driveOrder.title) + "»";
+  if (driveOrder.phase === "loading") {
+    const note = el("p", "status");
+    note.id = "drive-order-progress";
+    note.dataset.label = "Revisando la carpeta del proyecto en Google Drive…";
+    nodes.push(note);
+  } else if (driveOrder.phase === "error") {
+    const note = el("p", "status");
+    paintStatus(note, driveOrder.error, "error");
+    const retry = action("Intentar otra vez", "compact", "refresh", () => openDriveOrder(driveOrder.entry, driveOrder.file));
+    retry.id = "drive-order-retry";
+    actions.append(retry, closeButton(false));
+    nodes.push(note, actions);
+  } else if (driveOrder.phase === "done") {
+    const ok = el("p", "status");
+    ok.id = "drive-order-result";
+    const moved = driveOrder.done;
+    const parts = [];
+    if (moved) parts.push(moved + (moved === 1 ? " archivo quedó en su carpeta" : " archivos quedaron en su carpeta"));
+    if (driveOrder.folderDone) parts.push("la carpeta está en " + where);
+    if (parts.length) {
+      paintStatus(ok, "Listo: " + parts.join(" y ") + ". No se borró nada.", "success");
+      nodes.push(ok);
+    }
+    if (driveOrder.failed.length) {
+      const bad = el("p", "status");
+      paintStatus(bad, (driveOrder.failed.length === 1 ? "No se pudo mover 1 cosa: " : "No se pudieron mover " + driveOrder.failed.length + " cosas: ") +
+        driveOrder.failed.slice(0, 5).map(item => item.name).join(", ") + (driveOrder.failed.length > 5 ? "…" : "") + (driveOrder.failedReason ? " · " + driveOrder.failedReason : "") + ". Siguen donde estaban.", "error");
+      nodes.push(bad);
+      const retry = action("Intentar otra vez", "compact", "refresh", () => openDriveOrder(driveOrder.entry, driveOrder.file));
+      retry.id = "drive-order-retry";
+      actions.append(retry);
+    }
+    actions.append(folderLink(), closeButton());
+    nodes.push(actions);
+  } else if (plan?.nada) {
+    const note = el("p", "");
+    note.id = "drive-order-what";
+    note.textContent = "Ya está ordenado: la carpeta está en " + where + " y no hay imágenes, videos ni audios sueltos.";
+    actions.append(folderLink(), closeButton());
+    nodes.push(note, actions);
+  } else if (plan) {
+    const rows = el("div", "drive-order-rows");
+    rows.id = "drive-order-what";
+    if (plan.aProyectos || plan.renombrar) rows.append(driveOrderRow("Carpeta", (plan.aProyectos ? "pasa a " : "se llama ") + where));
+    for (const clave of Object.keys(SUBCARPETAS)) {
+      const n = plan.porCarpeta[clave];
+      if (n) rows.append(driveOrderRow(textoCantidad(clave, n), "→ " + SUBCARPETAS[clave].nombre));
+    }
+    rows.append(driveOrderRow("Guion, prompts y proyecto", "se quedan arriba"));
+    nodes.push(rows, el("p", "help drive-order-note", "Solo cambian de carpeta. No se borra ni se copia nada, y la app los sigue encontrando. Las carpetas Referencias, Final y Audio que ya existen se quedan igual."));
+    if (plan.mover.length) {
+      const list = el("details", "drive-free-files", el("summary", "", "Ver los " + plan.mover.length + (plan.mover.length === 1 ? " archivo" : " archivos")));
+      list.append(el("ul", "", ...plan.mover.map(item => el("li", "", item.name + " → " + SUBCARPETAS[item.a].nombre))));
+      nodes.push(list);
+    }
+    if (driveOrder.phase === "moving") {
+      const note = el("p", "status");
+      note.id = "drive-order-progress";
+      note.dataset.label = "Ordenando " + driveOrder.done + " de " + plan.mover.length + "…";
+      nodes.push(note);
+    } else {
+      const go = action("Ordenar", "compact primary", "check", runDriveOrder);
+      go.id = "drive-order-go";
+      actions.append(folderLink(), go);
+      nodes.push(actions);
+    }
+  }
+  body.replaceChildren(...nodes);
+  drawIcons(body);
+  const progress = $("#drive-order-progress");
+  if (progress) paintStatus(progress, progress.dataset.label, "busy");
+  const target = focusId && $("#" + focusId);
+  if (target) target.focus();
+}
+
+async function runDriveOrder() {
+  const run = driveOrder.run;
+  const { plan, folder, projectsId, projectId } = driveOrder;
+  if (!plan || !folder) return;
+  Object.assign(driveOrder, { phase: "moving", done: 0, failed: [], failedReason: "", folderDone: false });
+  renderDriveOrder();
+  const project = { id: projectId, name: driveOrder.title };
+  setDriveSyncInfo(projectId, { folderId: folder.id });
+  const fail = (item, error) => {
+    driveOrder.failed.push(item);
+    driveOrder.failedReason ||= driveFreeError(error);
+  };
+  for (const item of plan.mover) {
+    if (run !== driveOrder.run) return;
+    try {
+      const to = await driveSubFolder(project, item.a);
+      await driveApi.mover(item.id, { a: to, desde: folder.id });
+      driveOrder.done += 1;
+    } catch (error) {
+      fail(item, error);
+      if (error instanceof DriveAuthError || error?.message === "offline") break;
+    }
+    paintStatus($("#drive-order-progress"), "Ordenando " + driveOrder.done + " de " + plan.mover.length + "…", "busy");
+  }
+  if (run !== driveOrder.run) return;
+  const name = nombreCarpetaProyecto(driveOrder.title);
+  try {
+    await driveApi.renombrar(folder.id, name, { contraplanoOrden: "1" });
+    if (plan.aProyectos) await driveApi.mover(folder.id, { a: projectsId, desde: folder.parents?.[0] || "" });
+    setDriveSyncInfo(projectId, { folderId: folder.id, ordered: true, folderTitle: name });
+    driveOrder.folderDone = true;
+  } catch (error) {
+    fail({ name: "la carpeta del proyecto" }, error);
+  }
+  if (state?.id === projectId && (driveOrder.done || driveOrder.folderDone)) logAction("Ordenado en Google Drive: " + driveOrder.done + " archivos en Imágenes, Videos y Audio");
+  driveOrder.phase = "done";
+  renderDriveOrder(driveOrder.failed.length ? "drive-order-retry" : "drive-order-close");
 }
 
 async function uploadDraftsToDrive() {
@@ -11002,7 +11288,8 @@ function idbKeys(prefix) {
 async function uploadGeneratedToDrive(item) {
   const project = storedProject(item.projectId);
   if (!project) throw new Error("El proyecto ya no está en este navegador.");
-  const folderId = await driveProjectFolder(project);
+  const mime = item.blob.type || MEDIA_MIME[item.kind] || "application/octet-stream";
+  const folderId = await driveSubFolder(project, subcarpetaDeMedio(item.media, mime));
   return driveUploadVerified({
     name: item.name, parents: [folderId], mimeType: item.blob.type || MEDIA_MIME[item.kind] || "application/octet-stream",
     appProperties: { contraplanoId: item.projectId, contraplanoMedia: item.media },
@@ -16533,8 +16820,9 @@ function audioPlanRequest() {
     "Prepara el audio de este video narrativo a partir del guion aprobado. Devuelve:",
     "1. soundtrack: un prompt en inglés para Eleven Music que genere la música de fondo instrumental de todo el video (" + plan.duration + " s). Describe género, instrumentación, tempo aproximado en BPM, emoción y cómo evoluciona en cada escena indicando sus tiempos (mm:ss). Sin voces, sin letra y sin nombres de artistas ni canciones reales. Debe quedar por debajo de la narración. Si el relato pide silencio total, deja el campo vacío.",
     "2. Para cada corte (index = número de corte): sfx, un prompt en inglés para ElevenLabs Sound Effects con lo que se oye en ese corte (ambiente, acciones, foley), concreto, en una o dos frases y sin música ni voces; vacío si no hace falta. loop=true solo si es un ambiente continuo que puede repetirse sin cortes.",
-    "3. es: la narración en off en español que se lee durante ese corte. Cuenta la historia con continuidad de un corte al siguiente, sin repetir lo que dicen los personajes en cuadro. Respeta la voz en off que ya traiga el relato. Escribe para leer en voz alta: frases naturales, números y siglas escritos con palabras, sin acotaciones, comillas tipográficas ni emojis. No superes maxPalabrasEs de cada corte; puedes dejar cortes sin narración para dar respiro.",
-    "4. en: la misma narración en inglés, natural y no literal, con una longitud parecida y sin superar maxPalabrasEn. Si es vacía en español, también en inglés.",
+    narrationMode() === "cut" && "3. es: la narración en off en español que se lee durante ese corte. Cuenta la historia con continuidad de un corte al siguiente, sin repetir lo que dicen los personajes en cuadro. Respeta la voz en off que ya traiga el relato. Escribe para leer en voz alta: frases naturales, números y siglas escritos con palabras, sin acotaciones, comillas tipográficas ni emojis. No superes maxPalabrasEs de cada corte; puedes dejar cortes sin narración para dar respiro.",
+    narrationMode() === "cut" && "4. en: la misma narración en inglés, natural y no literal, con una longitud parecida y sin superar maxPalabrasEn. Si es vacía en español, también en inglés.",
+    pautaAudio(narrationMode()),
     "5. Música por corte: mood, el sentimiento de la música en ese corte, uno de: " + Object.keys(SENTIMIENTOS).join(", ") + " (vacío si ese corte va sin música). music: \"new\" si ahí empieza una música distinta, \"follow\" si sigue la del corte anterior y \"none\" si el corte va sin música (silencio dramático, diálogo íntimo). musicPrompt: solo en los cortes con \"new\", un prompt en inglés para Eleven Music de esa pieza (género, instrumentos, tempo, sin voces ni nombres reales); vacío en los demás.",
     state.style.tones.length ? "Tono del video (campo tono): la emoción de soundtrack y los mood de cada corte lo acompañan; prefiere los sentimientos de tono.sentimientos, salvo que una escena pida claramente otro." : "",
     "Devuelve un elemento por cada corte, en orden.",
@@ -16544,7 +16832,7 @@ function audioPlanRequest() {
       escenas: plan.chapters.map((chapter, index) => ({ indice: index, titulo: chapter.title, historia: chapter.story, audio: chapter.audio })),
       cortes: plan.cuts.map(cut => ({
         index: cut.index, escena: cut.chapter, inicio: cut.start, segundos: cut.duration, accion: cut.action,
-        dialogoEnCuadro: cut.dialogue || undefined, maxPalabrasEs: maxWords(cut, "es"), maxPalabrasEn: maxWords(cut, "en"),
+        dialogoPersonajes: cut.dialogue || undefined, maxPalabrasEs: maxWords(cut, "es"), maxPalabrasEn: maxWords(cut, "en"),
       })),
     }),
   ].filter(Boolean).join("\n\n");
@@ -17622,11 +17910,12 @@ function voiceoverRequest() {
   return [
     "Escribe la voz en off continua de este video narrativo: un texto que corre sobre todo el video, como la voz de un documental, sin cortarse en cada cambio de plano. Devuelve párrafos en orden.",
     "Cada párrafo: cut = número del corte en el que empieza a sonar; es = el texto en español; en = el mismo texto en inglés, natural y no literal, de largo parecido.",
-    "No hables mientras alguien habla en cuadro: termina el párrafo antes de los cortes de hablaEnCuadro y empieza el siguiente después. Deja respiros.",
+    "Conserva las frases del narrador y las pausas aprobadas en escenas.audio. No leas indicaciones técnicas ni intervenciones de personajes.",
+    "No hables mientras intervenga un personaje, incluso fuera de cuadro: termina el párrafo antes de los cortes de hablaEnCuadro y empieza el siguiente después. Deja respiros.",
     "En total no superes " + palabrasQueCaben(free, "es") + " palabras en español ni " + palabrasQueCaben(free, "en") + " en inglés. Escribe para leer en voz alta: frases naturales, números con palabras, sin acotaciones, comillas tipográficas ni emojis. No repitas lo que dicen los personajes.",
     JSON.stringify({
       relato: state.story, titulo: plan.title, sinopsis: plan.summary,
-      escenas: plan.chapters.map((chapter, index) => ({ indice: index, titulo: chapter.title, historia: chapter.story })),
+      escenas: plan.chapters.map((chapter, index) => ({ indice: index, titulo: chapter.title, historia: chapter.story, audio: chapter.audio })),
       cortes: plan.cuts.map(cut => ({ index: cut.index, inicio: cut.start, segundos: cut.duration, accion: cut.action, hablaEnCuadro: cutSpeaks(cut) || undefined })),
     }),
   ].join("\n\n");
@@ -18404,7 +18693,7 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
         take.promptFor = typeof item.promptFor === "string" ? item.promptFor.slice(0, 40) : "";
       }
       // Dónde se anima: WaveSpeed (al momento) o Sand AI por lote. Y el lote que espera, si lo hay.
-      if (item.via === "sand") take.via = "sand";
+      if (item.via === "sand" || item.via === "wave") take.via = item.via;
       const batch = restoreBatch(item.sand);
       if (batch) take.sand = batch;
       const video = restoreVideo(item.video);
@@ -19031,7 +19320,7 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
       const sound = magiMouth(take) ? "con la voz de MAGI-2 para la boca" : "sin sonido";
       const viaSand = takeVia(take) === "sand";
       const step3 = el("section", "media-step", el("h3", "", el("span", "media-num", "3"), "Animar la toma"), who);
-      if (cloudKeys.sand || take.via === "sand" || take.sand) step3.append(viaChoice(take, plan, busy));
+      if (cloudKeys.sand || viaSand || take.sand) step3.append(viaChoice(take, plan, busy));
       if (viaSand) step3.append(...batchBlock(take, plan, problems, busy, sound, name));
       else {
         const go = action("Animar la toma · " + plan.total + " s · " + usd(plan.total * price()), "", "video", () => animate(take));
@@ -19178,7 +19467,8 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
   // ---------- Sand AI por lote ----------
   // MAGI-2 directo en Sand AI a US$ 0,05/s (aprobado por Belkis el 17-dic como opción por toma). El lote no fija el primer
   // cuadro: las imágenes van como referencia. Llega en horas; la app revisa el lote al abrir la toma y lo descarga con un clic.
-  const takeVia = (take) => take.via === "sand" ? "sand" : "wave";
+  // Sin elegir en la toma: lo del presupuesto (Sand AI por lote si se eligió ahí y hay clave).
+  const takeVia = (take) => take.via === "sand" || take.via === "wave" ? take.via : budgetState().lote === true && budgetTakes() && cloudKeys.sand ? "sand" : "wave";
   const sandHours = () => {
     const saved = Number(fromStorage(SAND_HOURS));
     return SAND_BATCH.windows.includes(saved) ? saved : SAND_BATCH.window;
@@ -19197,7 +19487,7 @@ $("#clip-listen").addEventListener("click", toggleClipListen);
       radio.checked = takeVia(take) === value;
       radio.disabled = Boolean(busy) || (value === "sand" && !cloudKeys.sand);
       radio.addEventListener("change", () => {
-        if (value === "sand") take.via = "sand"; else delete take.via;
+        take.via = value;
         saveTakes(takesNow());
         render();
         $("#take-via-" + value + "-" + take.id)?.focus();
