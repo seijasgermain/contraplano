@@ -6,6 +6,13 @@
 - **Liberar espacio** y el **reproductor** buscan también dentro de Imágenes y Videos. La carpeta de proyectos de tu compu no cambia.
 - No cambia la base de datos ni el permiso de Google (sigue siendo drive.file). No hay dependencias nuevas.
 
+# Narración: dirección narrativa en la propuesta (20-dic-2026)
+
+- **Propuesta del guion:** la IA decide antes qué quiere descubrir o sentir el público y cuál es el momento decisivo. Abre con una pregunta concreta (una primera revelación en el 5 % del video, como máximo 30 s), encadena las escenas, escribe diálogos con subtexto, varía los planos con intención y cierra cumpliendo lo que prometió al inicio.
+- **Según el modo de narración:** hay pautas distintas para Sin narración, Por corte y Continua. El narrador va solo en el audio de la escena y el diálogo queda para los personajes, aunque estén fuera de cuadro.
+- **Audio y voz en off:** se respetan los silencios y las frases del narrador aprobadas en cada escena. En modo continuo o sin narración, la narración por corte queda vacía. La voz en off continua lee también el audio de cada escena.
+- Son solo textos que se le mandan a la IA (cambios hechos con otra IA, PR 106).
+
 # Descargar el guion (20-dic-2026)
 
 - **Paso Guion › «Descargar guion»:** plegado en una línea, también con la propuesta aprobada. Baja el guion en .md o lo copia como texto para pegarlo en otra herramienta. Sin IA y sin gasto.
