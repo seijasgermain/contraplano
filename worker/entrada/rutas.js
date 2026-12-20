@@ -11,6 +11,7 @@ import { costoEstimado, gasta } from "../dominio/llaves.js";
 import { handleGoogle } from "./rutas-google.js";
 import { driveReady, handleDrive } from "./rutas-drive.js";
 import { forward } from "../proveedores/proxy.js";
+import { handleTrabajos, rutaDeTrabajos } from "./rutas-trabajos.js";
 import { responderSimulado, simulado } from "../proveedores/simulado.js";
 import { json, html } from "../comun/respuestas.js";
 import { UPSTREAMS, routeMethod } from "../proveedores/servicios.js";
@@ -114,6 +115,9 @@ async function proxyApi(request, env, ctx, url, sesion) {
     if (simulado(env)) return json({ ...Object.fromEntries(Object.keys(UPSTREAMS).map((name) => [name, true])), simulado: true });
     return json(Object.fromEntries(Object.entries(UPSTREAMS).map(([name, upstream]) => [name, Boolean(upstream.secret(env))])));
   }
+
+  // Prompts escritos en la nube por lotes (Workflow), aunque el teléfono se apague.
+  if (rutaDeTrabajos(url.pathname)) return handleTrabajos(request, env, url, { usuario, sesion, llaveExigida: Boolean(usuario) && llaveExigida(env), simulado: simulado(env) });
 
   const match = url.pathname.match(/^\/api\/ai\/(gemini|claude|openai|youtube|getsongbpm|deezer|elevenlabs|wavespeed|sand)(\/.*)$/);
   const upstream = match && UPSTREAMS[match[1]];

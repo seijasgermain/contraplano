@@ -92,5 +92,13 @@ export function crearIA({ ajustes, enNube, alUsar = () => {}, pedir = (...a) => 
     throw new Error(name + " no devolvió un resultado utilizable. Intenta nuevamente.");
   }
 
-  return { generar };
+  /** El pedido armado para que la nube lo mande por su cuenta (trabajos en la nube): ruta del proveedor y cuerpo, sin clave. */
+  function pedidoParaLaNube(provider, parts, schema, { override = null } = {}) {
+    const config = override ? { ...ajustes(provider), ...override } : ajustes(provider);
+    const request = aiRequest(provider, { ...config, key: "" }, parts, schema);
+    const destino = new URL(request.url);
+    return { ruta: destino.pathname, cuerpo: request.body };
+  }
+
+  return { generar, pedidoParaLaNube };
 }

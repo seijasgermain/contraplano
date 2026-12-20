@@ -2,7 +2,7 @@
 // El esquema se crea solo la primera vez: no hace falta correr comandos en Cloudflare.
 // Si el Worker no tiene base de datos, las cuentas quedan apagadas y la app funciona como antes.
 
-export const ESQUEMA_VERSION = 4;
+export const ESQUEMA_VERSION = 5;
 
 const ESQUEMA = [
   `CREATE TABLE IF NOT EXISTS esquema (version INTEGER NOT NULL)`,
@@ -110,6 +110,34 @@ const MIGRACIONES = {
       cambiada_en INTEGER,
       cambiada_por TEXT,
       revisada_en INTEGER
+    )`,
+  ],
+  // 5: trabajos en la nube (prompts por lotes con un Workflow): cada lote guarda su pedido y su respuesta al llegar.
+  5: [
+    `CREATE TABLE IF NOT EXISTS trabajos (
+      id TEXT PRIMARY KEY,
+      usuario_id TEXT NOT NULL,
+      proyecto TEXT NOT NULL,
+      proveedor TEXT NOT NULL,
+      modelo TEXT NOT NULL DEFAULT '',
+      estado TEXT NOT NULL DEFAULT 'en-curso' CHECK (estado IN ('en-curso', 'listo', 'fallo', 'detenido')),
+      total INTEGER NOT NULL,
+      hechos INTEGER NOT NULL DEFAULT 0,
+      error TEXT NOT NULL DEFAULT '',
+      creado INTEGER NOT NULL,
+      actualizado INTEGER NOT NULL
+    )`,
+    `CREATE INDEX IF NOT EXISTS trabajos_usuario ON trabajos (usuario_id, proyecto, estado)`,
+    `CREATE TABLE IF NOT EXISTS trabajo_lotes (
+      trabajo_id TEXT NOT NULL,
+      n INTEGER NOT NULL,
+      ruta TEXT NOT NULL,
+      cuerpo TEXT NOT NULL,
+      indices TEXT NOT NULL,
+      estado TEXT NOT NULL DEFAULT 'pendiente',
+      respuesta TEXT NOT NULL DEFAULT '',
+      intentos INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (trabajo_id, n)
     )`,
   ],
 };

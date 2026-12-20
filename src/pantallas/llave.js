@@ -86,7 +86,7 @@ function vigilarGastos() {
     const response = await original(...argumentos);
     if (response.status !== 403 || argumentos[0] instanceof Request) return response;
     const destino = new URL(String(argumentos[0]), location.href);
-    if (destino.origin !== location.origin || !destino.pathname.startsWith("/api/ai/")) return response;
+    if (destino.origin !== location.origin || !(destino.pathname.startsWith("/api/ai/") || destino.pathname === "/api/trabajos/prompts")) return response;
     const codigo = (await response.clone().json().catch(() => null))?.error?.code;
     if (!MOTIVOS_DE_LLAVE.includes(codigo)) return response;
     // Con la llave ya creada en este equipo, se pide la huella directamente, sin la ventana de antes.

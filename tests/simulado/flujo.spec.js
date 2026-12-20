@@ -72,7 +72,8 @@ test("del ejemplo a los prompts con la IA simulada, sin gasto", async ({ page })
   // El primer gasto en este dispositivo pide activarlo con la huella, y luego sigue solo.
   await expect(page.locator("#llave-dialog")).toContainText("Activa este dispositivo para gastar");
   await page.locator("#llave-confirmar").click();
-  await expect(page.locator(".filter-chip", { hasText: "Todos" })).toBeVisible({ timeout: 15000 });
+  // Los prompts se escriben en la nube (Workflow) y la app los trae al revisar el avance (cada 8 s).
+  await expect(page.locator(".filter-chip", { hasText: "Todos" })).toBeVisible({ timeout: 40000 });
   const prompts = await page.evaluate(() => window.contraplano.state.prompts.map((p) => p.image));
   expect(prompts.length).toBeGreaterThan(0);
   expect(prompts.every((texto) => texto.includes("simulado"))).toBe(true);
