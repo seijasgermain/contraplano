@@ -1044,12 +1044,17 @@ img.zoomable:focus-visible { outline: 3px solid var(--amber); outline-offset: 2p
 .drive-project-row .drive-free-open { flex: 0 0 auto; white-space: nowrap; }
 @media (max-width: 520px) { .drive-project-row { flex-direction: column; gap: 0; } .drive-project-row .drive-free-open { align-self: flex-end; } }
 #drive-free-dialog .drive-free-keep { color: var(--muted); }
-#drive-free-dialog .drive-free-files { margin: 10px 0 0; }
-#drive-free-dialog .drive-free-files ul { margin: 8px 0 0; padding-left: 18px; max-height: 220px; overflow: auto; font-size: 13px; color: var(--muted); }
+#drive-order-dialog .drive-order-rows { display: grid; margin-top: 4px; }
+#drive-order-dialog .drive-order-row { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
+#drive-order-dialog .drive-order-row:last-child { border-bottom: 0; }
+#drive-order-dialog .drive-order-to { color: var(--muted); text-align: right; overflow-wrap: anywhere; }
+#drive-order-dialog .drive-order-note { margin-top: 10px; }
+#drive-free-dialog .drive-free-files, #drive-order-dialog .drive-free-files { margin: 10px 0 0; }
+#drive-free-dialog .drive-free-files ul, #drive-order-dialog .drive-free-files ul { margin: 8px 0 0; padding-left: 18px; max-height: 220px; overflow: auto; font-size: 13px; color: var(--muted); }
 #drive-free-dialog .drive-free-files li { overflow-wrap: anywhere; }
-#drive-free-dialog .drive-free-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-#drive-free-dialog .drive-free-actions .primary { margin-left: auto; }
-@media (max-width: 520px) { #drive-free-dialog .drive-free-actions .button { flex: 1 1 100%; justify-content: center; } #drive-free-dialog .drive-free-actions .primary { margin-left: 0; } }
+#drive-free-dialog .drive-free-actions, #drive-order-dialog .drive-free-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+#drive-free-dialog .drive-free-actions .primary, #drive-order-dialog .drive-free-actions .primary { margin-left: auto; }
+@media (max-width: 520px) { #drive-free-dialog .drive-free-actions .button { flex: 1 1 100%; justify-content: center; } #drive-free-dialog .drive-free-actions .primary, #drive-order-dialog .drive-free-actions .primary { margin-left: 0; } }
 .cloud-keys-note { color: var(--green) !important; border: 1px solid #3f554c; background: #242d2a; border-radius: 8px; padding: 8px 10px; margin: 0 !important; }
 .cloud-keys-note[data-tone="warn"] { color: var(--amber) !important; border-color: #654b3b; background: #2d2620; }
 .check-row { display: flex; gap: 9px; align-items: flex-start; font-size: 13px; color: var(--ink); line-height: 1.45; }

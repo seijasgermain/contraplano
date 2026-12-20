@@ -20,6 +20,7 @@ import { BOCA_MAGI, FUENTES, MARGEN_MAX, NOMBRE_TAREA, aplicarPreciosPropios, ap
 import { MODOS_MUSICA, MUSICA_CORTE, SENTIMIENTOS, modoMusica, musicaDelCorte, nombrePieza, piezasPorCorte, promptMusica, sentimiento, textoPieza, tramosSentimiento } from "./dominio/musica.js";
 import { cambiosDesde, nombreBase, restaurarFinal, textoCambios, textoFaltan } from "./dominio/exportar.js";
 import { guionMarkdown } from "./dominio/guion.js";
+import { SUBCARPETAS, marcaSubcarpeta, nombreCarpetaProyecto, planOrden, subcarpetaDeMedio, textoCantidad } from "./dominio/drive-orden.js";
 import { abrirTeleprompter } from "./pantallas/teleprompter-lineas.js";
 import { archivoLinea, claveLinea, huecos as huecosDeLineas, lineasDesdeTexto, sinEtiquetas, textoEleven, velocidad as velocidadLinea } from "./dominio/dialogo.js";
 import { estadoPieza } from "./pantallas/cortes-datos.js";
@@ -3304,6 +3305,7 @@ function openProjectActions(entry) {
   $("#project-action-archive").hidden = archived;
   $("#project-action-restore").hidden = !archived;
   $("#project-action-free").hidden = !(driveConfigured() && driveLinked() && driveFileFor(entry));
+  $("#project-action-order").hidden = $("#project-action-free").hidden;
   status("#project-actions-status");
   const dialog = $("#project-actions-dialog");
   if (!dialog.open) dialog.showModal();
@@ -3448,7 +3450,7 @@ async function openDiscard(entries) {
         const file = entry.file || await findDriveProjectFile(entry.id);
         if (file?.parents?.[0]) {
           const [files, folder] = await Promise.all([
-            driveList(driveQuote(file.parents[0]) + " in parents", "files(id,size,mimeType)"),
+            driveListProject(file.parents[0], "files(id,size,mimeType)"),
             driveFetch(DRIVE_API + "/files/" + encodeURIComponent(file.parents[0]) + "?fields=name").catch(() => null),
           ]);
           info.drive.push({ id: entry.id, file, folderId: file.parents[0], name: folder?.name || entry.title, count: files.filter(item => item.mimeType !== DRIVE_FOLDER_MIME).length, bytes: driveFreeBytes(files) });
@@ -3596,6 +3598,12 @@ $("#project-action-free").addEventListener("click", (event) => {
   const file = projectAction.entry && driveFileFor(projectAction.entry);
   $("#project-actions-dialog").close();
   if (file) openDriveFree(file, event.currentTarget);
+});
+$("#project-action-order").addEventListener("click", () => {
+  const entry = projectAction.entry;
+  const file = entry && driveFileFor(entry);
+  $("#project-actions-dialog").close();
+  if (file) openDriveOrder(entry, file);
 });
 $("#project-action-discard").addEventListener("click", () => {
   const entry = projectAction.entry;
@@ -5054,7 +5062,7 @@ const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 const DRIVE_FLAG = "contraplano:drive";
 const DRIVE_SYNC = "contraplano:drive:sync";
 const drive = {
-  token: "", expires: 0, client: null, gis: null, rootId: "",
+  token: "", expires: 0, client: null, gis: null, rootId: "", projectsId: "",
   state: "idle", savedAt: "", lastError: "", conflict: null,
   audioPending: new Map(), audioUploading: new Set(), audioLoading: new Set(), audioBusy: false, connectError: "",
 };
@@ -5222,6 +5230,7 @@ function disconnectDrive() {
   drive.token = "";
   drive.expires = 0;
   drive.rootId = "";
+  drive.projectsId = "";
   try { almacen.removeItem(DRIVE_FLAG); } catch { /* Nothing to forget. */ }
   drive.state = "idle";
   refreshDriveUi();
@@ -5248,14 +5257,75 @@ async function driveRoot() {
   return drive.rootId;
 }
 
+// Orden en Drive (19-dic-2026, reglas en dominio/drive-orden.js): Contraplano › Proyectos › «Título», con Imágenes,
+// Videos y Audio adentro. Las carpetas de antes (Contraplano › titulo-en-codigo-1a2b3c4d) se siguen encontrando donde
+// estén y se ordenan a mano con «Ordenar en Drive». Las nuevas llevan contraplanoOrden=1 y se renombran con el título.
+async function driveProjectsFolder() {
+  if (drive.projectsId) return drive.projectsId;
+  const root = await driveRoot();
+  const found = await driveList("mimeType=" + driveQuote(DRIVE_FOLDER_MIME) + " and " + driveQuote(root) + " in parents and appProperties has { key='contraplanoProjects' and value='1' }", "files(id)");
+  drive.projectsId = found[0]?.id || (await driveCreateFolder("Proyectos", root, { contraplanoProjects: "1" })).id;
+  return drive.projectsId;
+}
+
+const DRIVE_FOLDER_FIELDS = "files(id,name,parents,appProperties)";
+/** La carpeta del proyecto, esté en Contraplano (las de antes) o en Contraplano › Proyectos. */
+async function findDriveProjectFolder(projectId) {
+  const found = await driveList("mimeType=" + driveQuote(DRIVE_FOLDER_MIME) + " and appProperties has { key='contraplanoId' and value=" + driveQuote(projectId) + " }", DRIVE_FOLDER_FIELDS);
+  return found[0] || null;
+}
+const folderSyncFields = (folder) => ({ folderId: folder.id, ordered: folder.appProperties?.contraplanoOrden === "1", folderTitle: folder.name || "" });
+
 async function driveProjectFolder(project) {
   const known = driveSyncInfo()[project.id]?.folderId;
   if (known) return known;
-  const root = await driveRoot();
-  const found = await driveList("mimeType=" + driveQuote(DRIVE_FOLDER_MIME) + " and " + driveQuote(root) + " in parents and appProperties has { key='contraplanoId' and value=" + driveQuote(project.id) + " }", "files(id)");
-  const folderId = found[0]?.id || (await driveCreateFolder(folderName(project), root, { contraplanoId: project.id })).id;
-  setDriveSyncInfo(project.id, { folderId });
+  let folder = await findDriveProjectFolder(project.id);
+  if (!folder) {
+    const name = nombreCarpetaProyecto(titleOf(project));
+    const appProperties = { contraplanoId: project.id, contraplanoOrden: "1" };
+    folder = { id: (await driveCreateFolder(name, await driveProjectsFolder(), appProperties)).id, name, appProperties };
+  }
+  setDriveSyncInfo(project.id, folderSyncFields(folder));
+  return folder.id;
+}
+
+/** Imágenes, Videos o Audio dentro de la carpeta del proyecto (se crea la primera vez). */
+async function driveSubFolder(project, clave) {
+  if (clave === "audio") return driveAudioFolder(project);
+  const known = driveSyncInfo()[project.id]?.sub?.[clave];
+  if (known) return known;
+  const parent = await driveProjectFolder(project);
+  const mark = marcaSubcarpeta(clave, project.id);
+  const [key, value] = Object.entries(mark)[0];
+  const found = await driveList("mimeType=" + driveQuote(DRIVE_FOLDER_MIME) + " and " + driveQuote(parent) + " in parents and appProperties has { key='" + key + "' and value=" + driveQuote(value) + " }", "files(id)");
+  const folderId = found[0]?.id || (await driveCreateFolder(SUBCARPETAS[clave].nombre, parent, mark)).id;
+  setDriveSyncInfo(project.id, { sub: { ...driveSyncInfo()[project.id]?.sub, [clave]: folderId } });
   return folderId;
+}
+
+/** Si la carpeta ya está ordenada y el título cambió, se renombra (solo el nombre: nada se mueve ni se borra). */
+async function keepDriveFolderTitle(project, folderId) {
+  let info = driveSyncInfo()[project.id] || {};
+  if (info.ordered === undefined) {
+    const folder = await driveFetch(DRIVE_API + "/files/" + encodeURIComponent(folderId) + "?fields=id,name,appProperties").catch(() => null);
+    if (!folder) return;
+    setDriveSyncInfo(project.id, folderSyncFields(folder));
+    info = driveSyncInfo()[project.id];
+  }
+  const name = nombreCarpetaProyecto(titleOf(project));
+  if (!info.ordered || info.folderTitle === name) return;
+  try {
+    await driveApi.renombrar(folderId, name);
+    setDriveSyncInfo(project.id, { folderTitle: name });
+  } catch { /* Se intenta en el próximo guardado. */ }
+}
+
+/** Lo que hay en la carpeta del proyecto y en sus subcarpetas de un nivel (Imágenes, Videos, Audio, Final…). */
+async function driveListProject(folderId, fields) {
+  const top = await driveList(driveQuote(folderId) + " in parents", fields);
+  const folders = top.filter(item => item.mimeType === DRIVE_FOLDER_MIME);
+  const inside = await Promise.all(folders.map(folder => driveList(driveQuote(folder.id) + " in parents", fields).catch(() => [])));
+  return [...top, ...inside.flat()];
 }
 
 const driveUpload = driveApi.subirTexto;
@@ -5267,6 +5337,7 @@ async function driveReadProject(fileId) {
 
 async function driveSaveProject(project, { exports = false, force = false } = {}) {
   const folderId = await driveProjectFolder(project);
+  await keepDriveFolderTitle(project, folderId);
   const existing = await driveList(driveQuote(folderId) + " in parents", "files(id,name,version,modifiedTime)");
   const byName = new Map(existing.map(file => [file.name, file]));
   const remote = byName.get("proyecto.json");
@@ -5336,7 +5407,7 @@ const driveUploadFile = driveApi.subirArchivo;
 async function driveUploadAudio(job) {
   const project = storedProject(job.projectId);
   if (!project) return;
-  const folderId = await driveProjectFolder(project);
+  const folderId = await driveSubFolder(project, "audio");
   const extension = (job.file.name.match(/\.([a-z0-9]{2,5})$/i) || [])[1] || "audio";
   const metadata = {
     name: AUDIO_NAMES[job.key] + "." + extension.toLowerCase(),
@@ -6763,7 +6834,7 @@ async function openDriveFree(file, opener) {
   try {
     if (!driveFree.projectId || !driveFree.folderId) throw new Error("No encuentro la carpeta de este proyecto en Google Drive.");
     const [files, folder] = await Promise.all([
-      driveList(driveQuote(driveFree.folderId) + " in parents", "files(id,name,size,mimeType,appProperties)"),
+      driveListProject(driveFree.folderId, "files(id,name,size,mimeType,appProperties)"),
       driveFetch(DRIVE_API + "/files/" + encodeURIComponent(driveFree.folderId) + "?fields=name").catch(() => null),
     ]);
     const pending = await idbKeys(PENDING_MEDIA + driveFree.projectId + ":");
@@ -6980,6 +7051,178 @@ async function trashDriveFree(list) {
   if (driveFree.done && state?.id === driveFree.projectId) logAction("Espacio liberado en Google Drive: " + driveFree.done + " archivos de los cortes a la papelera (" + sizeText(driveFree.freed) + ")");
   driveFree.phase = "done";
   renderDriveFree(driveFree.failed.length ? "drive-free-retry" : "drive-free-close");
+}
+
+// ---------- Ordenar en Drive (a mano, por proyecto) ----------
+// Pedido de Belkis, 19-dic-2026 (maqueta aprobada). Lleva la carpeta del proyecto a Contraplano › Proyectos, le pone el
+// título y mete las imágenes, los videos y los audios sueltos en su subcarpeta. Solo cambia de carpeta y de nombre:
+// no borra ni copia nada, los ids no cambian y la app y el reproductor los siguen encontrando. Reglas en dominio/drive-orden.js.
+const driveOrder = { run: 0, entry: null, file: null, projectId: "", title: "", folder: null, projectsId: "", plan: null, phase: "", error: "", done: 0, failed: [], failedReason: "", folderDone: false };
+
+async function openDriveOrder(entry, file) {
+  const run = ++driveOrder.run;
+  Object.assign(driveOrder, { entry, file, projectId: file.appProperties?.contraplanoId || entry.id, title: entry.title, folder: null, projectsId: "", plan: null,
+    phase: "loading", error: "", done: 0, failed: [], failedReason: "", folderDone: false });
+  $("#drive-order-project").textContent = "Proyecto «" + driveOrder.title + "»";
+  const dialog = $("#drive-order-dialog");
+  if (!dialog.open) dialog.showModal();
+  renderDriveOrder();
+  try {
+    const folderId = file.parents?.[0];
+    if (!driveOrder.projectId || !folderId) throw new Error("No encuentro la carpeta de este proyecto en Google Drive.");
+    const [folder, files, projectsId] = await Promise.all([
+      driveFetch(DRIVE_API + "/files/" + encodeURIComponent(folderId) + "?fields=id,name,parents,appProperties"),
+      driveList(driveQuote(folderId) + " in parents", "files(id,name,size,mimeType,appProperties)"),
+      driveProjectsFolder(),
+    ]);
+    if (run !== driveOrder.run) return;
+    Object.assign(driveOrder, { folder, projectsId, phase: "ready" });
+    driveOrder.plan = planOrden({ proyectoId: driveOrder.projectId, titulo: driveOrder.title, carpeta: folder, archivos: files, proyectosId: projectsId });
+  } catch (error) {
+    if (run !== driveOrder.run) return;
+    if (error instanceof DriveAuthError) { drive.state = "auth"; refreshDriveUi(); }
+    driveOrder.phase = "error";
+    driveOrder.error = driveFreeError(error);
+  }
+  renderDriveOrder();
+}
+
+function driveOrderRow(label, value) {
+  return el("div", "drive-order-row", el("span", "", label), el("span", "drive-order-to", value));
+}
+
+function renderDriveOrder(focusId = "") {
+  const body = $("#drive-order-body");
+  if (!body) return;
+  const nodes = [];
+  const actions = el("div", "drive-free-actions");
+  const plan = driveOrder.plan;
+  const closeButton = (primary = true) => {
+    const close = action("Cerrar", primary ? "compact primary" : "compact", "check", () => $("#drive-order-dialog").close());
+    close.id = "drive-order-close";
+    return close;
+  };
+  const folderLink = () => {
+    const link = el("a", "button compact", icon("folder"), el("span", "", "Abrir la carpeta en Drive"));
+    link.href = "https://drive.google.com/drive/folders/" + encodeURIComponent(driveOrder.folder?.id || driveOrder.file?.parents?.[0] || "");
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.id = "drive-order-folder";
+    return link;
+  };
+  const where = "Contraplano › Proyectos › «" + nombreCarpetaProyecto(driveOrder.title) + "»";
+  if (driveOrder.phase === "loading") {
+    const note = el("p", "status");
+    note.id = "drive-order-progress";
+    note.dataset.label = "Revisando la carpeta del proyecto en Google Drive…";
+    nodes.push(note);
+  } else if (driveOrder.phase === "error") {
+    const note = el("p", "status");
+    paintStatus(note, driveOrder.error, "error");
+    const retry = action("Intentar otra vez", "compact", "refresh", () => openDriveOrder(driveOrder.entry, driveOrder.file));
+    retry.id = "drive-order-retry";
+    actions.append(retry, closeButton(false));
+    nodes.push(note, actions);
+  } else if (driveOrder.phase === "done") {
+    const ok = el("p", "status");
+    ok.id = "drive-order-result";
+    const moved = driveOrder.done;
+    const parts = [];
+    if (moved) parts.push(moved + (moved === 1 ? " archivo quedó en su carpeta" : " archivos quedaron en su carpeta"));
+    if (driveOrder.folderDone) parts.push("la carpeta está en " + where);
+    if (parts.length) {
+      paintStatus(ok, "Listo: " + parts.join(" y ") + ". No se borró nada.", "success");
+      nodes.push(ok);
+    }
+    if (driveOrder.failed.length) {
+      const bad = el("p", "status");
+      paintStatus(bad, (driveOrder.failed.length === 1 ? "No se pudo mover 1 cosa: " : "No se pudieron mover " + driveOrder.failed.length + " cosas: ") +
+        driveOrder.failed.slice(0, 5).map(item => item.name).join(", ") + (driveOrder.failed.length > 5 ? "…" : "") + (driveOrder.failedReason ? " · " + driveOrder.failedReason : "") + ". Siguen donde estaban.", "error");
+      nodes.push(bad);
+      const retry = action("Intentar otra vez", "compact", "refresh", () => openDriveOrder(driveOrder.entry, driveOrder.file));
+      retry.id = "drive-order-retry";
+      actions.append(retry);
+    }
+    actions.append(folderLink(), closeButton());
+    nodes.push(actions);
+  } else if (plan?.nada) {
+    const note = el("p", "");
+    note.id = "drive-order-what";
+    note.textContent = "Ya está ordenado: la carpeta está en " + where + " y no hay imágenes, videos ni audios sueltos.";
+    actions.append(folderLink(), closeButton());
+    nodes.push(note, actions);
+  } else if (plan) {
+    const rows = el("div", "drive-order-rows");
+    rows.id = "drive-order-what";
+    if (plan.aProyectos || plan.renombrar) rows.append(driveOrderRow("Carpeta", (plan.aProyectos ? "pasa a " : "se llama ") + where));
+    for (const clave of Object.keys(SUBCARPETAS)) {
+      const n = plan.porCarpeta[clave];
+      if (n) rows.append(driveOrderRow(textoCantidad(clave, n), "→ " + SUBCARPETAS[clave].nombre));
+    }
+    rows.append(driveOrderRow("Guion, prompts y proyecto", "se quedan arriba"));
+    nodes.push(rows, el("p", "help drive-order-note", "Solo cambian de carpeta. No se borra ni se copia nada, y la app los sigue encontrando. Las carpetas Referencias, Final y Audio que ya existen se quedan igual."));
+    if (plan.mover.length) {
+      const list = el("details", "drive-free-files", el("summary", "", "Ver los " + plan.mover.length + (plan.mover.length === 1 ? " archivo" : " archivos")));
+      list.append(el("ul", "", ...plan.mover.map(item => el("li", "", item.name + " → " + SUBCARPETAS[item.a].nombre))));
+      nodes.push(list);
+    }
+    if (driveOrder.phase === "moving") {
+      const note = el("p", "status");
+      note.id = "drive-order-progress";
+      note.dataset.label = "Ordenando " + driveOrder.done + " de " + plan.mover.length + "…";
+      nodes.push(note);
+    } else {
+      const go = action("Ordenar", "compact primary", "check", runDriveOrder);
+      go.id = "drive-order-go";
+      actions.append(folderLink(), go);
+      nodes.push(actions);
+    }
+  }
+  body.replaceChildren(...nodes);
+  drawIcons(body);
+  const progress = $("#drive-order-progress");
+  if (progress) paintStatus(progress, progress.dataset.label, "busy");
+  const target = focusId && $("#" + focusId);
+  if (target) target.focus();
+}
+
+async function runDriveOrder() {
+  const run = driveOrder.run;
+  const { plan, folder, projectsId, projectId } = driveOrder;
+  if (!plan || !folder) return;
+  Object.assign(driveOrder, { phase: "moving", done: 0, failed: [], failedReason: "", folderDone: false });
+  renderDriveOrder();
+  const project = { id: projectId, name: driveOrder.title };
+  setDriveSyncInfo(projectId, { folderId: folder.id });
+  const fail = (item, error) => {
+    driveOrder.failed.push(item);
+    driveOrder.failedReason ||= driveFreeError(error);
+  };
+  for (const item of plan.mover) {
+    if (run !== driveOrder.run) return;
+    try {
+      const to = await driveSubFolder(project, item.a);
+      await driveApi.mover(item.id, { a: to, desde: folder.id });
+      driveOrder.done += 1;
+    } catch (error) {
+      fail(item, error);
+      if (error instanceof DriveAuthError || error?.message === "offline") break;
+    }
+    paintStatus($("#drive-order-progress"), "Ordenando " + driveOrder.done + " de " + plan.mover.length + "…", "busy");
+  }
+  if (run !== driveOrder.run) return;
+  const name = nombreCarpetaProyecto(driveOrder.title);
+  try {
+    await driveApi.renombrar(folder.id, name, { contraplanoOrden: "1" });
+    if (plan.aProyectos) await driveApi.mover(folder.id, { a: projectsId, desde: folder.parents?.[0] || "" });
+    setDriveSyncInfo(projectId, { folderId: folder.id, ordered: true, folderTitle: name });
+    driveOrder.folderDone = true;
+  } catch (error) {
+    fail({ name: "la carpeta del proyecto" }, error);
+  }
+  if (state?.id === projectId && (driveOrder.done || driveOrder.folderDone)) logAction("Ordenado en Google Drive: " + driveOrder.done + " archivos en Imágenes, Videos y Audio");
+  driveOrder.phase = "done";
+  renderDriveOrder(driveOrder.failed.length ? "drive-order-retry" : "drive-order-close");
 }
 
 async function uploadDraftsToDrive() {
@@ -11043,7 +11286,8 @@ function idbKeys(prefix) {
 async function uploadGeneratedToDrive(item) {
   const project = storedProject(item.projectId);
   if (!project) throw new Error("El proyecto ya no está en este navegador.");
-  const folderId = await driveProjectFolder(project);
+  const mime = item.blob.type || MEDIA_MIME[item.kind] || "application/octet-stream";
+  const folderId = await driveSubFolder(project, subcarpetaDeMedio(item.media, mime));
   return driveUploadVerified({
     name: item.name, parents: [folderId], mimeType: item.blob.type || MEDIA_MIME[item.kind] || "application/octet-stream",
     appProperties: { contraplanoId: item.projectId, contraplanoMedia: item.media },
