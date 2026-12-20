@@ -50,6 +50,7 @@ describe("errores claros", () => {
     await expect(armar(json({ candidates: [{ finishReason: "MAX_TOKENS", content: { parts: [{ text: "{" }] } }] })).ia.generar("gemini", [], {})).rejects.toThrow(/cortó/);
     await expect(armar(json({ candidates: [{ finishReason: "SAFETY" }] })).ia.generar("gemini", [], {})).rejects.toThrow(/políticas/);
     await expect(armar(json(gemini("[1,2]"))).ia.generar("gemini", [], {})).rejects.toThrow(/no devolvió un resultado utilizable/);
+    await expect(armar(() => new Response("   ", { status: 200, headers: { "Content-Type": "application/json" } })).ia.generar("claude", [], {})).rejects.toThrow(/no llegó completa/);
     await expect(armar(() => { throw new TypeError("red"); }).ia.generar("gemini", [], {})).rejects.toThrow(/No se pudo conectar con Gemini/);
     await expect(armar(() => { throw Object.assign(new Error("t"), { name: "TimeoutError" }); }).ia.generar("gemini", [], {})).rejects.toThrow(/tardó demasiado/);
   });

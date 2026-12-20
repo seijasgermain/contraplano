@@ -26,6 +26,7 @@ import { abrirTeleprompter } from "./pantallas/teleprompter-lineas.js";
 import { archivoLinea, claveLinea, huecos as huecosDeLineas, lineasDesdeTexto, sinEtiquetas, textoEleven, velocidad as velocidadLinea } from "./dominio/dialogo.js";
 import { estadoPieza } from "./pantallas/cortes-datos.js";
 import { plegarIdea } from "./pantallas/idea.js";
+import { armarAvance, avanceVigente } from "./dominio/prompts-avance.js";
 import { cleanMarks, crc32, hashText, joinWhat, joinWords, list, nameKey, pad2, plain, promptToText, searchWords, shortText } from "./dominio/texto.js";
 import { parseClock, rangeOf, sec, sizeText, tenths, timecode } from "./dominio/tiempo.js";
 import { EFFORT_LABELS, ELEVEN_MODELS, MODEL_CATALOG, PROVIDERS, SONIDO_PRECIOS, WAVE_IMAGE_MODELS, WAVE_LIPSYNC_MODELS, WAVE_TALK_MODELS, WAVE_VIDEO_MODELS } from "./dominio/modelos.js";
@@ -1405,12 +1406,21 @@ async function generateAiPrompts(button, statusSelector, lang = state.promptLang
   const plan = state.plan;
   const revision = state.revision;
   const total = plan.cuts.length;
-  const written = new Map();
+  // Lo ya escrito en una escritura anterior que no terminó (misma propuesta, idioma y estilo) no se vuelve a pedir ni pagar.
+  const llave = { revision, lang, style: styleHash() };
+  const previo = avanceVigente(state.promptProgress, llave);
+  const written = new Map((previo?.items || []).map(({ index, ...item }) => [index, { ...item, summary: item.summary ? cleanSummary(item.summary) : null, marks: cleanMarks(item.marks, item.image) }]));
+  const yaHabia = plan.cuts.filter(cut => written.has(cut.index)).length;
   setBusy(true, button, "Escribiendo prompts…");
+  // Pantalla encendida mientras escribe: si el teléfono se apaga o la app queda atrás, la respuesta se pierde en el camino.
+  let lock = null;
+  navigator.wakeLock?.request("screen").then(l => { lock = l; }).catch(() => {});
   try {
     for (let start = 0; start < total; start += PROMPT_BATCH) {
       const cuts = plan.cuts.slice(start, start + PROMPT_BATCH);
-      status(statusSelector, PROVIDERS[provider].name + " está escribiendo los prompts" + (total > PROMPT_BATCH ? " de los cortes " + (start + 1) + " a " + (start + cuts.length) + " de " + total : "") + ".", "busy");
+      if (cuts.every(cut => written.has(cut.index))) continue;
+      status(statusSelector, PROVIDERS[provider].name + " está escribiendo los prompts" + (total > PROMPT_BATCH ? " de los cortes " + (start + 1) + " a " + (start + cuts.length) + " de " + total : "") + "." +
+        (yaHabia ? " " + (yaHabia === 1 ? "1 corte ya estaba escrito" : yaHabia + " cortes ya estaban escritos") + " y no se vuelven a pedir." : "") + " Deja la app abierta.", "busy");
       const raw = await requestAI(provider, [{ text: promptWriterRequest(cuts, lang) }], provider === "gemini" ? promptWriterSchema : looseSchema(promptWriterSchema), { purpose: "Prompts de imagen y video", override });
       for (const item of Array.isArray(raw.cuts) ? raw.cuts : []) {
         if (Number.isInteger(item?.index) && plain(item.image) && plain(item.video)) {
@@ -1418,10 +1428,16 @@ async function generateAiPrompts(button, statusSelector, lang = state.promptLang
           written.set(item.index, { image, video: plain(item.video), summary: cleanSummary(item), marks: cleanMarks(item.marcas, image) });
         }
       }
+      // Cada lote que llega queda guardado en el proyecto (y en Drive), aunque falle uno de los siguientes.
+      if (state.plan === plan && state.revision === revision) {
+        state.promptProgress = armarAvance([...written].filter(([index]) => plan.cuts.some(cut => cut.index === index)), llave);
+        keepDraft();
+      }
       const missing = cuts.filter(cut => !written.has(cut.index));
       if (missing.length) throw new Error(PROVIDERS[provider].name + " no devolvió los prompts de " + (missing.length === 1 ? "un corte" : missing.length + " cortes") + ". Intenta otra vez.");
     }
     if (state.plan !== plan || state.revision !== revision) return false;
+    state.promptProgress = null;
     state.prompts = plan.cuts.map(cut => {
       const item = written.get(cut.index);
       return { index: cut.index, image: item.image, animation: item.video.slice(0, 3000), ai: true, timing: unitsRange(cut), lipsync: cut.lipsync === true, ...(item.summary ? { summary: item.summary } : {}), ...(item.marks.length ? { marks: item.marks } : {}) };
@@ -1452,11 +1468,32 @@ async function generateAiPrompts(button, statusSelector, lang = state.promptLang
     status(statusSelector);
     return true;
   } catch (error) {
-    status(statusSelector, error.message, "error");
+    const hechos = plan.cuts.filter(cut => written.has(cut.index)).length;
+    status(statusSelector, error.message + (hechos && state.plan === plan ? " Quedaron guardados " + hechos + " de " + total + " cortes: al intentar de nuevo se sigue con los " + (total - hechos) + " que faltan, sin volver a pagar los otros." : ""), "error");
     return false;
   } finally {
+    lock?.release().catch(() => {});
     setBusy(false, button);
+    refreshPromptButtons();
   }
+}
+
+// Cortes con prompt ya escrito de una escritura que no terminó, para esta propuesta, idioma y estilo.
+function promptsPending(lang = state.promptLang || "en") {
+  if (!state.plan) return 0;
+  const avance = avanceVigente(state.promptProgress, { revision: state.revision, lang, style: styleHash() });
+  if (!avance) return 0;
+  const hechos = new Set(avance.items.map(item => item.index));
+  return state.plan.cuts.filter(cut => hechos.has(cut.index)).length;
+}
+
+// «Generar prompts» dice que sigue donde quedó cuando hay lotes guardados.
+function refreshPromptButtons() {
+  const button = $("#generate-prompts");
+  if (!button || state.prompts || button.getAttribute("aria-busy")) return;
+  const hechos = promptsPending();
+  const label = button.querySelector("span");
+  if (label) label.textContent = hechos ? "Seguir con los prompts · faltan " + (state.plan.cuts.length - hechos) : "Generar prompts";
 }
 
 const PROMPT_KINDS = {
@@ -2017,6 +2054,8 @@ function proposalControls() {
     });
     generate.id = "generate-prompts";
     generate.hidden = waitBudget;
+    const pendientes = state.prompts ? 0 : promptsPending();
+    if (pendientes) generate.querySelector("span").textContent = "Seguir con los prompts · faltan " + (state.plan.cuts.length - pendientes);
     controls.append(generate, action("Quitar aprobación", "ghost", "back", () => {
       if (busy) return;
       state.approved = false;

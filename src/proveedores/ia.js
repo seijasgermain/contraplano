@@ -69,6 +69,11 @@ export function crearIA({ ajustes, enNube, alUsar = () => {}, pedir = (...a) => 
       const deLaNube = (Boolean(relayed) || Boolean(response.headers.get("Content-Type")?.includes("json"))) && !payload?.error?.status && !payload?.error?.type;
       throw new Error(mensajeDeError({ name, status, detail, viaCloud, deLaNube, key: config.key }));
     }
+    // Respuesta 200 sin un JSON completo: la conexión se cortó mientras llegaba (por la nube, la IA pudo terminar y cobrar).
+    // Pasa sobre todo en el teléfono si se apaga la pantalla o se cambia de app (20-dic-2026, prompts de «Genesis 1»).
+    if (!payload || typeof payload !== "object") {
+      throw new Error("La respuesta de " + name + " no llegó completa a este dispositivo: se cortó la conexión mientras llegaba (por ejemplo, si se apagó la pantalla o cambiaste de app). Intenta nuevamente con la app abierta.");
+    }
     alUsar(provider, config.model, payload, purpose, googleSearch);
     const { text, truncated, refused } = decodeAiResponse(provider, payload);
     if (refused) throw new Error(name + " rechazó la solicitud por sus políticas de contenido. Revisa el relato o prueba con otro modelo en Ajustes de IA.");
