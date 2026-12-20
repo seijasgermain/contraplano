@@ -43,6 +43,21 @@ function tomasDelVideo(t, tomas) {
   };
   grupo.append(elegir(false, "Un video por corte", "budget-takes-off"), elegir(true, "Tomas largas · recomendado", "budget-takes-on"));
   const out = [grupo];
+  // Dónde se animan las tomas: WaveSpeed al momento o Sand AI por lote (más barato, llega en horas).
+  if (tomas.activo && tomas.lote) {
+    const donde = nodo("div", "budget-takes");
+    donde.setAttribute("role", "group");
+    donde.setAttribute("aria-label", "Dónde se animan las tomas");
+    const ir = (on, texto, id) => {
+      const b = boton("button budget-take" + (tomas.lote.activo === on ? " on" : ""), texto, () => tomas.lote.alElegir(on));
+      b.id = id;
+      b.setAttribute("aria-pressed", String(tomas.lote.activo === on));
+      return b;
+    };
+    donde.append(ir(false, "WaveSpeed al momento", "budget-batch-off"), ir(true, "Sand AI por lote · US$ 0,05/s", "budget-batch-on"));
+    out.push(donde);
+    if (tomas.lote.activo) out.push(nodo("p", "budget-sub", "Llega en horas y la imagen es una guía (no el primer cuadro exacto). Los cortes solos siguen en WaveSpeed." + (tomas.lote.clave ? "" : " Falta registrar la clave de Sand AI en Administración › Claves de servicios.")));
+  }
   const juntas = (t.tomas || []).filter((x) => x.cortes.length > 1);
   if (tomas.activo && juntas.length) {
     const lista = nodo("ul", "budget-take-list");

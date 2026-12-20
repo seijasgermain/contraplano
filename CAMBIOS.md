@@ -1,3 +1,12 @@
+# Ahorro en video: tomas largas, boca de MAGI-2 y Sand AI por lote (17-dic-2026)
+
+- **Presupuesto:** con MAGI-2, «Tomas largas · recomendado» junta cortes del mismo lugar y personas en videos de hasta 10 s, solo cuando ahorran segundos. El video se cobra en segundos enteros. El plegable muestra cada toma.
+- **Boca de MAGI-2 · US$ 0:** MAGI-2 hace la boca con su propia voz y el lipsync aparte queda solo de reserva (el «con margen» lo cuenta). El prompt de las tomas con lipsync sigue la estructura de la guía oficial de Sand AI, con la letra exacta entre comillas y sin música. Avisa si falta la letra o hay demasiadas palabras por segundo.
+- **Tomas armadas solas** al escribir los prompts, si el presupuesto tiene tomas largas.
+- **Sand AI por lote (US$ 0,05/s):** en cada toma se elige «WaveSpeed al momento» (empieza exacto en la imagen) o «Sand AI por lote» (las imágenes son una guía, con un plazo de 24 h, 72 h o 7 días, y si falla o vence no se cobra). La app revisa el lote al abrir la toma y la baja y corta con un clic. La clave va en Administración › Claves de servicios › Sand AI (MAGI-2).
+- **Arreglo:** las tomas largas ya no se borran al abrir o recargar la app (PR 89).
+- No cambia la base de datos. Hay una clave opcional nueva, `SAND_API_KEY`, que se registra desde la app. No hay dependencias nuevas.
+
 # Por mi cuenta: hacer imágenes y videos fuera y subirlos (17-dic-2026)
 
 - **En cada pestaña del corte** (Imagen, Video, Lipsync) se elige «Con la app» o «Por mi cuenta». Por mi cuenta no gasta IA ni pide la huella, y funciona sin clave de WaveSpeed.
@@ -11,6 +20,12 @@
 # Arreglo: «Claude cortó la respuesta» al proponer el videoclip (17-dic-2026)
 
 - Con «Seguir esta composición» la propuesta trae muchos cortes y no entraba en el tope de respuesta de Claude (32 768 tokens, contando lo que piensa). El tope de Claude sube a 64 000. Solo se paga lo que escribe; Gemini y OpenAI no cambian.
+
+# Publicación en producción del 17-dic-2026
+
+- Lleva a producción lo fusionado en staging desde el PR 92: presupuesto de IA (PR 90), los 4 modelos de texto en Ajustes de IA (PR 93) y las referencias de videoclip por ritmo, partes 1 a 3 (PR 94, 95 y 96). Los tonos (PR 91) ya estaban en producción por el PR 92.
+- No cambia la base de datos ni las variables de Cloudflare. No hay dependencias nuevas.
+- Queda fuera el arreglo de las tomas largas (PR 89), que sigue abierto.
 
 # Referencias de videoclip por ritmo, parte 3: adaptar a tu canción (17-dic-2026)
 

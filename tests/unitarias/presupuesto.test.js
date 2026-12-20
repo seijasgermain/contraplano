@@ -122,7 +122,7 @@ describe("aprobación", () => {
     expect(leido.aprobado).toMatchObject({ at: HOY, conMargen: c.conMargen, firma: "abc" });
     expect(leido.aprobado.proveedores).toHaveLength(3);
     expect(restaurarPresupuesto({ aprobado: { at: "no", base: 1, conMargen: 2 } }).aprobado).toBeNull();
-    expect(restaurarPresupuesto(null)).toEqual({ margen: { ...MARGEN_INICIAL }, aprobado: null, voces: "", propio: { tareas: { imagen: false, video: false, lipsync: false }, cortes: {} }, tomas: true, boca: true });
+    expect(restaurarPresupuesto(null)).toEqual({ margen: { ...MARGEN_INICIAL }, aprobado: null, voces: "", propio: { tareas: { imagen: false, video: false, lipsync: false }, cortes: {} }, tomas: true, boca: true, lote: false });
     // Un proyecto con presupuesto anterior sigue con un video por corte hasta que se elija otra cosa.
     expect(restaurarPresupuesto({ margen: {} })).toMatchObject({ tomas: false, boca: false });
   });
@@ -245,6 +245,26 @@ describe("tomas largas en el presupuesto", () => {
     expect(l.detalle).toContain("MAGI-2");
     const sinMargen = calcularPresupuesto(d, { ...el, tomas: true, lipsync: BOCA_MAGI }, { ...MARGEN_INICIAL, lipsync: 0 }, HOY);
     expect(tarea(sinMargen, "lipsync").conMargen).toBe(0);
+  });
+
+  it("por lote con Sand AI las tomas de varios cortes cuestan US$ 0,05/s y se recargan en Sand AI", () => {
+    const w = calcularPresupuesto(d, { ...el, tomas: true }, MARGEN_INICIAL, HOY);
+    const s = calcularPresupuesto(d, { ...el, tomas: true, lote: true }, MARGEN_INICIAL, HOY);
+    const v = tarea(s, "video");
+    const juntas = v.tomas.filter((t) => t.cortes.length > 1).reduce((a, t) => a + t.seg, 0);
+    const solos = v.tomas.filter((t) => t.cortes.length === 1).reduce((a, t) => a + t.seg, 0);
+    expect(v.base).toBeCloseTo(juntas * 0.05 + solos * 0.08, 2);
+    expect(v.base).toBeLessThan(tarea(w, "video").base);
+    expect(v.detalle).toContain("por lote");
+    const sand = s.proveedores.find((p) => p.id === "sand");
+    expect(sand.base).toBeCloseTo(juntas * 0.05, 2);
+    expect(sand.conMargen).toBeCloseTo(juntas * 0.05 * 2, 2);
+    const wave = s.proveedores.find((p) => p.id === "wavespeed");
+    expect(wave.base + sand.base).toBeCloseTo(tarea(s, "imagen").base + v.base + tarea(s, "lipsync").base, 2);
+    expect(w.proveedores.some((p) => p.id === "sand")).toBe(false);
+    // Sin tomas, el lote no hace nada.
+    expect(calcularPresupuesto(d, { ...el, lote: true }, MARGEN_INICIAL, HOY).proveedores.some((p) => p.id === "sand")).toBe(false);
+    expect(firmaPresupuesto(d, { ...el, tomas: true, lote: true }, MARGEN_INICIAL)).not.toBe(firmaPresupuesto(d, { ...el, tomas: true }, MARGEN_INICIAL));
   });
 
   it("las tomas solo se usan con MAGI-2 y cambian la huella", () => {
