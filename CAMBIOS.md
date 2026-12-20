@@ -1,3 +1,11 @@
+# Prompts: cada lote se guarda al llegar (20-dic-2026)
+
+- **Lo que pasaba:** los prompts se piden en lotes de 24 cortes. Si fallaba un lote (por ejemplo, al apagarse la pantalla del teléfono o al cambiar de app), se perdían todos los lotes ya escritos y pagados, y reintentar volvía a pedirlos desde el primero.
+- **Ahora:** cada lote queda guardado en el proyecto (y en Drive) apenas llega. Si algo falla, el botón cambia a «Seguir con los prompts · faltan N» y solo pide los cortes que faltan, sin volver a pagar los otros. Lo guardado vale para la misma propuesta, idioma y estilo.
+- **Aviso claro:** si la respuesta se corta en el camino, la app lo dice («no llegó completa a este dispositivo») en lugar de «no devolvió un resultado utilizable».
+- **Pantalla encendida** mientras se escriben los prompts.
+- No cambia la base de datos ni hay dependencias nuevas (PR 109).
+
 # Drive ordenado: una carpeta por proyecto con su título (20-dic-2026)
 
 - **Lo nuevo:** cada proyecto se guarda en el Drive de cada persona, en Contraplano › Proyectos › «Título». Arriba quedan el guion, los prompts y el proyecto. Las imágenes van a Imágenes, los videos, lipsync y tomas a Videos, y la canción, la voz y el audio de cada corte a Audio. Referencias y Final siguen igual.
