@@ -67,6 +67,8 @@ export function crearColaDrive({ guardar, preparar, clasificar, alEstado, alConf
     },
     vaciar,
     pendientes: () => pendientes.size,
+    /** ¿Ese proyecto tiene cambios esperando para subir? */
+    tiene: (id) => pendientes.has(id),
     ocupada: () => ocupada,
     olvidar: (id) => pendientes.delete(id),
   };

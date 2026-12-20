@@ -1,3 +1,10 @@
+# Ver el proyecto desde cualquier dispositivo (20-dic-2026)
+
+- **Al abrir la app y al volver a la pestaña** se mira Google Drive. Si el proyecto abierto se guardó después en otro dispositivo y aquí no hay cambios sin subir, se carga lo de Drive y lo avisa. Si hubo cambios en los dos lados, sigue el aviso de conflicto de siempre. Nada cambia mientras algo se genera o hay una ventana abierta.
+- **Un dispositivo sin proyecto** (o con uno vacío) abre solo el último proyecto activo de tu Drive.
+- **Video y lipsync en la ventana del corte:** como ya pasaba con la imagen, se ven el último video y el último lipsync del corte aunque se hayan hecho en otro equipo. Se traen de Drive y quedan guardados en este dispositivo. El lipsync puede usar ese video sin buscarlo en la carpeta.
+- **Subir lo que falta** (Abrir proyecto › Google Drive): cada proyecto de este dispositivo dice «En Drive ✓» o cuántos archivos le faltan. El botón sube las imágenes y videos que quedaron solo aquí (copias pendientes, las guardadas en el navegador o la carpeta local) y los proyectos que nunca llegaron a Drive. Lo que ya estaba en Drive solo se anota. No borra nada de este dispositivo. Reemplaza «Subir borradores de este navegador».
+
 # Fotos de escenario sin elementos inventados (20-dic-2026)
 
 - **Lo que pasaba:** la foto de un escenario sin vista general (en Reparto › Antes de generar) le pedía al modelo «puertas de unos 2 m, muebles y ventanas» y «arquitectura visible», aunque el lugar no tuviera construcciones. En «El Cosmos Radiante» salió una caseta con cúpula, cerca e instrumentos.

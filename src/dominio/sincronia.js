@@ -15,3 +15,16 @@ export function esConflicto({ otro, proyecto, conocido, distinto }) {
   const nuestro = conocido?.updated ? otro.updated === conocido.updated : otro.updated <= proyecto.updated;
   return !nuestro && Boolean(conocido?.version || otro.updated > proyecto.updated);
 }
+
+/**
+ * ¿Se trae el proyecto de Drive en lugar del que tiene este dispositivo? (al abrir la app o al volver a la pestaña)
+ * Solo si en Drive es más nuevo y aquí no hay cambios sin subir: lo de este dispositivo es lo último que guardó o
+ * abrió de Drive y no espera en la cola. Si hay cambios en los dos lados, decide el aviso de conflicto de siempre.
+ * @param {{ local: { updated: string } | null, remoto: { updated: string, estado?: string } | null, conocido: { updated?: string } | undefined, pendiente: boolean }} datos
+ */
+export function traerDeDrive({ local, remoto, conocido, pendiente }) {
+  if (!remoto || pendiente || remoto.estado === "desechado") return false;
+  if (!local) return true;
+  if (String(remoto.updated || "") <= String(local.updated || "")) return false;
+  return Boolean(conocido?.updated) && local.updated === conocido.updated;
+}
