@@ -1,4 +1,4 @@
-// Google Drive: una sola puerta para leer, listar, crear carpetas, subir y mandar a la papelera.
+// Google Drive: una sola puerta para leer, listar, crear carpetas, subir, mover, renombrar y mandar a la papelera.
 // Quién da el acceso (el intermediario de la nube o la ventana de Google) queda fuera: llega como `acceso`.
 
 export const DRIVE_API = "https://www.googleapis.com/drive/v3";
@@ -121,10 +121,24 @@ export function crearDrive({ acceso, pedir = (...a) => fetch(...a), frontera = (
     }
   }
 
+  /** Cambia un archivo o carpeta de carpeta: no lo copia ni lo borra, y su id (y sus enlaces) siguen iguales. */
+  function mover(fileId, { a, desde }) {
+    const params = new URLSearchParams({ addParents: a, fields: "id,parents" });
+    if (desde && desde !== a) params.set("removeParents", desde);
+    return llamar(fileUrl(fileId, "?" + params), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: "{}" });
+  }
+
+  /** Cambia el nombre y, si se dan, agrega propiedades de la app (appProperties). */
+  function renombrar(fileId, name, appProperties) {
+    const body = { name };
+    if (appProperties) body.appProperties = appProperties;
+    return llamar(fileUrl(fileId, "?fields=id,name"), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  }
+
   /** El contenido de un archivo: "blob", "text" o "json". */
   const leer = (fileId, kind = "blob") => llamar(fileUrl(fileId, "?alt=media"), {}, kind);
 
-  return { llamar, listar, crearCarpeta, subirTexto, subirArchivo, subirVerificado, papelera, leer };
+  return { llamar, listar, crearCarpeta, subirTexto, subirArchivo, subirVerificado, papelera, leer, mover, renombrar };
 }
 
 /**

@@ -1,3 +1,11 @@
+# Drive ordenado: una carpeta por proyecto con su título (20-dic-2026)
+
+- **Lo nuevo:** cada proyecto se guarda en el Drive de cada persona, en Contraplano › Proyectos › «Título». Arriba quedan el guion, los prompts y el proyecto. Las imágenes van a Imágenes, los videos, lipsync y tomas a Videos, y la canción, la voz y el audio de cada corte a Audio. Referencias y Final siguen igual.
+- **El nombre sigue al título:** la carpeta lleva el título real (con tildes y espacios). Si cambias el título, se renombra sola.
+- **Lo que ya existe:** en el menú de cada proyecto (⋯ en Abrir proyecto, o ≡ con el proyecto abierto) está «Ordenar en Drive». Te muestra qué se mueve y adónde, y solo mueve cuando tocas Ordenar. Los archivos solo cambian de carpeta: no se borra ni se copia nada, sus enlaces siguen iguales y la app y el reproductor los siguen encontrando.
+- **Liberar espacio** y el **reproductor** buscan también dentro de Imágenes y Videos. La carpeta de proyectos de tu compu no cambia.
+- No cambia la base de datos ni el permiso de Google (sigue siendo drive.file). No hay dependencias nuevas.
+
 # Descargar el guion (20-dic-2026)
 
 - **Paso Guion › «Descargar guion»:** plegado en una línea, también con la propuesta aprobada. Baja el guion en .md o lo copia como texto para pegarlo en otra herramienta. Sin IA y sin gasto.

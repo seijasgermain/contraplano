@@ -135,3 +135,20 @@ describe("Drive guardado en la nube", () => {
     expect(await crearDriveNube({ pedir: async () => new Response("<html>") }).estado()).toBeNull();
   });
 });
+
+describe("mover y renombrar en Drive", () => {
+  it("mover cambia de carpeta sin copiar ni borrar", async () => {
+    const { drive, llamadas } = armar([json({ id: "x" }), json({ id: "x" })]);
+    await drive.mover("x", { a: "nueva", desde: "vieja" });
+    expect(llamadas[0].url).toBe(DRIVE_API + "/files/x?addParents=nueva&fields=id%2Cparents&removeParents=vieja");
+    expect(llamadas[0].init.method).toBe("PATCH");
+    await drive.mover("x", { a: "nueva", desde: "nueva" });
+    expect(llamadas[1].url).not.toContain("removeParents");
+  });
+
+  it("renombrar manda el nombre y las propiedades", async () => {
+    const { drive, llamadas } = armar([json({ id: "x" })]);
+    await drive.renombrar("x", "A las 8", { contraplanoOrden: "1" });
+    expect(JSON.parse(llamadas[0].init.body)).toEqual({ name: "A las 8", appProperties: { contraplanoOrden: "1" } });
+  });
+});
