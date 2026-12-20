@@ -32,7 +32,7 @@ import { cleanMarks, crc32, hashText, joinWhat, joinWords, list, nameKey, pad2, 
 import { parseClock, rangeOf, sec, sizeText, tenths, timecode } from "./dominio/tiempo.js";
 import { EFFORT_LABELS, ELEVEN_MODELS, MODEL_CATALOG, PROVIDERS, SONIDO_PRECIOS, WAVE_IMAGE_MODELS, WAVE_LIPSYNC_MODELS, WAVE_TALK_MODELS, WAVE_VIDEO_MODELS } from "./dominio/modelos.js";
 import { AUDIO_LANGS, AUDIO_MODES, DEEZER_SPAN, VOICE_EDGE, asBpm, clipAnalysis, clipExtension, clipLabel, countableBpm, formattedAudio, narrationScript, normalizeMusicAnalysis, tempoAt, tempoAutocorr, tempoFft, validMusicDuration, voiceEnvelope, voiceLevels, voiceLoudness } from "./dominio/audio.js";
-import { REF_ROLES, SHEET_ROLES, SHEET_STYLES, bodyPhoto, facePhoto, refHasPhoto, refPhotoKey, sheetPrompt, sheetRealistic, sheetRoleFor, sheetTargets, sheetTextPrompt, viewPhoto } from "./dominio/fichas.js";
+import { REF_ROLES, SHEET_ROLES, SHEET_STYLES, aerialShot, bodyPhoto, facePhoto, refHasPhoto, refPhotoKey, sheetPrompt, sheetRealistic, sheetRoleFor, sheetOwnText, sheetTargets, sheetTextPrompt, sheetTiers, sheetWanted, viewPhoto } from "./dominio/fichas.js";
 import { addLookWardrobe, garmentName, lookSpans, lookSwaps, lookTerms, nextLookId, sameGarment, scriptWardrobe, suggestedLookName, suggestedLookWardrobe, wardrobeCheck, wardrobeFixReport, wardrobeFixRules, wardrobeIssue } from "./dominio/vestuario.js";
 import { ARTIST_GENRES, ARTIST_TYPES, ARTIST_WHO, BPM_TOLERANCE, DRIVE_FILE_ID, LIB_ID, LOOK_ID, MAX_CUT_VERSIONS, MAX_LOOKS, MAX_REF_ITEMS, MAX_REF_PHOTOS, PHOTO_ID, REF_TYPES, STYLE_PALETTES, STYLE_TONES, STYLE_VISUALS, isDateText, toneGuides, toneMoods, isoDate, parseVideoURL, planKeyOf, safeMusicReference, songSignature, tempoSource, validEdgeUnits, validRange, validatePlan, voiceTrimValue } from "./dominio/proyecto.js";
 import { anotarAccion, anotarGasto, gastoDeElevenLabs, gastoDeIA, gastoDeSand, gastoDeWaveSpeed } from "./dominio/registro.js";
@@ -8493,40 +8493,17 @@ async function syncRefPhotos() {
 // Lo obligatorio (cara y vestuario de cada personaje, vista del escenario) nunca se recorta: si no cabe, no se genera.
 const REF_PRIORITY = { sheet: 0, prev: 1, object: 2, style: 3, extra: 4, "location-extra": 5 };
 
-// Foto extra de la hoja completa para un personaje en un corte: el ángulo o la expresión que pide el corte.
-// En primeros planos manda la expresión; en planos abiertos, el ángulo. Si el corte no pide nada, no se agrega.
-const SHEET_WORDS = [
-  ["angle-back", /\b(espalda|espaldas|de atras|desde atras|back view|from behind)\b/],
-  ["angle-profile", /\b(perfil|de lado|lateral|profile|side view)\b/],
-  ["angle-34", /\b(tres cuartos|3 4|three quarter|tres cuartas)\b/],
-  ["angle-front", /\b(de frente|frontal|mira a camara|mirando a camara|a camara|facing camera)\b/],
-  ["expr-sad", /\b(triste|llora|llorando|lagrimas|melancolic\w*|nostalgic\w*|dolor|sad|crying)\b/],
-  ["expr-happy", /\b(alegre|feliz|sonrie\w*|sonrisa|rie|riendo|carcajada|happy|smil\w*|laugh\w*)\b/],
-  ["expr-angry", /\b(enojad\w*|enfadad\w*|furios\w*|rabia|ira|grita\w*|angry|furious)\b/],
-  ["expr-surprise", /\b(sorprendid\w*|sorpresa|asombr\w*|impactad\w*|surpris\w*|shock\w*)\b/],
-  ["expr-talking", /\b(canta|cantando|habla|hablando|dice|interpreta|sings?|singing|talk\w*)\b/],
-];
-const CLOSE_SHOT = /\b(primer\w* plano|primerisimo|close|closeup|detalle|plano medio corto|retrato)\b/;
-
-// Segunda foto del escenario: la aérea solo si el plano es aéreo; si no, el detalle (si cabe).
-const AERIAL_SHOT = /\b(aere\w*|drone|dron|cenital|vista de pajaro|aerial|bird s eye|plano general extremo|gran plano general)\b/;
+// Segunda foto del escenario: la aérea solo si el plano es aéreo (AERIAL_SHOT); si no, el detalle (si cabe).
 function locationExtra(cut, photos) {
-  const text = nameKey([cut.shot, cut.camera, cut.action].join(" "));
   const aerial = photos.find(photo => photo.role === "aerial");
-  if (aerial && AERIAL_SHOT.test(text)) return aerial;
+  if (aerial && aerialShot(cut)) return aerial;
   return photos.find(photo => photo.role === "detail") || null;
 }
 
 function sheetExtra(cut, item) {
   const sheet = item.photos.filter(photo => REF_ROLES[photo.role]?.sheet && !refStore.missing.has(photo.id));
   if (!sheet.length) return null;
-  const text = nameKey([cut.shot, cut.camera, cut.action].join(" "));
-  const wanted = SHEET_WORDS.filter(([, pattern]) => pattern.test(text)).map(([role]) => role);
-  if (cut.lipsync && !wanted.includes("expr-talking")) wanted.push("expr-talking");
-  const close = CLOSE_SHOT.test(text);
-  const kind = (role) => REF_ROLES[role].sheet;
-  wanted.sort((a, b) => (kind(a) === kind(b) ? 0 : (kind(a) === "expression") === close ? -1 : 1));
-  for (const role of wanted) {
+  for (const role of sheetWanted(cut)) {
     const photo = sheet.find(other => other.role === role);
     if (photo) return photo;
   }
@@ -9985,6 +9962,8 @@ function libGenAdapter(draft) {
       return photo.drive ? libDriveBlob(photo.drive) : null;
     },
     apply: async (role, look, blob) => libAddPhoto(draft, role, blob, look),
+    // En la biblioteca no hay guion: solo la base y los looks son necesarios.
+    usage: () => null,
     descId: "lib-desc",
     editDescription: (text) => { draft.description = text; draft.dirty = true; },
     setDescription: (text) => { draft.description = text; draft.dirty = true; },
@@ -10488,8 +10467,24 @@ function refGenAdapter(item) {
     editDescription: (text) => { item.description = text; keepDraft(); },
     setDescription: (text) => { item.description = text; logAction("Descripción de " + item.id + " " + item.name + " escrita con IA desde su foto"); keepDraft(); },
     setWardrobe: (text) => { const look = item.looks[0]; if (look && !plain(look.wardrobe)) { look.wardrobe = text; keepDraft(); } },
+    usage: () => sheetUsesFor(item),
     rerender: () => refreshRefsUi(),
   };
+}
+
+// Cortes del guion donde sale una ficha, con lo que cada uno usaría de ella (look, ángulo o expresión, vista aérea).
+function sheetUsesFor(item) {
+  const uses = [];
+  for (const cut of state.plan?.cuts || []) {
+    const refs = cutRefs(cut);
+    if (item.type === "character") {
+      const entry = refs.chars.find(other => other.item.id === item.id);
+      if (entry) uses.push({ index: cut.index, look: entry.unknownLook ? "" : entry.look?.id || "a", wanted: sheetWanted(cut), aerial: aerialShot(cut) });
+    } else if (item.type === "location" && refs.location?.id === item.id) {
+      uses.push({ index: cut.index, look: "", wanted: [], aerial: aerialShot(cut) });
+    }
+  }
+  return uses.length ? uses : null;
 }
 
 function refItemBlock(item, inPlan) {
@@ -12046,7 +12041,9 @@ function sheetDefaultWant(adapter, gen) {
   const targets = sheetTargets(adapter);
   const base = sheetBase(adapter);
   if (!sheetRealistic(gen) && gen.faceStyle !== gen.style + ":" + gen.custom) return new Set([base]);
-  return new Set(targets.filter(target => target.key !== base && !adapter.hasPhoto(target.role, target.look)).map(target => target.key));
+  // Solo lo necesario y lo que pide el guion; el resto queda a pedido.
+  const tiers = sheetTiers(adapter.type, targets, adapter.usage?.() || null);
+  return new Set(targets.filter(target => target.key !== base && tiers.get(target.key).tier !== "more" && !adapter.hasPhoto(target.role, target.look)).map(target => target.key));
 }
 
 const sheetAspect = (adapter, target) => adapter.type === "location" ? "16:9" : adapter.type === "object" ? "1:1" : target.role === "body" ? "9:16" : "3:4";
@@ -12241,6 +12238,151 @@ async function useSheetResult(adapter, result) {
   }
 }
 
+// ---------- Por mi cuenta en la ficha ----------
+// El mismo prompt que mandaría la app, con las fotos de referencia en orden, para hacer la foto en otra herramienta.
+// Lo que se sube pasa a revisión como una foto creada: «Usar» la pone en la ficha. No llama a WaveSpeed ni gasta.
+const SHEET_OWN_REF = {
+  character: (name) => ({ es: "cara de frente de " + name, en: "the face of " + name + " (identity reference)", file: "cara" }),
+  location: (name) => ({ es: "vista general de " + name, en: "the location " + name + " (establishing view)", file: "vista" }),
+  object: (name) => ({ es: "foto de " + name, en: "the object " + name, file: "objeto" }),
+};
+
+function closeSheetOwn(gen) {
+  for (const ref of gen.own?.refs || []) if (ref.url) URL.revokeObjectURL(ref.url);
+  gen.own = null;
+}
+
+async function openSheetOwn(adapter, target) {
+  const gen = sheetGenOf(adapter.key);
+  closeSheetOwn(gen);
+  const fromText = !adapter.hasPhoto(sheetBase(adapter), "");
+  const own = { key: target.key, target, fromText, loading: true, error: "", prompt: "", refs: [], aspect: sheetAspect(adapter, target), copied: false, saved: false };
+  gen.own = own;
+  gen.open = true;
+  refreshSheetPanel(adapter);
+  try {
+    const name = adapter.name();
+    let outfit = false;
+    if (!fromText) {
+      const blob = await adapter.base();
+      if (!blob) throw new Error(sheetText(adapter).needBase);
+      own.refs.push({ blob, ...(SHEET_OWN_REF[adapter.type] || SHEET_OWN_REF.character)(name) });
+      // La ropa va adjunta igual que en la app: la foto de donde salió el look o la foto actual del look.
+      if (target.role === "body" && adapter.type === "character" && !gen.textOutfit) {
+        const look = adapter.looks().find(item => item.id === target.look);
+        const clothes = outfitSources.get(adapter.key + ":" + target.look) || await adapter.outfit?.(target.look);
+        if (clothes) {
+          own.refs.push({ blob: clothes, es: "ropa del look " + (look?.name || ""), en: "the outfit to wear", file: "ropa-" + nameKey(look?.name || "look").replace(/\s+/g, "-") });
+          outfit = true;
+        }
+      }
+    }
+    for (const ref of own.refs) ref.url = URL.createObjectURL(ref.blob);
+    const prompt = fromText ? sheetTextPrompt(adapter, gen) : sheetPrompt(adapter, gen, outfit ? { ...target, outfit: true } : target);
+    own.prompt = sheetOwnText(prompt, own.refs.map(ref => ref.en));
+  } catch (error) {
+    own.error = error.message;
+  }
+  own.loading = false;
+  if (gen.own === own) refreshSheetPanel(adapter);
+}
+
+function sheetOwnFile(adapter, ref, index) {
+  const slug = nameKey(adapter.name()).replace(/\s+/g, "-") || "ficha";
+  return slug + "-ref-" + (index + 1) + "-" + ref.file + "." + (ref.blob.type === "image/png" ? "png" : "jpg");
+}
+
+// Avisa (sin bloquear) si la foto subida no tiene la proporción con la que la app la crearía.
+async function sheetAspectWarn(file, aspect) {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const { width, height } = bitmap;
+    bitmap.close?.();
+    const [w, h] = aspect.split(":").map(Number);
+    if (Math.abs(width / height - w / h) / (w / h) <= 0.03) return "";
+    return "No es " + aspect + " (mide " + width + " × " + height + "). Puedes usarla igual.";
+  } catch {
+    return "";
+  }
+}
+
+async function sheetOwnUpload(adapter, file) {
+  const gen = sheetGenOf(adapter.key);
+  const own = gen.own;
+  if (!own || !file) return;
+  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return sheetStatus(adapter, gen, "Sube una imagen PNG, JPG o WebP.", "error");
+  const target = own.fromText ? { key: "opt-" + (gen.serial += 1), role: sheetBase(adapter), look: "", label: sheetText(adapter).option + gen.serial + " (tuya)", group: "Opciones" } : own.target;
+  const previous = gen.results.get(target.key);
+  if (previous?.url) URL.revokeObjectURL(previous.url);
+  const warn = await sheetAspectWarn(file, own.aspect);
+  gen.results.set(target.key, { target, state: "done", phase: "", url: URL.createObjectURL(file), blob: file, error: "", warn, own: true, style: gen.style + ":" + gen.custom, cost: 0 });
+  gen.want?.delete(target.key);
+  closeSheetOwn(gen);
+  gen.status = "Tu foto quedó abajo para revisar: «Usar» la pone en la ficha.";
+  gen.tone = "success";
+  refreshSheetPanel(adapter);
+}
+
+function sheetOwnBox(adapter, gen) {
+  const own = gen.own;
+  const box = el("div", "sheet-own");
+  box.id = "sheet-own-" + adapter.key;
+  const close = action("Cerrar", "compact ghost", "close", () => { closeSheetOwn(gen); refreshSheetPanel(adapter); });
+  box.append(el("div", "sheet-own-head", el("strong", "", "Por mi cuenta · " + own.target.label), close));
+  if (own.loading) {
+    box.append(el("p", "help", "Preparando el prompt y las fotos…"));
+    return box;
+  }
+  if (own.error) {
+    box.append(el("p", "audio-warn", own.error));
+    return box;
+  }
+  box.append(el("p", "help", "Lleva el prompt y las fotos a la herramienta que quieras y sube aquí el resultado. Pasa a revisión como las demás: «Usar» la pone en la ficha."));
+  if (own.refs.length) {
+    const refs = el("div", "sheet-own-refs");
+    own.refs.forEach((ref, index) => {
+      const img = el("img", "");
+      img.src = ref.url;
+      img.alt = "Imagen " + (index + 1) + ": " + ref.es;
+      refs.append(el("figure", "", img, el("figcaption", "", "Imagen " + (index + 1), el("span", "", ref.es))));
+    });
+    box.append(refs);
+  } else {
+    box.append(el("p", "help", "Sin fotos de referencia: sale solo de la descripción."));
+  }
+  const prompt = el("pre", "sheet-own-prompt", own.prompt);
+  prompt.tabIndex = 0;
+  box.append(prompt);
+  const model = WAVE_IMAGE_MODELS[gen.model];
+  box.append(el("p", "sheet-own-data", "Proporción " + own.aspect + " · calidad " + gen.res.toUpperCase() + " · estilo " + (gen.style === "custom" ? plain(gen.custom) || "a tu gusto" : SHEET_STYLES[gen.style].label.toLowerCase()) +
+    (own.refs.length ? " · en la app iría con " + model.name.split(" · ")[0] : "")));
+  const buttons = el("div", "inline-actions");
+  const copy = action(own.copied ? "Copiado ✓" : own.refs.length ? "Copiar prompt con referencias" : "Copiar prompt", "compact accent-outline", "copy", async () => {
+    try {
+      await navigator.clipboard.writeText(own.prompt);
+      own.copied = true;
+      toast(own.refs.length ? "Prompt copiado. Adjunta las fotos en el orden que dice." : "Prompt copiado.");
+    } catch {
+      toast("No se pudo copiar: selecciona el texto y cópialo a mano.");
+    }
+    refreshSheetPanel(adapter);
+  });
+  copy.id = "sheet-own-copy-" + adapter.key;
+  buttons.append(copy);
+  if (own.refs.length) {
+    const save = action(own.saved ? (own.refs.length === 1 ? "Foto guardada ✓" : "Fotos guardadas ✓") : own.refs.length === 1 ? "Guardar la foto" : "Guardar las " + own.refs.length + " fotos", "compact", "download", () => {
+      own.refs.forEach((ref, index) => downloadBlob(ref.blob, sheetOwnFile(adapter, ref, index)));
+      own.saved = true;
+      toast((own.refs.length === 1 ? "Foto guardada" : "Fotos guardadas") + " en Descargas como " + sheetOwnFile(adapter, own.refs[0], 0) + (own.refs.length > 1 ? "…" : "."));
+      refreshSheetPanel(adapter);
+    });
+    buttons.append(save);
+  }
+  buttons.append(filePicker("sheet-own-file-" + adapter.key, "Subir el resultado", false, files => sheetOwnUpload(adapter, files[0]), "image/png,image/jpeg,image/webp", "image"));
+  box.append(buttons);
+  return box;
+}
+
 function sheetChoice(name, legend, options, current, onPick, disabled) {
   const group = el("fieldset", "chip-group");
   group.append(el("legend", "field-label", legend));
@@ -12331,8 +12473,10 @@ function sheetGenPanel(adapter) {
       gen.balance !== null ? el("span", "help", " · Saldo en WaveSpeed: " + usd(gen.balance)) : ""));
     const go = action(gen.busy ? "Creando…" : (gen.variants === 1 ? text.create1 : "Crear " + gen.variants + " " + text.createN) + " · " + usd(gen.variants * unit), "primary", "spark", () => runSheetGen(adapter));
     go.disabled = gen.busy || !cloudKeys.wavespeed;
-    body.append(el("div", "button-row", go));
-    if (!cloudKeys.wavespeed) body.append(el("p", "audio-warn", "Registra WAVESPEED_API_KEY como Secret en Cloudflare para crear fotos."));
+    const ownBase = action("Por mi cuenta", "ghost", "copy", () => openSheetOwn(adapter, { key: "own-" + base, role: base, look: "", label: REF_ROLES[base].label, group: "Opciones" }));
+    body.append(el("div", "button-row", go, ownBase));
+    if (!cloudKeys.wavespeed) body.append(el("p", "audio-warn", "Registra WAVESPEED_API_KEY como Secret en Cloudflare para crear fotos, o hazla por tu cuenta."));
+    if (gen.own) body.append(sheetOwnBox(adapter, gen));
     body.append(statusNode);
   }
   // Qué crear
@@ -12349,40 +12493,73 @@ function sheetGenPanel(adapter) {
     want.append(row);
   }
   const targets = sheetTargets(adapter);
-  for (const group of [...new Set(targets.map(target => target.group))]) {
+  const uses = adapter.usage?.() || null;
+  const tiers = sheetTiers(adapter.type, targets, uses);
+  const row = (target) => {
+    const line = el("div", "sheet-want-row");
+    const label = el("label", "check-row");
+    const box = el("input", "");
+    box.type = "checkbox";
+    box.id = "sheet-want-" + adapter.key + "-" + target.key;
+    box.checked = gen.want.has(target.key);
+    box.disabled = gen.busy;
+    box.addEventListener("change", () => { if (box.checked) gen.want.add(target.key); else gen.want.delete(target.key); rerender(); });
+    const has = adapter.hasPhoto(target.role, target.look);
+    const name = (target.order ? target.order + " · " : "") + target.label + (target.key === base ? " (base)" : "");
+    const note = target.key === base ? (has ? " · " + text.replace : "") : has ? " · ya tiene foto" : "";
+    const reason = tiers.get(target.key)?.reason || "";
+    label.append(box, el("span", "", name + note, reason ? el("span", "sheet-want-reason", reason) : ""));
+    const own = action("Por mi cuenta", "compact ghost", "copy", () => openSheetOwn(adapter, target));
+    own.setAttribute("aria-label", "Hacer por mi cuenta: " + target.label.toLowerCase());
+    own.disabled = gen.own?.key === target.key && gen.own.loading;
+    line.append(label, own);
+    return line;
+  };
+  const groups = [
+    ["need", uses ? "Necesarias para este video" : "Necesarias"],
+    ["script", "Las pide el guion · opcionales"],
+  ];
+  for (const [tier, legend] of groups) {
+    const list = targets.filter(target => tiers.get(target.key).tier === tier);
+    if (!list.length) continue;
     const set = el("fieldset", "sheet-gen-group");
-    set.append(el("legend", "", group));
-    for (const target of targets.filter(item => item.group === group)) {
-      const row = el("label", "check-row");
-      const box = el("input", "");
-      box.type = "checkbox";
-      box.id = "sheet-want-" + adapter.key + "-" + target.key;
-      box.checked = gen.want.has(target.key);
-      box.disabled = gen.busy;
-      box.addEventListener("change", () => { if (box.checked) gen.want.add(target.key); else gen.want.delete(target.key); rerender(); });
-      const has = adapter.hasPhoto(target.role, target.look);
-      const label = (target.order ? target.order + " · " : "") + target.label + (target.key === base ? " (base)" : adapter.type === "location" ? " (con la vista general adjunta)" : "");
-      row.append(box, el("span", "", label + (target.key === base ? (has ? " · " + text.replace : "") : has ? " · ya tiene foto" : "")));
-      set.append(row);
-    }
-    // Rehacer el cuerpo entero de un look que ya tiene foto: por defecto copia la ropa de esa foto (sin su fondo ni su pose).
-    const redo = targets.filter(target => target.group === group && target.role === "body" && gen.want.has(target.key) && adapter.hasPhoto("body", target.look));
-    if (redo.length) {
-      const row = el("label", "check-row");
-      const box = el("input", "");
-      box.type = "checkbox";
-      box.id = "sheet-outfit-" + adapter.key;
-      box.checked = !gen.textOutfit;
-      box.disabled = gen.busy;
-      box.addEventListener("change", () => { gen.textOutfit = !box.checked; rerender(); });
-      row.append(box, el("span", "", "Copiar la ropa de la foto actual del look (sale de pie y con fondo neutro, sin el lugar ni la pose de esa foto)"));
-      set.append(row, el("p", "help", gen.textOutfit ? "La ropa sale solo del texto del look: puede no ser igual a la de la foto actual." :
-        "La foto actual va adjunta como referencia de la ropa, junto con la cara."));
-    }
+    set.dataset.tier = tier;
+    set.append(el("legend", "", legend + " · " + list.length));
+    for (const target of list) set.append(row(target));
     want.append(set);
+  }
+  const more = targets.filter(target => tiers.get(target.key).tier === "more");
+  if (more.length) {
+    const fold = el("details", "sheet-gen-more");
+    fold.dataset.tier = "more";
+    const missing = more.filter(target => !adapter.hasPhoto(target.role, target.look)).length;
+    const marked = more.filter(target => gen.want.has(target.key)).length;
+    fold.open = gen.moreOpen ?? marked > 0;
+    fold.addEventListener("toggle", () => { gen.moreOpen = fold.open; });
+    fold.append(el("summary", "", "Más vistas a pedido · " + (missing ? missing + " sin foto" : "todas con foto") + (marked ? " · " + marked + " marcadas" : ""), icon("chevron", "chevron")));
+    const inner = el("div", "sheet-gen-more-body");
+    inner.append(el("p", "help", uses ? "Ningún corte las usa hoy. Sirven si cambias el guion o para reusar la ficha en otros videos." : "Opcionales: márcalas solo si las vas a usar."));
+    for (const target of more) inner.append(row(target));
+    fold.append(inner);
+    want.append(fold);
+  }
+  // Rehacer el cuerpo entero de un look que ya tiene foto: por defecto copia la ropa de esa foto (sin su fondo ni su pose).
+  const redo = targets.filter(target => target.role === "body" && gen.want.has(target.key) && adapter.hasPhoto("body", target.look));
+  if (redo.length) {
+    const line = el("label", "check-row");
+    const box = el("input", "");
+    box.type = "checkbox";
+    box.id = "sheet-outfit-" + adapter.key;
+    box.checked = !gen.textOutfit;
+    box.disabled = gen.busy;
+    box.addEventListener("change", () => { gen.textOutfit = !box.checked; rerender(); });
+    line.append(box, el("span", "", "Copiar la ropa de la foto actual del look (sale de pie y con fondo neutro, sin el lugar ni la pose de esa foto)"));
+    want.append(line, el("p", "help", gen.textOutfit ? "La ropa sale solo del texto del look: puede no ser igual a la de la foto actual." :
+      "La foto actual va adjunta como referencia de la ropa, junto con la cara."));
   }
   if (gen.want.has(base) && gen.want.size > 1) want.append(el("p", "help", "Primero se crea la nueva " + (adapter.type === "character" ? "cara" : "vista general") + ". Cuando la apruebes con «Usar», las demás se crean solas a partir de ella."));
   if (!fromText) body.append(want);
+  if (gen.own && !fromText) body.append(sheetOwnBox(adapter, gen));
   // Total y botón
   const count = gen.want.size;
   const unit = sheetUnitCost(gen);
@@ -12417,6 +12594,8 @@ function sheetGenPanel(adapter) {
       if (result.state === "running") caption.append(el("span", "help sheet-gen-phase", result.phase || "enviando…"));
       if (result.state === "error") caption.append(el("span", "audio-warn", result.error));
       if (result.state === "used") caption.append(el("span", "badge green", "✓ En la ficha"));
+      if (result.own && result.state === "done") caption.append(el("span", "help", "Hecha por tu cuenta"));
+      if (result.warn && result.state === "done") caption.append(el("span", "audio-warn", result.warn));
       const buttons = el("div", "inline-actions");
       if (result.state === "done") {
         const use = action("Usar", "compact accent-outline", "check", () => useSheetResult(adapter, result));
@@ -12428,6 +12607,11 @@ function sheetGenPanel(adapter) {
         again.setAttribute("aria-label", "Repetir " + result.target.label.toLowerCase() + " por " + usd(sheetUnitCost(gen, !fromText)));
         again.disabled = gen.busy || !cloudKeys.wavespeed;
         buttons.append(again);
+      }
+      if (result.state === "error") {
+        const own = action("Por mi cuenta", "compact accent-outline", "copy", () => openSheetOwn(adapter, result.target));
+        own.setAttribute("aria-label", "Hacer por mi cuenta: " + result.target.label.toLowerCase());
+        buttons.append(own);
       }
       if (result.state !== "running") {
         const drop = action(result.state === "used" ? "Quitar de la lista" : "Descartar", "compact ghost", "close", () => {
