@@ -1,3 +1,9 @@
+# Fotos de escenario sin elementos inventados (20-dic-2026)
+
+- **Lo que pasaba:** la foto de un escenario sin vista general (en Reparto › Antes de generar) le pedía al modelo «puertas de unos 2 m, muebles y ventanas» y «arquitectura visible», aunque el lugar no tuviera construcciones. En «El Cosmos Radiante» salió una caseta con cúpula, cerca e instrumentos.
+- **Ahora:** la foto muestra solo lo que dice la descripción del escenario, sin construcciones, cercas, caminos, vehículos, instrumentos, carteles, muebles ni animales que no estén descritos, y sin personas. Si el estilo del video tiene «Época y lugar», se suma para que nada salga de otro tiempo o mundo. Vale para la vista general, el detalle y la vista aérea.
+- **La IA del guion** ya no agrega cosas para dar escala a un lugar ni usa términos técnicos como «grados aparentes». Si el lugar no tiene construcciones (un paisaje natural, el cielo o antes de que existan los humanos), lo escribe claro en la descripción. Esto rige para los guiones nuevos; los escenarios ya escritos conservan su texto (PR 114).
+
 # Al terminar los prompts se abre el Reparto (20-dic-2026)
 
 - Recién escritos los prompts (en el teléfono o en la nube), la app abre **Reparto**, el paso obligatorio antes de generar los cortes, en lugar de Cortes. «Ver prompts» sigue abriendo Cortes.
