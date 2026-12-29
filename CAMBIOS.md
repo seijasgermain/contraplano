@@ -1,3 +1,12 @@
+# Conectar Higgsfield con tu plan · fase 1 (29-dic-2026)
+
+- **Administración › Claves de servicios › Higgsfield (tu plan).** «Conectar Higgsfield» pide la huella, abre la página de Higgsfield para entrar con la cuenta y vuelve a la app. No se copia ninguna clave. Usa los créditos del plan, no el saldo aparte de su API.
+- Muestra los créditos disponibles y el plan. Si Higgsfield no lo dice con claridad, la app lo avisa y no inventa un número.
+- **Revisar modelos** lee qué acepta cada modelo de video e imagen (primer cuadro, referencias, audio) y deja descargar el informe, sin datos de la cuenta.
+- **Esta fase no genera nada ni gasta créditos:** la nube solo puede llamar a las consultas de saldo y de modelos.
+- La conexión es personal: solo la usa quien la conectó. Se guarda cifrada en la nube y nunca llega al navegador.
+- En staging la conexión con Higgsfield es real, porque solo lee. Las pruebas automáticas usan una simulada (`HIGGSFIELD_SIMULADO=si`).
+
 # Ficha de personaje con menos fotos y «Por mi cuenta» en cada vista (20-dic-2026)
 
 - **«Crear la ficha con IA» ya no marca las 11 fotos.** Ahora las muestra en tres grupos, cada foto con su motivo:

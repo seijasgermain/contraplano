@@ -47,3 +47,15 @@
 .llaves-historial p { margin: 0; }
 .button.danger { color: #ffb7c4; border-color: #6b4651; }
 .claves-form input { flex: 1 1 200px; width: auto; }
+
+/* Higgsfield (Claves de servicios) */
+.higgs-fila, .higgs-resultado { grid-template-columns: minmax(0, 1fr); }
+.higgs-resultado { display: grid; gap: 8px; }
+.higgs-resultado:empty { display: none; }
+.higgs-modelos summary { cursor: pointer; padding: 6px 0; font-weight: 700; }
+.higgs-modelos summary::before { content: "▸ "; }
+.higgs-modelos[open] summary::before { content: "▾ "; }
+.higgs-tabla { overflow-x: auto; }
+.higgs-tabla table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.higgs-tabla th, .higgs-tabla td { text-align: left; padding: 6px 8px 6px 0; border-top: 1px solid var(--line); font-weight: 400; }
+.higgs-tabla thead th { font-weight: 700; border-top: 0; }

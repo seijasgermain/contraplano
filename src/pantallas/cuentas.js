@@ -249,7 +249,7 @@ async function abrirAdministracion() {
   });
   dialogoSimple("admin-panel", "Administración",
     nodo("div", { class: "cuenta-acciones" }, nodo("button", { type: "button", class: "button", id: "abrir-llaves", onclick: abrirLlaves }, "🔒 Llaves de gasto"),
-      nodo("button", { type: "button", class: "button", id: "abrir-claves", onclick: abrirClaves }, "🔑 Claves de servicios")),
+      nodo("button", { type: "button", class: "button", id: "abrir-claves", onclick: () => abrirClaves() }, "🔑 Claves de servicios")),
     nodo("h3", {}, "Cuentas"), lista, resultado, invitar);
 
   async function cargar() {

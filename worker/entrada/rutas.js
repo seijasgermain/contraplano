@@ -11,6 +11,7 @@ import { costoEstimado, gasta } from "../dominio/llaves.js";
 import { handleGoogle } from "./rutas-google.js";
 import { driveReady, handleDrive } from "./rutas-drive.js";
 import { forward } from "../proveedores/proxy.js";
+import { clienteDeHiggsfield, esVueltaDeHiggsfield, handleHiggsfield, vueltaDeHiggsfield } from "./rutas-higgsfield.js";
 import { handleTrabajos, rutaDeTrabajos } from "./rutas-trabajos.js";
 import { responderSimulado, simulado } from "../proveedores/simulado.js";
 import { json, html } from "../comun/respuestas.js";
@@ -36,6 +37,9 @@ function renovarSesion(response, sesion) {
 
 export async function handleApi(request, env, ctx, url) {
   const cuentas = cuentasActivas(env);
+  // Documento público de la app para Higgsfield (sin sesión: lo lee su servidor).
+  const cliente = cuentas ? clienteDeHiggsfield(request, url) : null;
+  if (cliente) return cliente;
   if (url.pathname.startsWith("/api/drive/")) {
     const navegacion = url.pathname.endsWith("/connect") || url.pathname.endsWith("/callback");
     const denied = await revisarAcceso(request, env, ctx);
@@ -69,6 +73,13 @@ export async function handleApi(request, env, ctx, url) {
     const respuesta = await handleGoogle(request, env, url, { accesoOk: accesoExigido(env) });
     if (respuesta) return respuesta;
   }
+  // Regreso de Higgsfield: navegación del navegador, sin la cabecera de la app.
+  if (cuentas && esVueltaDeHiggsfield(request, url)) {
+    const denied = await revisarAcceso(request, env, ctx);
+    if (denied) return html("<p>" + denied + "</p>", 401);
+    const sesion = await leerSesion(request, env);
+    return renovarSesion(await vueltaDeHiggsfield(request, env, url, sesion), sesion);
+  }
   // Solo la propia app (mismo origen) puede usar el intermediario.
   const origin = request.headers.get("Origin");
   if ((origin && origin !== url.origin) || request.headers.get("X-Contraplano") !== "1") {
@@ -80,6 +91,10 @@ export async function handleApi(request, env, ctx, url) {
     if (denied) return json({ error: { message: denied } }, 401);
     const sesion = await leerSesion(request, env);
     if (rutaDeLlaves(url.pathname)) return handleLlaves(request, env, url, sesion);
+    if (url.pathname === "/api/admin/higgsfield") {
+      if (sesion?.usuario?.rol !== "admin") return json({ error: { message: "Solo quien administra Contraplano puede hacer esto." } }, sesion ? 403 : 401);
+      return handleHiggsfield(request, env, url, sesion);
+    }
     if (url.pathname === "/api/admin/claves") {
       if (sesion?.usuario?.rol !== "admin") return json({ error: { message: "Solo quien administra Contraplano puede hacer esto." } }, sesion ? 403 : 401);
       return handleClaves(request, env, url, sesion);

@@ -72,5 +72,8 @@ export function crearLlave({ nube, recuerdo, usuario }) {
     // Claves de los servicios de IA (Administración › Claves de servicios).
     claves: () => nube.claves(),
     accionClave: (datos) => nube.accionClave(datos),
+    // Higgsfield con el plan de quien administra (misma pantalla).
+    higgsfield: () => nube.higgsfield(),
+    accionHiggsfield: (datos) => nube.accionHiggsfield(datos),
   };
 }

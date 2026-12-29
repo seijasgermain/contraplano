@@ -175,6 +175,37 @@ test("Administración › Claves de servicios: registrar una clave y borrarla, c
   await expect(panel.locator('.clave-fila[data-servicio="gemini"]')).toContainText("Sin clave");
 });
 
+test("Higgsfield: conectar con huella, ver créditos, revisar modelos y desconectar", async ({ page }) => {
+  await entrar(page);
+  await activarDispositivo(page);
+  await page.locator("#cuenta-menu").click();
+  await page.getByRole("button", { name: "Administración" }).click();
+  await page.locator("#abrir-claves").click();
+  await page.locator("#higgs-conectar").click();
+  // Va a Higgsfield (simulado) y vuelve con la tarjeta abierta y la dirección limpia.
+  const tarjeta = page.locator("#higgsfield");
+  await expect(tarjeta).toContainText("Higgsfield quedó conectado.");
+  await expect(tarjeta).toContainText(/1.200 créditos disponibles · plan Simulado/);
+  expect(new URL(page.url()).search).toBe("");
+  await page.locator("#higgs-revisar").click();
+  await tarjeta.getByText("Video · 2 modelos").click();
+  await expect(tarjeta.getByRole("row", { name: /Video de ejemplo/ })).toContainText("SíHasta 10No");
+  expect(await tarjeta.evaluate((t) => t.scrollWidth <= t.clientWidth), "la tabla no se sale de la tarjeta").toBe(true);
+  if (process.env.CAPTURAS) {
+    await tarjeta.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: process.env.CAPTURAS + "/higgsfield-telefono.png" });
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await tarjeta.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: process.env.CAPTURAS + "/higgsfield-escritorio.png" });
+  }
+  const descarga = page.waitForEvent("download");
+  await page.locator("#higgs-descargar").click();
+  expect((await descarga).suggestedFilename()).toBe("higgsfield-modelos.json");
+  await page.locator("#higgs-desconectar").click();
+  await page.locator("#llave-confirmar").click();
+  await expect(page.locator("#higgs-conectar")).toBeVisible();
+});
+
 test("analizar un video con la IA simulada trae el análisis completo y queda para la biblioteca", async ({ page }) => {
   await entrar(page);
   const tarjeta = page.locator("#reference-card");
