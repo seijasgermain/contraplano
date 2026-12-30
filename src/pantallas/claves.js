@@ -70,9 +70,14 @@ export async function abrirClaves({ vuelta = "" } = {}) {
       ...datos.claves.map(fila));
   }
 
-  try {
-    pintar(await llave.claves());
-  } catch (error) {
-    lista.replaceChildren(nodo("p", { class: "status", "data-tone": "error" }, error.message));
+  async function cargar() {
+    lista.replaceChildren(nodo("p", { class: "help" }, "Cargando…"));
+    try {
+      pintar(await llave.claves());
+    } catch (error) {
+      lista.replaceChildren(nodo("p", { class: "status", "data-tone": "error" }, error.message),
+        nodo("div", { class: "cuenta-acciones" }, nodo("button", { type: "button", class: "button compact", id: "claves-reintentar", onclick: cargar }, "Reintentar")));
+    }
   }
+  await cargar();
 }

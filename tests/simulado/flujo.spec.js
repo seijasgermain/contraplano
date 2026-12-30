@@ -180,6 +180,22 @@ test("un dispositivo de la administración en espera explica desde cuál aprobar
   await expect(panel.locator(".status").first()).toContainText("este dispositivo ya está activo");
 });
 
+test("Claves de servicios: si la nube no responde lo explica, y Reintentar carga todo", async ({ page }) => {
+  await entrar(page);
+  const cortar = (route) => route.abort("connectionfailed");
+  await page.route(/\/api\/admin\/(claves|higgsfield)$/, cortar);
+  await page.locator("#cuenta-menu").click();
+  await page.getByRole("button", { name: "Administración" }).click();
+  await page.locator("#abrir-claves").click();
+  await expect(page.locator("#claves-lista .status")).toContainText("La nube no respondió", { timeout: 10000 });
+  await expect(page.locator("#higgsfield .status")).toContainText("La nube no respondió");
+  await page.unroute(/\/api\/admin\/(claves|higgsfield)$/, cortar);
+  await page.locator("#claves-reintentar").click();
+  await expect(page.locator("#claves-lista .clave-fila").first()).toBeVisible();
+  await page.locator("#higgs-reintentar").click();
+  await expect(page.locator("#higgs-conectar")).toBeVisible();
+});
+
 test("Administración › Claves de servicios: registrar una clave y borrarla, con huella", async ({ page }) => {
   await entrar(page);
   await activarDispositivo(page);

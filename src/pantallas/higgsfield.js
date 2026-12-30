@@ -93,9 +93,12 @@ export function tarjetaHiggsfield(vuelta = "") {
     return datos.higgsfield;
   }
 
-  (async () => {
+  async function abrir() {
+    aviso(estado, "Revisando la conexión…", "busy");
+    botones.replaceChildren();
     try {
       const h = await cargar();
+      aviso(estado);
       const usable = h.conectado && h.mia && !h.vencida;
       if (usable) await hacer("creditos", { espera: "Consultando tus créditos…" });
       const [texto, tono] = VUELTA_HIGGSFIELD[vuelta] || [];
@@ -103,7 +106,9 @@ export function tarjetaHiggsfield(vuelta = "") {
       if (vuelta) tarjeta.scrollIntoView({ block: "nearest" });
     } catch (error) {
       aviso(estado, error.message, "error");
+      botones.replaceChildren(boton("Reintentar", "higgs-reintentar", abrir));
     }
-  })();
+  }
+  abrir();
   return tarjeta;
 }
