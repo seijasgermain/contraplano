@@ -10,6 +10,17 @@
 - **Presupuesto:** nueva fila «Referencias» (collages, fotos sueltas o por mi cuenta). Un presupuesto ya aprobado no se marca como cambiado.
 - Las fotos sueltas de «Crear la ficha con IA» siguen igual.
 
+# Referencias de videoclip: sensación, interpretación y género, no solo BPM (30-dic-2026)
+
+- **Pedido de Belkis:** para «No escucho opiniones» (merengue, 135 BPM) salía «What's Up?» (rock, 134 BPM): mismo tempo, pero se siente muy distinta. La app ordenaba solo por tempo, género y tipo de videoclip, y la lista de géneros no tenía Merengue.
+- **Cómo se siente tu canción** (encima de «Buscar videoclips por BPM»): sensación rítmica (Bailable, Enérgica, Constante, Pausada, Lenta) e interpretación (Desafiante, Empoderada, Alegre, Dramática, Íntima, Melancólica, Romántica, Sensual), hasta 2 de cada una, y el género. «Analizar canción» lo propone al escucharla («Oído por Gemini»); se cambia a mano sin volver a pagar («Elegido por ti»).
+- **Géneros nuevos:** Merengue, Bachata, Bolero, Vallenato, R&B e Indie/Alternativo.
+- **Búsqueda:** pide canciones que se sientan igual aunque sean de otro género, y de cada una su sensación e interpretación («Inferido por la IA»; vacío si no lo sabe).
+- **Tarjetas:** «Se parece en» y «No se parece en», dato por dato y con su marca, y «Sin dato» para lo que falta. El porqué de la IA queda plegado. Orden: sensación e interpretación pesan el doble que el género y el tipo; el género suma, pero nunca descarta; luego, cercanía de tempo. Sin porcentajes.
+- **Escuchar estas 3** (opcional): Gemini oye los videoclips de las tarjetas (YouTube, 0,2 fotogramas por segundo) y confirma la sensación y la interpretación («Oído por Gemini»). Antes muestra el costo estimado con la duración que da YouTube.
+- **Por fuera:** el pedido copiado lleva lo mismo y la respuesta pegada arma las mismas tarjetas.
+- **Staging simulado:** canciones de ejemplo con sensaciones distintas y «escucha» simulada.
+
 # Cuando la nube no responde (29-dic-2026)
 
 - En Tu cuenta y Administración, una consulta que se corta se repite sola hasta dos veces. Si sigue sin respuesta, dice qué revisar en vez de «Failed to fetch».

@@ -50,7 +50,7 @@ import { conEstado, estadoDe, juntarSinRepetir, repartirPorEstado, resumenPendie
 import { ANALYSIS_FORMATS, ANALYSIS_GENRES, ANALYSIS_KINDS, ANALYSIS_KINDS_PLURAL, ANALYSIS_PARTS, DEFAULT_PARTS, MARKS, analysisPrompt, analysisSchema, availableParts, beatsOf, placeInRange, styleOf, cleanRecord, filterRecords, genreHint, markUsed, newRecord, parsePastedAnalysis, recordFileName, recordMarkdown, recordTitle, referencePayload, rhythmOf, sourceKey, suggestRecords, validateAnalysis } from "./dominio/analisis.js";
 import { adaptComposition, applyComposition, beatPhase, compositionKey, compositionPayload } from "./dominio/composicion.js";
 import { SONG_SECTIONS } from "./dominio/secciones.js";
-import { SONGS_TEMPLATE, VISIBLE_REFERENCES, deltaLabel, parsePastedSongs, rankReferences, referenceMatches, tempoDelta } from "./dominio/referencias.js";
+import { LISTEN_FPS, MAX_FEELS, RHYTHM_FEELS, SONGS_TEMPLATE, VISIBLE_REFERENCES, VOCAL_STYLES, cleanSongFeel, compareReference, deltaLabel, isoSeconds, listenTokens, parsePastedSongs, rankReferences, tempoDelta } from "./dominio/referencias.js";
 import { TOMA } from "./dominio/tomas-largas.js";
 import { MAX_PARRAFOS, NARRACIONES, corteEn, idNuevo, leerParrafos, modoNarracion, palabrasQueCaben, parrafosDesdeCortes, partirTexto, repartirEnCortes, repasar, segundosDeTexto } from "./dominio/voz-en-off.js";
 
@@ -1125,7 +1125,14 @@ const strictPlanSchema = looseSchema(planSchema);
 const audioAnalysisSchema = shape({
   bpm: types.number, description: types.string,
   sections: listOf(shape({ start: types.number, ...strings("name", "energy"), type: { type: "string", enum: [...SONG_SECTIONS, ""] }, vocals: types.bool }), 10, 1),
+  // Cómo se siente la canción, de listas cerradas: lo usa la búsqueda de videoclips de referencia.
+  rhythm: listOf({ type: "string", enum: RHYTHM_FEELS }, MAX_FEELS),
+  voice: listOf({ type: "string", enum: VOCAL_STYLES }, MAX_FEELS),
+  genre: { type: "string", enum: [...ARTIST_GENRES, ""] },
 });
+// Lo que se le pide a Gemini sobre cómo se siente una canción (la tuya o un videoclip de referencia).
+const FEEL_RULES = "En rhythm elige hasta " + MAX_FEELS + " de " + RHYTHM_FEELS.join(", ") + " según cómo se siente el ritmo (Bailable: invita a bailar; Enérgica: empuja con fuerza; Constante: pulso parejo, sin picos; Pausada: deja espacio, sin prisa; Lenta: muy despacio). " +
+  "En voice elige hasta " + MAX_FEELS + " de " + VOCAL_STYLES.join(", ") + " según la actitud con que se canta la voz principal. Elige solo lo que se oye; si dudas, deja la lista vacía.";
 
 
 
@@ -4078,6 +4085,7 @@ function renderMusic() {
     }
     content.append(sections);
   }
+  renderSongFeel();
   renderMusicReferences();
   renderComposition();
   refreshSongButton();
@@ -4763,12 +4771,16 @@ async function analyzeSong({ force = false } = {}) {
   try {
     const duration = state.music.song.duration;
     const audio = waveBlob(audioFiles.song.buffer, 0, duration, { rate: 8000, mono: true });
-    const analysis = normalizeMusicAnalysis(await requestAI("gemini", [
+    const raw = await requestAI("gemini", [
       { inlineData: { mimeType: "audio/wav", data: await base64Audio(audio) } },
-      { text: "Escucha la canción completa de " + duration + " segundos. " + (state.music.bpm && bpmSource() !== "gemini" ? "El tempo ya se midió en el audio: " + state.music.bpm + " BPM; devuélvelo tal cual en bpm. " : "Estima el tempo principal en pulsos por minuto (BPM); si no puedes estimarlo, devuelve cero. ") + "Describe el estilo y la energía. Marca el inicio en segundos de hasta diez secciones cronológicas que cubran toda la canción. Empieza en cero y separa entradas o salidas importantes de voz principal. En type indica qué parte es (" + SONG_SECTIONS.join(", ") + "). En vocals indica si hay voz principal cantada en la sección. No transcribas la letra. Describe el tempo nominal, no el doble ni la mitad salvo que corresponda a lo que se oye." },
-    ], audioAnalysisSchema, { purpose: "Análisis de la canción" }), duration);
+      { text: "Escucha la canción completa de " + duration + " segundos. " + (state.music.bpm && bpmSource() !== "gemini" ? "El tempo ya se midió en el audio: " + state.music.bpm + " BPM; devuélvelo tal cual en bpm. " : "Estima el tempo principal en pulsos por minuto (BPM); si no puedes estimarlo, devuelve cero. ") + "Describe el estilo y la energía. Marca el inicio en segundos de hasta diez secciones cronológicas que cubran toda la canción. Empieza en cero y separa entradas o salidas importantes de voz principal. En type indica qué parte es (" + SONG_SECTIONS.join(", ") + "). En vocals indica si hay voz principal cantada en la sección. No transcribas la letra. Describe el tempo nominal, no el doble ni la mitad salvo que corresponda a lo que se oye. " +
+        FEEL_RULES + " En genre indica el género musical, uno de " + ARTIST_GENRES.join(", ") + "; vacío si no lo distingues." },
+    ], audioAnalysisSchema, { purpose: "Análisis de la canción" });
+    const analysis = normalizeMusicAnalysis(raw, duration);
     if (!analysis) throw new Error("Gemini no devolvió una estructura musical utilizable.");
     state.music.analysis = analysis;
+    // Lo que oyó Gemini sobre cómo se siente la canción; si ya lo elegiste a mano, se respeta lo tuyo.
+    if (state.music.feel?.by !== "manual") state.music.feel = cleanSongFeel({ ...raw, by: "gemini" }, ARTIST_GENRES);
     // El BPM de Gemini solo se usa si no se pudo medir ni lo escribiste (Gemini suele equivocarse con el tempo).
     if (!state.music.bpm && analysis.bpm) {
       state.music.bpm = analysis.bpm;
@@ -4842,10 +4854,12 @@ const deezerGet = crearDeezer({ esperar: pause });
 
 // Términos que acompañan al filtro de BPM: la búsqueda avanzada de Deezer puede no devolver nada con solo bpm_min/bpm_max.
 const DEEZER_TERMS = { Pop: ["pop"], "Reguetón": ["reggaeton", "latin"], Rock: ["rock"], Balada: ["balada", "love"], Salsa: ["salsa", "latin"], Cumbia: ["cumbia", "latin"],
-  Trap: ["trap", "rap"], "Electrónica": ["dance", "remix"], Folk: ["folk", "acoustic"] };
+  Trap: ["trap", "rap"], "Electrónica": ["dance", "remix"], Folk: ["folk", "acoustic"], Merengue: ["merengue", "latin"], Bachata: ["bachata", "latin"],
+  Bolero: ["bolero", "latin"], Vallenato: ["vallenato", "latin"], "R&B": ["rnb", "soul"], "Indie/Alternativo": ["indie", "alternative"] };
 const DEEZER_GENERIC_TERMS = ["pop", "love", "latin", "rock", "dance", "rap", "remix", "feat"];
 // Listas de éxitos por género de Deezer (0 = general, 132 pop, 116 rap/hip hop, 152 rock, 113 dance, 106 electro, 165 R&B, 85 alternativo, 197 latino).
-const DEEZER_CHARTS = { Pop: [132], "Reguetón": [197], Rock: [152, 85], Balada: [132, 165], Salsa: [197], Cumbia: [197], Trap: [116], "Electrónica": [106, 113], Folk: [85] };
+const DEEZER_CHARTS = { Pop: [132], "Reguetón": [197], Rock: [152, 85], Balada: [132, 165], Salsa: [197], Cumbia: [197], Trap: [116], "Electrónica": [106, 113], Folk: [85],
+  Merengue: [197], Bachata: [197], Bolero: [197], Vallenato: [197], "R&B": [165], "Indie/Alternativo": [85] };
 const DEEZER_CHART_LOOKUPS = 200;
 
 async function deezerCatalog(bpm, onStep = () => {}) {
@@ -4949,19 +4963,23 @@ async function rankBySimilarity(songs) {
 // Búsqueda web (como haría una persona): Gemini busca en Google canciones famosas de ese tempo y la página de
 // BPM donde lo vio. Luego cada una se comprueba en YouTube (videoclip oficial y vistas). El tempo no se mide.
 // Se aceptan también canciones al doble o a la mitad (contables al mismo pulso).
-const webSongSchema = shape({ songs: listOf(shape({ ...strings("artist", "title", "source", "genre", "videoType", "reason"), bpm: types.number }), 20) });
+const webSongSchema = shape({ songs: listOf(shape({ ...strings("artist", "title", "source", "genre", "videoType", "reason"), bpm: types.number,
+  rhythm: listOf({ type: "string", enum: RHYTHM_FEELS }, MAX_FEELS), voice: listOf({ type: "string", enum: VOCAL_STYLES }, MAX_FEELS) }), 20) });
 
 
 // El pedido de la búsqueda web. external: para pegarlo en Gemini por fuera, con la forma exacta de la respuesta.
 function webSearchPrompt(bpm, { external = false } = {}) {
-  const genre = plain(state.artist?.genre);
+  const feel = state.music.feel;
+  const genre = plain(feel?.genre || state.artist?.genre);
   const description = plain(state.music.analysis?.description);
+  const feelText = [feel?.rhythm?.length ? "sensación rítmica " + feel.rhythm.join(" y ").toLowerCase() : "", feel?.voice?.length ? "interpretación " + feel.voice.join(" y ").toLowerCase() : "", genre && genre !== "Otro" ? "género " + genre : ""].filter(Boolean).join("; ");
   return [
     "Busca en Google canciones famosas, con videoclip oficial en YouTube muy visto, cuyo tempo sea " + Math.round(bpm) + " BPM. También valen canciones de " + Math.round(bpm * 2) + " BPM (se cuentan al mismo pulso).",
     "Consulta páginas de BPM como tunebat.com, songbpm.com, getsongbpm.com o musicstax.com y usa solo canciones cuyo BPM aparezca en una de ellas. No inventes canciones ni tempos.",
-    description || genre ? "Prefiere canciones parecidas a esta: " + [genre, description].filter(Boolean).join(". ") + "." : "",
+    feelText ? "La canción del proyecto se siente así: " + feelText + "." : "",
+    feelText || description ? "Prefiere canciones que se sientan igual: misma sensación rítmica y misma interpretación, aunque sean de otro género. El género suma, pero no es obligatorio." + (description ? " Descripción de la canción: " + description + "." : "") : "",
     "Devuelve hasta 20 canciones con artista, título, el BPM que indica la fuente y la URL de la página de BPM donde lo viste (vacía si no la tienes).",
-    "Para cada una agrega también: genre, el género musical, uno de " + ARTIST_GENRES.join(", ") + "; videoType, el tipo de su videoclip oficial, uno de " + ARTIST_TYPES.join(", ") + " (Interpretación: el artista canta a cámara la mayor parte; Narrativo: cuenta una historia; Conceptual: imágenes simbólicas o de estilo; Mixto: combina interpretación e historia); y reason, una frase corta de por qué su ritmo, energía y estilo se parecen a la canción del proyecto. Si no lo sabes con seguridad, deja ese campo vacío.",
+    "Para cada una agrega también: genre, el género musical, uno de " + ARTIST_GENRES.join(", ") + "; videoType, el tipo de su videoclip oficial, uno de " + ARTIST_TYPES.join(", ") + " (Interpretación: el artista canta a cámara la mayor parte; Narrativo: cuenta una historia; Conceptual: imágenes simbólicas o de estilo; Mixto: combina interpretación e historia); rhythm, hasta " + MAX_FEELS + " de " + RHYTHM_FEELS.join(", ") + ", cómo se siente su ritmo; voice, hasta " + MAX_FEELS + " de " + VOCAL_STYLES.join(", ") + ", la actitud con que se canta; y reason, una frase corta de en qué se parece y en qué no a la canción del proyecto. Si no lo sabes con seguridad, deja ese campo o esa lista vacíos.",
     external ? "Responde solo con un objeto JSON con esta forma exacta (las mismas claves en inglés), sin texto antes ni después: " + JSON.stringify(SONGS_TEMPLATE) : "",
   ].filter(Boolean).join("\n");
 }
@@ -4978,7 +4996,7 @@ function webSongsFrom(result, bpm) {
     if (!artist || !title || !countableBpm(tempo, bpm) || seen.has(key)) continue;
     seen.add(key);
     songs.push({ id: "web:" + key, title, artist, genres: [], year: "", bpm: tempo, check: Math.round(bpm),
-      source: tempoSource(item.source) || tempoSearchLink(artist, title), web: true, genre: item.genre, videoType: item.videoType, reason: item.reason });
+      source: tempoSource(item.source) || tempoSearchLink(artist, title), web: true, genre: item.genre, videoType: item.videoType, rhythm: item.rhythm, voice: item.voice, reason: item.reason });
   }
   return songs;
 }
@@ -5021,7 +5039,7 @@ async function usePastedSongs() {
   setBusy(true, button, "Comprobando…");
   try {
     const { videos, checked } = await verifyYoutubeReferences(songs, text => status("#music-reference-status", text, "busy"));
-    state.music.recommendations = rankReferences(videos, bpm, state.artist);
+    state.music.recommendations = rankReferences(videos, bpm, state.artist, state.music.feel);
     keepDraft();
     renderMusicReferences();
     status("#music-reference-status", videos.length ? (videos.length === 1 ? "Una referencia cumple los criterios." : videos.length + " referencias cumplen los criterios.") + " Revisa el BPM en su fuente antes de usarla." :
@@ -5048,13 +5066,13 @@ async function verifyYoutubeReferences(songs, onStep = () => {}) {
       .then(result => (result.items || []).map(item => item.id?.videoId).filter(Boolean))));
     const ids = [...new Set(options.flat())];
     if (!ids.length) continue;
-    const details = (await youtubeGet("videos", { part: "snippet,statistics,status", id: ids.join(",") })).items || [];
+    const details = (await youtubeGet("videos", { part: "snippet,statistics,status,contentDetails", id: ids.join(",") })).items || [];
     const byId = new Map(details.map(video => [video.id, video]));
     batch.forEach((song, index) => {
       const video = options[index].map(id => byId.get(id)).find(item => videoMatches(item, song));
       if (!video || seen.has(video.id)) return;
       seen.add(video.id);
-      const validated = safeMusicReference({ ...song, youtube: "https://www.youtube.com/watch?v=" + video.id, title: video.snippet.title, views: Number(video.statistics?.viewCount) });
+      const validated = safeMusicReference({ ...song, youtube: "https://www.youtube.com/watch?v=" + video.id, title: video.snippet.title, views: Number(video.statistics?.viewCount), seconds: isoSeconds(video.contentDetails?.duration) });
       if (validated) videos.push(validated);
     });
   }
@@ -5145,7 +5163,7 @@ async function findMusicReferences() {
     progress.finished = true;
     renderBpmSteps(videos.length ? null : progress);
     // Primero las que coinciden con tu proyecto (género y tipo de videoclip), luego la de tempo más cercano.
-    state.music.recommendations = rankReferences(videos, bpm, state.artist);
+    state.music.recommendations = rankReferences(videos, bpm, state.artist, state.music.feel);
     keepDraft();
     renderMusicReferences();
     status("#music-reference-status", videos.length ?
@@ -5160,6 +5178,34 @@ async function findMusicReferences() {
   }
 }
 
+// Cómo se siente tu canción: sensación rítmica, interpretación y género. La búsqueda pide canciones que se sientan
+// igual y las tarjetas dicen en qué se parecen. Lo propone Gemini al analizar la canción; se cambia aquí.
+function renderSongFeel() {
+  const box = $("#song-feel");
+  if (!box) return;
+  const wasOpen = Boolean(box.querySelector("details")?.open);
+  const feel = state.music.feel;
+  const genre = feel?.genre || state.artist?.genre || "";
+  const value = [feel?.rhythm?.join(", "), feel?.voice?.join(", "), genre && genre !== "Otro" ? genre : ""].filter(Boolean).join(" · ");
+  const mark = !feel ? null : feel.by === "manual" ? el("span", "mark-tag", "Elegido por ti") : el("span", "mark-tag heard", MARKS.oido + " por Gemini");
+  const update = patch => {
+    const base = state.music.feel || { rhythm: [], voice: [], genre: "" };
+    state.music.feel = cleanSongFeel({ ...base, ...patch, by: "manual" }, ARTIST_GENRES);
+    if (state.music.recommendations.length) state.music.recommendations = rankReferences(state.music.recommendations, state.music.bpm, state.artist, state.music.feel);
+    keepDraft();
+    renderSongFeel();
+    renderMusicReferences();
+  };
+  const details = el("details", "song-feel",
+    el("summary", "", el("strong", "", "Cómo se siente tu canción"), " ", el("span", "song-feel-value", value || "Sin elegir"), ...(mark ? [" ", mark] : [])),
+    el("p", "help", "La búsqueda pide canciones que se sientan así, además del tempo. «Analizar canción» lo propone al escucharla; aquí lo cambias sin volver a pagar."),
+    chipGroup("feel-rhythm", "Sensación rítmica (hasta " + MAX_FEELS + ")", RHYTHM_FEELS, feel?.rhythm || [], true, chosen => update({ rhythm: chosen }), MAX_FEELS),
+    chipGroup("feel-voice", "Interpretación (hasta " + MAX_FEELS + ")", VOCAL_STYLES, feel?.voice || [], true, chosen => update({ voice: chosen }), MAX_FEELS),
+    chipGroup("feel-genre", "Género musical", ARTIST_GENRES, genre, false, chosen => update({ genre: chosen })));
+  details.open = wasOpen;
+  box.replaceChildren(details);
+}
+
 function renderMusicReferences() {
   const container = $("#music-suggestions");
   const items = state.music.recommendations;
@@ -5167,16 +5213,67 @@ function renderMusicReferences() {
   const visible = cards.slice(0, VISIBLE_REFERENCES);
   const rest = cards.slice(VISIBLE_REFERENCES);
   const parts = [...visible];
+  const toHear = items.slice(0, VISIBLE_REFERENCES).filter(item => !item.heard);
+  if (toHear.length) parts.push(listenBox(toHear));
   if (rest.length) {
     const more = el("details", "more-references", el("summary", "", "Ver " + rest.length + " más"), el("div", "music-suggestions", ...rest));
     parts.push(more);
   }
-  if (items.length > 1) parts.unshift(el("p", "help reference-order", "Ordenadas por coincidencias con tu proyecto (género y tipo de videoclip) y luego por cercanía de tempo."));
+  if (items.length > 1) parts.unshift(el("p", "help reference-order", "Ordenadas por lo que se parecen a tu canción (sensación, interpretación, género y tipo de videoclip) y luego por cercanía de tempo."));
   container.replaceChildren(...parts);
   drawIcons(container);
 }
 
-// Tarjeta de una referencia: lo comprobado (tempo de la fuente, vistas de YouTube) y lo que dice la IA, marcado.
+// «Escuchar estas 3»: Gemini oye los videoclips de las tarjetas y confirma su sensación e interpretación.
+function listenBox(items) {
+  const model = aiSettings.gemini.model;
+  const tokens = items.reduce((sum, item) => sum + listenTokens(item.seconds), 0);
+  const price = AI_PRICES[model];
+  const cost = price ? tokens * price[0] / 1e6 + items.length * 1500 * price[1] / 1e6 : 0;
+  const label = items.length === 1 ? "Escuchar esta" : "Escuchar estas " + items.length;
+  const button = action(label, "compact", "spark", () => listenReferences(button));
+  button.id = "listen-references";
+  return el("div", "listen-references", button,
+    el("p", "help", "Gemini oye " + (items.length === 1 ? "el videoclip" : "los " + items.length + " videoclips") + " y confirma la sensación y la interpretación: pasan de «" + MARKS.inferido + "» a «" + MARKS.oido + " por Gemini». " +
+      (cost ? "Costo estimado: US$ " + (cost < 0.01 ? "menos de 0.01" : cost.toFixed(2)) + " (unos " + new Intl.NumberFormat("es-PE").format(Math.round(tokens / 1000)) + " mil tokens con " + modelName("gemini", model) + "). El gasto real queda en Gastos de IA." : "El gasto real queda en Gastos de IA.")));
+}
+
+const modelName = (provider, model) => MODEL_CATALOG[provider]?.find(item => item.id === model)?.name || model;
+
+async function listenReferences(button) {
+  if (busy) return;
+  const items = state.music.recommendations.slice(0, VISIBLE_REFERENCES).filter(item => !item.heard);
+  if (!items.length || !needKey("gemini", "#music-reference-status")) return;
+  setBusy(true, button, "Escuchando…");
+  const failed = [];
+  try {
+    for (const [index, item] of items.entries()) {
+      status("#music-reference-status", "Gemini está escuchando «" + item.title + "» (" + (index + 1) + " de " + items.length + ").", "busy");
+      try {
+        const raw = await requestAI("gemini", [
+          { fileData: { fileUri: item.youtube }, videoMetadata: { fps: LISTEN_FPS } },
+          { text: "Escucha la canción de este videoclip. " + FEEL_RULES + " No describas la imagen." },
+        ], listenSchema, { purpose: "Escuchar referencia por ritmo" });
+        const heard = safeMusicReference({ ...item, rhythm: raw.rhythm, voice: raw.voice, heard: true });
+        if (heard?.heard) Object.assign(item, { rhythm: heard.rhythm, voice: heard.voice, heard: true });
+        else failed.push(item.title);
+      } catch (error) {
+        failed.push(item.title + " (" + error.message + ")");
+      }
+    }
+    state.music.recommendations = rankReferences(state.music.recommendations, state.music.bpm, state.artist, state.music.feel);
+    keepDraft();
+    renderMusicReferences();
+    status("#music-reference-status", failed.length ? "No pude escuchar: " + failed.join(" · ") + ". Lo demás quedó marcado «" + MARKS.oido + " por Gemini»." : "Listo: la sensación y la interpretación quedaron marcadas «" + MARKS.oido + " por Gemini».", failed.length ? "error" : "success");
+  } finally {
+    setBusy(false, button);
+  }
+}
+
+const listenSchema = shape({ rhythm: listOf({ type: "string", enum: RHYTHM_FEELS }, MAX_FEELS), voice: listOf({ type: "string", enum: VOCAL_STYLES }, MAX_FEELS) });
+
+// Tarjeta de una referencia: lo comprobado (tempo de la fuente, vistas de YouTube), en qué se parece a tu canción
+// y en qué no, con la marca de cada dato (oído por Gemini o inferido por la IA), y el porqué de la IA plegado.
 function musicReferenceCard(item) {
   const count = new Intl.NumberFormat("es-PE");
   const bpmText = new Intl.NumberFormat("es-PE", { maximumFractionDigits: 1 });
@@ -5196,15 +5293,22 @@ function musicReferenceCard(item) {
     $("#analyze").focus();
   });
   const tempo = tempoDelta(item.bpm, state.music.bpm);
-  const matches = referenceMatches(item, state.artist);
-  const matchText = (value, mine, ok) => !value ? "" : value + (ok === true ? " · coincide" : ok === false ? " · tu proyecto: " + mine : "");
+  const compare = compareReference(item, state.artist, state.music.feel);
+  const markOf = fact => el("span", "mark-tag" + (fact.mark === "oido" ? " heard" : ""), fact.mark === "oido" ? MARKS.oido + " por Gemini" : MARKS.inferido);
+  const line = (title, facts) => {
+    const out = el("p", "reference-like", el("strong", "", title + ": "));
+    facts.forEach((fact, index) => out.append(...(index ? [" · "] : []), typeof fact === "string" ? fact : el("span", "", fact.text, " ", markOf(fact))));
+    return out;
+  };
   const row = el("article", "chapter reference-card", el("h3", "", item.title),
     factList([
       ["Tempo · respecto a tu canción", bpmText.format(item.bpm) + " BPM" + (tempo && tempo.counted !== item.bpm ? " (contable a " + bpmText.format(tempo.counted) + ")" : "") + (tempo ? " · " + deltaLabel(tempo.delta) : "")],
       ["Vistas verificadas", count.format(item.views)],
-      ["Género · tipo de videoclip", [matchText(item.genre, state.artist.genre, matches.genre), matchText(item.videoType, state.artist.type, matches.type)].filter(Boolean).join(" · "), true],
-    ]));
-  if (item.reason) row.append(el("p", "reference-reason", el("span", "mark-tag", MARKS.inferido), " ", item.reason));
+    ]),
+    line("Se parece en", ["tempo", ...compare.alike]));
+  if (compare.unlike.length) row.append(line("No se parece en", compare.unlike));
+  if (compare.unknown.length) row.append(el("p", "help reference-unknown", "Sin dato: " + compare.unknown.join(" · ") + "."));
+  if (item.reason) row.append(el("details", "reference-why", el("summary", "", "Por qué la eligió la IA"), el("p", "reference-reason", el("span", "mark-tag", MARKS.inferido), " ", item.reason)));
   row.append(el("div", "inline-actions", video, use, source));
   return row;
 }

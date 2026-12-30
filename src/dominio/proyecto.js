@@ -8,7 +8,7 @@ import { codedList, list, nameKey, namesIn, pickOne, plain, required, shortText 
 import { fitDurations, tenths } from "./tiempo.js";
 import { leerParrafos, modoNarracion } from "./voz-en-off.js";
 import { leerMusicaDelPlan, musicaDelCorte, sentimiento } from "./musica.js";
-import { cleanLabel, tempoDelta } from "./referencias.js";
+import { RHYTHM_FEELS, VOCAL_STYLES, cleanFeels, cleanLabel, cleanSongFeel, tempoDelta } from "./referencias.js";
 import { cleanComposition } from "./composicion.js";
 
 // ---------- Estilo del video y datos del artista ----------
@@ -49,7 +49,7 @@ export const toneMoods = (tones = []) => [...new Set(tones.flatMap(tone => TONE_
 
 export const STYLE_PALETTES = ["Cálida", "Fría", "Neón nocturna", "Pastel", "Alto contraste", "Natural"];
 
-export const ARTIST_GENRES = ["Pop", "Reguetón", "Rock", "Balada", "Salsa", "Cumbia", "Trap", "Electrónica", "Folk", "Otro"];
+export const ARTIST_GENRES = ["Pop", "Reguetón", "Rock", "Balada", "Salsa", "Cumbia", "Trap", "Electrónica", "Folk", "Merengue", "Bachata", "Bolero", "Vallenato", "R&B", "Indie/Alternativo", "Otro"];
 
 export const ARTIST_WHO = ["Solo el artista", "Banda", "Bailarines", "Actores con historia"];
 
@@ -131,7 +131,7 @@ export const normalizeFormat = (value) => LEGACY_FORMATS[value] || value;
 
 export const isoDate = () => new Date().toISOString();
 
-export const emptyMusic = () => ({ song: null, vocal: null, bpm: 0, bpmSource: "", tempo: null, offset: 0, clip: null, analysis: null, recommendations: [], voiceTrim: {}, firstBeat: null, composition: null });
+export const emptyMusic = () => ({ song: null, vocal: null, bpm: 0, bpmSource: "", tempo: null, offset: 0, clip: null, analysis: null, recommendations: [], voiceTrim: {}, firstBeat: null, composition: null, feel: null });
 
 export const PROMPT_STATUSES = ["copied", "used"];
 
@@ -326,6 +326,8 @@ export function restoreMusic(raw) {
     music.firstBeat = { signature: plain(raw.firstBeat.signature), bpm: beatBpm, at: Math.round(at * 1000) / 1000, measured: raw.firstBeat.measured === true };
   }
   music.composition = cleanComposition(raw.composition);
+  // Cómo se siente la canción (sensación, interpretación y género): lo oye Gemini o lo eliges tú.
+  music.feel = cleanSongFeel(raw.feel, ARTIST_GENRES);
   return music;
 }
 
@@ -368,6 +370,14 @@ export function safeMusicReference(reference) {
   if (genre) clean.genre = genre;
   if (videoType) clean.videoType = videoType;
   if (reason) clean.reason = reason;
+  // Sensación rítmica e interpretación: inferidas por la búsqueda web u oídas por Gemini («Escuchar estas 3»).
+  const rhythm = cleanFeels(reference.rhythm, RHYTHM_FEELS);
+  const voice = cleanFeels(reference.voice, VOCAL_STYLES);
+  if (rhythm.length) clean.rhythm = rhythm;
+  if (voice.length) clean.voice = voice;
+  if (reference.heard === true && (rhythm.length || voice.length)) clean.heard = true;
+  const seconds = Math.round(Number(reference.seconds));
+  if (seconds > 0 && seconds <= 3600) clean.seconds = seconds;
   return clean;
 }
 
