@@ -2,32 +2,15 @@
 // (la nube la prueba sin gastar antes de guardarla), borrarla o volver a la de Cloudflare.
 // La clave nunca vuelve a mostrarse: solo sus últimos 4 caracteres. Cada cambio pide la huella.
 import { casoLlave, conHuella } from "./llave.js";
+import { aviso, fecha, nodo } from "./claves-piezas.js";
+import { tarjetaHiggsfield } from "./higgsfield.js";
 
-function nodo(tag, atributos = {}, ...hijos) {
-  const elemento = document.createElement(tag);
-  for (const [clave, valor] of Object.entries(atributos)) {
-    if (valor === undefined || valor === null || valor === false) continue;
-    if (clave === "class") elemento.className = valor;
-    else if (clave.startsWith("on")) elemento.addEventListener(clave.slice(2), valor);
-    else if (valor === true) elemento.setAttribute(clave, "");
-    else elemento.setAttribute(clave, valor);
-  }
-  elemento.append(...hijos.flat().filter((hijo) => hijo !== null && hijo !== undefined && hijo !== false));
-  return elemento;
-}
-
-function aviso(elemento, texto = "", tono = "") {
-  elemento.textContent = texto;
-  if (tono) elemento.dataset.tone = tono;
-  else delete elemento.dataset.tone;
-}
-
-const fecha = (segundos) => segundos ? new Intl.DateTimeFormat("es-PE", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Lima" }).format(new Date(segundos * 1000)) : "";
 const ESTADOS = { funciona: "Funciona", rechazada: "Rechazada o vencida", "sin-saldo": "Sin saldo", "sin-probar": "Sin revisar", "sin-clave": "Sin clave" };
 const ORIGEN = { app: "registrada en la app", cloudflare: "guardada en Cloudflare", apagada: "borrada: servicio apagado", ninguna: "sin clave" };
 const TONO = { funciona: "activa", rechazada: "quitada", "sin-saldo": "vencida", "sin-probar": "pendiente", "sin-clave": "pendiente" };
 
-export async function abrirClaves() {
+/** vuelta: motivo con el que Higgsfield devolvió a la persona a la app ("conectado", "cancelado"…). */
+export async function abrirClaves({ vuelta = "" } = {}) {
   const llave = casoLlave();
   document.querySelector("#admin-panel")?.close();
   document.querySelector("#claves-panel")?.remove();
@@ -38,7 +21,8 @@ export async function abrirClaves() {
   const dialogo = nodo("dialog", { id: "claves-panel", class: "cuenta-panel", "aria-labelledby": "claves-panel-titulo" },
     nodo("div", { class: "dialog-head" }, nodo("h2", { id: "claves-panel-titulo" }, "Claves de servicios"), cerrar),
     nodo("p", { class: "help" }, "Las claves de IA que usa Contraplano. Una clave registrada aquí reemplaza a la de Cloudflare al instante. Nunca se vuelve a mostrar; solo sus últimos 4 caracteres."),
-    nodo("div", { class: "cuenta-acciones" }, revisar), estado, lista);
+    nodo("div", { class: "cuenta-acciones" }, revisar), estado, lista,
+    nodo("h3", {}, "Con tu plan"), nodo("div", { class: "cuenta-lista" }, tarjetaHiggsfield(vuelta)));
   cerrar.addEventListener("click", () => dialogo.close());
   dialogo.addEventListener("close", () => dialogo.remove());
   document.body.append(dialogo);

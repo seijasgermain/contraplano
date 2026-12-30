@@ -1,3 +1,19 @@
+# Dispositivo de la administración en espera (29-dic-2026)
+
+- **Llaves de gasto:** si el dispositivo que espera aprobación es el mismo desde el que miras, ya no muestra «Aprobar», que no podía funcionar. Dice que no puede aprobarse a sí mismo y desde qué dispositivo activo hacerlo.
+- **Recuperación:** `LLAVE_ADMIN_LIBRE="si"` también activa, con la huella, un dispositivo de la administración que ya estaba esperando. Antes solo servía para llaves nuevas y el dispositivo quedaba sin salida. Sin la variable, ningún dispositivo pendiente se aprueba solo. Queda anotado en el historial.
+
+# Conectar Higgsfield con tu plan · fase 1 (29-dic-2026)
+
+- **Administración › Claves de servicios › Higgsfield (tu plan).** «Conectar Higgsfield» pide la huella, abre la página de Higgsfield para entrar con la cuenta y vuelve a la app. No se copia ninguna clave. Usa los créditos del plan, no el saldo aparte de su API.
+- Muestra los créditos disponibles y el plan. Si Higgsfield no lo dice con claridad, la app lo avisa y no inventa un número.
+- **Revisar modelos** lee qué acepta cada modelo de video e imagen (primer cuadro, referencias, audio) y deja descargar el informe, sin datos de la cuenta.
+- **Esta fase no genera nada ni gasta créditos:** la nube solo puede llamar a las consultas de saldo y de modelos.
+- La conexión es personal: solo la usa quien la conectó. Se guarda cifrada en la nube y nunca llega al navegador.
+- En staging la conexión con Higgsfield es real, porque solo lee. Las pruebas automáticas usan una simulada (`HIGGSFIELD_SIMULADO=si`).
+- **Tu cuenta:** si la cuenta no administra, lo dice y explica con cuál entrar, en vez de solo no mostrar el botón Administración.
+- Cuando la nube falla, el motivo queda en los registros de Cloudflare, y una caída de la base de datos tiene su propio mensaje.
+
 # Ficha de personaje con menos fotos y «Por mi cuenta» en cada vista (20-dic-2026)
 
 - **«Crear la ficha con IA» ya no marca las 11 fotos.** Ahora las muestra en tres grupos, cada foto con su motivo:

@@ -155,6 +155,31 @@ test("Administración › Llaves de gasto: renovar pide la huella y queda en el 
   await expect(page.locator("#llave-dialog")).toHaveCount(0);
 });
 
+test("un dispositivo de la administración en espera explica desde cuál aprobarlo, sin botón Aprobar propio", async ({ page }, testInfo) => {
+  await entrar(page);
+  await activarDispositivo(page);
+  const mia = await page.evaluate(() => fetch("/api/auth/estado", { headers: { "X-Contraplano": "1" } }).then((r) => r.json()).then((d) => d.usuario.id));
+  // La nube de prueba activa sola a la administración: se finge la lista con este equipo en espera y otro activo.
+  await page.route("**/api/admin/llaves", async (route) => {
+    const datos = await (await route.fetch()).json();
+    const suyas = datos.llaves.filter((l) => l.usuario_id === mia && l.estado === "activa").sort((a, b) => b.creada - a.creada);
+    await route.fulfill({ json: { llaves: [{ ...suyas[0], estado: "pendiente" }, { ...suyas[0], id: "otro", nombre: "iPhone · Safari" }] } });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#cuenta-menu").click();
+  await page.getByRole("button", { name: "Administración" }).click();
+  await page.locator("#abrir-llaves").click();
+  const panel = page.locator("#llaves-panel");
+  const espera = panel.locator('.llave-fila[data-estado="pendiente"]');
+  await expect(espera).toContainText("no puede aprobarse a sí mismo");
+  await expect(espera).toContainText("iPhone · Safari (belkis@example.com)");
+  await expect(espera.getByRole("button", { name: "Aprobar", exact: true })).toHaveCount(0);
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  if (process.env.CAPTURAS) await page.screenshot({ path: testInfo.outputPath("espera.png") });
+  await espera.getByRole("button", { name: "Ya está aprobado: usar mi huella" }).click();
+  await expect(panel.locator(".status").first()).toContainText("este dispositivo ya está activo");
+});
+
 test("Administración › Claves de servicios: registrar una clave y borrarla, con huella", async ({ page }) => {
   await entrar(page);
   await activarDispositivo(page);
@@ -173,6 +198,37 @@ test("Administración › Claves de servicios: registrar una clave y borrarla, c
   await expect(page.locator("#llave-dialog")).toContainText("Confirma el cambio");
   await page.locator("#llave-confirmar").click();
   await expect(panel.locator('.clave-fila[data-servicio="gemini"]')).toContainText("Sin clave");
+});
+
+test("Higgsfield: conectar con huella, ver créditos, revisar modelos y desconectar", async ({ page }) => {
+  await entrar(page);
+  await activarDispositivo(page);
+  await page.locator("#cuenta-menu").click();
+  await page.getByRole("button", { name: "Administración" }).click();
+  await page.locator("#abrir-claves").click();
+  await page.locator("#higgs-conectar").click();
+  // Va a Higgsfield (simulado) y vuelve con la tarjeta abierta y la dirección limpia.
+  const tarjeta = page.locator("#higgsfield");
+  await expect(tarjeta).toContainText("Higgsfield quedó conectado.");
+  await expect(tarjeta).toContainText(/1.200 créditos disponibles · plan Simulado/);
+  expect(new URL(page.url()).search).toBe("");
+  await page.locator("#higgs-revisar").click();
+  await tarjeta.getByText("Video · 2 modelos").click();
+  await expect(tarjeta.getByRole("row", { name: /Video de ejemplo/ })).toContainText("SíHasta 10No");
+  expect(await tarjeta.evaluate((t) => t.scrollWidth <= t.clientWidth), "la tabla no se sale de la tarjeta").toBe(true);
+  if (process.env.CAPTURAS) {
+    await tarjeta.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: process.env.CAPTURAS + "/higgsfield-telefono.png" });
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await tarjeta.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: process.env.CAPTURAS + "/higgsfield-escritorio.png" });
+  }
+  const descarga = page.waitForEvent("download");
+  await page.locator("#higgs-descargar").click();
+  expect((await descarga).suggestedFilename()).toBe("higgsfield-modelos.json");
+  await page.locator("#higgs-desconectar").click();
+  await page.locator("#llave-confirmar").click();
+  await expect(page.locator("#higgs-conectar")).toBeVisible();
 });
 
 test("analizar un video con la IA simulada trae el análisis completo y queda para la biblioteca", async ({ page }) => {

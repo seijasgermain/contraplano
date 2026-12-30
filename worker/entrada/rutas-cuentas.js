@@ -40,7 +40,7 @@ export async function handleCuentas(request, env, url, contexto) {
   // Estado: si hay cuentas, quién soy y si falta crear la primera administradora.
   if (ruta === "/api/auth/estado" && metodo === "GET") {
     const total = await contarUsuarios(env);
-    return json({ cuentas: true, usuario: publico(usuario), primerAdmin: total === 0, google: googleListo(env) });
+    return conCookie(json({ cuentas: true, usuario: publico(usuario), primerAdmin: total === 0, google: googleListo(env) }), contexto.sesion?.renovar);
   }
 
   // Primera administradora: solo si no hay ninguna cuenta y la persona pasó por Cloudflare Access

@@ -27,6 +27,10 @@ export function activaAlCrear({ rol, hayLlaveDeAdmin, libre }) {
   return rol === "admin" && (!hayLlaveDeAdmin || libre);
 }
 
+/** Recuperación: una llave que quedó pendiente se activa con su huella solo si es de la administración y quien maneja
+ *  Cloudflare puso LLAVE_ADMIN_LIBRE="si". Sin la variable, ningún equipo pendiente se aprueba solo. */
+export const activaAlFirmar = ({ rol, estado, libre }) => rol === "admin" && estado === "pendiente" && libre === true;
+
 /** Nombre corto del equipo a partir del navegador: «Android · Chrome», «iPhone · Safari», «Windows · Edge». */
 export function nombreDeEquipo(agente = "") {
   const a = String(agente);
