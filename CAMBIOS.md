@@ -6,6 +6,8 @@
 - **Esta fase no genera nada ni gasta créditos:** la nube solo puede llamar a las consultas de saldo y de modelos.
 - La conexión es personal: solo la usa quien la conectó. Se guarda cifrada en la nube y nunca llega al navegador.
 - En staging la conexión con Higgsfield es real, porque solo lee. Las pruebas automáticas usan una simulada (`HIGGSFIELD_SIMULADO=si`).
+- **Tu cuenta:** si la cuenta no administra, lo dice y explica con cuál entrar, en vez de solo no mostrar el botón Administración.
+- Cuando la nube falla, el motivo queda en los registros de Cloudflare, y una caída de la base de datos tiene su propio mensaje.
 
 # Ficha de personaje con menos fotos y «Por mi cuenta» en cada vista (20-dic-2026)
 

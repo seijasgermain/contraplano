@@ -207,7 +207,8 @@ async function abrirCuenta(usuario) {
     nodo("p", {}, usuario.email + (usuario.rol === "admin" ? " · administración" : "")),
     formas ? nodo("p", { class: "help" }, "Entras con " + formas + ".") : null,
     gasto,
-    usuario.rol === "admin" ? nodo("button", { type: "button", class: "button primary", onclick: abrirAdministracion }, "Administración") : null,
+    usuario.rol === "admin" ? nodo("button", { type: "button", class: "button primary", onclick: abrirAdministracion }, "Administración")
+      : nodo("p", { class: "help", id: "cuenta-sin-admin" }, "Esta cuenta no administra Contraplano. Para ver Administración, sal y entra con la cuenta que administra."),
     seccionDispositivo(),
     formularioClave(usuario),
     nodo("div", { class: "cuenta-salir" },
