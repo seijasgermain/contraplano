@@ -5062,7 +5062,8 @@ async function usePastedSongs() {
   setBusy(true, button, "Comprobando…");
   try {
     // YouTube se revisa en orden y para en 5: primero las que se sienten como tu canción.
-    const { videos, checked } = await verifyYoutubeReferences(rankReferences(songs, bpm, state.artist, state.music.feel), text => status("#music-reference-status", text, "busy"));
+    const { videos, checked, error: youtubeError } = await verifyYoutubeReferences(rankReferences(songs, bpm, state.artist, state.music.feel), text => status("#music-reference-status", text, "busy"));
+    if (!videos.length && youtubeError) throw new Error("No pude comprobar los videoclips en YouTube: " + youtubeError.message);
     state.music.recommendations = rankReferences(videos, bpm, state.artist, state.music.feel);
     keepDraft();
     renderMusicReferences();
@@ -5077,20 +5078,62 @@ async function usePastedSongs() {
 }
 
 // Para cada canción se busca su videoclip oficial en YouTube y se verifican título, artista y vistas.
+// Cada búsqueda en YouTube gasta 100 de las 10 000 unidades diarias gratis (comprobar las vistas gasta 1). Lo que ya se
+// buscó se recuerda 30 días en este dispositivo para no gastar cuota otra vez al repetir la búsqueda.
+const YT_FOUND = "contraplano-youtube-encontrados";
+const YT_FOUND_DAYS = 30;
+function youtubeFound() {
+  try {
+    const saved = JSON.parse(almacen.getItem(YT_FOUND) || "{}");
+    const fresh = Date.now() - YT_FOUND_DAYS * 864e5;
+    return Object.fromEntries(Object.entries(saved && typeof saved === "object" ? saved : {})
+      .filter(([, item]) => Array.isArray(item?.ids) && Number(item.at) > fresh));
+  } catch { return {}; }
+}
+function rememberYoutube(found) {
+  try { almacen.setItem(YT_FOUND, JSON.stringify(Object.fromEntries(Object.entries(found).slice(-300)))); } catch { /* Sin almacenamiento: se vuelve a buscar. */ }
+}
+
+// Para cada canción se busca su videoclip oficial en YouTube y se verifican título, artista y vistas. Si YouTube falla
+// con una canción, se sigue con las demás; si se acabó la cuota, no se busca más (cada intento gasta), pero se usan
+// las ya buscadas antes. El error se devuelve para explicarlo si no quedó ningún videoclip.
 async function verifyYoutubeReferences(songs, onStep = () => {}) {
   const videos = [];
   const seen = new Set();
   const limit = Math.min(songs.length, 10);
+  const found = youtubeFound();
   let checked = 0;
+  let error = null;
+  let quota = false;
   for (let start = 0; start < limit && videos.length < 5; start += 5) {
     const batch = songs.slice(start, Math.min(start + 5, limit));
     checked += batch.length;
     onStep("Buscando el videoclip oficial en YouTube · " + checked + " de " + limit + " canciones");
-    const options = await Promise.all(batch.map(song => youtubeGet("search", { part: "id", type: "video", maxResults: "3", q: song.artist + " " + song.title + " official video" })
-      .then(result => (result.items || []).map(item => item.id?.videoId).filter(Boolean))));
+    const options = await Promise.all(batch.map(async song => {
+      const key = nameKey(song.artist + " " + song.title);
+      if (found[key]) return found[key].ids;
+      if (quota) return [];
+      try {
+        const result = await youtubeGet("search", { part: "id", type: "video", maxResults: "3", q: song.artist + " " + song.title + " official video" });
+        const ids = (result.items || []).map(item => item.id?.videoId).filter(Boolean);
+        found[key] = { ids, at: Date.now() };
+        return ids;
+      } catch (failure) {
+        error = error || failure;
+        if (/cuota/.test(failure.message)) quota = true;
+        return [];
+      }
+    }));
+    rememberYoutube(found);
     const ids = [...new Set(options.flat())];
     if (!ids.length) continue;
-    const details = (await youtubeGet("videos", { part: "snippet,statistics,status,contentDetails", id: ids.join(",") })).items || [];
+    let details = [];
+    try {
+      details = (await youtubeGet("videos", { part: "snippet,statistics,status,contentDetails", id: ids.join(",") })).items || [];
+    } catch (failure) {
+      error = error || failure;
+      continue;
+    }
     const byId = new Map(details.map(video => [video.id, video]));
     batch.forEach((song, index) => {
       const video = options[index].map(id => byId.get(id)).find(item => videoMatches(item, song));
@@ -5100,7 +5143,7 @@ async function verifyYoutubeReferences(songs, onStep = () => {}) {
       if (validated) videos.push(validated);
     });
   }
-  return { videos: videos.slice(0, 5), checked };
+  return { videos: videos.slice(0, 5), checked, error };
 }
 
 // Pasos de la búsqueda por BPM, para ver en qué va y dónde se detuvo si falla.
@@ -5187,7 +5230,11 @@ async function findMusicReferences() {
     // y todo se ordena junto por lo que se parece a tu canción.
     if (more.length) more = await describeCandidates(await rankBySimilarity(more));
     const ranked = rankReferences([...web, ...more], bpm, state.artist, state.music.feel);
-    const { videos, checked } = await verifyYoutubeReferences(ranked, onStep);
+    const { videos, checked, error: youtubeError } = await verifyYoutubeReferences(ranked, onStep);
+    if (!videos.length && youtubeError) {
+      progress.errors.add("youtube");
+      throw new Error("Encontré " + ranked.length + " canciones de ese tempo, pero no pude comprobar sus videoclips en YouTube: " + youtubeError.message);
+    }
     progress.finished = true;
     renderBpmSteps(videos.length ? null : progress);
     // Primero las que coinciden con tu proyecto (género y tipo de videoclip), luego la de tempo más cercano.
@@ -5195,7 +5242,8 @@ async function findMusicReferences() {
     keepDraft();
     renderMusicReferences();
     status("#music-reference-status", videos.length ?
-      (videos.length === 1 ? "Una referencia cumple los criterios." : videos.length + " referencias cumplen los criterios.") + " Revisa el BPM en su fuente antes de usarla." :
+      (videos.length === 1 ? "Una referencia cumple los criterios." : videos.length + " referencias cumplen los criterios.") + " Revisa el BPM en su fuente antes de usarla." +
+      (youtubeError ? " Algunas canciones no se pudieron comprobar en YouTube: " + youtubeError.message : "") :
       "Revisé " + checked + " canciones de ese tempo y ninguna tiene un videoclip oficial con más de 10 millones de vistas. Prueba con un BPM cercano.", videos.length ? "success" : "");
   } catch (error) {
     progress.failed = progress.active;
