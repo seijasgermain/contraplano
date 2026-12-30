@@ -1,3 +1,8 @@
+# Referencias por sensación: arreglo del orden antes de YouTube y avisos (30-dic-2026)
+
+- YouTube se revisa en orden (hasta 10 canciones) y para en 5 videoclips. Se revisaban en el orden que daba Gemini, así que una canción parecida solo en el tempo podía quitarle el lugar a otra que se siente igual. Ahora primero van las que coinciden en sensación, interpretación y género.
+- Aviso en rojo si la lista solo compara el tempo: cuando falta «Cómo se siente tu canción» o cuando la lista viene de una búsqueda anterior, sin esos datos.
+
 # Referencias en un solo collage (29-dic-2026)
 
 - **Collage del personaje y del escenario**, en cada ficha (proyecto y Biblioteca). Una sola imagen con la cara y el cuerpo de frente, de perfil y de espalda, o con cuatro vistas del lugar. Se elige estilo, modelo y calidad (4K para personajes, 2K para escenarios) y se ve el costo junto al de las fotos sueltas.
