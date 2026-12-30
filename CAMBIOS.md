@@ -1,3 +1,9 @@
+# Buscar videoclips por BPM: un fallo de YouTube ya no corta la búsqueda (30-dic-2026)
+
+- Si YouTube falla con una canción (por ejemplo, se acabó la cuota gratis del día), la búsqueda sigue con las demás. Antes, un solo fallo cortaba toda la búsqueda.
+- Cuando se acaba la cuota, no se intenta buscar más (cada intento gasta), y si no quedó ningún videoclip, el aviso dice la causa real y cuándo se renueva.
+- Lo ya buscado en YouTube se recuerda 30 días en el dispositivo: repetir la búsqueda no vuelve a gastar cuota en las mismas canciones (cada búsqueda cuesta 100 de las 10 000 unidades diarias).
+
 # Referencias por sensación: canciones de Deezer con datos para comparar (30-dic-2026)
 
 - Cuando la búsqueda web trae pocas canciones, la lista se completa con Deezer, que solo da el tempo. Esas tarjetas salían con «Sin dato» en sensación, interpretación, género y videoclip. Ahora Gemini dice cómo se siente cada una (hasta 20, mismas listas cerradas, «Inferido por la IA», vacío si no la conoce) antes de revisar YouTube, y todo se ordena junto por parecido.
