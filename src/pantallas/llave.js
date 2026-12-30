@@ -34,7 +34,7 @@ let abierta = null;
 export function pedirLlave(motivo) {
   if (abierta) return abierta;
   abierta = new Promise((resolve) => {
-    let pedido = pedidoDeLlave(motivo, { recordada: llave.recordada() });
+    let pedido = pedidoDeLlave(motivo, { recordada: llave.recordada(), administra: llave.administra() });
     const estado = nodo("p", { class: "status", role: "status" });
     const titulo = nodo("h2", { id: "llave-dialog-titulo" }, pedido.titulo);
     const texto = nodo("p", { class: "help" }, pedido.texto);
@@ -60,7 +60,7 @@ export function pedirLlave(motivo) {
         // Si cambió el motivo (por ejemplo, quedó esperando aprobación), la ventana lo explica.
         if (error.motivo && error.motivo !== motivo && MOTIVOS_DE_LLAVE.includes(error.motivo)) {
           motivo = error.motivo;
-          pedido = pedidoDeLlave(motivo, { recordada: llave.recordada() });
+          pedido = pedidoDeLlave(motivo, { recordada: llave.recordada(), administra: llave.administra() });
           titulo.textContent = pedido.titulo;
           texto.textContent = pedido.texto;
           principal.textContent = pedido.boton;
@@ -145,7 +145,7 @@ export function seccionDispositivo() {
       const motivo = datos.estado === "activa" ? "" : datos.estado === "vencida" ? "llave-vencida" : datos.estado === "quitada" ? "llave-quitada" : datos.estado === "pendiente" ? "llave-pendiente" : "llave-falta";
       boton.hidden = !motivo;
       if (motivo) {
-        boton.textContent = pedidoDeLlave(motivo, { recordada: llave.recordada() }).boton;
+        boton.textContent = pedidoDeLlave(motivo, { recordada: llave.recordada(), administra: llave.administra() }).boton;
         boton.onclick = async () => { if (await pedirLlave(motivo)) pintar(); };
       }
     } catch (error) {
@@ -211,20 +211,41 @@ export async function abrirLlaves() {
     }
   }
 
-  function fila(item) {
+  function fila(item, activos) {
     const botones = [];
-    if (item.estado === "pendiente") botones.push(["Aprobar", { accion: "aprobar", llave_id: item.id }, "Aprobada: ese dispositivo ya puede gastar."]);
+    // El equipo que espera aprobación no se aprueba solo: en vez del botón, se dice desde cuál hacerlo.
+    const esperaAqui = item.estado === "pendiente" && llave.esDeAqui(item.id);
+    if (item.estado === "pendiente" && !esperaAqui) botones.push(["Aprobar", { accion: "aprobar", llave_id: item.id }, "Aprobada: ese dispositivo ya puede gastar."]);
     if (item.estado === "activa" || item.estado === "vencida") botones.push(["Renovar 30 días", { accion: "renovar", llave_id: item.id }, "Renovada por 30 días."]);
-    if (item.estado !== "quitada") botones.push(["Quitar", { accion: "quitar", llave_id: item.id }, "Quitada: ese dispositivo ya no puede gastar."]);
+    if (item.estado !== "quitada" && !esperaAqui) botones.push(["Quitar", { accion: "quitar", llave_id: item.id }, "Quitada: ese dispositivo ya no puede gastar."]);
     return nodo("div", { class: "cuenta-fila llave-fila", "data-estado": item.estado },
       nodo("div", {}, nodo("b", {}, item.persona || item.email), " ", nodo("span", { class: "help" }, item.email + " · " + item.nombre)),
       nodo("p", { class: "help" }, nodo("span", { class: "llave-chip", "data-estado": item.estado }, ESTADOS[item.estado] || item.estado),
         " · creada " + fecha(item.creada) + (item.estado === "activa" || item.estado === "vencida" ? " · vence " + fecha(item.vence) : "") + " · último uso " + fecha(item.ultimo_uso)),
+      esperaAqui ? nodo("p", { class: "help llave-aqui" }, "Es este dispositivo, y no puede aprobarse a sí mismo. " + (activos.length
+        ? "Entra a Contraplano desde " + activos.join(" o ") + " y toca Aprobar ahí. Si ya no lo tienes, usa la variable LLAVE_ADMIN_LIBRE en Cloudflare."
+        : "Ningún dispositivo de la administración está activo: usa la variable LLAVE_ADMIN_LIBRE en Cloudflare."),
+        " ", nodo("button", { type: "button", class: "button compact", onclick: comprobarAqui }, "Ya está aprobado: usar mi huella")) : null,
       botones.length ? nodo("div", { class: "cuenta-acciones" }, botones.map(([texto, datos, listo]) =>
         nodo("button", { type: "button", class: "button compact" + (datos.accion === "quitar" ? " ghost" : ""), onclick: () => hacer(datos, listo) }, texto))) : null);
   }
 
+  // Tras la aprobación (o con la variable de recuperación), la huella deja listo este equipo.
+  async function comprobarAqui() {
+    aviso(estado, "Sigue lo que pide tu dispositivo…", "busy");
+    try {
+      await llave.resolver("llave-pendiente");
+      pintar((await llave.llaves()).llaves);
+      aviso(estado, "Listo: este dispositivo ya está activo.", "success");
+      cargarHistorial();
+    } catch (error) {
+      aviso(estado, error.code === "llave-pendiente" ? "Todavía no está aprobado. Apruébalo desde el dispositivo que figure «Activa»." : error.message, "error");
+    }
+    actualizarCandado();
+  }
+
   function pintar(llaves) {
+    const activos = llaves.filter((item) => item.estado === "activa" && item.rol === "admin").map((item) => item.nombre + " (" + item.email + ")");
     if (!llaves.length) {
       lista.replaceChildren(nodo("p", { class: "help" }, "Todavía no hay llaves. Cada persona activa su dispositivo la primera vez que gasta."));
       return;
@@ -234,7 +255,7 @@ export async function abrirLlaves() {
     for (const item of llaves) personas.set(item.usuario_id, [...(personas.get(item.usuario_id) || []), item]);
     lista.replaceChildren(...[...personas.values()].map((suyas) => {
       const vivas = suyas.filter((item) => item.estado !== "quitada");
-      return nodo("div", { class: "llaves-persona" }, suyas.map(fila),
+      return nodo("div", { class: "llaves-persona" }, suyas.map((item) => fila(item, activos)),
         vivas.length > 1 ? nodo("button", { type: "button", class: "button compact ghost", onclick: () => hacer({ accion: "quitar-todas", usuario_id: suyas[0].usuario_id }, "Se quitaron todas las llaves de " + suyas[0].email + ".") }, "Quitar todas las de " + (suyas[0].persona || suyas[0].email)) : null);
     }));
   }
@@ -243,7 +264,7 @@ export async function abrirLlaves() {
     try {
       const { eventos } = await llave.seguridad();
       const textos = {
-        "llave-creada": "creó una llave (espera aprobación)", "llave-creada-activa": "activó su primer dispositivo", "llave-aprobada": "aprobó",
+        "llave-creada": "creó una llave (espera aprobación)", "llave-creada-activa": "activó su primer dispositivo", "llave-aprobada": "aprobó", "llave-recuperada": "activó con la variable de recuperación",
         "llave-renovada": "renovó 30 días", "llave-renovada-huella": "renovó con su huella", "llave-quitada": "quitó", "llaves-quitadas": "quitó todas las llaves de",
         "gasto-bloqueado": "bloqueó todo el gasto", "gasto-grande": "confirmó un gasto grande",
         "clave-guardada": "registró la clave de", "clave-borrada": "borró la clave de", "clave-cloudflare": "volvió a usar la de Cloudflare para",

@@ -1,5 +1,6 @@
 // La llave del dispositivo: habla con la nube (/api/auth/llave/*, /api/admin/llaves) y con el lector de huella
 // o cara del equipo (WebAuthn, mediante @simplewebauthn/browser). La llave privada nunca sale del equipo.
+import { pedirALaNube } from "./nube-pedir.js";
 import { startAuthentication, startRegistration } from "@simplewebauthn/browser";
 
 const CABECERAS = { "X-Contraplano": "1", "Content-Type": "application/json" };
@@ -15,7 +16,7 @@ function errorDeHuella(error) {
 /** @param {typeof fetch} [pedir] */
 export function crearNubeLlave(pedir = (...argumentos) => fetch(...argumentos)) {
   async function api(ruta, { metodo = "GET", datos } = {}) {
-    const response = await pedir(ruta, { headers: CABECERAS, credentials: "same-origin", method: metodo, body: datos === undefined ? undefined : JSON.stringify(datos), redirect: "manual" });
+    const response = await pedirALaNube(pedir, ruta, { headers: CABECERAS, credentials: "same-origin", method: metodo, body: datos === undefined ? undefined : JSON.stringify(datos), redirect: "manual" });
     const json = response.headers.get("Content-Type")?.includes("json") ? await response.json().catch(() => null) : null;
     if (!response.ok) throw Object.assign(new Error(json?.error?.message || "La nube respondió " + response.status + ". Intenta otra vez."), { code: json?.error?.code || "" });
     return json || {};

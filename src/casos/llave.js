@@ -5,10 +5,11 @@
 export const MOTIVOS_DE_LLAVE = ["llave-falta", "llave-vencida", "llave-pendiente", "llave-quitada", "firma", "firma-admin"];
 
 /** Texto del botón y de la explicación para cada motivo. */
-export function pedidoDeLlave(motivo, { recordada = false } = {}) {
+export function pedidoDeLlave(motivo, { recordada = false, administra = false } = {}) {
   if (motivo === "firma") return { titulo: "Confirma este gasto", texto: "Esta operación cuesta más de US$ 2. Confírmala con tu huella o tu cara: vale 10 minutos en este dispositivo.", boton: "Confirmar con mi huella" };
   if (motivo === "firma-admin") return { titulo: "Confirma el cambio", texto: "Los cambios de seguridad se confirman con tu huella o tu cara.", boton: "Confirmar con mi huella" };
   if (motivo === "llave-vencida") return { titulo: "Renueva el permiso de gasto", texto: "Pasaron 30 días. Pon tu huella o tu cara y este dispositivo puede gastar 30 días más.", boton: "Renovar con mi huella" };
+  if (motivo === "llave-pendiente" && administra) return { titulo: "Este dispositivo todavía no está aprobado", texto: "Un dispositivo no puede aprobarse a sí mismo. Entra a Contraplano desde un dispositivo que figure «Activa» en Administración › Llaves de gasto y toca Aprobar ahí. Después vuelve aquí.", boton: "Ya lo aprobé" };
   if (motivo === "llave-pendiente") return { titulo: "Esperando aprobación", texto: "Quien administra Contraplano tiene que aprobar este dispositivo en Administración › Llaves de gasto. Cuando lo haga, toca de nuevo.", boton: "Ya lo aprobaron" };
   if (motivo === "llave-quitada") return { titulo: "Este dispositivo ya no puede gastar", texto: "Quitaron su llave. Puedes crear una nueva; quien administra tendrá que aprobarla.", boton: "Crear una llave nueva" };
   return recordada
@@ -58,6 +59,9 @@ export function crearLlave({ nube, recuerdo, usuario }) {
   return {
     disponible: () => nube.disponible(),
     recordada: () => Boolean(recordada()),
+    administra: () => usuario()?.rol === "admin",
+    /** ¿Es la llave de este mismo equipo? */
+    esDeAqui: (llaveId) => Boolean(llaveId) && recordada() === llaveId,
     estado: () => nube.estado(),
     /** Resuelve el motivo que dio la nube. Si termina bien, el pedido original se puede repetir. */
     async resolver(motivo) {

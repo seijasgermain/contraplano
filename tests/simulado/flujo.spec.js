@@ -155,6 +155,47 @@ test("Administración › Llaves de gasto: renovar pide la huella y queda en el 
   await expect(page.locator("#llave-dialog")).toHaveCount(0);
 });
 
+test("un dispositivo de la administración en espera explica desde cuál aprobarlo, sin botón Aprobar propio", async ({ page }, testInfo) => {
+  await entrar(page);
+  await activarDispositivo(page);
+  const mia = await page.evaluate(() => fetch("/api/auth/estado", { headers: { "X-Contraplano": "1" } }).then((r) => r.json()).then((d) => d.usuario.id));
+  // La nube de prueba activa sola a la administración: se finge la lista con este equipo en espera y otro activo.
+  await page.route("**/api/admin/llaves", async (route) => {
+    const datos = await (await route.fetch()).json();
+    const suyas = datos.llaves.filter((l) => l.usuario_id === mia && l.estado === "activa").sort((a, b) => b.creada - a.creada);
+    await route.fulfill({ json: { llaves: [{ ...suyas[0], estado: "pendiente" }, { ...suyas[0], id: "otro", nombre: "iPhone · Safari" }] } });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#cuenta-menu").click();
+  await page.getByRole("button", { name: "Administración" }).click();
+  await page.locator("#abrir-llaves").click();
+  const panel = page.locator("#llaves-panel");
+  const espera = panel.locator('.llave-fila[data-estado="pendiente"]');
+  await expect(espera).toContainText("no puede aprobarse a sí mismo");
+  await expect(espera).toContainText("iPhone · Safari (belkis@example.com)");
+  await expect(espera.getByRole("button", { name: "Aprobar", exact: true })).toHaveCount(0);
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  if (process.env.CAPTURAS) await page.screenshot({ path: testInfo.outputPath("espera.png") });
+  await espera.getByRole("button", { name: "Ya está aprobado: usar mi huella" }).click();
+  await expect(panel.locator(".status").first()).toContainText("este dispositivo ya está activo");
+});
+
+test("Claves de servicios: si la nube no responde lo explica, y Reintentar carga todo", async ({ page }) => {
+  await entrar(page);
+  const cortar = (route) => route.abort("connectionfailed");
+  await page.route(/\/api\/admin\/(claves|higgsfield)$/, cortar);
+  await page.locator("#cuenta-menu").click();
+  await page.getByRole("button", { name: "Administración" }).click();
+  await page.locator("#abrir-claves").click();
+  await expect(page.locator("#claves-lista .status")).toContainText("La nube no respondió", { timeout: 10000 });
+  await expect(page.locator("#higgsfield .status")).toContainText("La nube no respondió");
+  await page.unroute(/\/api\/admin\/(claves|higgsfield)$/, cortar);
+  await page.locator("#claves-reintentar").click();
+  await expect(page.locator("#claves-lista .clave-fila").first()).toBeVisible();
+  await page.locator("#higgs-reintentar").click();
+  await expect(page.locator("#higgs-conectar")).toBeVisible();
+});
+
 test("Administración › Claves de servicios: registrar una clave y borrarla, con huella", async ({ page }) => {
   await entrar(page);
   await activarDispositivo(page);
