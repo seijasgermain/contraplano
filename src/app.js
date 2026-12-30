@@ -16,6 +16,8 @@ import { pintarReparto } from "./pantallas/reparto.js";
 import { pintarCortes, vistaCortes } from "./pantallas/cortes.js";
 import { pintarFinal } from "./pantallas/final.js";
 import { AI_PRICES } from "../compartido/precios.js";
+import { pintarRecorte, pixelesDe, recortarVista } from "./pantallas/collage.js";
+import { COLLAGE_ASPECT, MAX_LOOKS_COLLAGE, PLANTILLAS, ajustarLineas, calidadCollage, costoCollage, costoSueltas, plantillaLooks, promptEscenario, promptPersonaje, promptVestuarios } from "./dominio/collage.js";
 import { pintarGastoContraPresupuesto, pintarPrecios, pintarPresupuesto } from "./pantallas/presupuesto.js";
 import { BOCA_MAGI, FUENTES, MARGEN_MAX, NOMBRE_TAREA, aplicarPreciosPropios, aprobar as aprobarPresupuesto, calcularPresupuesto, cambiarPrecio, datosDelPlan, dolares, estadoGasto, firmaPresupuesto, gastoReal, leerValor, opcionesDeModelos, preciosDe, preciosPropios, restaurarPrecio, restaurarPresupuesto } from "./dominio/presupuesto.js";
 import { MODOS_MUSICA, MUSICA_CORTE, SENTIMIENTOS, modoMusica, musicaDelCorte, nombrePieza, piezasPorCorte, promptMusica, sentimiento, textoPieza, tramosSentimiento } from "./dominio/musica.js";
@@ -32,7 +34,7 @@ import { cleanMarks, crc32, hashText, joinWhat, joinWords, list, nameKey, pad2, 
 import { parseClock, rangeOf, sec, sizeText, tenths, timecode } from "./dominio/tiempo.js";
 import { EFFORT_LABELS, ELEVEN_MODELS, MODEL_CATALOG, PROVIDERS, SONIDO_PRECIOS, WAVE_IMAGE_MODELS, WAVE_LIPSYNC_MODELS, WAVE_TALK_MODELS, WAVE_VIDEO_MODELS } from "./dominio/modelos.js";
 import { AUDIO_LANGS, AUDIO_MODES, DEEZER_SPAN, VOICE_EDGE, asBpm, clipAnalysis, clipExtension, clipLabel, countableBpm, formattedAudio, narrationScript, normalizeMusicAnalysis, tempoAt, tempoAutocorr, tempoFft, validMusicDuration, voiceEnvelope, voiceLevels, voiceLoudness } from "./dominio/audio.js";
-import { REF_ROLES, SHEET_ROLES, SHEET_STYLES, aerialShot, bodyPhoto, facePhoto, refHasPhoto, refPhotoKey, sheetPrompt, sheetRealistic, sheetRoleFor, sheetOwnText, sheetTargets, sheetTextPrompt, sheetTiers, sheetWanted, viewPhoto } from "./dominio/fichas.js";
+import { LOCATION_ROLES, REF_ROLES, SHEET_ROLES, reverseShot, SHEET_STYLES, aerialShot, bodyPhoto, cutsLabel, facePhoto, refHasPhoto, refPhotoKey, sheetPrompt, sheetRealistic, sheetRoleFor, sheetOwnText, sheetTargets, sheetTextPrompt, sheetTiers, sheetWanted, viewPhoto } from "./dominio/fichas.js";
 import { addLookWardrobe, garmentName, lookSpans, lookSwaps, lookTerms, nextLookId, sameGarment, scriptWardrobe, suggestedLookName, suggestedLookWardrobe, wardrobeCheck, wardrobeFixReport, wardrobeFixRules, wardrobeIssue } from "./dominio/vestuario.js";
 import { ARTIST_GENRES, ARTIST_TYPES, ARTIST_WHO, BPM_TOLERANCE, DRIVE_FILE_ID, LIB_ID, LOOK_ID, MAX_CUT_VERSIONS, MAX_LOOKS, MAX_REF_ITEMS, MAX_REF_PHOTOS, PHOTO_ID, REF_TYPES, STYLE_PALETTES, STYLE_TONES, STYLE_VISUALS, isDateText, toneGuides, toneMoods, isoDate, parseVideoURL, planKeyOf, safeMusicReference, songSignature, tempoSource, validEdgeUnits, validRange, validatePlan, voiceTrimValue } from "./dominio/proyecto.js";
 import { anotarAccion, anotarGasto, gastoDeElevenLabs, gastoDeIA, gastoDeSand, gastoDeWaveSpeed } from "./dominio/registro.js";
@@ -48,7 +50,7 @@ import { conEstado, estadoDe, juntarSinRepetir, repartirPorEstado, resumenPendie
 import { ANALYSIS_FORMATS, ANALYSIS_GENRES, ANALYSIS_KINDS, ANALYSIS_KINDS_PLURAL, ANALYSIS_PARTS, DEFAULT_PARTS, MARKS, analysisPrompt, analysisSchema, availableParts, beatsOf, placeInRange, styleOf, cleanRecord, filterRecords, genreHint, markUsed, newRecord, parsePastedAnalysis, recordFileName, recordMarkdown, recordTitle, referencePayload, rhythmOf, sourceKey, suggestRecords, validateAnalysis } from "./dominio/analisis.js";
 import { adaptComposition, applyComposition, beatPhase, compositionKey, compositionPayload } from "./dominio/composicion.js";
 import { SONG_SECTIONS } from "./dominio/secciones.js";
-import { SONGS_TEMPLATE, VISIBLE_REFERENCES, deltaLabel, parsePastedSongs, rankReferences, referenceMatches, tempoDelta } from "./dominio/referencias.js";
+import { LISTEN_FPS, MAX_FEELS, RHYTHM_FEELS, SONGS_TEMPLATE, VISIBLE_REFERENCES, VOCAL_STYLES, addDescriptions, cleanSongFeel, comparable, compareReference, deltaLabel, isoSeconds, listenTokens, parsePastedSongs, rankReferences, tempoDelta } from "./dominio/referencias.js";
 import { TOMA } from "./dominio/tomas-largas.js";
 import { MAX_PARRAFOS, NARRACIONES, corteEn, idNuevo, leerParrafos, modoNarracion, palabrasQueCaben, parrafosDesdeCortes, partirTexto, repartirEnCortes, repasar, segundosDeTexto } from "./dominio/voz-en-off.js";
 
@@ -61,6 +63,7 @@ const CUT_TAB = { image: "image", video: "animation", lip: "lipsync" };
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const SVG_PATHS = {
+  layers: "M4 4h16v16H4zM4 12h16M12 4v16",
   user: "M12 12A4 4 0 1 0 12 4A4 4 0 1 0 12 12ZM4 21Q4 15 12 15Q20 15 20 21",
   refresh: "M20 12A8 8 0 1 1 17.7 6.3M20 3.5V9H14.5",
   splice: "M3 8L8 3H21L16 8ZM3 16L8 11H21L16 16ZM3 21H16L21 16",
@@ -1122,7 +1125,14 @@ const strictPlanSchema = looseSchema(planSchema);
 const audioAnalysisSchema = shape({
   bpm: types.number, description: types.string,
   sections: listOf(shape({ start: types.number, ...strings("name", "energy"), type: { type: "string", enum: [...SONG_SECTIONS, ""] }, vocals: types.bool }), 10, 1),
+  // Cómo se siente la canción, de listas cerradas: lo usa la búsqueda de videoclips de referencia.
+  rhythm: listOf({ type: "string", enum: RHYTHM_FEELS }, MAX_FEELS),
+  voice: listOf({ type: "string", enum: VOCAL_STYLES }, MAX_FEELS),
+  genre: { type: "string", enum: [...ARTIST_GENRES, ""] },
 });
+// Lo que se le pide a Gemini sobre cómo se siente una canción (la tuya o un videoclip de referencia).
+const FEEL_RULES = "En rhythm elige hasta " + MAX_FEELS + " de " + RHYTHM_FEELS.join(", ") + " según cómo se siente el ritmo (Bailable: invita a bailar; Enérgica: empuja con fuerza; Constante: pulso parejo, sin picos; Pausada: deja espacio, sin prisa; Lenta: muy despacio). " +
+  "En voice elige hasta " + MAX_FEELS + " de " + VOCAL_STYLES.join(", ") + " según la actitud con que se canta la voz principal. Elige solo lo que se oye; si dudas, deja la lista vacía.";
 
 
 
@@ -2301,6 +2311,7 @@ function budgetChoice() {
   // «Por mi cuenta» en una tarea: se hace fuera y cuenta US$ 0 (src/dominio/por-mi-cuenta.js).
   const mine = (task) => b.propio?.tareas?.[task] === true;
   return {
+    referencias: b.referencias || "collage",
     imagen: mine("imagen") ? MIO : media.imageModel + "@" + media.imageRes,
     video: mine("video") ? MIO : media.videoModel + "@" + media.videoRes,
     lipsync: mine("lipsync") ? MIO : budgetMagiMouth() ? BOCA_MAGI : media.lipMode === "onestep" ? "onestep:" + media.talkModel + "@" + media.talkRes : "normal:" + media.lipModel + "@" + media.lipRes,
@@ -2459,6 +2470,11 @@ function chooseBudgetModel(task, value) {
     }
     if (mine) return refreshBudget("#budget-model-" + task);
   }
+  if (task === "referencias") {
+    budgetState().referencias = value;
+    keepDraft();
+    return refreshBudget("#budget-model-referencias");
+  }
   const { modo, id, res } = leerValor(value);
   if (task === "imagen" && WAVE_IMAGE_MODELS[id]) {
     media.imageModel = id; media.imageRes = res; remember("image", id); remember("image-res", res);
@@ -2530,6 +2546,11 @@ function renderBudgetVsReal() {
   const a = state.budget?.aprobado;
   if (!a || !state.plan) { pintarGastoContraPresupuesto(box, null); return; }
   const real = gastoReal(state.aiUsage, a.at);
+  // Un presupuesto aprobado antes de contar las referencias: lo gastado en ellas se suma a imágenes, como entonces.
+  if (!a.tareas.some((t) => t.id === "referencias")) {
+    const refs = real.tareas.find((t) => t.id === "referencias"), images = real.tareas.find((t) => t.id === "imagen");
+    images.gastado = Math.round((images.gastado + refs.gastado) * 100) / 100;
+  }
   const prov = (id) => a.proveedores.find((p) => p.id === id) || { conMargen: 0, nombre: id };
   const saldos = [];
   const waveNeed = Math.max(0, prov("wavespeed").conMargen - real.proveedores.wavespeed);
@@ -4064,6 +4085,7 @@ function renderMusic() {
     }
     content.append(sections);
   }
+  renderSongFeel();
   renderMusicReferences();
   renderComposition();
   refreshSongButton();
@@ -4749,12 +4771,16 @@ async function analyzeSong({ force = false } = {}) {
   try {
     const duration = state.music.song.duration;
     const audio = waveBlob(audioFiles.song.buffer, 0, duration, { rate: 8000, mono: true });
-    const analysis = normalizeMusicAnalysis(await requestAI("gemini", [
+    const raw = await requestAI("gemini", [
       { inlineData: { mimeType: "audio/wav", data: await base64Audio(audio) } },
-      { text: "Escucha la canción completa de " + duration + " segundos. " + (state.music.bpm && bpmSource() !== "gemini" ? "El tempo ya se midió en el audio: " + state.music.bpm + " BPM; devuélvelo tal cual en bpm. " : "Estima el tempo principal en pulsos por minuto (BPM); si no puedes estimarlo, devuelve cero. ") + "Describe el estilo y la energía. Marca el inicio en segundos de hasta diez secciones cronológicas que cubran toda la canción. Empieza en cero y separa entradas o salidas importantes de voz principal. En type indica qué parte es (" + SONG_SECTIONS.join(", ") + "). En vocals indica si hay voz principal cantada en la sección. No transcribas la letra. Describe el tempo nominal, no el doble ni la mitad salvo que corresponda a lo que se oye." },
-    ], audioAnalysisSchema, { purpose: "Análisis de la canción" }), duration);
+      { text: "Escucha la canción completa de " + duration + " segundos. " + (state.music.bpm && bpmSource() !== "gemini" ? "El tempo ya se midió en el audio: " + state.music.bpm + " BPM; devuélvelo tal cual en bpm. " : "Estima el tempo principal en pulsos por minuto (BPM); si no puedes estimarlo, devuelve cero. ") + "Describe el estilo y la energía. Marca el inicio en segundos de hasta diez secciones cronológicas que cubran toda la canción. Empieza en cero y separa entradas o salidas importantes de voz principal. En type indica qué parte es (" + SONG_SECTIONS.join(", ") + "). En vocals indica si hay voz principal cantada en la sección. No transcribas la letra. Describe el tempo nominal, no el doble ni la mitad salvo que corresponda a lo que se oye. " +
+        FEEL_RULES + " En genre indica el género musical, uno de " + ARTIST_GENRES.join(", ") + "; vacío si no lo distingues." },
+    ], audioAnalysisSchema, { purpose: "Análisis de la canción" });
+    const analysis = normalizeMusicAnalysis(raw, duration);
     if (!analysis) throw new Error("Gemini no devolvió una estructura musical utilizable.");
     state.music.analysis = analysis;
+    // Lo que oyó Gemini sobre cómo se siente la canción; si ya lo elegiste a mano, se respeta lo tuyo.
+    if (state.music.feel?.by !== "manual") state.music.feel = cleanSongFeel({ ...raw, by: "gemini" }, ARTIST_GENRES);
     // El BPM de Gemini solo se usa si no se pudo medir ni lo escribiste (Gemini suele equivocarse con el tempo).
     if (!state.music.bpm && analysis.bpm) {
       state.music.bpm = analysis.bpm;
@@ -4828,10 +4854,12 @@ const deezerGet = crearDeezer({ esperar: pause });
 
 // Términos que acompañan al filtro de BPM: la búsqueda avanzada de Deezer puede no devolver nada con solo bpm_min/bpm_max.
 const DEEZER_TERMS = { Pop: ["pop"], "Reguetón": ["reggaeton", "latin"], Rock: ["rock"], Balada: ["balada", "love"], Salsa: ["salsa", "latin"], Cumbia: ["cumbia", "latin"],
-  Trap: ["trap", "rap"], "Electrónica": ["dance", "remix"], Folk: ["folk", "acoustic"] };
+  Trap: ["trap", "rap"], "Electrónica": ["dance", "remix"], Folk: ["folk", "acoustic"], Merengue: ["merengue", "latin"], Bachata: ["bachata", "latin"],
+  Bolero: ["bolero", "latin"], Vallenato: ["vallenato", "latin"], "R&B": ["rnb", "soul"], "Indie/Alternativo": ["indie", "alternative"] };
 const DEEZER_GENERIC_TERMS = ["pop", "love", "latin", "rock", "dance", "rap", "remix", "feat"];
 // Listas de éxitos por género de Deezer (0 = general, 132 pop, 116 rap/hip hop, 152 rock, 113 dance, 106 electro, 165 R&B, 85 alternativo, 197 latino).
-const DEEZER_CHARTS = { Pop: [132], "Reguetón": [197], Rock: [152, 85], Balada: [132, 165], Salsa: [197], Cumbia: [197], Trap: [116], "Electrónica": [106, 113], Folk: [85] };
+const DEEZER_CHARTS = { Pop: [132], "Reguetón": [197], Rock: [152, 85], Balada: [132, 165], Salsa: [197], Cumbia: [197], Trap: [116], "Electrónica": [106, 113], Folk: [85],
+  Merengue: [197], Bachata: [197], Bolero: [197], Vallenato: [197], "R&B": [165], "Indie/Alternativo": [85] };
 const DEEZER_CHART_LOOKUPS = 200;
 
 async function deezerCatalog(bpm, onStep = () => {}) {
@@ -4851,7 +4879,7 @@ async function deezerCatalog(bpm, onStep = () => {}) {
     if (!page.next) break;
   }
   if (found.size < DEEZER_LOOKUPS) {
-    const terms = [...new Set([...(DEEZER_TERMS[state.artist?.genre] || []), ...DEEZER_GENERIC_TERMS])].slice(0, 6);
+    const terms = [...new Set([...(DEEZER_TERMS[state.music.feel?.genre || state.artist?.genre] || []), ...DEEZER_GENERIC_TERMS])].slice(0, 6);
     for (const [n, term] of terms.entries()) {
       if (found.size >= 120) break;
       onStep("Buscando en Deezer canciones de " + Math.round(bpm) + " BPM · búsqueda " + (n + 2) + " de " + (terms.length + 1));
@@ -4890,7 +4918,7 @@ async function deezerCatalog(bpm, onStep = () => {}) {
   // Si el filtro de BPM de la búsqueda no trajo suficientes, se revisan una por una las listas de éxitos.
   if (songs.length < 12) {
     stats.charts = true;
-    const charts = [...new Set([0, ...(DEEZER_CHARTS[state.artist?.genre] || [132, 197, 116, 152, 113, 165])])];
+    const charts = [...new Set([0, ...(DEEZER_CHARTS[state.music.feel?.genre || state.artist?.genre] || [132, 197, 116, 152, 113, 165])])];
     const pool = new Map();
     for (const id of charts) {
       onStep("Revisando las listas de éxitos de Deezer");
@@ -4932,22 +4960,49 @@ async function rankBySimilarity(songs) {
   }
 }
 
+// Las canciones de Deezer o GetSongBPM llegan solo con tempo. Antes de verificarlas en YouTube, Gemini dice de cada una
+// (hasta 20) su sensación, interpretación, género y tipo de videoclip, de las mismas listas cerradas. Es lo que sabe de
+// esas canciones famosas, sin oírlas: queda «Inferido por la IA» y lo que no sepa queda vacío («Sin dato»).
+const catalogFeelSchema = shape({ songs: listOf(shape({ ...strings("id", "genre", "videoType"),
+  rhythm: listOf({ type: "string", enum: RHYTHM_FEELS }, MAX_FEELS), voice: listOf({ type: "string", enum: VOCAL_STYLES }, MAX_FEELS) }), 20) });
+
+async function describeCandidates(songs) {
+  const missing = songs.filter(song => !comparable(song)).slice(0, 20);
+  if (!missing.length || !(aiSettings.gemini.key || cloudKeys.gemini)) return songs;
+  try {
+    const result = await requestAI("gemini", [{ text: [
+      "Estas son canciones reales y conocidas. Para cada una indica, según lo que sabes de ella:",
+      "genre, uno de " + ARTIST_GENRES.join(", ") + "; videoType, el tipo de su videoclip oficial, uno de " + ARTIST_TYPES.join(", ") + " (Interpretación: el artista canta a cámara la mayor parte; Narrativo: cuenta una historia; Conceptual: imágenes simbólicas o de estilo; Mixto: combina interpretación e historia).",
+      FEEL_RULES,
+      "Si no conoces la canción o dudas de un dato, deja ese campo o esa lista vacíos. Devuelve el mismo id de la lista.",
+      missing.map(song => song.id + " | " + song.artist + " · " + song.title + (song.year ? " (" + song.year + ")" : "")).join("\n"),
+    ].join("\n\n") }], catalogFeelSchema, { purpose: "Sensación de canciones del catálogo", override: { effort: "low" } });
+    return addDescriptions(songs, result, { genres: ARTIST_GENRES, types: ARTIST_TYPES });
+  } catch {
+    return songs;
+  }
+}
+
 // Búsqueda web (como haría una persona): Gemini busca en Google canciones famosas de ese tempo y la página de
 // BPM donde lo vio. Luego cada una se comprueba en YouTube (videoclip oficial y vistas). El tempo no se mide.
 // Se aceptan también canciones al doble o a la mitad (contables al mismo pulso).
-const webSongSchema = shape({ songs: listOf(shape({ ...strings("artist", "title", "source", "genre", "videoType", "reason"), bpm: types.number }), 20) });
+const webSongSchema = shape({ songs: listOf(shape({ ...strings("artist", "title", "source", "genre", "videoType", "reason"), bpm: types.number,
+  rhythm: listOf({ type: "string", enum: RHYTHM_FEELS }, MAX_FEELS), voice: listOf({ type: "string", enum: VOCAL_STYLES }, MAX_FEELS) }), 20) });
 
 
 // El pedido de la búsqueda web. external: para pegarlo en Gemini por fuera, con la forma exacta de la respuesta.
 function webSearchPrompt(bpm, { external = false } = {}) {
-  const genre = plain(state.artist?.genre);
+  const feel = state.music.feel;
+  const genre = plain(feel?.genre || state.artist?.genre);
   const description = plain(state.music.analysis?.description);
+  const feelText = [feel?.rhythm?.length ? "sensación rítmica " + feel.rhythm.join(" y ").toLowerCase() : "", feel?.voice?.length ? "interpretación " + feel.voice.join(" y ").toLowerCase() : "", genre && genre !== "Otro" ? "género " + genre : ""].filter(Boolean).join("; ");
   return [
     "Busca en Google canciones famosas, con videoclip oficial en YouTube muy visto, cuyo tempo sea " + Math.round(bpm) + " BPM. También valen canciones de " + Math.round(bpm * 2) + " BPM (se cuentan al mismo pulso).",
     "Consulta páginas de BPM como tunebat.com, songbpm.com, getsongbpm.com o musicstax.com y usa solo canciones cuyo BPM aparezca en una de ellas. No inventes canciones ni tempos.",
-    description || genre ? "Prefiere canciones parecidas a esta: " + [genre, description].filter(Boolean).join(". ") + "." : "",
+    feelText ? "La canción del proyecto se siente así: " + feelText + "." : "",
+    feelText || description ? "Prefiere canciones que se sientan igual: misma sensación rítmica y misma interpretación, aunque sean de otro género. El género suma, pero no es obligatorio." + (description ? " Descripción de la canción: " + description + "." : "") : "",
     "Devuelve hasta 20 canciones con artista, título, el BPM que indica la fuente y la URL de la página de BPM donde lo viste (vacía si no la tienes).",
-    "Para cada una agrega también: genre, el género musical, uno de " + ARTIST_GENRES.join(", ") + "; videoType, el tipo de su videoclip oficial, uno de " + ARTIST_TYPES.join(", ") + " (Interpretación: el artista canta a cámara la mayor parte; Narrativo: cuenta una historia; Conceptual: imágenes simbólicas o de estilo; Mixto: combina interpretación e historia); y reason, una frase corta de por qué su ritmo, energía y estilo se parecen a la canción del proyecto. Si no lo sabes con seguridad, deja ese campo vacío.",
+    "Para cada una agrega también: genre, el género musical, uno de " + ARTIST_GENRES.join(", ") + "; videoType, el tipo de su videoclip oficial, uno de " + ARTIST_TYPES.join(", ") + " (Interpretación: el artista canta a cámara la mayor parte; Narrativo: cuenta una historia; Conceptual: imágenes simbólicas o de estilo; Mixto: combina interpretación e historia); rhythm, hasta " + MAX_FEELS + " de " + RHYTHM_FEELS.join(", ") + ", cómo se siente su ritmo; voice, hasta " + MAX_FEELS + " de " + VOCAL_STYLES.join(", ") + ", la actitud con que se canta; y reason, una frase corta de en qué se parece y en qué no a la canción del proyecto. Si no lo sabes con seguridad, deja ese campo o esa lista vacíos.",
     external ? "Responde solo con un objeto JSON con esta forma exacta (las mismas claves en inglés), sin texto antes ni después: " + JSON.stringify(SONGS_TEMPLATE) : "",
   ].filter(Boolean).join("\n");
 }
@@ -4964,7 +5019,7 @@ function webSongsFrom(result, bpm) {
     if (!artist || !title || !countableBpm(tempo, bpm) || seen.has(key)) continue;
     seen.add(key);
     songs.push({ id: "web:" + key, title, artist, genres: [], year: "", bpm: tempo, check: Math.round(bpm),
-      source: tempoSource(item.source) || tempoSearchLink(artist, title), web: true, genre: item.genre, videoType: item.videoType, reason: item.reason });
+      source: tempoSource(item.source) || tempoSearchLink(artist, title), web: true, genre: item.genre, videoType: item.videoType, rhythm: item.rhythm, voice: item.voice, reason: item.reason });
   }
   return songs;
 }
@@ -5006,8 +5061,10 @@ async function usePastedSongs() {
   const button = $("#use-pasted-songs");
   setBusy(true, button, "Comprobando…");
   try {
-    const { videos, checked } = await verifyYoutubeReferences(songs, text => status("#music-reference-status", text, "busy"));
-    state.music.recommendations = rankReferences(videos, bpm, state.artist);
+    // YouTube se revisa en orden y para en 5: primero las que se sienten como tu canción.
+    const { videos, checked, error: youtubeError } = await verifyYoutubeReferences(rankReferences(songs, bpm, state.artist, state.music.feel), text => status("#music-reference-status", text, "busy"));
+    if (!videos.length && youtubeError) throw new Error("No pude comprobar los videoclips en YouTube: " + youtubeError.message);
+    state.music.recommendations = rankReferences(videos, bpm, state.artist, state.music.feel);
     keepDraft();
     renderMusicReferences();
     status("#music-reference-status", videos.length ? (videos.length === 1 ? "Una referencia cumple los criterios." : videos.length + " referencias cumplen los criterios.") + " Revisa el BPM en su fuente antes de usarla." :
@@ -5021,30 +5078,72 @@ async function usePastedSongs() {
 }
 
 // Para cada canción se busca su videoclip oficial en YouTube y se verifican título, artista y vistas.
+// Cada búsqueda en YouTube gasta 100 de las 10 000 unidades diarias gratis (comprobar las vistas gasta 1). Lo que ya se
+// buscó se recuerda 30 días en este dispositivo para no gastar cuota otra vez al repetir la búsqueda.
+const YT_FOUND = "contraplano-youtube-encontrados";
+const YT_FOUND_DAYS = 30;
+function youtubeFound() {
+  try {
+    const saved = JSON.parse(almacen.getItem(YT_FOUND) || "{}");
+    const fresh = Date.now() - YT_FOUND_DAYS * 864e5;
+    return Object.fromEntries(Object.entries(saved && typeof saved === "object" ? saved : {})
+      .filter(([, item]) => Array.isArray(item?.ids) && Number(item.at) > fresh));
+  } catch { return {}; }
+}
+function rememberYoutube(found) {
+  try { almacen.setItem(YT_FOUND, JSON.stringify(Object.fromEntries(Object.entries(found).slice(-300)))); } catch { /* Sin almacenamiento: se vuelve a buscar. */ }
+}
+
+// Para cada canción se busca su videoclip oficial en YouTube y se verifican título, artista y vistas. Si YouTube falla
+// con una canción, se sigue con las demás; si se acabó la cuota, no se busca más (cada intento gasta), pero se usan
+// las ya buscadas antes. El error se devuelve para explicarlo si no quedó ningún videoclip.
 async function verifyYoutubeReferences(songs, onStep = () => {}) {
   const videos = [];
   const seen = new Set();
   const limit = Math.min(songs.length, 10);
+  const found = youtubeFound();
   let checked = 0;
+  let error = null;
+  let quota = false;
   for (let start = 0; start < limit && videos.length < 5; start += 5) {
     const batch = songs.slice(start, Math.min(start + 5, limit));
     checked += batch.length;
     onStep("Buscando el videoclip oficial en YouTube · " + checked + " de " + limit + " canciones");
-    const options = await Promise.all(batch.map(song => youtubeGet("search", { part: "id", type: "video", maxResults: "3", q: song.artist + " " + song.title + " official video" })
-      .then(result => (result.items || []).map(item => item.id?.videoId).filter(Boolean))));
+    const options = await Promise.all(batch.map(async song => {
+      const key = nameKey(song.artist + " " + song.title);
+      if (found[key]) return found[key].ids;
+      if (quota) return [];
+      try {
+        const result = await youtubeGet("search", { part: "id", type: "video", maxResults: "3", q: song.artist + " " + song.title + " official video" });
+        const ids = (result.items || []).map(item => item.id?.videoId).filter(Boolean);
+        found[key] = { ids, at: Date.now() };
+        return ids;
+      } catch (failure) {
+        error = error || failure;
+        if (/cuota/.test(failure.message)) quota = true;
+        return [];
+      }
+    }));
+    rememberYoutube(found);
     const ids = [...new Set(options.flat())];
     if (!ids.length) continue;
-    const details = (await youtubeGet("videos", { part: "snippet,statistics,status", id: ids.join(",") })).items || [];
+    let details = [];
+    try {
+      details = (await youtubeGet("videos", { part: "snippet,statistics,status,contentDetails", id: ids.join(",") })).items || [];
+    } catch (failure) {
+      error = error || failure;
+      continue;
+    }
     const byId = new Map(details.map(video => [video.id, video]));
     batch.forEach((song, index) => {
       const video = options[index].map(id => byId.get(id)).find(item => videoMatches(item, song));
       if (!video || seen.has(video.id)) return;
       seen.add(video.id);
-      const validated = safeMusicReference({ ...song, youtube: "https://www.youtube.com/watch?v=" + video.id, title: video.snippet.title, views: Number(video.statistics?.viewCount) });
+      const validated = safeMusicReference({ ...song, youtube: "https://www.youtube.com/watch?v=" + video.id, title: video.snippet.title, views: Number(video.statistics?.viewCount), seconds: isoSeconds(video.contentDetails?.duration) });
       if (validated) videos.push(validated);
     });
   }
-  return { videos: videos.slice(0, 5), checked };
+  return { videos: videos.slice(0, 5), checked, error };
 }
 
 // Pasos de la búsqueda por BPM, para ver en qué va y dónde se detuvo si falla.
@@ -5125,17 +5224,26 @@ async function findMusicReferences() {
       throw new Error(reasons.join(" ") || "No encontré canciones de " + Math.round(bpm) + " BPM. Prueba con un BPM cercano.");
     }
     if (more.length) onStep("Eligiendo las canciones más parecidas a la tuya");
-    // Lo de la web ya viene elegido por parecido; lo demás lo ordena la IA.
-    const ranked = [...web, ...await rankBySimilarity(more)];
-    const { videos, checked } = await verifyYoutubeReferences(ranked, onStep);
+    // YouTube se revisa en orden (hasta 10 canciones) y para en 5 videoclips: primero van las de la web que se sienten
+    // como tu canción (sensación, interpretación, género), para que no las desplacen otras solo por el tempo.
+    // Lo demás (Deezer, GetSongBPM) llega solo con tempo: la IA elige las más parecidas y dice cómo se sienten,
+    // y todo se ordena junto por lo que se parece a tu canción.
+    if (more.length) more = await describeCandidates(await rankBySimilarity(more));
+    const ranked = rankReferences([...web, ...more], bpm, state.artist, state.music.feel);
+    const { videos, checked, error: youtubeError } = await verifyYoutubeReferences(ranked, onStep);
+    if (!videos.length && youtubeError) {
+      progress.errors.add("youtube");
+      throw new Error("Encontré " + ranked.length + " canciones de ese tempo, pero no pude comprobar sus videoclips en YouTube: " + youtubeError.message);
+    }
     progress.finished = true;
     renderBpmSteps(videos.length ? null : progress);
     // Primero las que coinciden con tu proyecto (género y tipo de videoclip), luego la de tempo más cercano.
-    state.music.recommendations = rankReferences(videos, bpm, state.artist);
+    state.music.recommendations = rankReferences(videos, bpm, state.artist, state.music.feel);
     keepDraft();
     renderMusicReferences();
     status("#music-reference-status", videos.length ?
-      (videos.length === 1 ? "Una referencia cumple los criterios." : videos.length + " referencias cumplen los criterios.") + " Revisa el BPM en su fuente antes de usarla." :
+      (videos.length === 1 ? "Una referencia cumple los criterios." : videos.length + " referencias cumplen los criterios.") + " Revisa el BPM en su fuente antes de usarla." +
+      (youtubeError ? " Algunas canciones no se pudieron comprobar en YouTube: " + youtubeError.message : "") :
       "Revisé " + checked + " canciones de ese tempo y ninguna tiene un videoclip oficial con más de 10 millones de vistas. Prueba con un BPM cercano.", videos.length ? "success" : "");
   } catch (error) {
     progress.failed = progress.active;
@@ -5146,23 +5254,116 @@ async function findMusicReferences() {
   }
 }
 
+// Cómo se siente tu canción: sensación rítmica, interpretación y género. La búsqueda pide canciones que se sientan
+// igual y las tarjetas dicen en qué se parecen. Lo propone Gemini al analizar la canción; se cambia aquí.
+function renderSongFeel() {
+  const box = $("#song-feel");
+  if (!box) return;
+  const wasOpen = Boolean(box.querySelector("details")?.open);
+  const feel = state.music.feel;
+  const genre = feel?.genre || state.artist?.genre || "";
+  const value = [feel?.rhythm?.join(", "), feel?.voice?.join(", "), genre && genre !== "Otro" ? genre : ""].filter(Boolean).join(" · ");
+  const mark = !feel ? null : feel.by === "manual" ? el("span", "mark-tag", "Elegido por ti") : el("span", "mark-tag heard", MARKS.oido + " por Gemini");
+  const update = patch => {
+    const base = state.music.feel || { rhythm: [], voice: [], genre: "" };
+    state.music.feel = cleanSongFeel({ ...base, ...patch, by: "manual" }, ARTIST_GENRES);
+    if (state.music.recommendations.length) state.music.recommendations = rankReferences(state.music.recommendations, state.music.bpm, state.artist, state.music.feel);
+    keepDraft();
+    renderSongFeel();
+    renderMusicReferences();
+  };
+  const details = el("details", "song-feel",
+    el("summary", "", el("strong", "", "Cómo se siente tu canción"), " ", el("span", "song-feel-value", value || "Sin elegir"), ...(mark ? [" ", mark] : [])),
+    el("p", "help", "La búsqueda pide canciones que se sientan así, además del tempo. «Analizar canción» lo propone al escucharla; aquí lo cambias sin volver a pagar."),
+    chipGroup("feel-rhythm", "Sensación rítmica (hasta " + MAX_FEELS + ")", RHYTHM_FEELS, feel?.rhythm || [], true, chosen => update({ rhythm: chosen }), MAX_FEELS),
+    chipGroup("feel-voice", "Interpretación (hasta " + MAX_FEELS + ")", VOCAL_STYLES, feel?.voice || [], true, chosen => update({ voice: chosen }), MAX_FEELS),
+    chipGroup("feel-genre", "Género musical", ARTIST_GENRES, genre, false, chosen => update({ genre: chosen })));
+  details.open = wasOpen;
+  box.replaceChildren(details);
+}
+
 function renderMusicReferences() {
   const container = $("#music-suggestions");
   const items = state.music.recommendations;
-  const cards = items.map(item => musicReferenceCard(item));
+  // Solo cuentan como recomendación las que traen algo para comparar con tu canción. Las que solo coinciden en el
+  // tempo van aparte, plegadas: se pueden escuchar para completar sus datos.
+  const withData = items.filter(item => comparable(item));
+  const tempoOnly = items.filter(item => !comparable(item));
+  const shown = withData;
+  const cards = shown.map(item => musicReferenceCard(item));
   const visible = cards.slice(0, VISIBLE_REFERENCES);
   const rest = cards.slice(VISIBLE_REFERENCES);
   const parts = [...visible];
-  if (rest.length) {
-    const more = el("details", "more-references", el("summary", "", "Ver " + rest.length + " más"), el("div", "music-suggestions", ...rest));
-    parts.push(more);
+  const toHear = (withData.length ? withData : tempoOnly).slice(0, VISIBLE_REFERENCES).filter(item => !item.heard);
+  if (toHear.length) parts.push(listenBox(toHear));
+  if (rest.length) parts.push(el("details", "more-references", el("summary", "", "Ver " + rest.length + " más"), el("div", "music-suggestions", ...rest)));
+  if (tempoOnly.length) {
+    const box = el("details", "more-references tempo-only", el("summary", "", (tempoOnly.length === 1 ? "1 coincide" : tempoOnly.length + " coinciden") + " solo en el tempo"),
+      el("p", "help", "No hay datos de su sensación, interpretación, género ni videoclip, así que no se pueden comparar con tu canción. Escúchalas para completarlos."),
+      el("div", "music-suggestions", ...tempoOnly.map(item => musicReferenceCard(item))));
+    box.open = !withData.length;
+    parts.push(box);
   }
-  if (items.length > 1) parts.unshift(el("p", "help reference-order", "Ordenadas por coincidencias con tu proyecto (género y tipo de videoclip) y luego por cercanía de tempo."));
+  if (shown.length > 1) parts.unshift(el("p", "help reference-order", "Ordenadas por lo que se parecen a tu canción (sensación, interpretación, género y tipo de videoclip) y luego por cercanía de tempo."));
+  // Avisos para no confiar en una lista que solo compara el tempo.
+  const feel = state.music.feel;
+  if (items.length && !feel?.rhythm?.length && !feel?.voice?.length) parts.unshift(el("p", "status error reference-stale", "Elige arriba cómo se siente tu canción y vuelve a buscar: sin eso, estas referencias solo se parecen en el tempo."));
+  else if (items.length && !withData.length) parts.unshift(el("p", "status error reference-stale", "Ninguna de estas canciones trae datos para compararla con la tuya: solo coinciden en el tempo. Vuelve a buscar o toca «Escuchar» para que Gemini las oiga."));
   container.replaceChildren(...parts);
   drawIcons(container);
 }
 
-// Tarjeta de una referencia: lo comprobado (tempo de la fuente, vistas de YouTube) y lo que dice la IA, marcado.
+// «Escuchar estas 3»: Gemini oye los videoclips de las tarjetas y confirma su sensación e interpretación.
+function listenBox(items) {
+  const model = aiSettings.gemini.model;
+  const tokens = items.reduce((sum, item) => sum + listenTokens(item.seconds), 0);
+  const price = AI_PRICES[model];
+  const cost = price ? tokens * price[0] / 1e6 + items.length * 1500 * price[1] / 1e6 : 0;
+  const label = items.length === 1 ? "Escuchar esta" : "Escuchar estas " + items.length;
+  const button = action(label, "compact", "spark", () => listenReferences(button));
+  button.id = "listen-references";
+  return el("div", "listen-references", button,
+    el("p", "help", "Gemini oye " + (items.length === 1 ? "el videoclip" : "los " + items.length + " videoclips") + " y confirma la sensación y la interpretación: pasan de «" + MARKS.inferido + "» a «" + MARKS.oido + " por Gemini». " +
+      (cost ? "Costo estimado: US$ " + (cost < 0.01 ? "menos de 0.01" : cost.toFixed(2)) + " (unos " + new Intl.NumberFormat("es-PE").format(Math.round(tokens / 1000)) + " mil tokens con " + modelName("gemini", model) + "). El gasto real queda en Gastos de IA." : "El gasto real queda en Gastos de IA.")));
+}
+
+const modelName = (provider, model) => MODEL_CATALOG[provider]?.find(item => item.id === model)?.name || model;
+
+async function listenReferences(button) {
+  if (busy) return;
+  const all = state.music.recommendations;
+  const items = (all.some(item => comparable(item)) ? all.filter(item => comparable(item)) : all).slice(0, VISIBLE_REFERENCES).filter(item => !item.heard);
+  if (!items.length || !needKey("gemini", "#music-reference-status")) return;
+  setBusy(true, button, "Escuchando…");
+  const failed = [];
+  try {
+    for (const [index, item] of items.entries()) {
+      status("#music-reference-status", "Gemini está escuchando «" + item.title + "» (" + (index + 1) + " de " + items.length + ").", "busy");
+      try {
+        const raw = await requestAI("gemini", [
+          { fileData: { fileUri: item.youtube }, videoMetadata: { fps: LISTEN_FPS } },
+          { text: "Escucha la canción de este videoclip. " + FEEL_RULES + " No describas la imagen." },
+        ], listenSchema, { purpose: "Escuchar referencia por ritmo" });
+        const heard = safeMusicReference({ ...item, rhythm: raw.rhythm, voice: raw.voice, heard: true });
+        if (heard?.heard) Object.assign(item, { rhythm: heard.rhythm, voice: heard.voice, heard: true });
+        else failed.push(item.title);
+      } catch (error) {
+        failed.push(item.title + " (" + error.message + ")");
+      }
+    }
+    state.music.recommendations = rankReferences(state.music.recommendations, state.music.bpm, state.artist, state.music.feel);
+    keepDraft();
+    renderMusicReferences();
+    status("#music-reference-status", failed.length ? "No pude escuchar: " + failed.join(" · ") + ". Lo demás quedó marcado «" + MARKS.oido + " por Gemini»." : "Listo: la sensación y la interpretación quedaron marcadas «" + MARKS.oido + " por Gemini».", failed.length ? "error" : "success");
+  } finally {
+    setBusy(false, button);
+  }
+}
+
+const listenSchema = shape({ rhythm: listOf({ type: "string", enum: RHYTHM_FEELS }, MAX_FEELS), voice: listOf({ type: "string", enum: VOCAL_STYLES }, MAX_FEELS) });
+
+// Tarjeta de una referencia: lo comprobado (tempo de la fuente, vistas de YouTube), en qué se parece a tu canción
+// y en qué no, con la marca de cada dato (oído por Gemini o inferido por la IA), y el porqué de la IA plegado.
 function musicReferenceCard(item) {
   const count = new Intl.NumberFormat("es-PE");
   const bpmText = new Intl.NumberFormat("es-PE", { maximumFractionDigits: 1 });
@@ -5182,15 +5383,22 @@ function musicReferenceCard(item) {
     $("#analyze").focus();
   });
   const tempo = tempoDelta(item.bpm, state.music.bpm);
-  const matches = referenceMatches(item, state.artist);
-  const matchText = (value, mine, ok) => !value ? "" : value + (ok === true ? " · coincide" : ok === false ? " · tu proyecto: " + mine : "");
+  const compare = compareReference(item, state.artist, state.music.feel);
+  const markOf = fact => el("span", "mark-tag" + (fact.mark === "oido" ? " heard" : ""), fact.mark === "oido" ? MARKS.oido + " por Gemini" : MARKS.inferido);
+  const line = (title, facts) => {
+    const out = el("p", "reference-like", el("strong", "", title + ": "));
+    facts.forEach((fact, index) => out.append(...(index ? [" · "] : []), typeof fact === "string" ? fact : el("span", "", fact.text, " ", markOf(fact))));
+    return out;
+  };
   const row = el("article", "chapter reference-card", el("h3", "", item.title),
     factList([
       ["Tempo · respecto a tu canción", bpmText.format(item.bpm) + " BPM" + (tempo && tempo.counted !== item.bpm ? " (contable a " + bpmText.format(tempo.counted) + ")" : "") + (tempo ? " · " + deltaLabel(tempo.delta) : "")],
       ["Vistas verificadas", count.format(item.views)],
-      ["Género · tipo de videoclip", [matchText(item.genre, state.artist.genre, matches.genre), matchText(item.videoType, state.artist.type, matches.type)].filter(Boolean).join(" · "), true],
-    ]));
-  if (item.reason) row.append(el("p", "reference-reason", el("span", "mark-tag", MARKS.inferido), " ", item.reason));
+    ]),
+    line("Se parece en", ["tempo", ...compare.alike]));
+  if (compare.unlike.length) row.append(line("No se parece en", compare.unlike));
+  if (compare.unknown.length) row.append(el("p", "help reference-unknown", "Sin dato: " + compare.unknown.join(" · ") + "."));
+  if (item.reason) row.append(el("details", "reference-why", el("summary", "", "Por qué la eligió la IA"), el("p", "reference-reason", el("span", "mark-tag", MARKS.inferido), " ", item.reason)));
   row.append(el("div", "inline-actions", video, use, source));
   return row;
 }
@@ -8493,11 +8701,14 @@ async function syncRefPhotos() {
 // Lo obligatorio (cara y vestuario de cada personaje, vista del escenario) nunca se recorta: si no cabe, no se genera.
 const REF_PRIORITY = { sheet: 0, prev: 1, object: 2, style: 3, extra: 4, "location-extra": 5 };
 
-// Segunda foto del escenario: la aérea solo si el plano es aéreo (AERIAL_SHOT); si no, el detalle (si cabe).
+// Segunda foto del escenario: la aérea solo si el plano es aéreo (AERIAL_SHOT), el otro ángulo en un contraplano y,
+// si no, el detalle (o el otro ángulo, si no hay detalle).
 function locationExtra(cut, photos) {
   const aerial = photos.find(photo => photo.role === "aerial");
   if (aerial && aerialShot(cut)) return aerial;
-  return photos.find(photo => photo.role === "detail") || null;
+  const reverse = photos.find(photo => photo.role === "reverse");
+  if (reverse && reverseShot(cut)) return reverse;
+  return photos.find(photo => photo.role === "detail") || reverse || null;
 }
 
 function sheetExtra(cut, item) {
@@ -8526,7 +8737,7 @@ function assembleRefs(cut, model) {
     if (extra) entries.push({ kind: "sheet", key: "sheet:" + extra.id, item, look, photo: extra, required: false });
   }
   if (refs.location) {
-    const order = ["view", "detail", "aerial"];
+    const order = LOCATION_ROLES;
     const views = refs.location.photos.filter(photo => order.includes(photo.role) && !refStore.missing.has(photo.id)).sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role));
     if (views.length) {
       entries.push({ kind: "location", key: "loc:" + views[0].id, item: refs.location, photo: views[0], required: true });
@@ -8592,15 +8803,16 @@ function refPromptBlock(list, refs, lang = state.promptLang) {
     switch (entry.kind) {
       case "face": return en ? "Image " + n + " is " + item.name + " (character " + item.id + "): keep exactly this person's face, hair, skin tone, age and features." :
         "La imagen " + n + " es " + item.name + " (personaje " + item.id + "): mantén exactamente su cara, cabello, tono de piel, edad y rasgos.";
-      case "body": return en ? "Image " + n + " shows the outfit of " + item.name + look + ": keep this wardrobe exactly." :
-        "La imagen " + n + " muestra el vestuario de " + item.name + look + ": mantén exactamente esta ropa.";
-      case "sheet": return en ? "Image " + n + " is " + item.name + " (" + item.id + ") " + SHEET_EN[entry.photo.role] + ": the same person, use it only for the angle or expression." :
-        "La imagen " + n + " es " + item.name + " (" + item.id + ") " + REF_ROLES[entry.photo.role].short + ": la misma persona; úsala solo para el ángulo o la expresión.";
+      case "body": return en ? "Image " + n + " shows the outfit of " + item.name + look + ": keep this wardrobe exactly." + (entry.photo?.maniqui ? " It is on a mannequin: take only the clothes and put them on the person, never copy the mannequin." : "") :
+        "La imagen " + n + " muestra el vestuario de " + item.name + look + ": mantén exactamente esta ropa." + (entry.photo?.maniqui ? " Está en un maniquí: toma solo la ropa y pónsela a la persona, sin copiar el maniquí." : "");
+      case "sheet": return en ? "Image " + n + " is " + item.name + " (" + item.id + ") " + SHEET_EN[entry.photo.role] + ": the same person, use it only for the angle or expression, not for the clothes." :
+        "La imagen " + n + " es " + item.name + " (" + item.id + ") " + REF_ROLES[entry.photo.role].short + ": la misma persona; úsala solo para el ángulo o la expresión, no para la ropa.";
       case "location": return (en ? "Image " + n + " is the setting " + item.id + ", " + item.name + ": keep its architecture, materials and atmosphere." :
         "La imagen " + n + " es el escenario " + item.id + ", " + item.name + ": mantén su arquitectura, materiales y atmósfera.") +
         (plain(item.measures) ? (en ? " Real size: " + plain(item.measures) + "; keep people and objects at that scale." : " Medidas reales: " + plain(item.measures) + "; mantén a las personas y objetos a esa escala.") : "");
       case "location-extra": return entry.photo?.role === "aerial" ?
         (en ? "Image " + n + " is an aerial view of the setting " + item.id + ": keep its layout and surroundings." : "La imagen " + n + " es una vista aérea del escenario " + item.id + ": mantén su distribución y su entorno.") :
+        entry.photo?.role === "reverse" ? (en ? "Image " + n + " is the setting " + item.id + " seen from another camera position: the same place." : "La imagen " + n + " es el escenario " + item.id + " visto desde otra posición de cámara: el mismo lugar.") :
         (en ? "Image " + n + " is another view or detail of the setting " + item.id + "." : "La imagen " + n + " es otra vista o un detalle del escenario " + item.id + ".");
       case "prev": return en ? "Image " + n + " is the previous shot (cut " + pad2(entry.cutIndex) + "): keep continuity of lighting, positions and wardrobe." :
         "La imagen " + n + " es el plano anterior (corte " + pad2(entry.cutIndex) + "): mantén la continuidad de luz, posiciones y vestuario.";
@@ -9321,7 +9533,7 @@ function refsMediaBlock(cut, model) {
       if (url) thumb.src = url;
       thumb.alt = "";
       const what = entry.item ? entry.item.id + " · " + entry.item.name : entry.kind === "prev" ? "Corte " + pad2(entry.cutIndex) : "Foto extra";
-      const role = entry.kind === "sheet" ? REF_ROLES[entry.photo.role].short : { face: "cara", body: "vestuario" + (entry.look ? " · " + entry.look.name : ""), location: "escenario", "location-extra": entry.photo?.role === "aerial" ? "vista aérea" : "detalle", prev: "continuidad", object: "objeto", style: "estilo", extra: "solo esta vez" }[entry.kind];
+      const role = entry.kind === "sheet" ? REF_ROLES[entry.photo.role].short : { face: "cara", body: "vestuario" + (entry.look ? " · " + entry.look.name : ""), location: "escenario", "location-extra": entry.photo?.role === "aerial" ? "vista aérea" : entry.photo?.role === "reverse" ? "otro ángulo" : "detalle", prev: "continuidad", object: "objeto", style: "estilo", extra: "solo esta vez" }[entry.kind];
       const colorInfo = palette.get(refPhotoKey(entry));
       const figure = el("figure", "media-ref", thumb, el("figcaption", "", ...(colorInfo ? [refTag(colorInfo), " "] : []), el("b", "", "Imagen " + (index + 1)), " " + what + " · " + role));
       if (colorInfo) {
@@ -9427,7 +9639,7 @@ function creatableForCut(cut) {
       target: { key: "body-" + look.id, role: "body", look: look.id, label: "Cuerpo entero · " + look.name, group: "Cuerpo y vestuario" } });
   }
   const place = refs.location;
-  if (place && !place.photos.some(photo => ["view", "detail", "aerial"].includes(photo.role)) && plain(place.description)) {
+  if (place && !place.photos.some(photo => LOCATION_ROLES.includes(photo.role)) && plain(place.description)) {
     out.push({ key: place.id + ":view", item: place, fromText: true, what: "escenario " + place.name,
       target: { key: "view", role: "view", look: "", label: REF_ROLES.view.label, group: "Vistas del lugar" } });
   }
@@ -9633,7 +9845,7 @@ function cleanLibItem(raw, fileId) {
     typeof photo.drive === "string" && DRIVE_FILE_ID.test(photo.drive)).slice(0, MAX_REF_PHOTOS).map(photo => ({
     id: photo.id, role: photo.role, look: photo.role === "body" && looks.some(look => look.id === photo.look) ? photo.look : "",
     name: shortText(photo.name, 120) || photo.id + ".jpg", mime: /^image\/(?:png|jpeg|webp)$/.test(photo.mime) ? photo.mime : "image/jpeg",
-    size: Number.isSafeInteger(photo.size) && photo.size > 0 ? photo.size : 0, drive: photo.drive,
+    size: Number.isSafeInteger(photo.size) && photo.size > 0 ? photo.size : 0, drive: photo.drive, ...(photo.maniqui === true ? { maniqui: true } : {}),
   }));
   return {
     libId: raw.libId, fileId, type: raw.type, name: shortText(raw.name, 80) || "Sin nombre", description: shortText(raw.description, 800), measures: shortText(raw.measures, 160), looks, photos,
@@ -9673,13 +9885,13 @@ async function saveRefToLib(item) {
   const photos = [];
   for (const photo of item.photos) {
     if (photo.lib && photo.drive) {
-      photos.push({ id: photo.id, role: photo.role, look: photo.look, name: photo.name, mime: photo.mime, size: photo.size, drive: photo.drive });
+      photos.push({ id: photo.id, role: photo.role, look: photo.look, name: photo.name, mime: photo.mime, size: photo.size, drive: photo.drive, ...(photo.maniqui ? { maniqui: true } : {}) });
       continue;
     }
     const blob = await refBlob(photo);
     if (!blob) throw new Error("No se encontró la foto " + photo.name + " en este equipo ni en Drive. Súbela otra vez antes de guardar.");
     const drive = await driveUploadVerified({ name: photo.name, parents: [folder], mimeType: photo.mime, appProperties: { contraplanoLibPhoto: libId } }, blob);
-    photos.push({ id: photo.id, role: photo.role, look: photo.look, name: photo.name, mime: photo.mime, size: photo.size, drive });
+    photos.push({ id: photo.id, role: photo.role, look: photo.look, name: photo.name, mime: photo.mime, size: photo.size, drive, ...(photo.maniqui ? { maniqui: true } : {}) });
   }
   const record = {
     libId, type: item.type, name: item.name, description: item.description, measures: item.measures || "", looks: item.looks.map(look => ({ ...look })), photos,
@@ -9897,7 +10109,7 @@ async function saveLibDraft(draft) {
   const record = {
     libId, type: draft.type, name, description: draft.type === "style" ? "" : shortText(draft.description, 800), measures: draft.type === "style" ? "" : shortText(draft.measures || "", 160),
     looks: draft.type === "character" ? draft.looks.map(look => ({ id: look.id, name: shortText(look.name, 60) || "Look " + look.id.toUpperCase(), wardrobe: shortText(look.wardrobe, 400) })) : [],
-    photos: draft.photos.map(photo => ({ id: photo.id, role: photo.role, look: photo.look, name: photo.name, mime: photo.mime, size: photo.size, drive: photo.drive })),
+    photos: draft.photos.map(photo => ({ id: photo.id, role: photo.role, look: photo.look, name: photo.name, mime: photo.mime, size: photo.size, drive: photo.drive, ...(photo.maniqui ? { maniqui: true } : {}) })),
     version: (existing?.version || 0) + 1, updated: isoDate(),
   };
   libStatus("Guardando la ficha…");
@@ -10017,9 +10229,10 @@ function renderLibEditor(dialog) {
     for (const look of draft.looks) photos.append(libSlot(draft, "body", look));
   } else {
     photos.append(libSlot(draft, "view"));
-    if (draft.type === "location") photos.append(libSlot(draft, "detail"), libSlot(draft, "aerial"));
+    if (draft.type === "location") photos.append(...LOCATION_ROLES.slice(1).map(role => libSlot(draft, role)));
   }
   body.append(photos);
+  if (draft.type === "location") body.append(collagePanel(sheetCollageSpec(libGenAdapter(draft))));
   if (draft.type === "location" || draft.type === "object") body.append(sheetGenPanel(libGenAdapter(draft)));
   if (draft.type === "character") {
     const filled = draft.photos.filter(photo => REF_ROLES[photo.role].sheet).length;
@@ -10029,7 +10242,7 @@ function renderLibEditor(dialog) {
     const grid = el("div", "ref-photos");
     for (const role of SHEET_ROLES) grid.append(libSlot(draft, role));
     sheet.append(el("summary", "", "Hoja completa (opcional): ángulos y expresiones · " + filled + " de " + SHEET_ROLES.length, icon("chevron", "chevron")), grid);
-    body.append(sheet, sheetGenPanel(libGenAdapter(draft)));
+    body.append(sheet, collagePanel(sheetCollageSpec(libGenAdapter(draft))), sheetGenPanel(libGenAdapter(draft)));
   }
   if (draft.type === "character" || draft.type === "location") {
     const importRow = el("div", "button-row ref-import");
@@ -10481,7 +10694,7 @@ function sheetUsesFor(item) {
       const entry = refs.chars.find(other => other.item.id === item.id);
       if (entry) uses.push({ index: cut.index, look: entry.unknownLook ? "" : entry.look?.id || "a", wanted: sheetWanted(cut), aerial: aerialShot(cut) });
     } else if (item.type === "location" && refs.location?.id === item.id) {
-      uses.push({ index: cut.index, look: "", wanted: [], aerial: aerialShot(cut) });
+      uses.push({ index: cut.index, look: "", wanted: [], aerial: aerialShot(cut), reverse: reverseShot(cut) });
     }
   }
   return uses.length ? uses : null;
@@ -10514,13 +10727,14 @@ function refItemBlock(item, inPlan) {
     for (const role of SHEET_ROLES) grid.append(refPhotoSlot(item, role));
     sheet.append(el("summary", "", "Hoja completa (opcional): ángulos y expresiones · " + filled + " de " + SHEET_ROLES.length, icon("chevron", "chevron")),
       el("p", "help", "Se guarda entera. A cada corte se le envía como máximo una de estas fotos, la que pide el plano (perfil, espaldas, triste, cantando…), además de la cara y el vestuario."), grid);
-    body.append(photos, sheet, sheetGenPanel(refGenAdapter(item)));
+    body.append(photos, sheet, collagePanel(sheetCollageSpec(refGenAdapter(item))), sheetGenPanel(refGenAdapter(item)));
     body.append(...refImportRow(item));
   } else {
     photos.append(refPhotoSlot(item, "view"));
-    if (item.type === "location") photos.append(refPhotoSlot(item, "detail"), refPhotoSlot(item, "aerial"));
+    if (item.type === "location") photos.append(...LOCATION_ROLES.slice(1).map(role => refPhotoSlot(item, role)));
   }
   if (item.type !== "character") body.append(photos);
+  if (item.type === "location") body.append(collagePanel(sheetCollageSpec(refGenAdapter(item))));
   if (item.type === "location" || item.type === "object") body.append(sheetGenPanel(refGenAdapter(item)));
   if (item.type === "location") body.append(...refImportRow(item));
   if (item.type === "character") {
@@ -10759,7 +10973,7 @@ function photoRows() {
   const rows = plannedCreatables().map(photoRow);
   // Un escenario sin foto ni descripción no se puede crear con IA: hay que escribirla o subir una foto.
   for (const place of refItems("location")) {
-    if (place.photos.some(photo => ["view", "detail", "aerial"].includes(photo.role)) || plain(place.description) || !cutsUsing(place).length) continue;
+    if (place.photos.some(photo => LOCATION_ROLES.includes(photo.role)) || plain(place.description) || !cutsUsing(place).length) continue;
     rows.push({
       key: "lugar-foto:" + place.id, tag: "Foto", title: "Escenario «" + place.name + "»", meta: upperFirst(cutRange(cutsUsing(place))) + " · sin foto ni descripción",
       detail: "Para crear su vista general con IA hace falta la descripción del lugar. También puedes subir una foto tuya.",
@@ -11098,7 +11312,12 @@ function refsCard() {
   for (const type of Object.keys(REF_TYPES)) {
     const items = refItems(type);
     if (!items.length) continue;
-    card.append(el("h4", "refs-group", REF_TYPES[type].plural), ...items.map(item => refItemBlock(item, inPlan.has(item.id))));
+    card.append(el("h4", "refs-group", REF_TYPES[type].plural));
+    if (type === "character") {
+      const looks = wardrobeCollageSpec();
+      if (looks.looks.length) card.append(collagePanel(looks));
+    }
+    card.append(...items.map(item => refItemBlock(item, inPlan.has(item.id))));
   }
   const add = el("div", "button-row refs-add");
   for (const type of Object.keys(REF_TYPES)) {
@@ -12381,6 +12600,438 @@ function sheetOwnBox(adapter, gen) {
   buttons.append(filePicker("sheet-own-file-" + adapter.key, "Subir el resultado", false, files => sheetOwnUpload(adapter, files[0]), "image/png,image/jpeg,image/webp", "image"));
   box.append(buttons);
   return box;
+}
+
+// ---------- Collages de referencias ----------
+// Una sola imagen con varias vistas: por personaje, por escenario o con los vestuarios del video. La app la recorta y
+// cada vista aprobada con «Usar» entra a la ficha como una foto normal, así que a un corte nunca le llega el collage
+// entero. Plantillas, prompts y costos en src/dominio/collage.js; las líneas de corte, en src/pantallas/collage.js.
+const collageGens = new Map();
+
+function collageGenOf(spec) {
+  if (!collageGens.has(spec.key)) {
+    const models = Object.fromEntries(SHEET_MODELS().map(id => [id, 1]));
+    const style = savedChoice("sheet-style", SHEET_STYLES, "photo");
+    const model = savedChoice("sheet-model", models, "nano-banana");
+    collageGens.set(spec.key, {
+      key: spec.key, open: false, busy: false, status: "", tone: "", model, res: calidadCollage(model, spec.res),
+      style: spec.inProject ? projectSheetStyle({ style }) : style, custom: fromStorage("contraplano:wave:sheet-custom") || "",
+      want: null, img: null, blob: null, lineas: null, dudosas: null, vistas: [], estados: [], own: null, saved: "", warn: "", balance: null,
+    });
+  }
+  return collageGens.get(spec.key);
+}
+
+function dropCollage(gen) {
+  if (gen.img) URL.revokeObjectURL(gen.img.src);
+  Object.assign(gen, { img: null, blob: null, lineas: null, dudosas: null, vistas: [], estados: [], saved: "", warn: "" });
+}
+
+// Collage de un personaje o de un escenario, desde su ficha (del proyecto o de la biblioteca).
+function sheetCollageSpec(adapter) {
+  const person = adapter.type === "character";
+  const base = sheetBase(adapter);
+  const plantilla = PLANTILLAS[adapter.type];
+  const inProject = adapter.key.startsWith("ref-");
+  const spec = {
+    key: "collage-" + adapter.key, res: plantilla.res, inProject, title: person ? "Crear collage del personaje" : "Crear collage del escenario",
+    help: person ? "Una sola imagen con la cara grande y el cuerpo de frente, de perfil y de espalda. La app la recorta y tú apruebas cada vista. A los cortes les llega solo la vista que piden, nunca el collage entero." :
+      "Una sola imagen con la vista general, otro ángulo, un detalle y la vista aérea. La app la recorta y tú apruebas cada vista. Revisa bien «Otro ángulo»: es donde el modelo puede inventar algo que la descripción no dice.",
+    name: () => adapter.name(),
+    plantilla: () => plantilla,
+    purpose: () => "Collage de " + adapter.name() + (person ? " · personaje" : " · escenario"),
+    blocked: () => !plain(adapter.description()) && !adapter.hasPhoto(base, "") ? sheetText(adapter).descNeed : "",
+    adjuntas: () => adapter.hasPhoto(base, "") ? 1 : 0,
+    vistas: () => plantilla.vistas.map(role => {
+      const look = role === "body" ? adapter.looks()[0] : null;
+      const label = person ? (role === "body" ? "Cuerpo de frente" + (adapter.looks().length > 1 ? " · " + look.name : "") : role === "angle-profile" ? "Perfil" : role === "angle-back" ? "Espalda" : REF_ROLES[role].label) : REF_ROLES[role].label;
+      return {
+        label, has: () => adapter.hasPhoto(role, look?.id || ""),
+        apply: async (blob) => {
+          await adapter.apply(role, look?.id || "", blob);
+          // Lo que se cree suelto después parte de la foto nueva.
+          const gen = sheetGenOf(adapter.key);
+          gen.want = null;
+          if (role === base) { gen.baseUrl = ""; gen.faceStyle = collageGenOf(spec).style + ":" + collageGenOf(spec).custom; }
+        },
+        redo: role === base ? null : () => redoSheetView(adapter, sheetTargets(adapter).find(target => target.role === role && (role !== "body" || target.look === look.id))),
+        redoReady: () => adapter.hasPhoto(base, ""), redoCost: () => sheetUnitCost(sheetGenOf(adapter.key)),
+      };
+    }),
+    prepare: async (gen) => {
+      const refs = [];
+      if (adapter.hasPhoto(base, "")) {
+        const blob = await adapter.base();
+        if (!blob) throw new Error("No encuentro la foto base de " + adapter.name() + " en este equipo ni en Drive.");
+        refs.push({ blob, ...SHEET_OWN_REF[adapter.type](adapter.name()) });
+      }
+      const era = inProject ? state.style?.era || "" : "";
+      return { refs, prompt: person ? promptPersonaje(adapter, gen, { conCara: refs.length > 0 }) : promptEscenario(adapter, gen, { conVista: refs.length > 0, era }) };
+    },
+    rerender: () => adapter.rerender(),
+  };
+  return spec;
+}
+
+// Crea suelta una sola vista, con la foto base adjunta, en «Crear la ficha con IA».
+function redoSheetView(adapter, target) {
+  sheetGenOf(adapter.key).open = true;
+  runSheetGen(adapter, target);
+  document.getElementById("sheet-gen-" + adapter.key)?.scrollIntoView({ block: "nearest" });
+}
+
+// Los looks que salen en los cortes de este video, con la foto de su ropa si la hay.
+function videoLooks() {
+  return refItems("character").flatMap(item => {
+    const used = lookCuts(item);
+    return item.looks.filter(look => used.has(look.id)).map(look => {
+      const adapter = refGenAdapter(item);
+      return { key: item.id + ":" + look.id, item, look, adapter, cuts: used.get(look.id).map(cut => cut.index), has: Boolean(bodyPhoto(item, look)),
+        source: outfitSources.has(adapter.key + ":" + look.id) || Boolean(bodyPhoto(item, look)) };
+    });
+  });
+}
+
+function wardrobeCollageSpec() {
+  const projectId = state.id;
+  const key = "collage-looks-" + projectId;
+  const all = videoLooks();
+  const usable = all.filter(entry => plain(entry.look.wardrobe) || entry.source);
+  const wanted = () => {
+    const gen = collageGens.get(key);
+    const chosen = gen?.want || new Set(usable.filter(entry => !entry.has).slice(0, MAX_LOOKS_COLLAGE).map(entry => entry.key));
+    return usable.filter(entry => chosen.has(entry.key));
+  };
+  return {
+    key, res: "4k", inProject: true, title: "Collage de vestuarios del video", looks: all, usable, wanted,
+    help: "Una sola imagen con hasta " + MAX_LOOKS_COLLAGE + " looks de todos los personajes, en maniquí sin cara para no mezclar personas. Cada corte recibe solo el look que lleva.",
+    name: () => plain(state.plan?.title) || "video",
+    plantilla: () => plantillaLooks(wanted().length),
+    purpose: () => "Collage de vestuarios del video · " + wanted().length + (wanted().length === 1 ? " look" : " looks"),
+    blocked: () => wanted().length ? "" : usable.length ? "Marca al menos un look." : "Escribe primero el vestuario de cada look en su ficha.",
+    adjuntas: () => wanted().filter(entry => entry.source).length,
+    vistas: () => wanted().map(({ item, look, adapter }) => ({
+      label: item.name + " · " + look.name, has: () => Boolean(bodyPhoto(item, look)),
+      apply: async (blob) => {
+        await adapter.apply("body", look.id, blob);
+        const photo = bodyPhoto(item, look);
+        if (photo) photo.maniqui = true;
+        sheetGenOf(adapter.key).want = null;
+        const gen = collageGens.get(key);
+        gen?.want?.delete(item.id + ":" + look.id);
+        if (gen?.want && !gen.want.size) gen.want = null;
+        keepDraft();
+      },
+      redo: () => {
+        refOpen.add(item.id);
+        sheetGenOf(adapter.key).open = true;
+        refreshRefsUi();
+        redoSheetView(adapter, sheetTargets(adapter).find(target => target.role === "body" && target.look === look.id));
+      },
+      redoReady: () => Boolean(facePhoto(item)), redoCost: () => sheetUnitCost(sheetGenOf(adapter.key)),
+    })),
+    prepare: async (gen) => {
+      const refs = [];
+      const looks = [];
+      for (const { item, look, adapter, source } of wanted()) {
+        const entry = { ropa: look.wardrobe, medidas: item.measures };
+        if (source) {
+          const blob = outfitSources.get(adapter.key + ":" + look.id) || await adapter.outfit(look.id);
+          if (blob) {
+            refs.push({ blob, es: "ropa de " + item.name + " · " + look.name, en: "outfit for column " + (looks.length + 1), file: "ropa" });
+            entry.imagen = refs.length;
+          } else if (!plain(look.wardrobe)) throw new Error("No encuentro la foto del look «" + look.name + "» de " + item.name + " y su ficha no describe la ropa.");
+        }
+        looks.push(entry);
+      }
+      return { refs, prompt: promptVestuarios(looks, gen) };
+    },
+    rerender: () => refreshRefsUi(),
+  };
+}
+
+function refreshCollage(spec) {
+  const node = document.getElementById(spec.key);
+  if (!node) return;
+  const focused = node.contains(document.activeElement) ? document.activeElement.id : "";
+  // Las vistas creadas conservan sus looks; el resto del panel se arma con los datos de ahora.
+  node.replaceWith(collagePanel(spec));
+  if (focused) document.getElementById(focused)?.focus({ preventScroll: true });
+}
+
+function collageStatus(spec, gen, text = "", tone = "") {
+  gen.status = text;
+  gen.tone = tone;
+  paintStatus(document.getElementById(spec.key + "-status"), text, tone);
+}
+
+async function runCollage(spec) {
+  const gen = collageGenOf(spec);
+  const blocked = spec.blocked();
+  if (gen.busy) return;
+  if (blocked) return collageStatus(spec, gen, blocked, "error");
+  // Lo que se pide se fija al empezar: marcar otros looks mientras se crea no cambia a quién va cada recorte.
+  const plantilla = spec.plantilla();
+  const vistas = spec.vistas();
+  const purpose = spec.purpose();
+  const project = state.id;
+  gen.busy = true;
+  collageStatus(spec, gen, "Preparando el collage…", "busy");
+  refreshCollage(spec);
+  try {
+    const { refs, prompt } = await spec.prepare(gen);
+    const model = WAVE_IMAGE_MODELS[gen.model];
+    const images = [];
+    for (const ref of refs) images.push(await uploadBlob(await shrinkImage(ref.blob), ref.file + ".jpg", "la foto de " + ref.es));
+    const cost = costoCollage(gen.model, gen.res, refs.length);
+    const body = { prompt, aspect_ratio: COLLAGE_ASPECT, resolution: gen.res, output_format: "png" };
+    if (images.length) body.images = images;
+    const run = await waveRun(images.length ? model.refPath : model.path, body, { costo: cost, limit: 420000,
+      onTick: (elapsed, phase) => collageStatus(spec, gen, "Creando el collage: " + (WAVE_PHASES[phase] || "esperando a WaveSpeed") + " · " + Math.floor(elapsed / 60) + ":" + pad2(elapsed % 60), "busy") });
+    const blob = await waveDownload(run.id, 180000);
+    if (state) recordWaveUsage({ projectId: project }, { model: model.name.split(" · ")[0], purpose, units: 1, unit: "imágenes", cost });
+    await setCollage(spec, gen, blob, { plantilla, vistas, project });
+  } catch (error) {
+    gen.status = error.message;
+    gen.tone = "error";
+  } finally {
+    gen.busy = false;
+    gen.balance = null;
+    refreshCollage(spec);
+  }
+}
+
+// Pone el collage (creado o subido) para revisar: busca las separaciones y guarda la copia entera.
+async function setCollage(spec, gen, blob, { plantilla, vistas, project, warn = "" }) {
+  const img = new Image();
+  img.src = URL.createObjectURL(blob);
+  await img.decode().catch(() => { URL.revokeObjectURL(img.src); throw new Error("No se pudo leer la imagen del collage."); });
+  dropCollage(gen);
+  const lineas = ajustarLineas(pixelesDe(img), plantilla);
+  Object.assign(gen, { img, blob, lineas: { x: lineas.x, y: lineas.y }, dudosas: lineas.dudosas, vistas, estados: vistas.map(() => "new"), warn });
+  const doubtful = lineas.dudosas.x.length + lineas.dudosas.y.length;
+  gen.status = doubtful ? "Revisa las líneas amarillas: ahí no encontré una separación limpia. Muévelas si cortan una figura." : "Revisa cada vista: solo entra a la ficha la que apruebes con «Usar».";
+  gen.tone = doubtful ? "warn" : "success";
+  if (spec.inProject) saveCollageCopy(spec, gen, blob, project);
+}
+
+// El collage entero queda en Referencias (carpeta local y Drive): si se cierra la página antes de revisar, no se pierde lo pagado.
+async function saveCollageCopy(spec, gen, blob, project) {
+  if (state.id !== project) return;
+  const target = state;
+  const name = collageFileName(spec, blob);
+  const places = [];
+  if (rootFolder && rootWritable) { await saveRefLocal({ name }, blob); places.push("tu carpeta"); }
+  if (driveConfigured() && driveLinked() && navigator.onLine) {
+    try {
+      const folder = await driveRefFolder(target);
+      await driveUploadVerified({ name, parents: [folder], mimeType: blob.type || "image/png", appProperties: { contraplanoId: project, contraplanoCollage: "1" } }, blob);
+      places.push("Drive");
+    } catch (error) { noteDriveFailure(error); }
+  }
+  if (gen.blob !== blob) return;
+  gen.saved = places.length ? "Collage entero guardado en Referencias (" + places.join(" y ") + ")." : "";
+  refreshCollage(spec);
+}
+
+const collageFileName = (spec, blob) => "collage-" + refSlug(spec.key.startsWith("collage-looks-") ? "vestuarios" : spec.name()) + "-" + isoDate().slice(0, 19).replace(/[-:]/g, "").replace("T", "-") + (blob.type === "image/jpeg" ? ".jpg" : blob.type === "image/webp" ? ".webp" : ".png");
+
+async function useCollageView(spec, gen, index) {
+  if (gen.estados[index] === "saving") return;
+  gen.estados[index] = "saving";
+  try {
+    const blob = await recortarVista(gen.img, gen.lineas, index);
+    await gen.vistas[index].apply(blob);
+    gen.estados[index] = "used";
+    gen.status = "«" + gen.vistas[index].label + "» quedó en la ficha.";
+    gen.tone = "success";
+    spec.rerender();
+  } catch (error) {
+    gen.estados[index] = "new";
+    gen.status = error.message;
+    gen.tone = "error";
+  }
+  refreshCollage(spec);
+}
+
+function closeCollageOwn(gen) {
+  for (const ref of gen.own?.refs || []) if (ref.url) URL.revokeObjectURL(ref.url);
+  gen.own = null;
+}
+
+// Por mi cuenta: el mismo prompt y las mismas fotos, para hacer el collage en otra herramienta. No gasta.
+async function openCollageOwn(spec) {
+  const gen = collageGenOf(spec);
+  const blocked = spec.blocked();
+  if (blocked) return collageStatus(spec, gen, blocked, "error");
+  closeCollageOwn(gen);
+  const own = { refs: [], prompt: "", plantilla: spec.plantilla(), vistas: spec.vistas(), project: state.id, error: "", copied: false };
+  try {
+    const { refs, prompt } = await spec.prepare(gen);
+    own.refs = refs.map(ref => ({ ...ref, url: URL.createObjectURL(ref.blob) }));
+    own.prompt = sheetOwnText(prompt, refs.map(ref => ref.en));
+  } catch (error) { own.error = error.message; }
+  gen.own = own;
+  refreshCollage(spec);
+}
+
+async function uploadCollageOwn(spec, file) {
+  const gen = collageGenOf(spec);
+  const own = gen.own;
+  if (!own || !file) return;
+  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return collageStatus(spec, gen, "Sube una imagen PNG, JPG o WebP.", "error");
+  try {
+    await setCollage(spec, gen, file, { ...own, warn: await sheetAspectWarn(file, COLLAGE_ASPECT) });
+    closeCollageOwn(gen);
+  } catch (error) {
+    gen.status = error.message;
+    gen.tone = "error";
+  }
+  refreshCollage(spec);
+}
+
+function collageOwnBox(spec, gen) {
+  const own = gen.own;
+  const box = el("div", "sheet-own");
+  box.append(el("div", "sheet-own-head", el("strong", "", "Por mi cuenta · collage"), action("Cerrar", "compact ghost", "close", () => { closeCollageOwn(gen); refreshCollage(spec); })));
+  if (own.error) { box.append(el("p", "audio-warn", own.error)); return box; }
+  box.append(el("p", "help", "Lleva el prompt" + (own.refs.length ? " y las fotos" : "") + " a la herramienta que quieras y sube aquí el collage entero. La app lo recorta igual que uno creado aquí."));
+  if (own.refs.length) {
+    const refs = el("div", "sheet-own-refs");
+    own.refs.forEach((ref, index) => {
+      const img = el("img", "");
+      img.src = ref.url;
+      img.alt = "Imagen " + (index + 1) + ": " + ref.es;
+      refs.append(el("figure", "", img, el("figcaption", "", "Imagen " + (index + 1), el("span", "", ref.es))));
+    });
+    box.append(refs);
+  }
+  const prompt = el("pre", "sheet-own-prompt", own.prompt);
+  prompt.tabIndex = 0;
+  box.append(prompt, el("p", "sheet-own-data", "Proporción " + COLLAGE_ASPECT + " · calidad " + gen.res.toUpperCase() + " · " + own.vistas.length + (own.vistas.length === 1 ? " vista" : " vistas") + ": " + own.vistas.map(view => view.label).join(", ")));
+  const copy = action(own.copied ? "Copiado ✓" : "Copiar prompt", "compact accent-outline", "copy", async () => {
+    try {
+      await navigator.clipboard.writeText(own.prompt);
+      own.copied = true;
+      toast(own.refs.length ? "Prompt copiado. Adjunta las fotos en el orden que dice." : "Prompt copiado.");
+    } catch { toast("No se pudo copiar: selecciona el texto y cópialo a mano."); }
+    refreshCollage(spec);
+  });
+  copy.id = spec.key + "-copy";
+  const buttons = el("div", "inline-actions", copy);
+  if (own.refs.length) buttons.append(action(own.refs.length === 1 ? "Guardar la foto" : "Guardar las " + own.refs.length + " fotos", "compact", "download", () => {
+    own.refs.forEach((ref, index) => downloadBlob(ref.blob, refSlug(spec.name()) + "-ref-" + (index + 1) + "-" + ref.file + (ref.blob.type === "image/png" ? ".png" : ".jpg")));
+  }));
+  buttons.append(filePicker(spec.key + "-file", "Subir el collage", false, files => uploadCollageOwn(spec, files[0]), "image/png,image/jpeg,image/webp", "image"));
+  box.append(buttons);
+  return box;
+}
+
+function collageSelect(id, text, options, value, disabled, onPick) {
+  const select = el("select", "", ...options.map(([key, label]) => { const node = el("option", "", label); node.value = key; return node; }));
+  select.id = id;
+  select.value = value;
+  select.disabled = disabled;
+  select.addEventListener("change", () => onPick(select.value));
+  return labeled(id, text, select);
+}
+
+function collagePanel(spec) {
+  const gen = collageGenOf(spec);
+  const details = el("details", "ref-sheet sheet-gen collage");
+  details.id = spec.key;
+  details.open = gen.open;
+  details.addEventListener("toggle", () => { gen.open = details.open; });
+  const pending = gen.estados.filter(value => value === "new").length;
+  const vistas = spec.vistas();
+  const cost = costoCollage(gen.model, gen.res, spec.adjuntas());
+  details.append(el("summary", "", icon("layers"), spec.title + (gen.busy ? " · creando…" : pending ? " · " + pending + " por revisar" : ""), icon("chevron", "chevron")));
+  const body = el("div", "sheet-gen-body");
+  const rerender = () => refreshCollage(spec);
+  body.append(el("p", "help", spec.help));
+  // Vestuarios: qué looks van.
+  if (spec.looks) {
+    const chosen = new Set(spec.wanted().map(entry => entry.key));
+    const set = el("fieldset", "sheet-gen-group");
+    set.append(el("legend", "", "Looks del video · " + chosen.size + " de " + spec.looks.length));
+    for (const entry of spec.looks) {
+      const line = el("label", "check-row");
+      const box = el("input", "");
+      box.type = "checkbox";
+      box.id = spec.key + "-" + entry.item.id + "-" + entry.look.id;
+      box.checked = chosen.has(entry.key);
+      const usable = spec.usable.includes(entry);
+      box.disabled = gen.busy || !usable || (!box.checked && chosen.size >= MAX_LOOKS_COLLAGE);
+      box.addEventListener("change", () => { if (box.checked) chosen.add(entry.key); else chosen.delete(entry.key); gen.want = chosen; closeCollageOwn(gen); rerender(); });
+      line.append(box, el("span", "", entry.item.name + " · " + entry.look.name + (entry.has ? " · ya tiene foto" : ""),
+        el("span", "sheet-want-reason", usable ? cutsLabel(entry.cuts) + (plain(entry.look.wardrobe) ? " · " + shortText(entry.look.wardrobe, 90) : " · ropa de su foto") : "Falta describir su vestuario en la ficha")));
+      set.append(line);
+    }
+    body.append(set);
+    if (spec.usable.length > MAX_LOOKS_COLLAGE) body.append(el("p", "help", "Caben " + MAX_LOOKS_COLLAGE + " por collage. Cuando apruebes estos, crea otro con los que faltan."));
+  }
+  const model = WAVE_IMAGE_MODELS[gen.model];
+  const styles = Object.entries(SHEET_STYLES).filter(([id]) => id !== "custom" || plain(gen.custom)).map(([id, style]) => [id, id === "custom" ? "Otro: " + shortText(gen.custom, 40) : style.label]);
+  const change = (fn) => (value) => { fn(value); closeCollageOwn(gen); rerender(); };
+  body.append(el("div", "collage-choices",
+    collageSelect(spec.key + "-style", "Estilo", styles, gen.style, gen.busy, change(value => { gen.style = value; })),
+    collageSelect(spec.key + "-model", "Modelo", SHEET_MODELS().map(id => [id, WAVE_IMAGE_MODELS[id].name.split(" · ")[0]]), gen.model, gen.busy, change(value => { gen.model = value; gen.res = calidadCollage(value, spec.res); })),
+    collageSelect(spec.key + "-res", "Calidad del collage", Object.keys(model.prices).map(res => [res, res.toUpperCase() + " · " + usd(costoCollage(gen.model, res, spec.adjuntas()))]), gen.res, gen.busy, change(value => { gen.res = value; }))));
+  const count = vistas.length;
+  const loose = costoSueltas(gen.model, count);
+  if (count) body.append(el("p", "sheet-gen-total", "1 imagen con " + count + (count === 1 ? " vista" : " vistas") + " · " + usd(cost) + " aprox.",
+    el("span", "help", " · " + (count === 1 ? "una foto suelta" : count + " fotos sueltas") + ": " + usd(loose) + (loose < cost ? ". Para " + (count === 1 ? "una sola" : "tan pocas") + " cuesta menos crearlas en «Crear la ficha con IA»." : ""))));
+  const go = action(gen.busy ? "Creando…" : (gen.img ? "Crear otro collage · " : "Crear collage · ") + usd(cost), "primary", "spark", () => runCollage(spec));
+  go.id = spec.key + "-go";
+  go.disabled = gen.busy || !cloudKeys.wavespeed || !count;
+  const own = action("Por mi cuenta", "ghost", "copy", () => openCollageOwn(spec));
+  own.id = spec.key + "-own";
+  own.disabled = gen.busy || !count;
+  body.append(el("div", "button-row", go, own));
+  if (!cloudKeys.wavespeed) body.append(el("p", "audio-warn", "Registra WAVESPEED_API_KEY como Secret en Cloudflare para crear fotos, o haz el collage por tu cuenta."));
+  if (gen.own) body.append(collageOwnBox(spec, gen));
+  const statusNode = el("p", "status");
+  statusNode.id = spec.key + "-status";
+  statusNode.setAttribute("role", "status");
+  paintStatus(statusNode, gen.status, gen.tone);
+  body.append(statusNode);
+  if (gen.img) {
+    if (gen.warn) body.append(el("p", "audio-warn", gen.warn));
+    body.append(...pintarRecorte({
+      img: gen.img, alt: "Collage de " + spec.name(), lineas: gen.lineas, dudosas: gen.dudosas,
+      alMover: (lineas, eje, i) => { gen.lineas = lineas; gen.dudosas = { ...gen.dudosas, [eje]: gen.dudosas[eje].filter(n => n !== i) }; },
+      vistas: gen.vistas.map((view, index) => {
+        const estado = gen.estados[index];
+        const buttons = [];
+        const has = view.has();
+        if (estado === "new" || estado === "saving") {
+          const use = action(has ? "Usar y reemplazar" : "Usar", "compact accent-outline", "check", () => useCollageView(spec, gen, index));
+          use.setAttribute("aria-label", (has ? "Usar y reemplazar " : "Usar ") + view.label);
+          const skip = action("Omitir", "compact ghost", "close", () => { gen.estados[index] = "skip"; rerender(); });
+          skip.setAttribute("aria-label", "Omitir " + view.label);
+          buttons.push(use);
+          if (view.redo && view.redoReady()) {
+            const redo = action("Rehacer solo esta · " + usd(view.redoCost()).replace(" ", "\u00a0"), "compact ghost", "refresh", () => { gen.estados[index] = "skip"; rerender(); view.redo(); });
+            redo.setAttribute("aria-label", "Rehacer solo " + view.label + " por " + usd(view.redoCost()));
+            redo.disabled = !cloudKeys.wavespeed;
+            buttons.push(redo);
+          }
+          buttons.push(skip);
+        } else {
+          const again = action(estado === "used" ? "Volver a recortar" : "Recuperar", "compact ghost", "back", () => { gen.estados[index] = "new"; rerender(); });
+          again.setAttribute("aria-label", (estado === "used" ? "Volver a recortar " : "Recuperar ") + view.label);
+          buttons.push(again);
+        }
+        return { etiqueta: view.label, estado, nota: has ? "La ficha ya tiene esta foto" : "", botones: buttons };
+      }),
+    }));
+    body.append(el("p", "help", "Arrastra las líneas para corregir el corte. Toca el collage para verlo en grande." + (gen.saved ? " " + gen.saved : "")));
+    const drop = action("Quitar el collage", "compact ghost", "close", () => { dropCollage(gen); gen.status = ""; rerender(); });
+    body.append(el("div", "inline-actions", action("Guardar el collage", "compact", "download", () => downloadBlob(gen.blob, collageFileName(spec, gen.blob))), drop));
+  }
+  details.append(body);
+  drawIcons(details);
+  return details;
 }
 
 function sheetChoice(name, legend, options, current, onPick, disabled) {

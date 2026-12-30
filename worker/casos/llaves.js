@@ -4,10 +4,11 @@
 import { asegurarEsquema } from "../datos/esquema.js";
 import { huella, tokenAleatorio } from "./cuentas.js";
 import {
-  FIRMA_GASTO, PERMISO_SEGUNDOS, RETO_SEGUNDOS, activaAlCrear, esGastoGrande, estadoDeLlave, firmaFresca, nombreDeEquipo,
+  FIRMA_GASTO, PERMISO_SEGUNDOS, RETO_SEGUNDOS, activaAlCrear, activaAlFirmar, esGastoGrande, estadoDeLlave, firmaFresca, nombreDeEquipo,
 } from "../dominio/llaves.js";
 
 export const COOKIE_GASTO = "cp_gasto";
+const adminLibre = (env) => String(env.LLAVE_ADMIN_LIBRE || "").toLowerCase() === "si";
 const ahora = () => Math.floor(Date.now() / 1000);
 
 export const MENSAJES = {
@@ -83,7 +84,7 @@ export async function registrarLlave(env, webauthn, { usuario, sesionHash, respu
   const hayLlaveDeAdmin = Boolean(await env.DB.prepare(
     "SELECT 1 FROM llaves l JOIN usuarios u ON u.id = l.usuario_id WHERE u.rol = 'admin' AND l.estado = 'activa' LIMIT 1",
   ).first());
-  const activa = activaAlCrear({ rol: usuario.rol, hayLlaveDeAdmin, libre: String(env.LLAVE_ADMIN_LIBRE || "").toLowerCase() === "si" });
+  const activa = activaAlCrear({ rol: usuario.rol, hayLlaveDeAdmin, libre: adminLibre(env) });
   const momento = ahora();
   const nombre = nombreDeEquipo(agente);
   await env.DB.prepare(
@@ -118,8 +119,13 @@ export async function firmar(env, webauthn, { usuario, sesionHash, respuesta }) 
   if (!firma) return { error: "No se pudo comprobar tu huella con la llave de este dispositivo." };
   const momento = ahora();
   await env.DB.prepare("UPDATE llaves SET contador = ?, ultimo_uso = ? WHERE id = ?").bind(firma.contador, momento, llave.id).run();
-  if (llave.estado === "pendiente") return { codigo: "llave-pendiente" };
-  if (llave.vence <= momento) {
+  if (activaAlFirmar({ rol: usuario.rol, estado: llave.estado, libre: adminLibre(env) })) {
+    await env.DB.prepare("UPDATE llaves SET estado = 'activa', aprobada_por = ?, aprobada_en = ?, vence = ? WHERE id = ? AND estado = 'pendiente'")
+      .bind(usuario.id, momento, momento + PERMISO_SEGUNDOS, llave.id).run();
+    await auditar(env, usuario.id, "llave-recuperada", llave.nombre);
+  } else if (llave.estado === "pendiente") {
+    return { codigo: "llave-pendiente" };
+  } else if (llave.vence <= momento) {
     await env.DB.prepare("UPDATE llaves SET vence = ? WHERE id = ?").bind(momento + PERMISO_SEGUNDOS, llave.id).run();
     await auditar(env, usuario.id, "llave-renovada-huella", llave.nombre);
   }
@@ -174,7 +180,7 @@ export async function miPermiso(request, env, sesion) {
 export async function listarLlaves(env) {
   await asegurarEsquema(env.DB);
   const { results } = await env.DB.prepare(
-    `SELECT l.id, l.nombre, l.estado, l.creada, l.aprobada_en, l.vence, l.ultimo_uso, u.id AS usuario_id, u.email, u.nombre AS persona,
+    `SELECT l.id, l.nombre, l.estado, l.creada, l.aprobada_en, l.vence, l.ultimo_uso, u.id AS usuario_id, u.email, u.nombre AS persona, u.rol,
             a.email AS aprobada_por
      FROM llaves l JOIN usuarios u ON u.id = l.usuario_id LEFT JOIN usuarios a ON a.id = l.aprobada_por
      ORDER BY CASE l.estado WHEN 'pendiente' THEN 0 WHEN 'activa' THEN 1 ELSE 2 END, u.email, l.creada DESC LIMIT 500`,

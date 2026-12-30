@@ -60,10 +60,10 @@ describe("grupos de la ficha de un personaje", () => {
 
 describe("grupos de la ficha de un escenario", () => {
   it("sin guion: vista general necesaria, detalle y aérea a pedido", () => {
-    expect(tiers(lugar, null)).toEqual({ view: "need", detail: "more", aerial: "more" });
+    expect(tiers(lugar, null)).toEqual({ view: "need", detail: "more", aerial: "more", reverse: "more" });
   });
   it("aérea solo si un corte es aéreo; detalle como segunda foto de los demás", () => {
-    expect(tiers(lugar, [uso(1), uso(2)])).toEqual({ view: "need", detail: "script", aerial: "more" });
+    expect(tiers(lugar, [uso(1), uso(2)])).toEqual({ view: "need", detail: "script", aerial: "more", reverse: "more" });
     const all = sheetTiers("location", sheetTargets(lugar), [uso(1), uso(5, { aerial: true })]);
     expect(all.get("aerial")).toEqual({ tier: "script", reason: "Corte 5 es plano aéreo" });
     expect(all.get("detail").reason).toBe("Segunda foto en corte 1");

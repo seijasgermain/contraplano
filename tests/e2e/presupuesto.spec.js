@@ -44,7 +44,7 @@ test("el presupuesto sale de la propuesta y se aprueba antes de los prompts", as
 
   // Margen: con 0 fallos en todo, el total con margen es igual a la base.
   await card.locator("summary", { hasText: "Margen de error" }).click();
-  for (const k of ["imagen", "imagen", "video", "lipsync", "voces", "sonido"]) {
+  for (const k of ["referencias", "imagen", "imagen", "video", "lipsync", "voces", "sonido"]) {
     await card.locator(".budget-margin-row", { has: page.locator(`[data-margin="${k}"]`) }).getByRole("button", { name: /^Menos/ }).click();
   }
   await expect(page.locator("#budget-total")).toHaveText(await page.locator("#budget-base").textContent());

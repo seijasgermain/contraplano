@@ -155,6 +155,47 @@ test("Administración › Llaves de gasto: renovar pide la huella y queda en el 
   await expect(page.locator("#llave-dialog")).toHaveCount(0);
 });
 
+test("un dispositivo de la administración en espera explica desde cuál aprobarlo, sin botón Aprobar propio", async ({ page }, testInfo) => {
+  await entrar(page);
+  await activarDispositivo(page);
+  const mia = await page.evaluate(() => fetch("/api/auth/estado", { headers: { "X-Contraplano": "1" } }).then((r) => r.json()).then((d) => d.usuario.id));
+  // La nube de prueba activa sola a la administración: se finge la lista con este equipo en espera y otro activo.
+  await page.route("**/api/admin/llaves", async (route) => {
+    const datos = await (await route.fetch()).json();
+    const suyas = datos.llaves.filter((l) => l.usuario_id === mia && l.estado === "activa").sort((a, b) => b.creada - a.creada);
+    await route.fulfill({ json: { llaves: [{ ...suyas[0], estado: "pendiente" }, { ...suyas[0], id: "otro", nombre: "iPhone · Safari" }] } });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#cuenta-menu").click();
+  await page.getByRole("button", { name: "Administración" }).click();
+  await page.locator("#abrir-llaves").click();
+  const panel = page.locator("#llaves-panel");
+  const espera = panel.locator('.llave-fila[data-estado="pendiente"]');
+  await expect(espera).toContainText("no puede aprobarse a sí mismo");
+  await expect(espera).toContainText("iPhone · Safari (belkis@example.com)");
+  await expect(espera.getByRole("button", { name: "Aprobar", exact: true })).toHaveCount(0);
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  if (process.env.CAPTURAS) await page.screenshot({ path: testInfo.outputPath("espera.png") });
+  await espera.getByRole("button", { name: "Ya está aprobado: usar mi huella" }).click();
+  await expect(panel.locator(".status").first()).toContainText("este dispositivo ya está activo");
+});
+
+test("Claves de servicios: si la nube no responde lo explica, y Reintentar carga todo", async ({ page }) => {
+  await entrar(page);
+  const cortar = (route) => route.abort("connectionfailed");
+  await page.route(/\/api\/admin\/(claves|higgsfield)$/, cortar);
+  await page.locator("#cuenta-menu").click();
+  await page.getByRole("button", { name: "Administración" }).click();
+  await page.locator("#abrir-claves").click();
+  await expect(page.locator("#claves-lista .status")).toContainText("La nube no respondió", { timeout: 10000 });
+  await expect(page.locator("#higgsfield .status")).toContainText("La nube no respondió");
+  await page.unroute(/\/api\/admin\/(claves|higgsfield)$/, cortar);
+  await page.locator("#claves-reintentar").click();
+  await expect(page.locator("#claves-lista .clave-fila").first()).toBeVisible();
+  await page.locator("#higgs-reintentar").click();
+  await expect(page.locator("#higgs-conectar")).toBeVisible();
+});
+
 test("Administración › Claves de servicios: registrar una clave y borrarla, con huella", async ({ page }) => {
   await entrar(page);
   await activarDispositivo(page);
@@ -222,23 +263,41 @@ test("analizar un video con la IA simulada trae el análisis completo y queda pa
   await expect(page.getByRole("checkbox", { name: /Escenas y arco/ })).toBeChecked();
 });
 
-test("buscar videoclips por BPM: 3 tarjetas con género, tipo y diferencia de tempo, y 2 más plegadas", async ({ page }) => {
+test("buscar videoclips por BPM: 3 tarjetas que dicen en qué se parecen, escucharlas, y 2 más plegadas", async ({ page }) => {
   await entrar(page);
   await page.locator('label:has(input[name="project-kind"][value="music"])').click();
   // El BPM se escribe en la tarjeta de la canción (plegada): se pone como al escribirlo.
   await page.locator("#music-bpm").evaluate((input) => { input.value = "140"; input.dispatchEvent(new Event("change", { bubbles: true })); });
   const tarjeta = page.locator("#reference-card");
   if (await tarjeta.getAttribute("data-folded") === "true") await tarjeta.locator(":scope > .card-heading").click();
+  // Cómo se siente tu canción: elegido a mano (sin analizar), bailable y desafiante.
+  await page.locator("#song-feel details").evaluate((d) => { d.open = true; });
+  await page.locator('#song-feel label:has(input[name="feel-rhythm"][value="Bailable"])').click();
+  await page.locator('#song-feel label:has(input[name="feel-voice"][value="Desafiante"])').click();
+  await expect(page.locator("#song-feel summary")).toContainText("Bailable · Desafiante");
+  await expect(page.locator("#song-feel summary")).toContainText("Elegido por ti");
   await page.locator("#find-music-references").click();
   const llave = page.locator("#llave-dialog");
   if (await llave.waitFor({ timeout: 3000 }).then(() => true, () => false)) await page.locator("#llave-confirmar").click();
   await expect(page.locator("#music-reference-status")).toContainText("5 referencias cumplen", { timeout: 15000 });
   const visibles = page.locator("#music-suggestions > .reference-card");
   await expect(visibles).toHaveCount(3);
-  await expect(page.locator("#music-suggestions .more-references summary")).toHaveText("Ver 2 más");
+  await expect(page.locator("#music-suggestions .more-references > summary")).toHaveText("Ver 2 más");
   await expect(visibles.first()).toContainText("respecto a tu canción");
   await expect(visibles.first()).toContainText("Inferido por la IA");
   await expect(page.locator("#music-suggestions")).not.toContainText("%");
+  // Primero las que se sienten como tu canción; cada tarjeta dice en qué se parece y en qué no.
+  await expect(visibles.first()).toContainText("Se parece en: tempo · sensación bailable");
+  await expect(page.locator("#music-suggestions")).toContainText("No se parece en: sensación");
+  // «Escuchar estas 3»: Gemini (simulado) las oye y la marca cambia.
+  await expect(page.locator("#listen-references")).toHaveText(/Escuchar estas 3/);
+  await expect(page.locator("#music-suggestions .listen-references")).toContainText("Costo estimado");
+  await page.locator("#listen-references").click();
+  await expect(page.locator("#music-reference-status")).toContainText("Oído por Gemini", { timeout: 15000 });
+  await expect(page.locator("#listen-references")).toHaveCount(0);
+  const oidas = await page.evaluate(() => window.contraplano.state.music.recommendations.slice(0, 3).map(r => r.heard));
+  expect(oidas).toEqual([true, true, true]);
+  await expect(visibles.first()).toContainText("Oído por Gemini");
   await visibles.first().getByRole("button", { name: "Usar como referencia" }).click();
   await expect(page.locator("#reference-url")).toHaveValue(/youtube\.com\/watch\?v=sim/);
   // El desglose: trae el BPM de la tarjeta, cuenta beats, dice si canta y resume el estilo de dirección.

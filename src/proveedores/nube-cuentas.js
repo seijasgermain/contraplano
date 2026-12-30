@@ -1,12 +1,13 @@
 // La nube de cuentas (/api/auth/* y /api/admin/*): traduce cada acción a su llamada HTTP.
 // Es el único lugar de la app que conoce esas rutas.
+import { pedirALaNube } from "./nube-pedir.js";
 
 const CABECERAS = { "X-Contraplano": "1", "Content-Type": "application/json" };
 
 /** @param {typeof fetch} [pedir] */
 export function crearNubeCuentas(pedir = (...argumentos) => fetch(...argumentos)) {
   async function api(ruta, { metodo = "GET", datos } = {}) {
-    const response = await pedir(ruta, { headers: CABECERAS, credentials: "same-origin", method: metodo, body: datos === undefined ? undefined : JSON.stringify(datos), redirect: "manual" });
+    const response = await pedirALaNube(pedir, ruta, { headers: CABECERAS, credentials: "same-origin", method: metodo, body: datos === undefined ? undefined : JSON.stringify(datos), redirect: "manual" });
     const json = response.headers.get("Content-Type")?.includes("json") ? await response.json().catch(() => null) : null;
     if (!response.ok) throw new Error(json?.error?.message || "La nube respondió " + response.status + ". Intenta otra vez.");
     return json || {};

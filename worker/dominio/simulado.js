@@ -77,7 +77,7 @@ function analisisCancion(texto) {
   const segundos = Number(String(texto).match(/canción completa de ([\d.]+) segundos/)?.[1]) || 120;
   const partes = 4;
   return {
-    bpm: 100, description: "Pop de ejemplo, energía media" + SIM,
+    bpm: 100, description: "Pop de ejemplo, energía media" + SIM, rhythm: ["Bailable"], voice: ["Alegre"], genre: "Pop",
     sections: Array.from({ length: partes }, (_, i) => ({ start: Math.round((segundos * i) / partes * 10) / 10, name: ["Intro", "Verso", "Coro", "Final"][i], type: ["intro", "verso", "coro", "final"][i], energy: i === 2 ? "alta" : "media", vocals: i === 1 || i === 2 })),
   };
 }
@@ -113,18 +113,19 @@ const promptImagen = (i) => "Cinematic still for cut " + i + ", a young person i
 const promptVideo = (i) => "The person walks toward the camera as it tracks slowly, cut " + i + SIM + ".";
 
 // Búsqueda por BPM: cinco canciones de ejemplo al tempo pedido, con género, tipo y porqué (todas marcadas como simuladas).
+// Con sensación e interpretación distintas, para ver «Se parece en / No se parece en» en las tarjetas.
 const CANCIONES = [
-  ["Artista Simulado Uno", "Cancion Uno", 0.4, "Pop", "Interpretación"],
-  ["Artista Simulado Dos", "Cancion Dos", -1.2, "Rock", "Narrativo"],
-  ["Artista Simulado Tres", "Cancion Tres", 2.1, "Pop", "Mixto"],
-  ["Artista Simulado Cuatro", "Cancion Cuatro", -0.3, "Electrónica", "Conceptual"],
-  ["Artista Simulado Cinco", "Cancion Cinco", 1.5, "Balada", "Interpretación"],
+  ["Artista Simulado Uno", "Cancion Uno", 0.4, "Pop", "Interpretación", ["Bailable"], ["Alegre"]],
+  ["Artista Simulado Dos", "Cancion Dos", -1.2, "Rock", "Narrativo", ["Pausada"], ["Dramática"]],
+  ["Artista Simulado Tres", "Cancion Tres", 2.1, "Pop", "Mixto", ["Enérgica"], ["Desafiante"]],
+  ["Artista Simulado Cuatro", "Cancion Cuatro", -0.3, "Electrónica", "Conceptual", ["Bailable", "Enérgica"], []],
+  ["Artista Simulado Cinco", "Cancion Cinco", 1.5, "Balada", "Interpretación", ["Lenta"], ["Romántica"]],
 ];
 
 export function cancionesDeEjemplo(texto) {
   const bpm = Number(String(texto || "").match(/tempo sea (\d{2,3}(?:[.,]\d)?) BPM/)?.[1]?.replace(",", ".")) || 120;
-  return { songs: CANCIONES.map(([artist, title, delta, genre, videoType]) => ({
-    artist, title, bpm: Math.round((bpm + delta) * 10) / 10, genre, videoType,
+  return { songs: CANCIONES.map(([artist, title, delta, genre, videoType, rhythm, voice]) => ({
+    artist, title, bpm: Math.round((bpm + delta) * 10) / 10, genre, videoType, rhythm, voice,
     source: "https://www.google.com/search?q=" + encodeURIComponent(artist + " " + title + " bpm"),
     reason: "Ejemplo para probar la búsqueda sin gastar" + SIM + ".",
   })) };
@@ -143,7 +144,7 @@ export function youtubeDeEjemplo(ruta, parametros) {
       const cancion = CANCIONES.find(([artista, titulo]) => idDe(artista + " " + titulo) === id);
       if (!cancion) return null;
       return { id, status: { privacyStatus: "public" }, statistics: { viewCount: String(12000000 + cancion[1].length * 1000000) },
-        snippet: { title: cancion[0] + " - " + cancion[1] + " (Official Video)", channelTitle: cancion[0] } };
+        snippet: { title: cancion[0] + " - " + cancion[1] + " (Official Video)", channelTitle: cancion[0] }, contentDetails: { duration: "PT3M30S" } };
     }).filter(Boolean) };
   }
   return { items: [] };
@@ -177,6 +178,8 @@ export function datosDeIA(esquema, texto) {
   if (tiene(esquema, "description", "wardrobe", "measures")) return { description: "Persona de ejemplo, pelo corto oscuro" + SIM, wardrobe: "Chaqueta negra y jeans azules", measures: "1,70 m" };
   if (tiene(esquema, "start", "reason")) return { start: 0, reason: "Empieza con el coro" + SIM };
   if (tiene(esquema, "ids")) return { ids: [] };
+  // «Escuchar estas 3»: lo que «oye» en el videoclip.
+  if (tiene(esquema, "rhythm", "voice") && Object.keys(props(esquema)).length === 2) return { rhythm: ["Bailable"], voice: ["Desafiante"] };
   if (tiene(esquema, "songs")) return cancionesDeEjemplo(texto);
   return rellenar(esquema);
 }

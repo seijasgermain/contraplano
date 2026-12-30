@@ -1,3 +1,53 @@
+# Buscar videoclips por BPM: un fallo de YouTube ya no corta la búsqueda (30-dic-2026)
+
+- Si YouTube falla con una canción (por ejemplo, se acabó la cuota gratis del día), la búsqueda sigue con las demás. Antes, un solo fallo cortaba toda la búsqueda.
+- Cuando se acaba la cuota, no se intenta buscar más (cada intento gasta), y si no quedó ningún videoclip, el aviso dice la causa real y cuándo se renueva.
+- Lo ya buscado en YouTube se recuerda 30 días en el dispositivo: repetir la búsqueda no vuelve a gastar cuota en las mismas canciones (cada búsqueda cuesta 100 de las 10 000 unidades diarias).
+
+# Referencias por sensación: canciones de Deezer con datos para comparar (30-dic-2026)
+
+- Cuando la búsqueda web trae pocas canciones, la lista se completa con Deezer, que solo da el tempo. Esas tarjetas salían con «Sin dato» en sensación, interpretación, género y videoclip. Ahora Gemini dice cómo se siente cada una (hasta 20, mismas listas cerradas, «Inferido por la IA», vacío si no la conoce) antes de revisar YouTube, y todo se ordena junto por parecido.
+- Solo se recomiendan las referencias que traen algo para comparar con tu canción. Las que coinciden solo en el tempo van aparte, plegadas («N coinciden solo en el tempo»), y se pueden escuchar para completar sus datos.
+- Deezer usa el género elegido en «Cómo se siente tu canción» para buscar (antes, solo el del artista).
+
+# Referencias por sensación: arreglo del orden antes de YouTube y avisos (30-dic-2026)
+
+- YouTube se revisa en orden (hasta 10 canciones) y para en 5 videoclips. Se revisaban en el orden que daba Gemini, así que una canción parecida solo en el tempo podía quitarle el lugar a otra que se siente igual. Ahora primero van las que coinciden en sensación, interpretación y género.
+- Aviso en rojo si la lista solo compara el tempo: cuando falta «Cómo se siente tu canción» o cuando la lista viene de una búsqueda anterior, sin esos datos.
+
+# Referencias en un solo collage (29-dic-2026)
+
+- **Collage del personaje y del escenario**, en cada ficha (proyecto y Biblioteca). Una sola imagen con la cara y el cuerpo de frente, de perfil y de espalda, o con cuatro vistas del lugar. Se elige estilo, modelo y calidad (4K para personajes, 2K para escenarios) y se ve el costo junto al de las fotos sueltas.
+- **Collage de vestuarios del video**, en Reparto: hasta 5 looks de todos los personajes, en maniquí sin cara. Si un look ya tiene foto, va adjunta. Si son solo uno o dos, avisa que las fotos sueltas cuestan menos.
+- **La app recorta y tú apruebas.** Busca la separación entre vistas, marca en amarillo la que no encuentra y deja mover las líneas. Cada vista tiene «Usar», «Omitir» y «Rehacer solo esta». A los cortes les llega solo la vista que necesitan, nunca el collage entero.
+- **Por mi cuenta:** copia el prompt del collage con sus fotos y sube el resultado; pasa por el mismo recorte.
+- El collage entero queda en la carpeta Referencias (local y Drive) apenas se crea, en los proyectos.
+- **Escenarios:** nueva vista «Otro ángulo». Se manda como segunda foto en un contraplano, o si no hay detalle.
+- Las fotos de ángulo y de maniquí llevan en el prompt del corte la indicación de no copiar esa ropa o ese maniquí.
+- **Presupuesto:** nueva fila «Referencias» (collages, fotos sueltas o por mi cuenta). Un presupuesto ya aprobado no se marca como cambiado.
+- Las fotos sueltas de «Crear la ficha con IA» siguen igual.
+
+# Referencias de videoclip: sensación, interpretación y género, no solo BPM (30-dic-2026)
+
+- **Pedido de Belkis:** para «No escucho opiniones» (merengue, 135 BPM) salía «What's Up?» (rock, 134 BPM): mismo tempo, pero se siente muy distinta. La app ordenaba solo por tempo, género y tipo de videoclip, y la lista de géneros no tenía Merengue.
+- **Cómo se siente tu canción** (encima de «Buscar videoclips por BPM»): sensación rítmica (Bailable, Enérgica, Constante, Pausada, Lenta) e interpretación (Desafiante, Empoderada, Alegre, Dramática, Íntima, Melancólica, Romántica, Sensual), hasta 2 de cada una, y el género. «Analizar canción» lo propone al escucharla («Oído por Gemini»); se cambia a mano sin volver a pagar («Elegido por ti»).
+- **Géneros nuevos:** Merengue, Bachata, Bolero, Vallenato, R&B e Indie/Alternativo.
+- **Búsqueda:** pide canciones que se sientan igual aunque sean de otro género, y de cada una su sensación e interpretación («Inferido por la IA»; vacío si no lo sabe).
+- **Tarjetas:** «Se parece en» y «No se parece en», dato por dato y con su marca, y «Sin dato» para lo que falta. El porqué de la IA queda plegado. Orden: sensación e interpretación pesan el doble que el género y el tipo; el género suma, pero nunca descarta; luego, cercanía de tempo. Sin porcentajes.
+- **Escuchar estas 3** (opcional): Gemini oye los videoclips de las tarjetas (YouTube, 0,2 fotogramas por segundo) y confirma la sensación y la interpretación («Oído por Gemini»). Antes muestra el costo estimado con la duración que da YouTube.
+- **Por fuera:** el pedido copiado lleva lo mismo y la respuesta pegada arma las mismas tarjetas.
+- **Staging simulado:** canciones de ejemplo con sensaciones distintas y «escucha» simulada.
+
+# Cuando la nube no responde (29-dic-2026)
+
+- En Tu cuenta y Administración, una consulta que se corta se repite sola hasta dos veces. Si sigue sin respuesta, dice qué revisar en vez de «Failed to fetch».
+- **Claves de servicios** y la tarjeta de Higgsfield tienen «Reintentar». Un cambio (guardar, borrar, aprobar) nunca se repite solo.
+
+# Dispositivo de la administración en espera (29-dic-2026)
+
+- **Llaves de gasto:** si el dispositivo que espera aprobación es el mismo desde el que miras, ya no muestra «Aprobar», que no podía funcionar. Dice que no puede aprobarse a sí mismo y desde qué dispositivo activo hacerlo.
+- **Recuperación:** `LLAVE_ADMIN_LIBRE="si"` también activa, con la huella, un dispositivo de la administración que ya estaba esperando. Antes solo servía para llaves nuevas y el dispositivo quedaba sin salida. Sin la variable, ningún dispositivo pendiente se aprueba solo. Queda anotado en el historial.
+
 # Conectar Higgsfield con tu plan · fase 1 (29-dic-2026)
 
 - **Administración › Claves de servicios › Higgsfield (tu plan).** «Conectar Higgsfield» pide la huella, abre la página de Higgsfield para entrar con la cuenta y vuelve a la app. No se copia ninguna clave. Usa los créditos del plan, no el saldo aparte de su API.

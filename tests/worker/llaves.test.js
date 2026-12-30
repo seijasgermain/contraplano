@@ -162,6 +162,32 @@ describe("llave del dispositivo", () => {
     expect((await ana.pedir("/api/admin/llaves")).status).toBe(403);
   });
 
+  it("un equipo pendiente de la administración no se aprueba solo; con LLAVE_ADMIN_LIBRE su huella lo activa", async () => {
+    mockUpstream();
+    const env = cuentasEnv();
+    const admin = await crearAdmin(env);
+    await activar(admin, await crearAutenticador(ORIGIN));
+    const ana = await invitada(env, admin);
+    const mac = navegador(env);
+    expect((await mac.pedir("/api/auth/entrar", { method: "POST", body: { email: "belkis@example.com", clave: CLAVE } })).status).toBe(200);
+    const llaveMac = await crearAutenticador(ORIGIN);
+    expect((await activar(mac, llaveMac)).estado).toBe("pendiente");
+    const pendiente = (await (await mac.pedir("/api/admin/llaves")).json()).llaves.find((l) => l.estado === "pendiente");
+    expect(pendiente.rol).toBe("admin");
+    expect((await (await huella(mac, llaveMac)).json()).error.code).toBe("llave-pendiente");
+    expect((await mac.pedir("/api/admin/llaves", { method: "POST", body: { accion: "aprobar", llave_id: pendiente.id } })).status).toBe(403);
+    expect((await gemini(mac)).status).toBe(403);
+
+    env.LLAVE_ADMIN_LIBRE = "si";
+    const telefonoAna = await crearAutenticador(ORIGIN);
+    await activar(ana, telefonoAna);
+    expect((await (await huella(ana, telefonoAna)).json()).error.code).toBe("llave-pendiente");
+    expect((await huella(mac, llaveMac)).status).toBe(200);
+    env.LLAVE_ADMIN_LIBRE = "";
+    expect((await gemini(mac)).status).toBe(200);
+    expect((await (await mac.pedir("/api/admin/seguridad")).json()).eventos.map((e) => e.accion)).toContain("llave-recuperada");
+  });
+
   it("la administración renueva una vencida, quita una llave al instante, quita todas y bloquea todo", async () => {
     mockUpstream();
     const env = cuentasEnv();

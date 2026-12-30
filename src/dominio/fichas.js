@@ -8,6 +8,7 @@ export const REF_ROLES = {
   view: { label: "Vista general", file: "vista", types: ["location", "object", "style"] },
   detail: { label: "Detalle u otra vista", file: "detalle", types: ["location"] },
   aerial: { label: "Vista aérea", file: "aerea", types: ["location"] },
+  reverse: { label: "Otro ángulo", file: "otro-angulo", types: ["location"] },
   // Hoja completa del personaje (opcional): se guarda entera y cada corte usa como máximo una de estas fotos.
   "angle-front": { label: "De frente", file: "frente", types: ["character"], sheet: "angle", short: "de frente" },
   "angle-34": { label: "Tres cuartos", file: "tres-cuartos", types: ["character"], sheet: "angle", short: "tres cuartos" },
@@ -27,7 +28,7 @@ export const SHEET_ROLES = Object.keys(REF_ROLES).filter(role => REF_ROLES[role]
 export function sheetRoleFor(fileName, type = "character") {
   const name = nameKey(fileName.replace(/\.[a-z0-9]{2,5}$/i, ""));
   if (type === "location") {
-    return [["aerial", /aere|aerial|drone|cenital|pajaro/], ["detail", /detalle|detail|otra vista/], ["view", /vista general|general|exterior|interior|establishing|vista|principal/]]
+    return [["reverse", /otro angulo|contraplano|reverse/], ["aerial", /aere|aerial|drone|cenital|pajaro/], ["detail", /detalle|detail|otra vista/], ["view", /vista general|general|exterior|interior|establishing|vista|principal/]]
       .find(([, pattern]) => pattern.test(name))?.[0] || "";
   }
   const rules = [
@@ -75,10 +76,14 @@ export const LOCATION_PROMPTS = {
   view: "Wide establishing shot that shows the whole place.",
   detail: "Closer view of a characteristic corner or detail of the same place, from a different angle.",
   aerial: "Aerial drone view from above of the same place, showing its layout and surroundings.",
+  reverse: "Wide view of the same place seen from a different camera position.",
 };
 
+/** Vistas de un escenario, en el orden en que se crean y se mandan. */
+export const LOCATION_ROLES = ["view", "detail", "aerial", "reverse"];
+
 export function sheetTargets(adapter) {
-  if (adapter.type === "location") return ["view", "detail", "aerial"].map((role, index) => ({ key: role, role, look: "", label: REF_ROLES[role].label, order: index + 1, group: "Vistas del lugar (en este orden)" }));
+  if (adapter.type === "location") return LOCATION_ROLES.map((role, index) => ({ key: role, role, look: "", label: REF_ROLES[role].label, order: index + 1, group: "Vistas del lugar (en este orden)" }));
   if (adapter.type === "object") return [{ key: "view", role: "view", look: "", label: "Foto del objeto", group: "Foto" }];
   const targets = [{ key: "face", role: "face", look: "", label: "Cara de frente", group: "Cara" }];
   for (const look of adapter.looks()) targets.push({ key: "body-" + look.id, role: "body", look: look.id, label: "Cuerpo entero · " + look.name, group: "Cuerpo y vestuario" });
@@ -193,6 +198,10 @@ export function sheetWanted(cut) {
   return wanted.sort((a, b) => (kind(a) === kind(b) ? 0 : (kind(a) === "expression") === close ? -1 : 1));
 }
 
+// Planos que miran el lugar desde el otro lado.
+export const REVERSE_SHOT = /\b(contraplano|contracampo|angulo opuesto|reverse shot|reverse angle)\b/;
+export const reverseShot = (cut) => REVERSE_SHOT.test(shotText(cut));
+
 export const aerialShot = (cut) => AERIAL_SHOT.test(shotText(cut));
 
 /** «Corte 4», «Cortes 4 y 11», «Cortes 4, 7 y 11» o «Cortes 4, 7, 11 y 3 más». */
@@ -229,11 +238,12 @@ export function sheetTiers(type, targets, uses) {
       } else {
         reason = "Ningún corte usa este look";
       }
-    } else if (has && (target.role === "detail" || target.role === "aerial")) {
-      const cuts = uses.filter(use => (target.role === "aerial") === Boolean(use.aerial));
+    } else if (has && ["detail", "aerial", "reverse"].includes(target.role)) {
+      // La segunda foto del corte: la aérea, el otro ángulo o, si no pide ninguno, el detalle.
+      const cuts = uses.filter(use => target.role === (use.aerial ? "aerial" : use.reverse ? "reverse" : "detail"));
       if (cuts.length) {
         tier = "script";
-        reason = target.role === "aerial" ? cutsLabel(pick(cuts)) + (cuts.length === 1 ? " es plano aéreo" : " son planos aéreos") : "Segunda foto en " + cutsLabel(pick(cuts)).toLowerCase();
+        reason = target.role === "aerial" ? cutsLabel(pick(cuts)) + (cuts.length === 1 ? " es plano aéreo" : " son planos aéreos") : target.role === "reverse" ? cutsLabel(pick(cuts)) + " · contraplano" : "Segunda foto en " + cutsLabel(pick(cuts)).toLowerCase();
       }
     } else if (has && REF_ROLES[target.role]?.sheet) {
       const cuts = uses.filter(use => use.wanted[0] === target.role);
@@ -270,6 +280,6 @@ export function refPhotoKey(entry) {
 export function refHasPhoto(key, info) {
   if (key.endsWith(":look")) return Boolean(info.look && bodyPhoto(info.item, info.look));
   if (info.what === "persona") return Boolean(facePhoto(info.item));
-  if (info.what === "escenario") return info.item.photos.some(photo => ["view", "detail", "aerial"].includes(photo.role));
+  if (info.what === "escenario") return info.item.photos.some(photo => LOCATION_ROLES.includes(photo.role));
   return Boolean(viewPhoto(info.item));
 }
