@@ -89,6 +89,37 @@ export function rankReferences(refs, bpm, artist = {}, feel = null) {
     .map(item => item.ref);
 }
 
+/** Si la referencia trae algo para comparar con tu canción además del tempo (sensación, interpretación, género o videoclip). */
+export function comparable(ref) {
+  return Boolean(ref?.rhythm?.length || ref?.voice?.length || known(ref?.genre) || ref?.videoType);
+}
+
+/**
+ * Lo que la IA dijo de canciones que llegaron sin esos datos (Deezer, GetSongBPM): se suma a cada una por su id,
+ * solo con palabras de las listas cerradas. Lo que ya traía la canción no se cambia.
+ */
+export function addDescriptions(songs, result, { genres = [], types = [] } = {}) {
+  const byId = new Map();
+  for (const item of Array.isArray(result?.songs) ? result.songs : []) {
+    const id = String(item?.id ?? "").trim();
+    if (id && !byId.has(id)) byId.set(id, item);
+  }
+  return songs.map(song => {
+    const said = byId.get(String(song.id));
+    if (!said || comparable(song)) return song;
+    const out = { ...song };
+    const rhythm = cleanFeels(said.rhythm, RHYTHM_FEELS);
+    const voice = cleanFeels(said.voice, VOCAL_STYLES);
+    const genre = cleanLabel(said.genre, genres);
+    const videoType = cleanLabel(said.videoType, types);
+    if (rhythm.length) out.rhythm = rhythm;
+    if (voice.length) out.voice = voice;
+    if (genre) out.genre = genre;
+    if (videoType) out.videoType = videoType;
+    return out;
+  });
+}
+
 const lower = values => values.map(value => value.toLowerCase()).join(", ");
 
 /**

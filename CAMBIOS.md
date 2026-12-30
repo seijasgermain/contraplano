@@ -1,3 +1,9 @@
+# Referencias por sensación: canciones de Deezer con datos para comparar (30-dic-2026)
+
+- Cuando la búsqueda web trae pocas canciones, la lista se completa con Deezer, que solo da el tempo. Esas tarjetas salían con «Sin dato» en sensación, interpretación, género y videoclip. Ahora Gemini dice cómo se siente cada una (hasta 20, mismas listas cerradas, «Inferido por la IA», vacío si no la conoce) antes de revisar YouTube, y todo se ordena junto por parecido.
+- Solo se recomiendan las referencias que traen algo para comparar con tu canción. Las que coinciden solo en el tempo van aparte, plegadas («N coinciden solo en el tempo»), y se pueden escuchar para completar sus datos.
+- Deezer usa el género elegido en «Cómo se siente tu canción» para buscar (antes, solo el del artista).
+
 # Referencias por sensación: arreglo del orden antes de YouTube y avisos (30-dic-2026)
 
 - YouTube se revisa en orden (hasta 10 canciones) y para en 5 videoclips. Se revisaban en el orden que daba Gemini, así que una canción parecida solo en el tempo podía quitarle el lugar a otra que se siente igual. Ahora primero van las que coinciden en sensación, interpretación y género.
