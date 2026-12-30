@@ -1,3 +1,8 @@
+# Dispositivo de la administración en espera (29-dic-2026)
+
+- **Llaves de gasto:** si el dispositivo que espera aprobación es el mismo desde el que miras, ya no muestra «Aprobar», que no podía funcionar. Dice que no puede aprobarse a sí mismo y desde qué dispositivo activo hacerlo.
+- **Recuperación:** `LLAVE_ADMIN_LIBRE="si"` también activa, con la huella, un dispositivo de la administración que ya estaba esperando. Antes solo servía para llaves nuevas y el dispositivo quedaba sin salida. Sin la variable, ningún dispositivo pendiente se aprueba solo. Queda anotado en el historial.
+
 # Conectar Higgsfield con tu plan · fase 1 (29-dic-2026)
 
 - **Administración › Claves de servicios › Higgsfield (tu plan).** «Conectar Higgsfield» pide la huella, abre la página de Higgsfield para entrar con la cuenta y vuelve a la app. No se copia ninguna clave. Usa los créditos del plan, no el saldo aparte de su API.

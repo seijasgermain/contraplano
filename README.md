@@ -152,4 +152,4 @@ Se conecta desde Administración › Claves de servicios, sin claves ni variable
 
 ## Llave del dispositivo para gastar
 
-Con cuentas, cada gasto de IA exige que el dispositivo tenga su llave (huella o cara) y un permiso de 30 días. Lo explica `CAMBIOS.md`. Si la administración pierde todos sus dispositivos: en Cloudflare, Variables and Secrets, agrega `LLAVE_ADMIN_LIBRE` = `si`, activa el dispositivo nuevo y vuelve a borrar la variable.
+Con cuentas, cada gasto de IA exige que el dispositivo tenga su llave (huella o cara) y un permiso de 30 días. Lo explica `CAMBIOS.md`. Si la administración pierde todos sus dispositivos: en Cloudflare, Variables and Secrets, agrega `LLAVE_ADMIN_LIBRE` = `si`, activa el dispositivo nuevo con la huella (sirve también si ya figuraba «Esperando aprobación») y vuelve a borrar la variable.
