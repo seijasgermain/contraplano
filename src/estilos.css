@@ -227,6 +227,17 @@ details[open] > summary .chevron { rotate: 180deg; }
 .music-suggestions .chapter .inline-actions { margin-top: 8px; }
 .reference-reason { margin-top: 7px; font-size: 13px; color: var(--muted); }
 .reference-reason .mark-tag { margin-right: 4px; }
+.song-feel { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.song-feel > summary { cursor: pointer; color: var(--text); }
+.song-feel-value { color: var(--muted); }
+.song-feel .chip-group { margin-top: 10px; }
+.reference-like { margin-top: 7px; font-size: 13px; }
+.reference-like .mark-tag { margin-left: 2px; }
+.reference-unknown { margin-top: 4px; }
+.reference-why { margin-top: 6px; }
+.reference-why > summary { cursor: pointer; font-size: 13px; color: var(--accent-bright); }
+.listen-references { margin: 4px 0 10px; }
+.listen-references .help { margin: 6px 0 0; }
 .more-references > summary { display: flex; align-items: center; gap: 8px; padding: 6px 0; color: var(--accent-bright); font-weight: 750; cursor: pointer; }
 .more-references > .music-suggestions { padding-top: 6px; }
 .music-duration { color: var(--text); font-weight: 750; }
