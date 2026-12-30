@@ -1,3 +1,8 @@
+# Cuando la nube no responde (29-dic-2026)
+
+- En Tu cuenta y Administración, una consulta que se corta se repite sola hasta dos veces. Si sigue sin respuesta, dice qué revisar en vez de «Failed to fetch».
+- **Claves de servicios** y la tarjeta de Higgsfield tienen «Reintentar». Un cambio (guardar, borrar, aprobar) nunca se repite solo.
+
 # Dispositivo de la administración en espera (29-dic-2026)
 
 - **Llaves de gasto:** si el dispositivo que espera aprobación es el mismo desde el que miras, ya no muestra «Aprobar», que no podía funcionar. Dice que no puede aprobarse a sí mismo y desde qué dispositivo activo hacerlo.
