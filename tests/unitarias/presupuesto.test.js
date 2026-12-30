@@ -122,7 +122,7 @@ describe("aprobación", () => {
     expect(leido.aprobado).toMatchObject({ at: HOY, conMargen: c.conMargen, firma: "abc" });
     expect(leido.aprobado.proveedores).toHaveLength(3);
     expect(restaurarPresupuesto({ aprobado: { at: "no", base: 1, conMargen: 2 } }).aprobado).toBeNull();
-    expect(restaurarPresupuesto(null)).toEqual({ margen: { ...MARGEN_INICIAL }, aprobado: null, voces: "", propio: { tareas: { imagen: false, video: false, lipsync: false }, cortes: {} }, tomas: true, boca: true, lote: false });
+    expect(restaurarPresupuesto(null)).toEqual({ margen: { ...MARGEN_INICIAL }, aprobado: null, voces: "", propio: { tareas: { imagen: false, video: false, lipsync: false }, cortes: {} }, tomas: true, boca: true, lote: false, referencias: "collage" });
     // Un proyecto con presupuesto anterior sigue con un video por corte hasta que se elija otra cosa.
     expect(restaurarPresupuesto({ margen: {} })).toMatchObject({ tomas: false, boca: false });
   });
@@ -260,7 +260,7 @@ describe("tomas largas en el presupuesto", () => {
     expect(sand.base).toBeCloseTo(juntas * 0.05, 2);
     expect(sand.conMargen).toBeCloseTo(juntas * 0.05 * 2, 2);
     const wave = s.proveedores.find((p) => p.id === "wavespeed");
-    expect(wave.base + sand.base).toBeCloseTo(tarea(s, "imagen").base + v.base + tarea(s, "lipsync").base, 2);
+    expect(wave.base + sand.base).toBeCloseTo(tarea(s, "referencias").base + tarea(s, "imagen").base + v.base + tarea(s, "lipsync").base, 2);
     expect(w.proveedores.some((p) => p.id === "sand")).toBe(false);
     // Sin tomas, el lote no hace nada.
     expect(calcularPresupuesto(d, { ...el, lote: true }, MARGEN_INICIAL, HOY).proveedores.some((p) => p.id === "sand")).toBe(false);

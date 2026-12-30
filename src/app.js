@@ -16,6 +16,8 @@ import { pintarReparto } from "./pantallas/reparto.js";
 import { pintarCortes, vistaCortes } from "./pantallas/cortes.js";
 import { pintarFinal } from "./pantallas/final.js";
 import { AI_PRICES } from "../compartido/precios.js";
+import { pintarRecorte, pixelesDe, recortarVista } from "./pantallas/collage.js";
+import { COLLAGE_ASPECT, MAX_LOOKS_COLLAGE, PLANTILLAS, ajustarLineas, calidadCollage, costoCollage, costoSueltas, plantillaLooks, promptEscenario, promptPersonaje, promptVestuarios } from "./dominio/collage.js";
 import { pintarGastoContraPresupuesto, pintarPrecios, pintarPresupuesto } from "./pantallas/presupuesto.js";
 import { BOCA_MAGI, FUENTES, MARGEN_MAX, NOMBRE_TAREA, aplicarPreciosPropios, aprobar as aprobarPresupuesto, calcularPresupuesto, cambiarPrecio, datosDelPlan, dolares, estadoGasto, firmaPresupuesto, gastoReal, leerValor, opcionesDeModelos, preciosDe, preciosPropios, restaurarPrecio, restaurarPresupuesto } from "./dominio/presupuesto.js";
 import { MODOS_MUSICA, MUSICA_CORTE, SENTIMIENTOS, modoMusica, musicaDelCorte, nombrePieza, piezasPorCorte, promptMusica, sentimiento, textoPieza, tramosSentimiento } from "./dominio/musica.js";
@@ -32,7 +34,7 @@ import { cleanMarks, crc32, hashText, joinWhat, joinWords, list, nameKey, pad2, 
 import { parseClock, rangeOf, sec, sizeText, tenths, timecode } from "./dominio/tiempo.js";
 import { EFFORT_LABELS, ELEVEN_MODELS, MODEL_CATALOG, PROVIDERS, SONIDO_PRECIOS, WAVE_IMAGE_MODELS, WAVE_LIPSYNC_MODELS, WAVE_TALK_MODELS, WAVE_VIDEO_MODELS } from "./dominio/modelos.js";
 import { AUDIO_LANGS, AUDIO_MODES, DEEZER_SPAN, VOICE_EDGE, asBpm, clipAnalysis, clipExtension, clipLabel, countableBpm, formattedAudio, narrationScript, normalizeMusicAnalysis, tempoAt, tempoAutocorr, tempoFft, validMusicDuration, voiceEnvelope, voiceLevels, voiceLoudness } from "./dominio/audio.js";
-import { REF_ROLES, SHEET_ROLES, SHEET_STYLES, aerialShot, bodyPhoto, facePhoto, refHasPhoto, refPhotoKey, sheetPrompt, sheetRealistic, sheetRoleFor, sheetOwnText, sheetTargets, sheetTextPrompt, sheetTiers, sheetWanted, viewPhoto } from "./dominio/fichas.js";
+import { LOCATION_ROLES, REF_ROLES, SHEET_ROLES, reverseShot, SHEET_STYLES, aerialShot, bodyPhoto, cutsLabel, facePhoto, refHasPhoto, refPhotoKey, sheetPrompt, sheetRealistic, sheetRoleFor, sheetOwnText, sheetTargets, sheetTextPrompt, sheetTiers, sheetWanted, viewPhoto } from "./dominio/fichas.js";
 import { addLookWardrobe, garmentName, lookSpans, lookSwaps, lookTerms, nextLookId, sameGarment, scriptWardrobe, suggestedLookName, suggestedLookWardrobe, wardrobeCheck, wardrobeFixReport, wardrobeFixRules, wardrobeIssue } from "./dominio/vestuario.js";
 import { ARTIST_GENRES, ARTIST_TYPES, ARTIST_WHO, BPM_TOLERANCE, DRIVE_FILE_ID, LIB_ID, LOOK_ID, MAX_CUT_VERSIONS, MAX_LOOKS, MAX_REF_ITEMS, MAX_REF_PHOTOS, PHOTO_ID, REF_TYPES, STYLE_PALETTES, STYLE_TONES, STYLE_VISUALS, isDateText, toneGuides, toneMoods, isoDate, parseVideoURL, planKeyOf, safeMusicReference, songSignature, tempoSource, validEdgeUnits, validRange, validatePlan, voiceTrimValue } from "./dominio/proyecto.js";
 import { anotarAccion, anotarGasto, gastoDeElevenLabs, gastoDeIA, gastoDeSand, gastoDeWaveSpeed } from "./dominio/registro.js";
@@ -61,6 +63,7 @@ const CUT_TAB = { image: "image", video: "animation", lip: "lipsync" };
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const SVG_PATHS = {
+  layers: "M4 4h16v16H4zM4 12h16M12 4v16",
   user: "M12 12A4 4 0 1 0 12 4A4 4 0 1 0 12 12ZM4 21Q4 15 12 15Q20 15 20 21",
   refresh: "M20 12A8 8 0 1 1 17.7 6.3M20 3.5V9H14.5",
   splice: "M3 8L8 3H21L16 8ZM3 16L8 11H21L16 16ZM3 21H16L21 16",
@@ -2308,6 +2311,7 @@ function budgetChoice() {
   // «Por mi cuenta» en una tarea: se hace fuera y cuenta US$ 0 (src/dominio/por-mi-cuenta.js).
   const mine = (task) => b.propio?.tareas?.[task] === true;
   return {
+    referencias: b.referencias || "collage",
     imagen: mine("imagen") ? MIO : media.imageModel + "@" + media.imageRes,
     video: mine("video") ? MIO : media.videoModel + "@" + media.videoRes,
     lipsync: mine("lipsync") ? MIO : budgetMagiMouth() ? BOCA_MAGI : media.lipMode === "onestep" ? "onestep:" + media.talkModel + "@" + media.talkRes : "normal:" + media.lipModel + "@" + media.lipRes,
@@ -2466,6 +2470,11 @@ function chooseBudgetModel(task, value) {
     }
     if (mine) return refreshBudget("#budget-model-" + task);
   }
+  if (task === "referencias") {
+    budgetState().referencias = value;
+    keepDraft();
+    return refreshBudget("#budget-model-referencias");
+  }
   const { modo, id, res } = leerValor(value);
   if (task === "imagen" && WAVE_IMAGE_MODELS[id]) {
     media.imageModel = id; media.imageRes = res; remember("image", id); remember("image-res", res);
@@ -2537,6 +2546,11 @@ function renderBudgetVsReal() {
   const a = state.budget?.aprobado;
   if (!a || !state.plan) { pintarGastoContraPresupuesto(box, null); return; }
   const real = gastoReal(state.aiUsage, a.at);
+  // Un presupuesto aprobado antes de contar las referencias: lo gastado en ellas se suma a imágenes, como entonces.
+  if (!a.tareas.some((t) => t.id === "referencias")) {
+    const refs = real.tareas.find((t) => t.id === "referencias"), images = real.tareas.find((t) => t.id === "imagen");
+    images.gastado = Math.round((images.gastado + refs.gastado) * 100) / 100;
+  }
   const prov = (id) => a.proveedores.find((p) => p.id === id) || { conMargen: 0, nombre: id };
   const saldos = [];
   const waveNeed = Math.max(0, prov("wavespeed").conMargen - real.proveedores.wavespeed);
@@ -8597,11 +8611,14 @@ async function syncRefPhotos() {
 // Lo obligatorio (cara y vestuario de cada personaje, vista del escenario) nunca se recorta: si no cabe, no se genera.
 const REF_PRIORITY = { sheet: 0, prev: 1, object: 2, style: 3, extra: 4, "location-extra": 5 };
 
-// Segunda foto del escenario: la aérea solo si el plano es aéreo (AERIAL_SHOT); si no, el detalle (si cabe).
+// Segunda foto del escenario: la aérea solo si el plano es aéreo (AERIAL_SHOT), el otro ángulo en un contraplano y,
+// si no, el detalle (o el otro ángulo, si no hay detalle).
 function locationExtra(cut, photos) {
   const aerial = photos.find(photo => photo.role === "aerial");
   if (aerial && aerialShot(cut)) return aerial;
-  return photos.find(photo => photo.role === "detail") || null;
+  const reverse = photos.find(photo => photo.role === "reverse");
+  if (reverse && reverseShot(cut)) return reverse;
+  return photos.find(photo => photo.role === "detail") || reverse || null;
 }
 
 function sheetExtra(cut, item) {
@@ -8630,7 +8647,7 @@ function assembleRefs(cut, model) {
     if (extra) entries.push({ kind: "sheet", key: "sheet:" + extra.id, item, look, photo: extra, required: false });
   }
   if (refs.location) {
-    const order = ["view", "detail", "aerial"];
+    const order = LOCATION_ROLES;
     const views = refs.location.photos.filter(photo => order.includes(photo.role) && !refStore.missing.has(photo.id)).sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role));
     if (views.length) {
       entries.push({ kind: "location", key: "loc:" + views[0].id, item: refs.location, photo: views[0], required: true });
@@ -8696,15 +8713,16 @@ function refPromptBlock(list, refs, lang = state.promptLang) {
     switch (entry.kind) {
       case "face": return en ? "Image " + n + " is " + item.name + " (character " + item.id + "): keep exactly this person's face, hair, skin tone, age and features." :
         "La imagen " + n + " es " + item.name + " (personaje " + item.id + "): mantén exactamente su cara, cabello, tono de piel, edad y rasgos.";
-      case "body": return en ? "Image " + n + " shows the outfit of " + item.name + look + ": keep this wardrobe exactly." :
-        "La imagen " + n + " muestra el vestuario de " + item.name + look + ": mantén exactamente esta ropa.";
-      case "sheet": return en ? "Image " + n + " is " + item.name + " (" + item.id + ") " + SHEET_EN[entry.photo.role] + ": the same person, use it only for the angle or expression." :
-        "La imagen " + n + " es " + item.name + " (" + item.id + ") " + REF_ROLES[entry.photo.role].short + ": la misma persona; úsala solo para el ángulo o la expresión.";
+      case "body": return en ? "Image " + n + " shows the outfit of " + item.name + look + ": keep this wardrobe exactly." + (entry.photo?.maniqui ? " It is on a mannequin: take only the clothes and put them on the person, never copy the mannequin." : "") :
+        "La imagen " + n + " muestra el vestuario de " + item.name + look + ": mantén exactamente esta ropa." + (entry.photo?.maniqui ? " Está en un maniquí: toma solo la ropa y pónsela a la persona, sin copiar el maniquí." : "");
+      case "sheet": return en ? "Image " + n + " is " + item.name + " (" + item.id + ") " + SHEET_EN[entry.photo.role] + ": the same person, use it only for the angle or expression, not for the clothes." :
+        "La imagen " + n + " es " + item.name + " (" + item.id + ") " + REF_ROLES[entry.photo.role].short + ": la misma persona; úsala solo para el ángulo o la expresión, no para la ropa.";
       case "location": return (en ? "Image " + n + " is the setting " + item.id + ", " + item.name + ": keep its architecture, materials and atmosphere." :
         "La imagen " + n + " es el escenario " + item.id + ", " + item.name + ": mantén su arquitectura, materiales y atmósfera.") +
         (plain(item.measures) ? (en ? " Real size: " + plain(item.measures) + "; keep people and objects at that scale." : " Medidas reales: " + plain(item.measures) + "; mantén a las personas y objetos a esa escala.") : "");
       case "location-extra": return entry.photo?.role === "aerial" ?
         (en ? "Image " + n + " is an aerial view of the setting " + item.id + ": keep its layout and surroundings." : "La imagen " + n + " es una vista aérea del escenario " + item.id + ": mantén su distribución y su entorno.") :
+        entry.photo?.role === "reverse" ? (en ? "Image " + n + " is the setting " + item.id + " seen from another camera position: the same place." : "La imagen " + n + " es el escenario " + item.id + " visto desde otra posición de cámara: el mismo lugar.") :
         (en ? "Image " + n + " is another view or detail of the setting " + item.id + "." : "La imagen " + n + " es otra vista o un detalle del escenario " + item.id + ".");
       case "prev": return en ? "Image " + n + " is the previous shot (cut " + pad2(entry.cutIndex) + "): keep continuity of lighting, positions and wardrobe." :
         "La imagen " + n + " es el plano anterior (corte " + pad2(entry.cutIndex) + "): mantén la continuidad de luz, posiciones y vestuario.";
@@ -9425,7 +9443,7 @@ function refsMediaBlock(cut, model) {
       if (url) thumb.src = url;
       thumb.alt = "";
       const what = entry.item ? entry.item.id + " · " + entry.item.name : entry.kind === "prev" ? "Corte " + pad2(entry.cutIndex) : "Foto extra";
-      const role = entry.kind === "sheet" ? REF_ROLES[entry.photo.role].short : { face: "cara", body: "vestuario" + (entry.look ? " · " + entry.look.name : ""), location: "escenario", "location-extra": entry.photo?.role === "aerial" ? "vista aérea" : "detalle", prev: "continuidad", object: "objeto", style: "estilo", extra: "solo esta vez" }[entry.kind];
+      const role = entry.kind === "sheet" ? REF_ROLES[entry.photo.role].short : { face: "cara", body: "vestuario" + (entry.look ? " · " + entry.look.name : ""), location: "escenario", "location-extra": entry.photo?.role === "aerial" ? "vista aérea" : entry.photo?.role === "reverse" ? "otro ángulo" : "detalle", prev: "continuidad", object: "objeto", style: "estilo", extra: "solo esta vez" }[entry.kind];
       const colorInfo = palette.get(refPhotoKey(entry));
       const figure = el("figure", "media-ref", thumb, el("figcaption", "", ...(colorInfo ? [refTag(colorInfo), " "] : []), el("b", "", "Imagen " + (index + 1)), " " + what + " · " + role));
       if (colorInfo) {
@@ -9531,7 +9549,7 @@ function creatableForCut(cut) {
       target: { key: "body-" + look.id, role: "body", look: look.id, label: "Cuerpo entero · " + look.name, group: "Cuerpo y vestuario" } });
   }
   const place = refs.location;
-  if (place && !place.photos.some(photo => ["view", "detail", "aerial"].includes(photo.role)) && plain(place.description)) {
+  if (place && !place.photos.some(photo => LOCATION_ROLES.includes(photo.role)) && plain(place.description)) {
     out.push({ key: place.id + ":view", item: place, fromText: true, what: "escenario " + place.name,
       target: { key: "view", role: "view", look: "", label: REF_ROLES.view.label, group: "Vistas del lugar" } });
   }
@@ -9737,7 +9755,7 @@ function cleanLibItem(raw, fileId) {
     typeof photo.drive === "string" && DRIVE_FILE_ID.test(photo.drive)).slice(0, MAX_REF_PHOTOS).map(photo => ({
     id: photo.id, role: photo.role, look: photo.role === "body" && looks.some(look => look.id === photo.look) ? photo.look : "",
     name: shortText(photo.name, 120) || photo.id + ".jpg", mime: /^image\/(?:png|jpeg|webp)$/.test(photo.mime) ? photo.mime : "image/jpeg",
-    size: Number.isSafeInteger(photo.size) && photo.size > 0 ? photo.size : 0, drive: photo.drive,
+    size: Number.isSafeInteger(photo.size) && photo.size > 0 ? photo.size : 0, drive: photo.drive, ...(photo.maniqui === true ? { maniqui: true } : {}),
   }));
   return {
     libId: raw.libId, fileId, type: raw.type, name: shortText(raw.name, 80) || "Sin nombre", description: shortText(raw.description, 800), measures: shortText(raw.measures, 160), looks, photos,
@@ -9777,13 +9795,13 @@ async function saveRefToLib(item) {
   const photos = [];
   for (const photo of item.photos) {
     if (photo.lib && photo.drive) {
-      photos.push({ id: photo.id, role: photo.role, look: photo.look, name: photo.name, mime: photo.mime, size: photo.size, drive: photo.drive });
+      photos.push({ id: photo.id, role: photo.role, look: photo.look, name: photo.name, mime: photo.mime, size: photo.size, drive: photo.drive, ...(photo.maniqui ? { maniqui: true } : {}) });
       continue;
     }
     const blob = await refBlob(photo);
     if (!blob) throw new Error("No se encontró la foto " + photo.name + " en este equipo ni en Drive. Súbela otra vez antes de guardar.");
     const drive = await driveUploadVerified({ name: photo.name, parents: [folder], mimeType: photo.mime, appProperties: { contraplanoLibPhoto: libId } }, blob);
-    photos.push({ id: photo.id, role: photo.role, look: photo.look, name: photo.name, mime: photo.mime, size: photo.size, drive });
+    photos.push({ id: photo.id, role: photo.role, look: photo.look, name: photo.name, mime: photo.mime, size: photo.size, drive, ...(photo.maniqui ? { maniqui: true } : {}) });
   }
   const record = {
     libId, type: item.type, name: item.name, description: item.description, measures: item.measures || "", looks: item.looks.map(look => ({ ...look })), photos,
@@ -10001,7 +10019,7 @@ async function saveLibDraft(draft) {
   const record = {
     libId, type: draft.type, name, description: draft.type === "style" ? "" : shortText(draft.description, 800), measures: draft.type === "style" ? "" : shortText(draft.measures || "", 160),
     looks: draft.type === "character" ? draft.looks.map(look => ({ id: look.id, name: shortText(look.name, 60) || "Look " + look.id.toUpperCase(), wardrobe: shortText(look.wardrobe, 400) })) : [],
-    photos: draft.photos.map(photo => ({ id: photo.id, role: photo.role, look: photo.look, name: photo.name, mime: photo.mime, size: photo.size, drive: photo.drive })),
+    photos: draft.photos.map(photo => ({ id: photo.id, role: photo.role, look: photo.look, name: photo.name, mime: photo.mime, size: photo.size, drive: photo.drive, ...(photo.maniqui ? { maniqui: true } : {}) })),
     version: (existing?.version || 0) + 1, updated: isoDate(),
   };
   libStatus("Guardando la ficha…");
@@ -10121,9 +10139,10 @@ function renderLibEditor(dialog) {
     for (const look of draft.looks) photos.append(libSlot(draft, "body", look));
   } else {
     photos.append(libSlot(draft, "view"));
-    if (draft.type === "location") photos.append(libSlot(draft, "detail"), libSlot(draft, "aerial"));
+    if (draft.type === "location") photos.append(...LOCATION_ROLES.slice(1).map(role => libSlot(draft, role)));
   }
   body.append(photos);
+  if (draft.type === "location") body.append(collagePanel(sheetCollageSpec(libGenAdapter(draft))));
   if (draft.type === "location" || draft.type === "object") body.append(sheetGenPanel(libGenAdapter(draft)));
   if (draft.type === "character") {
     const filled = draft.photos.filter(photo => REF_ROLES[photo.role].sheet).length;
@@ -10133,7 +10152,7 @@ function renderLibEditor(dialog) {
     const grid = el("div", "ref-photos");
     for (const role of SHEET_ROLES) grid.append(libSlot(draft, role));
     sheet.append(el("summary", "", "Hoja completa (opcional): ángulos y expresiones · " + filled + " de " + SHEET_ROLES.length, icon("chevron", "chevron")), grid);
-    body.append(sheet, sheetGenPanel(libGenAdapter(draft)));
+    body.append(sheet, collagePanel(sheetCollageSpec(libGenAdapter(draft))), sheetGenPanel(libGenAdapter(draft)));
   }
   if (draft.type === "character" || draft.type === "location") {
     const importRow = el("div", "button-row ref-import");
@@ -10585,7 +10604,7 @@ function sheetUsesFor(item) {
       const entry = refs.chars.find(other => other.item.id === item.id);
       if (entry) uses.push({ index: cut.index, look: entry.unknownLook ? "" : entry.look?.id || "a", wanted: sheetWanted(cut), aerial: aerialShot(cut) });
     } else if (item.type === "location" && refs.location?.id === item.id) {
-      uses.push({ index: cut.index, look: "", wanted: [], aerial: aerialShot(cut) });
+      uses.push({ index: cut.index, look: "", wanted: [], aerial: aerialShot(cut), reverse: reverseShot(cut) });
     }
   }
   return uses.length ? uses : null;
@@ -10618,13 +10637,14 @@ function refItemBlock(item, inPlan) {
     for (const role of SHEET_ROLES) grid.append(refPhotoSlot(item, role));
     sheet.append(el("summary", "", "Hoja completa (opcional): ángulos y expresiones · " + filled + " de " + SHEET_ROLES.length, icon("chevron", "chevron")),
       el("p", "help", "Se guarda entera. A cada corte se le envía como máximo una de estas fotos, la que pide el plano (perfil, espaldas, triste, cantando…), además de la cara y el vestuario."), grid);
-    body.append(photos, sheet, sheetGenPanel(refGenAdapter(item)));
+    body.append(photos, sheet, collagePanel(sheetCollageSpec(refGenAdapter(item))), sheetGenPanel(refGenAdapter(item)));
     body.append(...refImportRow(item));
   } else {
     photos.append(refPhotoSlot(item, "view"));
-    if (item.type === "location") photos.append(refPhotoSlot(item, "detail"), refPhotoSlot(item, "aerial"));
+    if (item.type === "location") photos.append(...LOCATION_ROLES.slice(1).map(role => refPhotoSlot(item, role)));
   }
   if (item.type !== "character") body.append(photos);
+  if (item.type === "location") body.append(collagePanel(sheetCollageSpec(refGenAdapter(item))));
   if (item.type === "location" || item.type === "object") body.append(sheetGenPanel(refGenAdapter(item)));
   if (item.type === "location") body.append(...refImportRow(item));
   if (item.type === "character") {
@@ -10863,7 +10883,7 @@ function photoRows() {
   const rows = plannedCreatables().map(photoRow);
   // Un escenario sin foto ni descripción no se puede crear con IA: hay que escribirla o subir una foto.
   for (const place of refItems("location")) {
-    if (place.photos.some(photo => ["view", "detail", "aerial"].includes(photo.role)) || plain(place.description) || !cutsUsing(place).length) continue;
+    if (place.photos.some(photo => LOCATION_ROLES.includes(photo.role)) || plain(place.description) || !cutsUsing(place).length) continue;
     rows.push({
       key: "lugar-foto:" + place.id, tag: "Foto", title: "Escenario «" + place.name + "»", meta: upperFirst(cutRange(cutsUsing(place))) + " · sin foto ni descripción",
       detail: "Para crear su vista general con IA hace falta la descripción del lugar. También puedes subir una foto tuya.",
@@ -11202,7 +11222,12 @@ function refsCard() {
   for (const type of Object.keys(REF_TYPES)) {
     const items = refItems(type);
     if (!items.length) continue;
-    card.append(el("h4", "refs-group", REF_TYPES[type].plural), ...items.map(item => refItemBlock(item, inPlan.has(item.id))));
+    card.append(el("h4", "refs-group", REF_TYPES[type].plural));
+    if (type === "character") {
+      const looks = wardrobeCollageSpec();
+      if (looks.looks.length) card.append(collagePanel(looks));
+    }
+    card.append(...items.map(item => refItemBlock(item, inPlan.has(item.id))));
   }
   const add = el("div", "button-row refs-add");
   for (const type of Object.keys(REF_TYPES)) {
@@ -12485,6 +12510,438 @@ function sheetOwnBox(adapter, gen) {
   buttons.append(filePicker("sheet-own-file-" + adapter.key, "Subir el resultado", false, files => sheetOwnUpload(adapter, files[0]), "image/png,image/jpeg,image/webp", "image"));
   box.append(buttons);
   return box;
+}
+
+// ---------- Collages de referencias ----------
+// Una sola imagen con varias vistas: por personaje, por escenario o con los vestuarios del video. La app la recorta y
+// cada vista aprobada con «Usar» entra a la ficha como una foto normal, así que a un corte nunca le llega el collage
+// entero. Plantillas, prompts y costos en src/dominio/collage.js; las líneas de corte, en src/pantallas/collage.js.
+const collageGens = new Map();
+
+function collageGenOf(spec) {
+  if (!collageGens.has(spec.key)) {
+    const models = Object.fromEntries(SHEET_MODELS().map(id => [id, 1]));
+    const style = savedChoice("sheet-style", SHEET_STYLES, "photo");
+    const model = savedChoice("sheet-model", models, "nano-banana");
+    collageGens.set(spec.key, {
+      key: spec.key, open: false, busy: false, status: "", tone: "", model, res: calidadCollage(model, spec.res),
+      style: spec.inProject ? projectSheetStyle({ style }) : style, custom: fromStorage("contraplano:wave:sheet-custom") || "",
+      want: null, img: null, blob: null, lineas: null, dudosas: null, vistas: [], estados: [], own: null, saved: "", warn: "", balance: null,
+    });
+  }
+  return collageGens.get(spec.key);
+}
+
+function dropCollage(gen) {
+  if (gen.img) URL.revokeObjectURL(gen.img.src);
+  Object.assign(gen, { img: null, blob: null, lineas: null, dudosas: null, vistas: [], estados: [], saved: "", warn: "" });
+}
+
+// Collage de un personaje o de un escenario, desde su ficha (del proyecto o de la biblioteca).
+function sheetCollageSpec(adapter) {
+  const person = adapter.type === "character";
+  const base = sheetBase(adapter);
+  const plantilla = PLANTILLAS[adapter.type];
+  const inProject = adapter.key.startsWith("ref-");
+  const spec = {
+    key: "collage-" + adapter.key, res: plantilla.res, inProject, title: person ? "Crear collage del personaje" : "Crear collage del escenario",
+    help: person ? "Una sola imagen con la cara grande y el cuerpo de frente, de perfil y de espalda. La app la recorta y tú apruebas cada vista. A los cortes les llega solo la vista que piden, nunca el collage entero." :
+      "Una sola imagen con la vista general, otro ángulo, un detalle y la vista aérea. La app la recorta y tú apruebas cada vista. Revisa bien «Otro ángulo»: es donde el modelo puede inventar algo que la descripción no dice.",
+    name: () => adapter.name(),
+    plantilla: () => plantilla,
+    purpose: () => "Collage de " + adapter.name() + (person ? " · personaje" : " · escenario"),
+    blocked: () => !plain(adapter.description()) && !adapter.hasPhoto(base, "") ? sheetText(adapter).descNeed : "",
+    adjuntas: () => adapter.hasPhoto(base, "") ? 1 : 0,
+    vistas: () => plantilla.vistas.map(role => {
+      const look = role === "body" ? adapter.looks()[0] : null;
+      const label = person ? (role === "body" ? "Cuerpo de frente" + (adapter.looks().length > 1 ? " · " + look.name : "") : role === "angle-profile" ? "Perfil" : role === "angle-back" ? "Espalda" : REF_ROLES[role].label) : REF_ROLES[role].label;
+      return {
+        label, has: () => adapter.hasPhoto(role, look?.id || ""),
+        apply: async (blob) => {
+          await adapter.apply(role, look?.id || "", blob);
+          // Lo que se cree suelto después parte de la foto nueva.
+          const gen = sheetGenOf(adapter.key);
+          gen.want = null;
+          if (role === base) { gen.baseUrl = ""; gen.faceStyle = collageGenOf(spec).style + ":" + collageGenOf(spec).custom; }
+        },
+        redo: role === base ? null : () => redoSheetView(adapter, sheetTargets(adapter).find(target => target.role === role && (role !== "body" || target.look === look.id))),
+        redoReady: () => adapter.hasPhoto(base, ""), redoCost: () => sheetUnitCost(sheetGenOf(adapter.key)),
+      };
+    }),
+    prepare: async (gen) => {
+      const refs = [];
+      if (adapter.hasPhoto(base, "")) {
+        const blob = await adapter.base();
+        if (!blob) throw new Error("No encuentro la foto base de " + adapter.name() + " en este equipo ni en Drive.");
+        refs.push({ blob, ...SHEET_OWN_REF[adapter.type](adapter.name()) });
+      }
+      const era = inProject ? state.style?.era || "" : "";
+      return { refs, prompt: person ? promptPersonaje(adapter, gen, { conCara: refs.length > 0 }) : promptEscenario(adapter, gen, { conVista: refs.length > 0, era }) };
+    },
+    rerender: () => adapter.rerender(),
+  };
+  return spec;
+}
+
+// Crea suelta una sola vista, con la foto base adjunta, en «Crear la ficha con IA».
+function redoSheetView(adapter, target) {
+  sheetGenOf(adapter.key).open = true;
+  runSheetGen(adapter, target);
+  document.getElementById("sheet-gen-" + adapter.key)?.scrollIntoView({ block: "nearest" });
+}
+
+// Los looks que salen en los cortes de este video, con la foto de su ropa si la hay.
+function videoLooks() {
+  return refItems("character").flatMap(item => {
+    const used = lookCuts(item);
+    return item.looks.filter(look => used.has(look.id)).map(look => {
+      const adapter = refGenAdapter(item);
+      return { key: item.id + ":" + look.id, item, look, adapter, cuts: used.get(look.id).map(cut => cut.index), has: Boolean(bodyPhoto(item, look)),
+        source: outfitSources.has(adapter.key + ":" + look.id) || Boolean(bodyPhoto(item, look)) };
+    });
+  });
+}
+
+function wardrobeCollageSpec() {
+  const projectId = state.id;
+  const key = "collage-looks-" + projectId;
+  const all = videoLooks();
+  const usable = all.filter(entry => plain(entry.look.wardrobe) || entry.source);
+  const wanted = () => {
+    const gen = collageGens.get(key);
+    const chosen = gen?.want || new Set(usable.filter(entry => !entry.has).slice(0, MAX_LOOKS_COLLAGE).map(entry => entry.key));
+    return usable.filter(entry => chosen.has(entry.key));
+  };
+  return {
+    key, res: "4k", inProject: true, title: "Collage de vestuarios del video", looks: all, usable, wanted,
+    help: "Una sola imagen con hasta " + MAX_LOOKS_COLLAGE + " looks de todos los personajes, en maniquí sin cara para no mezclar personas. Cada corte recibe solo el look que lleva.",
+    name: () => plain(state.plan?.title) || "video",
+    plantilla: () => plantillaLooks(wanted().length),
+    purpose: () => "Collage de vestuarios del video · " + wanted().length + (wanted().length === 1 ? " look" : " looks"),
+    blocked: () => wanted().length ? "" : usable.length ? "Marca al menos un look." : "Escribe primero el vestuario de cada look en su ficha.",
+    adjuntas: () => wanted().filter(entry => entry.source).length,
+    vistas: () => wanted().map(({ item, look, adapter }) => ({
+      label: item.name + " · " + look.name, has: () => Boolean(bodyPhoto(item, look)),
+      apply: async (blob) => {
+        await adapter.apply("body", look.id, blob);
+        const photo = bodyPhoto(item, look);
+        if (photo) photo.maniqui = true;
+        sheetGenOf(adapter.key).want = null;
+        const gen = collageGens.get(key);
+        gen?.want?.delete(item.id + ":" + look.id);
+        if (gen?.want && !gen.want.size) gen.want = null;
+        keepDraft();
+      },
+      redo: () => {
+        refOpen.add(item.id);
+        sheetGenOf(adapter.key).open = true;
+        refreshRefsUi();
+        redoSheetView(adapter, sheetTargets(adapter).find(target => target.role === "body" && target.look === look.id));
+      },
+      redoReady: () => Boolean(facePhoto(item)), redoCost: () => sheetUnitCost(sheetGenOf(adapter.key)),
+    })),
+    prepare: async (gen) => {
+      const refs = [];
+      const looks = [];
+      for (const { item, look, adapter, source } of wanted()) {
+        const entry = { ropa: look.wardrobe, medidas: item.measures };
+        if (source) {
+          const blob = outfitSources.get(adapter.key + ":" + look.id) || await adapter.outfit(look.id);
+          if (blob) {
+            refs.push({ blob, es: "ropa de " + item.name + " · " + look.name, en: "outfit for column " + (looks.length + 1), file: "ropa" });
+            entry.imagen = refs.length;
+          } else if (!plain(look.wardrobe)) throw new Error("No encuentro la foto del look «" + look.name + "» de " + item.name + " y su ficha no describe la ropa.");
+        }
+        looks.push(entry);
+      }
+      return { refs, prompt: promptVestuarios(looks, gen) };
+    },
+    rerender: () => refreshRefsUi(),
+  };
+}
+
+function refreshCollage(spec) {
+  const node = document.getElementById(spec.key);
+  if (!node) return;
+  const focused = node.contains(document.activeElement) ? document.activeElement.id : "";
+  // Las vistas creadas conservan sus looks; el resto del panel se arma con los datos de ahora.
+  node.replaceWith(collagePanel(spec));
+  if (focused) document.getElementById(focused)?.focus({ preventScroll: true });
+}
+
+function collageStatus(spec, gen, text = "", tone = "") {
+  gen.status = text;
+  gen.tone = tone;
+  paintStatus(document.getElementById(spec.key + "-status"), text, tone);
+}
+
+async function runCollage(spec) {
+  const gen = collageGenOf(spec);
+  const blocked = spec.blocked();
+  if (gen.busy) return;
+  if (blocked) return collageStatus(spec, gen, blocked, "error");
+  // Lo que se pide se fija al empezar: marcar otros looks mientras se crea no cambia a quién va cada recorte.
+  const plantilla = spec.plantilla();
+  const vistas = spec.vistas();
+  const purpose = spec.purpose();
+  const project = state.id;
+  gen.busy = true;
+  collageStatus(spec, gen, "Preparando el collage…", "busy");
+  refreshCollage(spec);
+  try {
+    const { refs, prompt } = await spec.prepare(gen);
+    const model = WAVE_IMAGE_MODELS[gen.model];
+    const images = [];
+    for (const ref of refs) images.push(await uploadBlob(await shrinkImage(ref.blob), ref.file + ".jpg", "la foto de " + ref.es));
+    const cost = costoCollage(gen.model, gen.res, refs.length);
+    const body = { prompt, aspect_ratio: COLLAGE_ASPECT, resolution: gen.res, output_format: "png" };
+    if (images.length) body.images = images;
+    const run = await waveRun(images.length ? model.refPath : model.path, body, { costo: cost, limit: 420000,
+      onTick: (elapsed, phase) => collageStatus(spec, gen, "Creando el collage: " + (WAVE_PHASES[phase] || "esperando a WaveSpeed") + " · " + Math.floor(elapsed / 60) + ":" + pad2(elapsed % 60), "busy") });
+    const blob = await waveDownload(run.id, 180000);
+    if (state) recordWaveUsage({ projectId: project }, { model: model.name.split(" · ")[0], purpose, units: 1, unit: "imágenes", cost });
+    await setCollage(spec, gen, blob, { plantilla, vistas, project });
+  } catch (error) {
+    gen.status = error.message;
+    gen.tone = "error";
+  } finally {
+    gen.busy = false;
+    gen.balance = null;
+    refreshCollage(spec);
+  }
+}
+
+// Pone el collage (creado o subido) para revisar: busca las separaciones y guarda la copia entera.
+async function setCollage(spec, gen, blob, { plantilla, vistas, project, warn = "" }) {
+  const img = new Image();
+  img.src = URL.createObjectURL(blob);
+  await img.decode().catch(() => { URL.revokeObjectURL(img.src); throw new Error("No se pudo leer la imagen del collage."); });
+  dropCollage(gen);
+  const lineas = ajustarLineas(pixelesDe(img), plantilla);
+  Object.assign(gen, { img, blob, lineas: { x: lineas.x, y: lineas.y }, dudosas: lineas.dudosas, vistas, estados: vistas.map(() => "new"), warn });
+  const doubtful = lineas.dudosas.x.length + lineas.dudosas.y.length;
+  gen.status = doubtful ? "Revisa las líneas amarillas: ahí no encontré una separación limpia. Muévelas si cortan una figura." : "Revisa cada vista: solo entra a la ficha la que apruebes con «Usar».";
+  gen.tone = doubtful ? "warn" : "success";
+  if (spec.inProject) saveCollageCopy(spec, gen, blob, project);
+}
+
+// El collage entero queda en Referencias (carpeta local y Drive): si se cierra la página antes de revisar, no se pierde lo pagado.
+async function saveCollageCopy(spec, gen, blob, project) {
+  if (state.id !== project) return;
+  const target = state;
+  const name = collageFileName(spec, blob);
+  const places = [];
+  if (rootFolder && rootWritable) { await saveRefLocal({ name }, blob); places.push("tu carpeta"); }
+  if (driveConfigured() && driveLinked() && navigator.onLine) {
+    try {
+      const folder = await driveRefFolder(target);
+      await driveUploadVerified({ name, parents: [folder], mimeType: blob.type || "image/png", appProperties: { contraplanoId: project, contraplanoCollage: "1" } }, blob);
+      places.push("Drive");
+    } catch (error) { noteDriveFailure(error); }
+  }
+  if (gen.blob !== blob) return;
+  gen.saved = places.length ? "Collage entero guardado en Referencias (" + places.join(" y ") + ")." : "";
+  refreshCollage(spec);
+}
+
+const collageFileName = (spec, blob) => "collage-" + refSlug(spec.key.startsWith("collage-looks-") ? "vestuarios" : spec.name()) + "-" + isoDate().slice(0, 19).replace(/[-:]/g, "").replace("T", "-") + (blob.type === "image/jpeg" ? ".jpg" : blob.type === "image/webp" ? ".webp" : ".png");
+
+async function useCollageView(spec, gen, index) {
+  if (gen.estados[index] === "saving") return;
+  gen.estados[index] = "saving";
+  try {
+    const blob = await recortarVista(gen.img, gen.lineas, index);
+    await gen.vistas[index].apply(blob);
+    gen.estados[index] = "used";
+    gen.status = "«" + gen.vistas[index].label + "» quedó en la ficha.";
+    gen.tone = "success";
+    spec.rerender();
+  } catch (error) {
+    gen.estados[index] = "new";
+    gen.status = error.message;
+    gen.tone = "error";
+  }
+  refreshCollage(spec);
+}
+
+function closeCollageOwn(gen) {
+  for (const ref of gen.own?.refs || []) if (ref.url) URL.revokeObjectURL(ref.url);
+  gen.own = null;
+}
+
+// Por mi cuenta: el mismo prompt y las mismas fotos, para hacer el collage en otra herramienta. No gasta.
+async function openCollageOwn(spec) {
+  const gen = collageGenOf(spec);
+  const blocked = spec.blocked();
+  if (blocked) return collageStatus(spec, gen, blocked, "error");
+  closeCollageOwn(gen);
+  const own = { refs: [], prompt: "", plantilla: spec.plantilla(), vistas: spec.vistas(), project: state.id, error: "", copied: false };
+  try {
+    const { refs, prompt } = await spec.prepare(gen);
+    own.refs = refs.map(ref => ({ ...ref, url: URL.createObjectURL(ref.blob) }));
+    own.prompt = sheetOwnText(prompt, refs.map(ref => ref.en));
+  } catch (error) { own.error = error.message; }
+  gen.own = own;
+  refreshCollage(spec);
+}
+
+async function uploadCollageOwn(spec, file) {
+  const gen = collageGenOf(spec);
+  const own = gen.own;
+  if (!own || !file) return;
+  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return collageStatus(spec, gen, "Sube una imagen PNG, JPG o WebP.", "error");
+  try {
+    await setCollage(spec, gen, file, { ...own, warn: await sheetAspectWarn(file, COLLAGE_ASPECT) });
+    closeCollageOwn(gen);
+  } catch (error) {
+    gen.status = error.message;
+    gen.tone = "error";
+  }
+  refreshCollage(spec);
+}
+
+function collageOwnBox(spec, gen) {
+  const own = gen.own;
+  const box = el("div", "sheet-own");
+  box.append(el("div", "sheet-own-head", el("strong", "", "Por mi cuenta · collage"), action("Cerrar", "compact ghost", "close", () => { closeCollageOwn(gen); refreshCollage(spec); })));
+  if (own.error) { box.append(el("p", "audio-warn", own.error)); return box; }
+  box.append(el("p", "help", "Lleva el prompt" + (own.refs.length ? " y las fotos" : "") + " a la herramienta que quieras y sube aquí el collage entero. La app lo recorta igual que uno creado aquí."));
+  if (own.refs.length) {
+    const refs = el("div", "sheet-own-refs");
+    own.refs.forEach((ref, index) => {
+      const img = el("img", "");
+      img.src = ref.url;
+      img.alt = "Imagen " + (index + 1) + ": " + ref.es;
+      refs.append(el("figure", "", img, el("figcaption", "", "Imagen " + (index + 1), el("span", "", ref.es))));
+    });
+    box.append(refs);
+  }
+  const prompt = el("pre", "sheet-own-prompt", own.prompt);
+  prompt.tabIndex = 0;
+  box.append(prompt, el("p", "sheet-own-data", "Proporción " + COLLAGE_ASPECT + " · calidad " + gen.res.toUpperCase() + " · " + own.vistas.length + (own.vistas.length === 1 ? " vista" : " vistas") + ": " + own.vistas.map(view => view.label).join(", ")));
+  const copy = action(own.copied ? "Copiado ✓" : "Copiar prompt", "compact accent-outline", "copy", async () => {
+    try {
+      await navigator.clipboard.writeText(own.prompt);
+      own.copied = true;
+      toast(own.refs.length ? "Prompt copiado. Adjunta las fotos en el orden que dice." : "Prompt copiado.");
+    } catch { toast("No se pudo copiar: selecciona el texto y cópialo a mano."); }
+    refreshCollage(spec);
+  });
+  copy.id = spec.key + "-copy";
+  const buttons = el("div", "inline-actions", copy);
+  if (own.refs.length) buttons.append(action(own.refs.length === 1 ? "Guardar la foto" : "Guardar las " + own.refs.length + " fotos", "compact", "download", () => {
+    own.refs.forEach((ref, index) => downloadBlob(ref.blob, refSlug(spec.name()) + "-ref-" + (index + 1) + "-" + ref.file + (ref.blob.type === "image/png" ? ".png" : ".jpg")));
+  }));
+  buttons.append(filePicker(spec.key + "-file", "Subir el collage", false, files => uploadCollageOwn(spec, files[0]), "image/png,image/jpeg,image/webp", "image"));
+  box.append(buttons);
+  return box;
+}
+
+function collageSelect(id, text, options, value, disabled, onPick) {
+  const select = el("select", "", ...options.map(([key, label]) => { const node = el("option", "", label); node.value = key; return node; }));
+  select.id = id;
+  select.value = value;
+  select.disabled = disabled;
+  select.addEventListener("change", () => onPick(select.value));
+  return labeled(id, text, select);
+}
+
+function collagePanel(spec) {
+  const gen = collageGenOf(spec);
+  const details = el("details", "ref-sheet sheet-gen collage");
+  details.id = spec.key;
+  details.open = gen.open;
+  details.addEventListener("toggle", () => { gen.open = details.open; });
+  const pending = gen.estados.filter(value => value === "new").length;
+  const vistas = spec.vistas();
+  const cost = costoCollage(gen.model, gen.res, spec.adjuntas());
+  details.append(el("summary", "", icon("layers"), spec.title + (gen.busy ? " · creando…" : pending ? " · " + pending + " por revisar" : ""), icon("chevron", "chevron")));
+  const body = el("div", "sheet-gen-body");
+  const rerender = () => refreshCollage(spec);
+  body.append(el("p", "help", spec.help));
+  // Vestuarios: qué looks van.
+  if (spec.looks) {
+    const chosen = new Set(spec.wanted().map(entry => entry.key));
+    const set = el("fieldset", "sheet-gen-group");
+    set.append(el("legend", "", "Looks del video · " + chosen.size + " de " + spec.looks.length));
+    for (const entry of spec.looks) {
+      const line = el("label", "check-row");
+      const box = el("input", "");
+      box.type = "checkbox";
+      box.id = spec.key + "-" + entry.item.id + "-" + entry.look.id;
+      box.checked = chosen.has(entry.key);
+      const usable = spec.usable.includes(entry);
+      box.disabled = gen.busy || !usable || (!box.checked && chosen.size >= MAX_LOOKS_COLLAGE);
+      box.addEventListener("change", () => { if (box.checked) chosen.add(entry.key); else chosen.delete(entry.key); gen.want = chosen; closeCollageOwn(gen); rerender(); });
+      line.append(box, el("span", "", entry.item.name + " · " + entry.look.name + (entry.has ? " · ya tiene foto" : ""),
+        el("span", "sheet-want-reason", usable ? cutsLabel(entry.cuts) + (plain(entry.look.wardrobe) ? " · " + shortText(entry.look.wardrobe, 90) : " · ropa de su foto") : "Falta describir su vestuario en la ficha")));
+      set.append(line);
+    }
+    body.append(set);
+    if (spec.usable.length > MAX_LOOKS_COLLAGE) body.append(el("p", "help", "Caben " + MAX_LOOKS_COLLAGE + " por collage. Cuando apruebes estos, crea otro con los que faltan."));
+  }
+  const model = WAVE_IMAGE_MODELS[gen.model];
+  const styles = Object.entries(SHEET_STYLES).filter(([id]) => id !== "custom" || plain(gen.custom)).map(([id, style]) => [id, id === "custom" ? "Otro: " + shortText(gen.custom, 40) : style.label]);
+  const change = (fn) => (value) => { fn(value); closeCollageOwn(gen); rerender(); };
+  body.append(el("div", "collage-choices",
+    collageSelect(spec.key + "-style", "Estilo", styles, gen.style, gen.busy, change(value => { gen.style = value; })),
+    collageSelect(spec.key + "-model", "Modelo", SHEET_MODELS().map(id => [id, WAVE_IMAGE_MODELS[id].name.split(" · ")[0]]), gen.model, gen.busy, change(value => { gen.model = value; gen.res = calidadCollage(value, spec.res); })),
+    collageSelect(spec.key + "-res", "Calidad del collage", Object.keys(model.prices).map(res => [res, res.toUpperCase() + " · " + usd(costoCollage(gen.model, res, spec.adjuntas()))]), gen.res, gen.busy, change(value => { gen.res = value; }))));
+  const count = vistas.length;
+  const loose = costoSueltas(gen.model, count);
+  if (count) body.append(el("p", "sheet-gen-total", "1 imagen con " + count + (count === 1 ? " vista" : " vistas") + " · " + usd(cost) + " aprox.",
+    el("span", "help", " · " + (count === 1 ? "una foto suelta" : count + " fotos sueltas") + ": " + usd(loose) + (loose < cost ? ". Para " + (count === 1 ? "una sola" : "tan pocas") + " cuesta menos crearlas en «Crear la ficha con IA»." : ""))));
+  const go = action(gen.busy ? "Creando…" : (gen.img ? "Crear otro collage · " : "Crear collage · ") + usd(cost), "primary", "spark", () => runCollage(spec));
+  go.id = spec.key + "-go";
+  go.disabled = gen.busy || !cloudKeys.wavespeed || !count;
+  const own = action("Por mi cuenta", "ghost", "copy", () => openCollageOwn(spec));
+  own.id = spec.key + "-own";
+  own.disabled = gen.busy || !count;
+  body.append(el("div", "button-row", go, own));
+  if (!cloudKeys.wavespeed) body.append(el("p", "audio-warn", "Registra WAVESPEED_API_KEY como Secret en Cloudflare para crear fotos, o haz el collage por tu cuenta."));
+  if (gen.own) body.append(collageOwnBox(spec, gen));
+  const statusNode = el("p", "status");
+  statusNode.id = spec.key + "-status";
+  statusNode.setAttribute("role", "status");
+  paintStatus(statusNode, gen.status, gen.tone);
+  body.append(statusNode);
+  if (gen.img) {
+    if (gen.warn) body.append(el("p", "audio-warn", gen.warn));
+    body.append(...pintarRecorte({
+      img: gen.img, alt: "Collage de " + spec.name(), lineas: gen.lineas, dudosas: gen.dudosas,
+      alMover: (lineas, eje, i) => { gen.lineas = lineas; gen.dudosas = { ...gen.dudosas, [eje]: gen.dudosas[eje].filter(n => n !== i) }; },
+      vistas: gen.vistas.map((view, index) => {
+        const estado = gen.estados[index];
+        const buttons = [];
+        const has = view.has();
+        if (estado === "new" || estado === "saving") {
+          const use = action(has ? "Usar y reemplazar" : "Usar", "compact accent-outline", "check", () => useCollageView(spec, gen, index));
+          use.setAttribute("aria-label", (has ? "Usar y reemplazar " : "Usar ") + view.label);
+          const skip = action("Omitir", "compact ghost", "close", () => { gen.estados[index] = "skip"; rerender(); });
+          skip.setAttribute("aria-label", "Omitir " + view.label);
+          buttons.push(use);
+          if (view.redo && view.redoReady()) {
+            const redo = action("Rehacer solo esta · " + usd(view.redoCost()).replace(" ", "\u00a0"), "compact ghost", "refresh", () => { gen.estados[index] = "skip"; rerender(); view.redo(); });
+            redo.setAttribute("aria-label", "Rehacer solo " + view.label + " por " + usd(view.redoCost()));
+            redo.disabled = !cloudKeys.wavespeed;
+            buttons.push(redo);
+          }
+          buttons.push(skip);
+        } else {
+          const again = action(estado === "used" ? "Volver a recortar" : "Recuperar", "compact ghost", "back", () => { gen.estados[index] = "new"; rerender(); });
+          again.setAttribute("aria-label", (estado === "used" ? "Volver a recortar " : "Recuperar ") + view.label);
+          buttons.push(again);
+        }
+        return { etiqueta: view.label, estado, nota: has ? "La ficha ya tiene esta foto" : "", botones: buttons };
+      }),
+    }));
+    body.append(el("p", "help", "Arrastra las líneas para corregir el corte. Toca el collage para verlo en grande." + (gen.saved ? " " + gen.saved : "")));
+    const drop = action("Quitar el collage", "compact ghost", "close", () => { dropCollage(gen); gen.status = ""; rerender(); });
+    body.append(el("div", "inline-actions", action("Guardar el collage", "compact", "download", () => downloadBlob(gen.blob, collageFileName(spec, gen.blob))), drop));
+  }
+  details.append(body);
+  drawIcons(details);
+  return details;
 }
 
 function sheetChoice(name, legend, options, current, onPick, disabled) {

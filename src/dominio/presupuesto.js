@@ -6,6 +6,7 @@
 
 import { SAND_BATCH, WAVE_IMAGE_MODELS, WAVE_LIPSYNC_MODELS, WAVE_TALK_MODELS, WAVE_VIDEO_MODELS } from "../../compartido/modelos-wavespeed.js";
 import { AI_PRICES, AI_PRICES_2027, aiPrice } from "../../compartido/precios.js";
+import { costoReferencias } from "./collage.js";
 import { ELEVEN_MODELS, SONIDO_PRECIOS } from "./modelos.js";
 import { MIO, restaurarPropio } from "./por-mi-cuenta.js";
 import { agruparEnTomas } from "./tomas-largas.js";
@@ -16,11 +17,15 @@ export const BOCA_MAGI = "magi-boca";
 const RESPALDO_BOCA = "sync3";
 
 /** Fallos que se pagan de más por cada pieza (pedido de Belkis: 2 por imagen, 1 por video, 1 por lipsync). */
-export const MARGEN_INICIAL = Object.freeze({ imagen: 2, video: 1, lipsync: 1, voces: 1, sonido: 1 });
+export const MARGEN_INICIAL = Object.freeze({ referencias: 1, imagen: 2, video: 1, lipsync: 1, voces: 1, sonido: 1 });
 export const MARGEN_MAX = 5;
-export const TAREAS = ["imagen", "video", "lipsync", "voces", "sonido", "texto"];
-export const NOMBRE_TAREA = { imagen: "Imágenes", video: "Video", lipsync: "Lipsync", voces: "Voces", sonido: "Efectos y música", texto: "Textos con IA" };
-export const PROVEEDOR_DE = { imagen: "wavespeed", video: "wavespeed", lipsync: "wavespeed", voces: "elevenlabs", sonido: "elevenlabs" };
+export const TAREAS = ["referencias", "imagen", "video", "lipsync", "voces", "sonido", "texto"];
+export const NOMBRE_TAREA = { referencias: "Referencias", imagen: "Imágenes", video: "Video", lipsync: "Lipsync", voces: "Voces", sonido: "Efectos y música", texto: "Textos con IA" };
+/** Cómo se crean las fotos de las fichas: collages (por defecto) o fotos sueltas, solo las necesarias. */
+export const REFERENCIAS = ["collage", "sueltas"];
+// Las tareas que ya entraban en la huella antes de «Referencias»: así un presupuesto aprobado no cambia solo.
+const TAREAS_HUELLA = ["imagen", "video", "lipsync", "voces", "sonido", "texto"];
+export const PROVEEDOR_DE = { referencias: "wavespeed", imagen: "wavespeed", video: "wavespeed", lipsync: "wavespeed", voces: "elevenlabs", sonido: "elevenlabs" };
 
 // Supuestos, a la vista en la pantalla: lo que la propuesta todavía no sabe.
 export const CARACTERES_POR_SEGUNDO = 15;
@@ -61,8 +66,13 @@ export function datosDelPlan(proyecto, modos = {}) {
       chars: musical ? 0 : String(c.dialogue || "").trim().length,
     };
   });
+  // Fichas por crear: personajes con los looks que llevan en los cortes, y lugares. Las de la biblioteca ya tienen fotos.
+  const listas = new Set((proyecto.refs?.items || []).filter((item) => item.lib && item.photos?.length).map((item) => String(item.name || "").trim().toLowerCase()));
+  const faltan = (lista) => (lista || []).filter((x) => String(x.name || "").trim() && !listas.has(String(x.name).trim().toLowerCase()));
+  const looksDe = (id) => Math.max(1, new Set(plan.cuts.flatMap((c) => (c.castIds || []).flatMap((otro, i) => (otro === id ? [String(c.castLooks?.[i] || "").trim().toLowerCase()] : []))).filter(Boolean)).size);
   const langs = proyecto.audio?.langs || {};
   return {
+    fichas: { personajes: faltan(plan.cast).map((p) => looksDe(p.id)), lugares: faltan(plan.locations).length },
     musical, cortes, escenas: (plan.chapters || []).length || 1,
     duracion: Number(plan.duration) || suma(cortes.map((c) => c.d)),
     narracion: musical ? "none" : modos.narracion || "cut",
@@ -87,6 +97,7 @@ export function opcionesDeModelos() {
   // «Por mi cuenta»: la tarea se hace en otra herramienta y se sube el resultado (sin IA, US$ 0).
   const propio = { valor: MIO, texto: "Por mi cuenta · US$ 0" };
   return {
+    referencias: [propio, { valor: "collage", texto: "Collages · Nano Banana 2.1" }, { valor: "sueltas", texto: "Fotos sueltas · solo las necesarias" }],
     imagen: [propio, ...porRes(WAVE_IMAGE_MODELS)],
     video: [propio, ...porRes(WAVE_VIDEO_MODELS)],
     lipsync: [propio, ...porRes(WAVE_LIPSYNC_MODELS, "normal").map((o) => ({ ...o, grupo: "Sobre el video del corte" })),
@@ -115,6 +126,15 @@ export function calcularPresupuesto(datos, eleccion, margen = MARGEN_INICIAL, ho
   const { cortes } = datos;
   const lipCortes = cortes.filter((c) => c.lip);
   const tareas = {};
+
+  const fichas = datos.fichas || { personajes: [], lugares: 0 };
+  const rf = costoReferencias(fichas);
+  const nRefs = [[fichas.personajes.length, "personaje", "personajes"], [fichas.lugares, "escenario", "escenarios"]].filter(([n]) => n).map(([n, uno, varios]) => n + " " + (n === 1 ? uno : varios)).join(" y ");
+  const nCollages = rf.collages + (rf.collages === 1 ? " collage" : " collages") + (rf.solos ? " + " + rf.solos + (rf.solos === 1 ? " foto de look" : " fotos de looks") : "");
+  tareas.referencias = !nRefs ? { base: 0, detalle: "sin fichas por crear" }
+    : eleccion.referencias === MIO ? { base: 0, detalle: nRefs + " · por tu cuenta, sin IA" }
+      : eleccion.referencias === "sueltas" ? { base: rf.sueltas, detalle: nRefs + " · " + rf.fotos + " fotos, solo las necesarias · con collages " + dolares(rf.conCollage) }
+        : { base: rf.conCollage, detalle: nRefs + " · " + nCollages + " · sueltas, solo las necesarias: " + dolares(rf.sueltas) };
 
   const im = leerValor(eleccion.imagen);
   const img = opcion(WAVE_IMAGE_MODELS, im.id, im.res) || opcion(WAVE_IMAGE_MODELS, "nano-banana", "2k");
@@ -222,7 +242,7 @@ export function calcularPresupuesto(datos, eleccion, margen = MARGEN_INICIAL, ho
     base: total(lista, "base"),
     conMargen: total(lista, "conMargen"),
     proveedores: [
-      { id: "wavespeed", nombre: "WaveSpeed", que: "imagen, video, lipsync", base: r2(total(de("wavespeed"), "base") - enSand.base), conMargen: r2(total(de("wavespeed"), "conMargen") - enSand.conMargen) },
+      { id: "wavespeed", nombre: "WaveSpeed", que: "referencias, imagen, video, lipsync", base: r2(total(de("wavespeed"), "base") - enSand.base), conMargen: r2(total(de("wavespeed"), "conMargen") - enSand.conMargen) },
       ...(sand ? [{ id: "sand", nombre: "Sand AI", que: "tomas por lote", base: enSand.base, conMargen: enSand.conMargen }] : []),
       { id: "elevenlabs", nombre: "ElevenLabs", que: "voces, efectos, música", base: total(de("elevenlabs"), "base"), conMargen: total(de("elevenlabs"), "conMargen") },
       { id: tx.proveedor || "texto", nombre: tx.nombre || "Textos", que: "textos", base: tareas.texto.base ? r2(tareas.texto.base) : 0, conMargen: r2(tareas.texto.base) },
@@ -233,7 +253,9 @@ export function calcularPresupuesto(datos, eleccion, margen = MARGEN_INICIAL, ho
 /** Huella de lo que se aprobó: si cambia la propuesta, un modelo o el margen, el presupuesto «cambió». */
 export function firmaPresupuesto(datos, eleccion, margen) {
   const texto = JSON.stringify([datos.cortes.map((c) => [c.d, c.lip ? 1 : 0, c.chars]), datos.narracion, datos.musica, datos.idiomasEleven,
-    eleccion.imagen, eleccion.video, eleccion.lipsync, eleccion.voces, eleccion.tomas ? 1 : 0, eleccion.lote ? 1 : 0, datos.cortes.map((c) => c.grupo || ""), eleccion.texto?.modelo || "", TAREAS.map((t) => margen?.[t] ?? "")]);
+    eleccion.imagen, eleccion.video, eleccion.lipsync, eleccion.voces, eleccion.tomas ? 1 : 0, eleccion.lote ? 1 : 0, datos.cortes.map((c) => c.grupo || ""), eleccion.texto?.modelo || "", TAREAS_HUELLA.map((t) => margen?.[t] ?? ""),
+    // Referencias solo cuenta si se cambió algo, para no pedir otra aprobación en los videos de antes.
+    ...((eleccion.referencias || "collage") !== "collage" || (margen?.referencias ?? MARGEN_INICIAL.referencias) !== MARGEN_INICIAL.referencias ? [eleccion.referencias || "", margen?.referencias ?? ""] : [])]);
   let h = 5381;
   for (let i = 0; i < texto.length; i++) h = (h * 33 + texto.charCodeAt(i)) >>> 0;
   return h.toString(36);
@@ -249,7 +271,7 @@ export function restaurarPresupuesto(raw) {
     at: a.at.slice(0, 40), base: num(a.base), conMargen: num(a.conMargen), firma: String(a.firma || "").slice(0, 20),
     proveedores: Array.isArray(a.proveedores) ? a.proveedores.slice(0, 5).flatMap((p) => p && typeof p.id === "string" && num(p.conMargen) !== null && num(p.base) !== null
       ? [{ id: p.id.slice(0, 20), nombre: String(p.nombre || "").slice(0, 40), base: num(p.base), conMargen: num(p.conMargen) }] : []) : [],
-    tareas: Array.isArray(a.tareas) ? a.tareas.slice(0, 6).flatMap((t) => t && TAREAS.includes(t.id) && num(t.base) !== null && num(t.conMargen) !== null
+    tareas: Array.isArray(a.tareas) ? a.tareas.slice(0, TAREAS.length).flatMap((t) => t && TAREAS.includes(t.id) && num(t.base) !== null && num(t.conMargen) !== null
       ? [{ id: t.id, base: num(t.base), conMargen: num(t.conMargen), fallos: entero(t.fallos, 0, MARGEN_MAX, 0), caracteres: num(t.caracteres) ?? undefined }] : []) : [],
   } : null;
   // «rec»: las voces se graban (no cuestan). Si no, se usa el modelo de ElevenLabs del proyecto.
@@ -260,7 +282,8 @@ export function restaurarPresupuesto(raw) {
   const tomas = typeof raw?.tomas === "boolean" ? raw.tomas : nuevo;
   const boca = typeof raw?.boca === "boolean" ? raw.boca : nuevo;
   // lote: las tomas largas se hacen por lote con Sand AI (US$ 0,05/s). Solo si se elige.
-  return { margen, aprobado, voces: raw?.voces === "rec" ? "rec" : "", propio: restaurarPropio(raw?.propio), tomas, boca, lote: raw?.lote === true };
+  return { margen, aprobado, voces: raw?.voces === "rec" ? "rec" : "", propio: restaurarPropio(raw?.propio), tomas, boca, lote: raw?.lote === true,
+    referencias: raw?.referencias === MIO || REFERENCIAS.includes(raw?.referencias) ? raw.referencias : "collage" };
 }
 
 /** Qué aprueba el botón: el cálculo de ahora, con su fecha y su huella. */
@@ -279,6 +302,7 @@ export function tareaDelGasto(g) {
   if (g.provider === "wavespeed") {
     if (/lipsync/i.test(p)) return "lipsync";
     if (/^(Video del corte|Toma de los cortes)/.test(p)) return "video";
+    if (/^(Hoja de|Collage de)/.test(p)) return "referencias";
     return "imagen";
   }
   if (g.provider === "elevenlabs") return /^(Efecto|Música)/i.test(p) || /music|sound/i.test(String(g.model || "")) ? "sonido" : "voces";

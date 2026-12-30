@@ -19,7 +19,7 @@ function boton(cls, texto, alPulsar, etiqueta) {
   return b;
 }
 const veces = (a, b) => (b > 0 ? (a / b).toFixed(1).replace(".", ",") : "1");
-const MARGEN_TEXTO = { imagen: "fallos por imagen", video: "fallo por video", lipsync: "fallo por corte", voces: "repetición por línea", sonido: "repetición" };
+const MARGEN_TEXTO = { referencias: "repetición por foto", imagen: "fallos por imagen", video: "fallo por video", lipsync: "fallo por corte", voces: "repetición por línea", sonido: "repetición" };
 
 function plegable(clave, titulo, dato, cuerpo, api) {
   const d = nodo("details", "budget-fold");
