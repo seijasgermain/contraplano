@@ -146,6 +146,10 @@ Pruebas: `tests/worker/cuentas.test.js` (nube con SQLite en memoria) y `tests/nu
 
 Staging va en **modo simulado** (`SIMULADO=si` en `wrangler.jsonc`): la IA, WaveSpeed, ElevenLabs, YouTube y Deezer responden con ejemplos (`worker/dominio/simulado.js`, archivos en `public/simulado/`) y no se gasta nada; la app muestra una franja «Modo simulado». Drive sigue siendo real. Pruebas: `tests/simulado/`.
 
+## Higgsfield (plan de quien administra)
+
+Se conecta desde Administración › Claves de servicios, sin claves ni variables nuevas (necesita `TOKEN_KEY`). Contraplano entra al servidor MCP de Higgsfield con OAuth y se identifica con el documento público `/api/higgsfield/cliente.json` (CIMD): esa ruta debe abrir sin iniciar sesión, así que Cloudflare Access no puede taparla. Si cambia el dominio de la app, hay que conectar de nuevo. Código: `worker/entrada/rutas-higgsfield.js`.
+
 ## Llave del dispositivo para gastar
 
 Con cuentas, cada gasto de IA exige que el dispositivo tenga su llave (huella o cara) y un permiso de 30 días. Lo explica `CAMBIOS.md`. Si la administración pierde todos sus dispositivos: en Cloudflare, Variables and Secrets, agrega `LLAVE_ADMIN_LIBRE` = `si`, activa el dispositivo nuevo y vuelve a borrar la variable.

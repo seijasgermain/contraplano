@@ -16,8 +16,12 @@ export default {
     if (url.pathname.startsWith("/api/")) {
       try {
         return await handleApi(request, env, ctx, url);
-      } catch {
-        return json({ error: { message: "El intermediario no pudo completar la llamada." } }, 502);
+      } catch (error) {
+        // Queda en los registros de Cloudflare (ruta y motivo, sin parámetros ni cookies) para saber qué falló.
+        const motivo = String(error?.message || error);
+        console.error("Fallo en " + request.method + " " + url.pathname + ": " + motivo.slice(0, 300));
+        const base = /\bD1(?:_|\b)/.test(motivo);
+        return json({ error: { message: base ? "La base de datos de la nube no respondió. Espera un momento y recarga la página." : "El intermediario no pudo completar la llamada.", code: base ? "base-de-datos" : "" } }, 502);
       }
     }
     if (String(env.ENTORNO || "") === "staging") {

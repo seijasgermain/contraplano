@@ -43,5 +43,7 @@ export function crearNubeLlave(pedir = (...argumentos) => fetch(...argumentos)) 
     seguridad: () => api("/api/admin/seguridad"),
     claves: () => api("/api/admin/claves"),
     accionClave: (datos) => api("/api/admin/claves", { metodo: "POST", datos }),
+    higgsfield: () => api("/api/admin/higgsfield"),
+    accionHiggsfield: (datos) => api("/api/admin/higgsfield", { metodo: "POST", datos }),
   };
 }
