@@ -468,6 +468,8 @@ export function restoreRefs(raw) {
         };
         if (typeof photo.drive === "string" && DRIVE_FILE_ID.test(photo.drive)) clean.drive = photo.drive;
         if (photo.lib === true && clean.drive) clean.lib = true;
+        // Vestuario en maniquí (collage): el prompt del corte pide solo la ropa.
+        if (photo.maniqui === true && clean.role === "body") clean.maniqui = true;
         return clean;
       });
     const restored = { id: item.id, type: item.type, name: shortText(item.name, 80) || item.id, description: shortText(item.description, 800), measures: shortText(item.measures, 160), looks, photos };

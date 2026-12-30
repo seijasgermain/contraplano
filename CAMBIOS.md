@@ -1,3 +1,15 @@
+# Referencias en un solo collage (29-dic-2026)
+
+- **Collage del personaje y del escenario**, en cada ficha (proyecto y Biblioteca). Una sola imagen con la cara y el cuerpo de frente, de perfil y de espalda, o con cuatro vistas del lugar. Se elige estilo, modelo y calidad (4K para personajes, 2K para escenarios) y se ve el costo junto al de las fotos sueltas.
+- **Collage de vestuarios del video**, en Reparto: hasta 5 looks de todos los personajes, en maniquí sin cara. Si un look ya tiene foto, va adjunta. Si son solo uno o dos, avisa que las fotos sueltas cuestan menos.
+- **La app recorta y tú apruebas.** Busca la separación entre vistas, marca en amarillo la que no encuentra y deja mover las líneas. Cada vista tiene «Usar», «Omitir» y «Rehacer solo esta». A los cortes les llega solo la vista que necesitan, nunca el collage entero.
+- **Por mi cuenta:** copia el prompt del collage con sus fotos y sube el resultado; pasa por el mismo recorte.
+- El collage entero queda en la carpeta Referencias (local y Drive) apenas se crea, en los proyectos.
+- **Escenarios:** nueva vista «Otro ángulo». Se manda como segunda foto en un contraplano, o si no hay detalle.
+- Las fotos de ángulo y de maniquí llevan en el prompt del corte la indicación de no copiar esa ropa o ese maniquí.
+- **Presupuesto:** nueva fila «Referencias» (collages, fotos sueltas o por mi cuenta). Un presupuesto ya aprobado no se marca como cambiado.
+- Las fotos sueltas de «Crear la ficha con IA» siguen igual.
+
 # Cuando la nube no responde (29-dic-2026)
 
 - En Tu cuenta y Administración, una consulta que se corta se repite sola hasta dos veces. Si sigue sin respuesta, dice qué revisar en vez de «Failed to fetch».

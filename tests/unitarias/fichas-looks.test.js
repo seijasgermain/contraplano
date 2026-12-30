@@ -17,7 +17,7 @@ describe("fotos de la ficha", () => {
     const targets = sheetTargets(persona());
     expect(targets[0].key).toBe("face");
     expect(targets.filter(t => t.role === "body").map(t => t.key)).toEqual(["body-a", "body-b"]);
-    expect(sheetTargets({ type: "location" }).map(t => t.role)).toEqual(["view", "detail", "aerial"]);
+    expect(sheetTargets({ type: "location" }).map(t => t.role)).toEqual(["view", "detail", "aerial", "reverse"]);
   });
 
   it("la estatura va en el cuerpo pero no en la cara", () => {

@@ -1,0 +1,25 @@
+/* Collages de referencias: líneas de corte y vistas recortadas. */
+.collage-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.collage-frame { position: relative; border-radius: 8px; overflow: hidden; background: #000; touch-action: pan-y; }
+.collage-frame > img { display: block; width: 100%; height: auto; user-select: none; }
+.collage-line { position: absolute; touch-action: none; z-index: 1; }
+.collage-line::before { content: ""; position: absolute; background: var(--accent); box-shadow: 0 0 0 1px #000a; }
+.collage-line::after { content: ""; position: absolute; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); border: 2px solid #17151b; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.collage-line[data-eje="x"] { top: 0; bottom: 0; width: 32px; margin-left: -16px; cursor: ew-resize; }
+.collage-line[data-eje="x"]::before { left: 15px; width: 2px; top: 0; bottom: 0; }
+.collage-line[data-eje="y"] { left: 0; right: 0; height: 32px; margin-top: -16px; cursor: ns-resize; }
+.collage-line[data-eje="y"]::before { top: 15px; height: 2px; left: 0; right: 0; }
+/* En la cuadrícula, los tiradores no quedan uno encima del otro. */
+.collage-line[data-eje="y"]::after { left: 25%; }
+.collage-line[data-eje="x"]:only-of-type::after, .collage-frame:has([data-eje="y"]) .collage-line[data-eje="x"]::after { top: 25%; }
+.collage-line[data-dudosa]::before, .collage-line[data-dudosa]::after { background: var(--amber, #f0b45a); }
+.collage-line:focus-visible { outline: 2px solid var(--text); outline-offset: -8px; }
+.collage-views { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr)); gap: 8px; }
+.collage-view { margin: 0; min-width: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface); }
+.collage-view[data-estado="skip"] .collage-view-image { opacity: .4; }
+.collage-view-image { height: 170px; background: #000; display: grid; place-items: center; }
+.collage-view-image canvas { max-width: 100%; max-height: 170px; display: block; }
+.collage-view figcaption { display: grid; gap: 6px; padding: 8px; font-size: 13px; }
+.collage-view .badge { justify-self: start; }
+.collage-view .inline-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.collage-view .inline-actions .button { flex: 1 1 100%; justify-content: center; white-space: normal; text-align: center; }
