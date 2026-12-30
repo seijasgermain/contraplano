@@ -5038,7 +5038,8 @@ async function usePastedSongs() {
   const button = $("#use-pasted-songs");
   setBusy(true, button, "Comprobando…");
   try {
-    const { videos, checked } = await verifyYoutubeReferences(songs, text => status("#music-reference-status", text, "busy"));
+    // YouTube se revisa en orden y para en 5: primero las que se sienten como tu canción.
+    const { videos, checked } = await verifyYoutubeReferences(rankReferences(songs, bpm, state.artist, state.music.feel), text => status("#music-reference-status", text, "busy"));
     state.music.recommendations = rankReferences(videos, bpm, state.artist, state.music.feel);
     keepDraft();
     renderMusicReferences();
@@ -5157,8 +5158,10 @@ async function findMusicReferences() {
       throw new Error(reasons.join(" ") || "No encontré canciones de " + Math.round(bpm) + " BPM. Prueba con un BPM cercano.");
     }
     if (more.length) onStep("Eligiendo las canciones más parecidas a la tuya");
-    // Lo de la web ya viene elegido por parecido; lo demás lo ordena la IA.
-    const ranked = [...web, ...await rankBySimilarity(more)];
+    // YouTube se revisa en orden (hasta 10 canciones) y para en 5 videoclips: primero van las de la web que se sienten
+    // como tu canción (sensación, interpretación, género), para que no las desplacen otras solo por el tempo.
+    // Lo demás (Deezer, GetSongBPM) lo ordena la IA.
+    const ranked = [...rankReferences(web, bpm, state.artist, state.music.feel), ...await rankBySimilarity(more)];
     const { videos, checked } = await verifyYoutubeReferences(ranked, onStep);
     progress.finished = true;
     renderBpmSteps(videos.length ? null : progress);
@@ -5220,6 +5223,10 @@ function renderMusicReferences() {
     parts.push(more);
   }
   if (items.length > 1) parts.unshift(el("p", "help reference-order", "Ordenadas por lo que se parecen a tu canción (sensación, interpretación, género y tipo de videoclip) y luego por cercanía de tempo."));
+  // Avisos para no confiar en una lista que solo compara el tempo.
+  const feel = state.music.feel;
+  if (items.length && !feel?.rhythm?.length && !feel?.voice?.length) parts.unshift(el("p", "status error reference-stale", "Elige arriba cómo se siente tu canción y vuelve a buscar: sin eso, estas referencias solo se parecen en el tempo."));
+  else if (items.length && items.every(item => !item.rhythm?.length && !item.voice?.length)) parts.unshift(el("p", "status error reference-stale", "Esta lista no trae sensación ni interpretación (es de una búsqueda anterior). Vuelve a buscar para compararlas con tu canción."));
   container.replaceChildren(...parts);
   drawIcons(container);
 }
