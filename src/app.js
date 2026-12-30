@@ -50,7 +50,7 @@ import { conEstado, estadoDe, juntarSinRepetir, repartirPorEstado, resumenPendie
 import { ANALYSIS_FORMATS, ANALYSIS_GENRES, ANALYSIS_KINDS, ANALYSIS_KINDS_PLURAL, ANALYSIS_PARTS, DEFAULT_PARTS, MARKS, analysisPrompt, analysisSchema, availableParts, beatsOf, placeInRange, styleOf, cleanRecord, filterRecords, genreHint, markUsed, newRecord, parsePastedAnalysis, recordFileName, recordMarkdown, recordTitle, referencePayload, rhythmOf, sourceKey, suggestRecords, validateAnalysis } from "./dominio/analisis.js";
 import { adaptComposition, applyComposition, beatPhase, compositionKey, compositionPayload } from "./dominio/composicion.js";
 import { SONG_SECTIONS } from "./dominio/secciones.js";
-import { LISTEN_FPS, MAX_FEELS, RHYTHM_FEELS, SONGS_TEMPLATE, VISIBLE_REFERENCES, VOCAL_STYLES, cleanSongFeel, compareReference, deltaLabel, isoSeconds, listenTokens, parsePastedSongs, rankReferences, tempoDelta } from "./dominio/referencias.js";
+import { LISTEN_FPS, MAX_FEELS, RHYTHM_FEELS, SONGS_TEMPLATE, VISIBLE_REFERENCES, VOCAL_STYLES, addDescriptions, cleanSongFeel, comparable, compareReference, deltaLabel, isoSeconds, listenTokens, parsePastedSongs, rankReferences, tempoDelta } from "./dominio/referencias.js";
 import { TOMA } from "./dominio/tomas-largas.js";
 import { MAX_PARRAFOS, NARRACIONES, corteEn, idNuevo, leerParrafos, modoNarracion, palabrasQueCaben, parrafosDesdeCortes, partirTexto, repartirEnCortes, repasar, segundosDeTexto } from "./dominio/voz-en-off.js";
 
@@ -4879,7 +4879,7 @@ async function deezerCatalog(bpm, onStep = () => {}) {
     if (!page.next) break;
   }
   if (found.size < DEEZER_LOOKUPS) {
-    const terms = [...new Set([...(DEEZER_TERMS[state.artist?.genre] || []), ...DEEZER_GENERIC_TERMS])].slice(0, 6);
+    const terms = [...new Set([...(DEEZER_TERMS[state.music.feel?.genre || state.artist?.genre] || []), ...DEEZER_GENERIC_TERMS])].slice(0, 6);
     for (const [n, term] of terms.entries()) {
       if (found.size >= 120) break;
       onStep("Buscando en Deezer canciones de " + Math.round(bpm) + " BPM · búsqueda " + (n + 2) + " de " + (terms.length + 1));
@@ -4918,7 +4918,7 @@ async function deezerCatalog(bpm, onStep = () => {}) {
   // Si el filtro de BPM de la búsqueda no trajo suficientes, se revisan una por una las listas de éxitos.
   if (songs.length < 12) {
     stats.charts = true;
-    const charts = [...new Set([0, ...(DEEZER_CHARTS[state.artist?.genre] || [132, 197, 116, 152, 113, 165])])];
+    const charts = [...new Set([0, ...(DEEZER_CHARTS[state.music.feel?.genre || state.artist?.genre] || [132, 197, 116, 152, 113, 165])])];
     const pool = new Map();
     for (const id of charts) {
       onStep("Revisando las listas de éxitos de Deezer");
@@ -4955,6 +4955,29 @@ async function rankBySimilarity(songs) {
     const byId = new Map(pool.map(song => [song.id, song]));
     const picked = [...new Set(list(result.ids).map(plain))].map(id => byId.get(id)).filter(Boolean);
     return picked.length ? [...picked, ...songs.filter(song => !picked.includes(song))] : songs;
+  } catch {
+    return songs;
+  }
+}
+
+// Las canciones de Deezer o GetSongBPM llegan solo con tempo. Antes de verificarlas en YouTube, Gemini dice de cada una
+// (hasta 20) su sensación, interpretación, género y tipo de videoclip, de las mismas listas cerradas. Es lo que sabe de
+// esas canciones famosas, sin oírlas: queda «Inferido por la IA» y lo que no sepa queda vacío («Sin dato»).
+const catalogFeelSchema = shape({ songs: listOf(shape({ ...strings("id", "genre", "videoType"),
+  rhythm: listOf({ type: "string", enum: RHYTHM_FEELS }, MAX_FEELS), voice: listOf({ type: "string", enum: VOCAL_STYLES }, MAX_FEELS) }), 20) });
+
+async function describeCandidates(songs) {
+  const missing = songs.filter(song => !comparable(song)).slice(0, 20);
+  if (!missing.length || !(aiSettings.gemini.key || cloudKeys.gemini)) return songs;
+  try {
+    const result = await requestAI("gemini", [{ text: [
+      "Estas son canciones reales y conocidas. Para cada una indica, según lo que sabes de ella:",
+      "genre, uno de " + ARTIST_GENRES.join(", ") + "; videoType, el tipo de su videoclip oficial, uno de " + ARTIST_TYPES.join(", ") + " (Interpretación: el artista canta a cámara la mayor parte; Narrativo: cuenta una historia; Conceptual: imágenes simbólicas o de estilo; Mixto: combina interpretación e historia).",
+      FEEL_RULES,
+      "Si no conoces la canción o dudas de un dato, deja ese campo o esa lista vacíos. Devuelve el mismo id de la lista.",
+      missing.map(song => song.id + " | " + song.artist + " · " + song.title + (song.year ? " (" + song.year + ")" : "")).join("\n"),
+    ].join("\n\n") }], catalogFeelSchema, { purpose: "Sensación de canciones del catálogo", override: { effort: "low" } });
+    return addDescriptions(songs, result, { genres: ARTIST_GENRES, types: ARTIST_TYPES });
   } catch {
     return songs;
   }
@@ -5160,8 +5183,10 @@ async function findMusicReferences() {
     if (more.length) onStep("Eligiendo las canciones más parecidas a la tuya");
     // YouTube se revisa en orden (hasta 10 canciones) y para en 5 videoclips: primero van las de la web que se sienten
     // como tu canción (sensación, interpretación, género), para que no las desplacen otras solo por el tempo.
-    // Lo demás (Deezer, GetSongBPM) lo ordena la IA.
-    const ranked = [...rankReferences(web, bpm, state.artist, state.music.feel), ...await rankBySimilarity(more)];
+    // Lo demás (Deezer, GetSongBPM) llega solo con tempo: la IA elige las más parecidas y dice cómo se sienten,
+    // y todo se ordena junto por lo que se parece a tu canción.
+    if (more.length) more = await describeCandidates(await rankBySimilarity(more));
+    const ranked = rankReferences([...web, ...more], bpm, state.artist, state.music.feel);
     const { videos, checked } = await verifyYoutubeReferences(ranked, onStep);
     progress.finished = true;
     renderBpmSteps(videos.length ? null : progress);
@@ -5212,21 +5237,30 @@ function renderSongFeel() {
 function renderMusicReferences() {
   const container = $("#music-suggestions");
   const items = state.music.recommendations;
-  const cards = items.map(item => musicReferenceCard(item));
+  // Solo cuentan como recomendación las que traen algo para comparar con tu canción. Las que solo coinciden en el
+  // tempo van aparte, plegadas: se pueden escuchar para completar sus datos.
+  const withData = items.filter(item => comparable(item));
+  const tempoOnly = items.filter(item => !comparable(item));
+  const shown = withData;
+  const cards = shown.map(item => musicReferenceCard(item));
   const visible = cards.slice(0, VISIBLE_REFERENCES);
   const rest = cards.slice(VISIBLE_REFERENCES);
   const parts = [...visible];
-  const toHear = items.slice(0, VISIBLE_REFERENCES).filter(item => !item.heard);
+  const toHear = (withData.length ? withData : tempoOnly).slice(0, VISIBLE_REFERENCES).filter(item => !item.heard);
   if (toHear.length) parts.push(listenBox(toHear));
-  if (rest.length) {
-    const more = el("details", "more-references", el("summary", "", "Ver " + rest.length + " más"), el("div", "music-suggestions", ...rest));
-    parts.push(more);
+  if (rest.length) parts.push(el("details", "more-references", el("summary", "", "Ver " + rest.length + " más"), el("div", "music-suggestions", ...rest)));
+  if (tempoOnly.length) {
+    const box = el("details", "more-references tempo-only", el("summary", "", (tempoOnly.length === 1 ? "1 coincide" : tempoOnly.length + " coinciden") + " solo en el tempo"),
+      el("p", "help", "No hay datos de su sensación, interpretación, género ni videoclip, así que no se pueden comparar con tu canción. Escúchalas para completarlos."),
+      el("div", "music-suggestions", ...tempoOnly.map(item => musicReferenceCard(item))));
+    box.open = !withData.length;
+    parts.push(box);
   }
-  if (items.length > 1) parts.unshift(el("p", "help reference-order", "Ordenadas por lo que se parecen a tu canción (sensación, interpretación, género y tipo de videoclip) y luego por cercanía de tempo."));
+  if (shown.length > 1) parts.unshift(el("p", "help reference-order", "Ordenadas por lo que se parecen a tu canción (sensación, interpretación, género y tipo de videoclip) y luego por cercanía de tempo."));
   // Avisos para no confiar en una lista que solo compara el tempo.
   const feel = state.music.feel;
   if (items.length && !feel?.rhythm?.length && !feel?.voice?.length) parts.unshift(el("p", "status error reference-stale", "Elige arriba cómo se siente tu canción y vuelve a buscar: sin eso, estas referencias solo se parecen en el tempo."));
-  else if (items.length && items.every(item => !item.rhythm?.length && !item.voice?.length)) parts.unshift(el("p", "status error reference-stale", "Esta lista no trae sensación ni interpretación (es de una búsqueda anterior). Vuelve a buscar para compararlas con tu canción."));
+  else if (items.length && !withData.length) parts.unshift(el("p", "status error reference-stale", "Ninguna de estas canciones trae datos para compararla con la tuya: solo coinciden en el tempo. Vuelve a buscar o toca «Escuchar» para que Gemini las oiga."));
   container.replaceChildren(...parts);
   drawIcons(container);
 }
@@ -5249,7 +5283,8 @@ const modelName = (provider, model) => MODEL_CATALOG[provider]?.find(item => ite
 
 async function listenReferences(button) {
   if (busy) return;
-  const items = state.music.recommendations.slice(0, VISIBLE_REFERENCES).filter(item => !item.heard);
+  const all = state.music.recommendations;
+  const items = (all.some(item => comparable(item)) ? all.filter(item => comparable(item)) : all).slice(0, VISIBLE_REFERENCES).filter(item => !item.heard);
   if (!items.length || !needKey("gemini", "#music-reference-status")) return;
   setBusy(true, button, "Escuchando…");
   const failed = [];

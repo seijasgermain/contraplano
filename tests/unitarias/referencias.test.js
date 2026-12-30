@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cleanSongFeel, compareReference, deltaLabel, isoSeconds, listenTokens, parsePastedSongs, rankReferences, referenceMatches, tempoDelta } from "../../src/dominio/referencias.js";
-import { restoreMusic, safeMusicReference } from "../../src/dominio/proyecto.js";
+import { addDescriptions, cleanSongFeel, comparable, compareReference, deltaLabel, isoSeconds, listenTokens, parsePastedSongs, rankReferences, referenceMatches, tempoDelta } from "../../src/dominio/referencias.js";
+import { ARTIST_GENRES, ARTIST_TYPES, restoreMusic, safeMusicReference } from "../../src/dominio/proyecto.js";
 
 const ref = (extra) => ({ title: "A", bpm: 140, views: 20000000, youtube: "https://www.youtube.com/watch?v=abcdefghijk", source: "https://tunebat.com/x", ...extra });
 
@@ -89,5 +89,37 @@ describe("referencias por ritmo", () => {
     const music = restoreMusic({ bpm: 135.1, feel: { rhythm: ["Bailable"], voice: ["Desafiante"], genre: "Merengue", by: "manual" } });
     expect(music.feel).toEqual({ rhythm: ["Bailable"], voice: ["Desafiante"], genre: "Merengue", by: "manual" });
     expect(restoreMusic({ bpm: 120 }).feel).toBeNull();
+  });
+});
+
+describe("canciones del catálogo (Deezer) sin sensación", () => {
+  const songs = [{ id: "101", title: "La Bilirrubina" }, { id: "102", title: "Limbo" }, { id: "103", title: "Desconocida" }, { id: "104", title: "Web", rhythm: ["Lenta"] }];
+  const result = { songs: [
+    { id: "101", genre: "merengue", videoType: "Interpretación", rhythm: ["bailable", "Enérgica", "Constante"], voice: ["Alegre"] },
+    { id: "102", genre: "Rock alternativo", videoType: "", rhythm: ["Energetic"], voice: [] },
+    { id: 104, genre: "Pop", rhythm: ["Bailable"] },
+    { id: "999", genre: "Pop", rhythm: ["Bailable"] },
+  ] };
+  const out = addDescriptions(songs, result, { genres: ARTIST_GENRES, types: ARTIST_TYPES });
+
+  it("suma lo que dijo la IA solo con palabras de las listas, sin cambiar lo que ya traía", () => {
+    expect(out[0]).toMatchObject({ genre: "Merengue", videoType: "Interpretación", rhythm: ["Bailable", "Enérgica"], voice: ["Alegre"] });
+    expect(out[1]).toEqual({ id: "102", title: "Limbo" });
+    expect(out[2]).toEqual({ id: "103", title: "Desconocida" });
+    expect(out[3]).toEqual(songs[3]);
+    expect(out).toHaveLength(4);
+  });
+
+  it("una referencia con solo tempo no es comparable", () => {
+    expect(comparable(out[0])).toBe(true);
+    expect(comparable(out[1])).toBe(false);
+    expect(comparable({ genre: "Otro" })).toBe(false);
+    expect(comparable({ videoType: "Narrativo" })).toBe(true);
+    expect(comparable(null)).toBe(false);
+  });
+
+  it("aguanta respuestas vacías o rotas", () => {
+    expect(addDescriptions(songs, null)).toEqual(songs);
+    expect(addDescriptions(songs, { songs: "x" })).toEqual(songs);
   });
 });
